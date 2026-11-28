@@ -783,7 +783,118 @@ def test_rules_construct_multiple_explicit_primitives() -> None:
     assert result["trial_result"]["geometries"][1]["radius"] == 500.0
 
 
-def test_rules_parse_line_polyline_arc_and_ellipse() -> None:
+def test_rules_build_closed_half_ellipse_from_chord_and_apex() -> None:
+    source = (
+        "画一个半椭圆形采光顶的闭合轮廓：跨度6000毫米，"
+        "两端在(-3000,0)和(3000,0)，拱顶在(0,2400)，"
+        "上部为半椭圆，底部用直线闭合。"
+    )
+
+    result = interpret_construction_request(source)
+
+    assert result["status"] == "ready"
+    assert result["parser"] == "deterministic_rules"
+    step = result["plan"]["steps"][0]
+    assert step["op"] == "add_composite_path"
+    assert step["closed"] is True
+    assert [segment["kind"] for segment in step["segments"]] == [
+        "bezier", "bezier", "line",
+    ]
+    geometry = result["trial_result"]["geometries"][0]
+    assert geometry["type"] == "polyline" and geometry["closed"] is True
+    top = max(geometry["vertices"], key=lambda point: point["y"])
+    assert top["y"] == pytest.approx(2400, abs=1.0)
+
+
+def test_half_ellipse_open_curve_does_not_add_a_chord_or_closure_assertion() -> None:
+    from app.cad_construction_interpreter import interpret_construction_request
+
+    source = (
+        "画一个半椭圆，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)，不闭合。"
+    )
+    result = interpret_construction_request(source)
+    assert result["status"] == "ready", result
+    step = result["plan"]["steps"][0]
+    assert step["closed"] is False
+    assert [segment["kind"] for segment in step["segments"]] == ["bezier", "bezier"]
+    assert not any(item["kind"] == "closed" for item in result["plan"]["assertions"])
+
+
+def test_half_ellipse_requires_explicit_apex_identity() -> None:
+    from app.cad_construction_interpreter import _parse_clause
+
+    ambiguous = "画一个半椭圆轮廓，经过(-3000,0)、(3000,0)、(0,2400)。"
+    assert _parse_clause(ambiguous, 1) is None
+
+
+def test_half_ellipse_rejects_span_conflicting_with_endpoint_coordinates() -> None:
+    from app.cad_construction_interpreter import _parse_clause
+
+    conflicting = (
+        "画一个半椭圆轮廓，跨度5000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)。"
+    )
+    assert _parse_clause(conflicting, 1) is None
+
+
+def test_half_ellipse_rejects_approximation_beyond_curve_tolerance() -> None:
+    from app.cad_construction_interpreter import _parse_clause
+
+    too_large = (
+        "画一个半椭圆轮廓，跨度200000毫米，两端在(-100000,0)和(100000,0)，"
+        "拱顶在(0,120000)。"
+    )
+    assert _parse_clause(too_large, 1) is None
+
+
+def test_half_ellipse_rule_rejection_never_becomes_a_polyline_triangle() -> None:
+    """The full parser, not only the private constructor, must block fallback."""
+    sources = [
+        "画一个半椭圆轮廓，经过(-3000,0)、(3000,0)、(0,2400)。",
+        (
+            "画一个半椭圆轮廓，跨度5000毫米，两端在(-3000,0)和(3000,0)，"
+            "拱顶在(0,2400)。"
+        ),
+        (
+            "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+            "拱顶在(0,2400)，形状误差不超过0.5毫米。"
+        ),
+    ]
+    for source in sources:
+        result = interpret_construction_request(source)
+        assert result["status"] != "ready", (source, result)
+        assert not result.get("plan"), (source, result)
+
+
+def test_half_ellipse_respects_a_stricter_user_accuracy_requirement() -> None:
+    accepted = (
+        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)，形状误差不超过5毫米。"
+    )
+    rejected = (
+        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)，形状误差不超过0.5毫米。"
+    )
+    assert interpret_construction_request(accepted)["status"] == "ready"
+    assert interpret_construction_request(rejected)["status"] != "ready"
+
+
+def test_half_ellipse_uses_combined_approximation_and_sampling_budget() -> None:
+    """Each source can pass alone while their sum exceeds the user tolerance."""
+    rejected = (
+        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)，形状误差不超过1.5毫米。"
+    )
+    accepted = (
+        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)，形状误差不超过1.9毫米。"
+    )
+    assert interpret_construction_request(rejected)["status"] != "ready"
+    assert interpret_construction_request(accepted)["status"] == "ready"
+
+
+
     text = (
         "画一条线段从(0,0)到(5,3)；"
         "画一条闭合多段线，经过(0,0)、(3,0)、(3,2)、(0,2)；"
@@ -1781,3 +1892,100 @@ def test_multi_rectangle_source_dimensions_do_not_become_overall_error():
     assert interpret_construction_request(
         wrong_source,lambda *_:deepcopy(wrong_payload),
         force_structured_model=True)['status']!='ready'
+
+
+def test_clarification_adds_placement_when_only_diameter_was_asked() -> None:
+    from app.cad_construction_interpreter import enrich_clarification
+
+    source = "帮我画一个圆形检修口，位置放在设备基础左上角附近。"
+    enriched = enrich_clarification(source, {
+        "question_key": "size",
+        "question": "圆形检修口的直径（或半径）是多少，使用什么单位？",
+        "recognized_size": False,
+    })
+
+    assert "直径" in enriched["question"]
+    assert "偏移" in enriched["question"]
+    assert "左上角" in enriched["question"]
+
+
+def test_clarification_asks_for_two_stair_facts_not_a_control_point_list() -> None:
+    from app.cad_construction_interpreter import enrich_clarification
+
+    source = "画一个三级台阶，每层都比下面一层往内收一点，整体比例协调就行。"
+    enriched = enrich_clarification(source, {
+        "question_key": "size",
+        "question": "请提供三级台阶的整体尺寸，注明单位。",
+        "recognized_size": False,
+    })
+
+    assert "总宽" in enriched["question"] and "总高" in enriched["question"]
+    assert "踏面深度" in enriched["question"] and "单级高度" in enriched["question"]
+    assert "控制点" not in enriched["question"]
+
+
+def test_complete_clarification_is_not_padded_with_unnecessary_questions() -> None:
+    from app.cad_construction_interpreter import enrich_clarification
+
+    source = "画一个三级台阶，整体比例协调就行。"
+    original = {
+        "question_key": "size",
+        "question": "请说明总宽和总高，或踏面深度与单级高度，并注明单位。",
+        "recognized_size": False,
+    }
+    assert enrich_clarification(source, original) == original
+
+
+def test_clarification_does_not_ask_for_placement_already_given() -> None:
+    from app.cad_construction_interpreter import (
+        enrich_clarification, required_parameter_groups,
+    )
+
+    source = (
+        "画一个圆形检修口，直径500毫米，位置在设备基础左上角，"
+        "水平偏移300毫米，垂直偏移200毫米。"
+    )
+    assert "placement" not in required_parameter_groups(source)
+    original = {
+        "question_key": "size",
+        "question": "圆形检修口的直径是多少，使用什么单位？",
+        "recognized_size": False,
+    }
+    assert enrich_clarification(source, original) == original
+
+
+def test_clarification_does_not_ask_for_stair_or_mirror_facts_already_given() -> None:
+    from app.cad_construction_interpreter import required_parameter_groups
+
+    stair = "画一个三级台阶，总宽1200毫米，总高450毫米，踏面深300毫米，单级高150毫米。"
+    mirror = "画一个镜像图案，沿左右方向镜像。"
+    assert "stair_profile" not in required_parameter_groups(stair)
+    assert "mirror_axis" not in required_parameter_groups(mirror)
+
+
+def test_open_centerline_source_drops_only_the_model_closed_assertion():
+    from app.cad_construction import CadConstructionPlan
+    from app.cad_construction_interpreter import (
+        _drop_source_contradicted_closed_assertions,
+    )
+
+    plan = CadConstructionPlan.model_validate({
+        "units": "m",
+        "steps": [{
+            "op": "add_polyline", "step_id": "centerline",
+            "output_ref": "centerline", "layer_id": 1,
+            "semantic": {"label": "中心线"},
+            "vertices": [{"x": 0, "y": 0}, {"x": 2, "y": 0}],
+            "closed": False,
+        }],
+        "assertions": [{
+            "kind": "closed", "assertion_id": "closed-centerline",
+            "target_ref": "centerline",
+        }],
+    })
+
+    dropped = _drop_source_contradicted_closed_assertions(
+        plan, "绘制一条中心线，中心线不闭合")
+
+    assert len(dropped) == 1
+    assert plan.assertions == []

@@ -294,3 +294,198 @@ def test_cardioid_with_hole_cannot_be_verified_by_shape_identity_only():
     assert coverage["partial_requirement_count"] == 1
     assert coverage["blocking_requirements"][0]["requirement"] == \
         "生成一个心形线（cardioid）含一个圆孔"
+
+
+def _empty_acceptance():
+    return {
+        "status": "not_checked", "coverage": "partial", "checks": [],
+        "final_source_acceptance": {"status": "not_checked", "coverage": "partial",
+                                    "checks": [], "unknown_requirements": []},
+        "semantic_acceptance": {"status": "not_checked", "coverage": "partial",
+                                "checks": [], "review_required": True,
+                                "applicable_requirement_kinds": []},
+    }
+
+
+def test_negative_centerline_clause_is_proven_by_measured_entity_types() -> None:
+    text = "做一个边长850毫米的正方形检测平台外轮廓，只要这一圈闭合轮廓，不要中心线、尺寸标注或其它图形。"
+    evidence = build_requirement_coverage_evidence(
+        text,
+        _empty_acceptance(),
+        geometries=[{
+            "id": "g1", "type": "polyline", "role": "outer_boundary",
+            "vertices": [{"x": 0, "y": 0}, {"x": 850, "y": 0},
+                         {"x": 850, "y": 850}, {"x": 0, "y": 850}],
+            "closed": True,
+        }],
+    )
+
+    clause = next(item for item in evidence["clauses"]
+                  if "不要中心线" in item["requirement"])
+    assert clause["status"] == "verified", clause
+    roles = {item.get("role") for item in clause["evidence"]}
+    assert {"absence_centerline", "absence_dimension", "absence_extra_geometry"} <= roles
+
+
+def test_negative_centerline_fails_when_a_line_is_present() -> None:
+    text = "只画一个圆，不要加十字中心线。"
+    evidence = build_requirement_coverage_evidence(
+        text,
+        _empty_acceptance(),
+        geometries=[
+            {"id": "g1", "type": "circle", "center": {"x": 0, "y": 0}, "radius": 500},
+            {"id": "g2", "type": "line", "role": "centerline",
+             "start": {"x": -500, "y": 0}, "end": {"x": 500, "y": 0}},
+        ],
+    )
+
+    clause = next(item for item in evidence["clauses"] if "中心线" in item["requirement"])
+    assert clause["status"] != "verified"
+
+
+def test_outer_and_inner_radius_clauses_bind_to_measured_circles() -> None:
+    text = "画一个法兰盘平面：圆心在原点，外圆半径900毫米，内孔半径480毫米，在半径720毫米的圆周上均布6个半径60毫米的螺栓孔。"
+    circles = [
+        {"id": "outer", "type": "circle", "center": {"x": 0, "y": 0}, "radius": 900},
+        {"id": "inner", "type": "circle", "center": {"x": 0, "y": 0}, "radius": 480},
+    ] + [
+        {"id": f"bolt-{i}", "type": "circle",
+         "center": {"x": 720, "y": 0}, "radius": 60}
+        for i in range(6)
+    ]
+    evidence = build_requirement_coverage_evidence(
+        text, _empty_acceptance(), geometries=circles,
+    )
+
+    outer = next(item for item in evidence["clauses"] if item["requirement"] == "外圆半径900毫米")
+    inner = next(item for item in evidence["clauses"] if item["requirement"] == "内孔半径480毫米")
+    assert outer["status"] == "verified", outer
+    assert inner["status"] == "verified", inner
+    assert outer["evidence"][0]["measurement"]["geometry_id"] == "outer"
+    assert inner["evidence"][0]["measurement"]["geometry_id"] == "inner"
+
+
+def test_radial_identity_uses_logical_object_when_radii_are_equal() -> None:
+    """Equal radii must not make the requested inner hole interchangeable."""
+    text = "外圆半径480毫米，内孔半径480毫米。"
+    geometries = [
+        {"id": 1, "type": "circle", "center": {"x": 0, "y": 0}, "radius": 480},
+        {"id": 2, "type": "circle", "center": {"x": 100, "y": 0}, "radius": 480},
+    ]
+    logical_objects = [
+        {"object_id": "outer", "label": "法兰盘外圆", "geometry_refs": [1]},
+        {"object_id": "inner", "label": "法兰盘内孔", "geometry_refs": [2]},
+    ]
+    evidence = build_requirement_coverage_evidence(
+        text, _empty_acceptance(), geometries=geometries,
+        logical_objects=logical_objects,
+    )
+    outer = next(item for item in evidence["clauses"] if item["requirement"] == "外圆半径480毫米")
+    inner = next(item for item in evidence["clauses"] if item["requirement"] == "内孔半径480毫米")
+    assert outer["evidence"][0]["measurement"]["geometry_id"] == 1
+    assert inner["evidence"][0]["measurement"]["geometry_id"] == 2
+
+    from app.cad_source_acceptance import _radial_claims, _source_segments
+    claims = _radial_claims(geometries, _source_segments(text), logical_objects)
+    by_requirement = {claim["requirement"]: claim for claim in claims}
+    assert by_requirement["外圆半径480毫米"]["measurement"]["object_id"] == "outer"
+    assert by_requirement["外圆半径480毫米"]["measurement"]["geometry_id"] == 1
+    assert by_requirement["内孔半径480毫米"]["measurement"]["object_id"] == "inner"
+    assert by_requirement["内孔半径480毫米"]["measurement"]["geometry_id"] == 2
+
+
+def test_single_wrong_radial_role_never_passes_on_equal_radius() -> None:
+    """A sole inner hole must not satisfy an outer-circle fact."""
+    from app.cad_requirement_binding import bind_construction_coverage
+
+    text = "外圆半径480毫米。"
+    geometries = [
+        {"id": 1, "type": "circle", "center": {"x": 0, "y": 0}, "radius": 480},
+    ]
+    logical_objects = [
+        {"object_id": "inner", "label": "法兰盘内孔", "geometry_refs": [1]},
+    ]
+    coverage = build_requirement_coverage_evidence(
+        text, _empty_acceptance(), geometries=geometries,
+        logical_objects=logical_objects,
+    )
+    bound = bind_construction_coverage(
+        coverage, logical_objects=logical_objects, geometries=geometries,
+        plan_steps=[{
+            "step_id": "inner-circle", "output_ref": "shape-1",
+            "op": "add_circle", "semantic": {"label": "法兰盘内孔"},
+        }],
+        symbol_table={"shape-1": [1]}, source_text=text,
+    )
+    clause = bound["clauses"][0]
+    assert clause["status"] != "verified", clause
+    assert clause["status"] == "unbound", clause
+    assert clause.get("unsupported_evidence"), clause
+
+    # Simulate the post-commit rebind path: a clause promoted by an earlier
+    # pass must be re-measured and cannot carry its verified status forward.
+    rebound_input = deepcopy(bound)
+    rebound_input["clauses"][0]["status"] = "verified"
+    rebound_input["clauses"][0]["reason"] = "上一轮通过"
+    rebound = bind_construction_coverage(
+        rebound_input, logical_objects=logical_objects, geometries=geometries,
+        plan_steps=[{
+            "step_id": "inner-circle", "output_ref": "shape-1",
+            "op": "add_circle", "semantic": {"label": "法兰盘内孔"},
+        }],
+        symbol_table={"shape-1": [1]}, source_text=text,
+    )
+    assert rebound["clauses"][0]["status"] != "verified"
+
+
+def test_dimension_annotation_is_checked_before_absence_is_verified() -> None:
+    text = "只画一个圆，不要尺寸标注。"
+    evidence = build_requirement_coverage_evidence(
+        text, _empty_acceptance(),
+        geometries=[
+            {"id": 1, "type": "circle", "center": {"x": 0, "y": 0}, "radius": 500},
+            {"id": 2, "type": "annotation", "role": "dimension", "text": "R500"},
+        ],
+    )
+    clause = next(item for item in evidence["clauses"] if "尺寸标注" in item["requirement"])
+    assert clause["status"] != "verified"
+    dimension_claim = next(
+        item for item in clause["evidence"] if item.get("role") == "absence_dimension"
+    )
+    assert dimension_claim["status"] == "failed"
+    assert dimension_claim["measurement"]["forbidden_count"] == 1
+
+
+def test_each_prohibited_category_is_recorded_separately() -> None:
+    text = "只画一个圆，不要中心线、尺寸标注或其它图形。"
+    evidence = build_requirement_coverage_evidence(
+        text, _empty_acceptance(),
+        geometries=[
+            {"id": 1, "type": "circle", "center": {"x": 0, "y": 0}, "radius": 500},
+            {"id": 2, "type": "annotation", "role": "dimension", "text": "R500"},
+        ],
+    )
+    clause = next(item for item in evidence["clauses"] if "中心线" in item["requirement"])
+    assert clause["status"] != "verified"
+    roles = {item.get("role") for item in clause["evidence"]}
+    assert {"absence_centerline", "absence_dimension", "absence_extra_geometry"} <= roles
+    statuses = {
+        item.get("role"): item.get("status")
+        for item in clause["evidence"] if item.get("role", "").startswith("absence_")
+    }
+    assert statuses["absence_centerline"] == "verified"
+    assert statuses["absence_dimension"] == "failed"
+
+
+
+def test_radius_claim_rejects_a_circle_that_is_not_the_outer_one() -> None:
+    text = "外圆半径900毫米。"
+    evidence = build_requirement_coverage_evidence(
+        text, _empty_acceptance(),
+        geometries=[
+            {"id": "small", "type": "circle", "center": {"x": 0, "y": 0}, "radius": 480},
+        ],
+    )
+
+    clause = evidence["clauses"][0]
+    assert clause["status"] != "verified"

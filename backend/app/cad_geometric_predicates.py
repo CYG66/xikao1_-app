@@ -35,13 +35,22 @@ def _point(item: Any) -> tuple[float, float] | None:
     return (x, y) if x is not None and y is not None else None
 
 
-def outline_points(geometry: dict[str, Any]) -> list[tuple[float, float]]:
-    """Return polyline vertices without an artificial duplicate endpoint."""
+def outline_points(
+    geometry: dict[str, Any], *, keep_terminal_duplicate: bool = False,
+) -> list[tuple[float, float]]:
+    """Return polyline vertices, optionally preserving the closing sample.
+
+    The terminal vertex is normally removed because it is a duplicate of the
+    first.  Closure measurement must retain it: otherwise a sampled smooth
+    curve looks like it ends one sampling interval short and its implicit
+    closing edge is misread as a straight chord.
+    """
     if not isinstance(geometry, dict) or geometry.get("type") != "polyline":
         return []
     vertices = geometry.get("vertices") or []
     points = [point for item in vertices if (point := _point(item)) is not None]
-    if len(points) > 1 and points[0] == points[-1]:
+    if (not keep_terminal_duplicate and len(points) > 1
+            and points[0] == points[-1]):
         points = points[:-1]
     return points
 
@@ -119,17 +128,23 @@ def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
                 "max_x": max(start[0], end[0]), "max_y": max(start[1], end[1]),
             },
         }
+    raw_points = outline_points(geometry, keep_terminal_duplicate=True)
     points = outline_points(geometry)
     if kind == "polyline" and len(points) >= 2:
         xs = [point[0] for point in points]
         ys = [point[1] for point in points]
         closed = geometry.get("closed") is True
-        gap = math.dist(points[-1], points[0]) if len(points) > 1 else None
+        gap = math.dist(raw_points[-1], raw_points[0]) if len(raw_points) > 1 else None
         return {
             "kind": "outline",
             "geometry_id": geometry.get("id"),
+            # Canonical vertices are used by shape, count and topology checks.
+            # The recorded sequence keeps the explicit closing sample as
+            # evidence for closure and smooth-join measurement.
             "points_mm": [list(point) for point in points],
+            "recorded_points_mm": [list(point) for point in raw_points],
             "vertex_count": len(points),
+            "recorded_vertex_count": len(raw_points),
             "closed": closed,
             "endpoint_gap_mm": gap,
             "bounds": {
@@ -295,17 +310,23 @@ def closure_measure(points: Iterable[tuple[float, float]], *,
     gap = math.dist(points[-1], points[0])
     edges = [math.dist(points[index], points[(index + 1) % len(points)])
              for index in range(len(points))]
-    typical_edge = sorted(edges)[len(edges) // 2] if edges else 0.0
-    # A dense sampled curve legitimately ends less than one sample step from
-    # its start.  Half a median edge is a conservative allowance: F03's
-    # 95.289 mm gap is 1.32 median edges and is a real chord; A9's 3.03 mm gap
-    # is 0.04 median edges and is only the last sampling step.
+    # When the loop origin is stored once, the final entry in ``edges`` is the
+    # implicit closing edge itself.  Compare the gap with the real sampling
+    # steps before it, never with itself.
+    span_edges = edges[:-1] if gap > 0.0 and len(edges) > 1 else edges
+    largest_edge = max(span_edges, default=0.0)
+    # A closed sampled curve may store its loop origin only once: the last
+    # sample is the origin and the implicit closing edge spans one sampling
+    # interval.  A non-uniform curve parameterisation can make that final
+    # interval larger than the median step, so compare with the largest real
+    # step.  F03's 95.289 mm gap exceeds its sampling steps; A9's 3.03 mm gap
+    # is only the last sampling step.
     long_smooth_gap = bool(
         smooth_closure_gap and require_smooth
         and not closed
     ) or bool(
         smooth_closure_gap and require_smooth
-        and gap > max(tolerance_mm, 0.5 * typical_edge)
+        and gap > max(tolerance_mm, 1.01 * largest_edge)
     )
     joins = []
     for index in range(len(points)):
@@ -328,9 +349,13 @@ def closure_measure(points: Iterable[tuple[float, float]], *,
                           and allowed_cusp_points)
     if cusp_source_ok:
         accepted: list[dict[str, Any]] = []
+        # A source-declared cusp may be a sharp reversal or a moderate corner.
+        # Match it against every measured join, not only reversals; otherwise a
+        # legitimate bottom tip with an 86-degree turn is still failed as an
+        # unexpected smoothness break.
         for point in allowed_cusp_points or []:
             nearest = min(
-                reversals,
+                joins,
                 key=lambda join: math.dist(join["point_mm"], point),
                 default=None,
             )

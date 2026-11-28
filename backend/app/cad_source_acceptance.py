@@ -663,6 +663,21 @@ def _path_claim_matches_fact(claim, fact):
     return claim.get("value_mm") if _near_mm(claim.get("value_mm"), fact.get("value_mm")) else None
 
 
+def _radial_claim_matches_fact(claim, fact):
+    """Match a measured radius claim to an unresolved contract radius fact."""
+    if claim.get("status") != "verified" or claim.get("role") != "measured_radius":
+        return None
+    if fact.get("field") not in {"radius", "diameter"}:
+        return None
+    expected = fact.get("value_mm")
+    measured = (claim.get("measurement") or {}).get("measured_mm")
+    if expected is None or measured is None:
+        return None
+    if fact.get("field") == "diameter":
+        expected = float(expected) / 2.0
+    return measured if _near_mm(measured, expected) else None
+
+
 def _checks_all_passed(report):
     checks = report.get("checks") if isinstance(report, dict) else None
     if not isinstance(checks, list) or not checks:
@@ -853,6 +868,198 @@ def _path_claims(report, segments):
     return claims
 
 
+def _radial_role_key(text: str) -> str | None:
+    if "外圆" in text or "外圈" in text or "外环" in text:
+        return "outer"
+    if "内孔" in text or "内圆" in text or "内圈" in text:
+        return "inner"
+    return None
+
+
+def _geometry_matches_radial_role(geometry, key):
+    role = str(geometry.get("role") or "").lower()
+    label = str(geometry.get("label") or "")
+    gid = str(geometry.get("id") or "").lower()
+    if key == "outer":
+        return ("outer" in role or "outer" in gid
+                or "外圆" in label or "外圈" in label or "外环" in label)
+    return ("inner" in role or "inner" in gid
+            or "内孔" in label or "内圆" in label or "内圈" in label)
+
+
+def _radial_claims(geometries, segments, logical_objects=None):
+    """Bind an explicit outer/inner radius clause by object identity first.
+
+    The expected radius is never used to choose the object.  A role word such
+    as ``外圆``/``内孔`` is resolved through the production logical-object
+    registry and its ``geometry_refs``; without a unique object binding the
+    clause stays unverified.  Geometry role/id is used only as an exact
+    identity fallback for callers that do not carry a logical-object registry.
+    """
+    if not geometries:
+        return []
+    by_id = {
+        str(geometry.get("id")): geometry
+        for geometry in geometries
+        if isinstance(geometry, dict)
+        and geometry.get("selected") is not False
+    }
+    objects = [item for item in (logical_objects or []) if isinstance(item, dict)]
+
+    def resolve(key):
+        matches = []
+        for obj in objects:
+            label = str(obj.get("label") or obj.get("name") or "")
+            if _geometry_matches_radial_role({"label": label}, key):
+                matches.append(obj)
+        if len(matches) == 1:
+            refs = matches[0].get("geometry_refs") or []
+            if isinstance(refs, list) and len(refs) == 1:
+                geometry = by_id.get(str(refs[0]))
+                if geometry is not None and geometry.get("type") == "circle":
+                    return geometry, str(matches[0].get("object_id") or "")
+            return None
+        if objects:
+            return None
+        geometry_matches = [
+            geometry for geometry in by_id.values()
+            if _geometry_matches_radial_role(geometry, key)
+        ]
+        if len(geometry_matches) == 1:
+            return geometry_matches[0], ""
+        return None
+
+    claims = []
+    for segment in segments:
+        text = segment["text"]
+        if not re.search(r"半径", text):
+            continue
+        # A clause that also states the centre already has a complete circle
+        # binding path; adding a radius-only claim would hide the point fact.
+        if re.search(r"[（(]\s*[-+]?\d", text) or re.search(r"圆心|中心在|中心位于", text):
+            continue
+        match = re.search(
+            r"半径\s*(?:为|是|=|：|:)?\s*([-+]?\d+(?:\.\d+)?)\s*"
+            r"(毫米|mm|厘米|cm|米|m)(?![a-zA-Z])",
+            text, re.I,
+        )
+        if not match:
+            continue
+        key = _radial_role_key(text)
+        if key is None:
+            # A bare "半径X" is not enough to identify which circle the user
+            # means when a drawing has several circles.  The atomic fact binder
+            # may still bind it from an explicit centre or a unique object.
+            continue
+        resolved = resolve(key)
+        if resolved is None:
+            continue
+        geometry, object_id = resolved
+        try:
+            measured = float(geometry.get("radius"))
+        except (TypeError, ValueError):
+            continue
+        factor = {"毫米": 1.0, "mm": 1.0, "厘米": 10.0, "cm": 10.0,
+                  "米": 1000.0, "m": 1000.0}[match.group(2).lower()]
+        expected = float(match.group(1)) * factor
+        if abs(measured - expected) > 0.5:
+            continue
+        claims.append({
+            "requirement": text,
+            "source_evidence": match.group(0).strip(),
+            "source_index": segment["source_index"],
+            "role": "measured_radius",
+            "verifier": "source_radial_measurement",
+            "status": "verified",
+            "measurement": {
+                "expected_mm": expected,
+                "measured_mm": measured,
+                "geometry_id": geometry.get("id"),
+                "object_id": object_id,
+                "candidate_count": 1,
+                "binding": ("logical_object.geometry_refs" if object_id
+                            else "geometry_role_id"),
+            },
+        })
+    return claims
+
+
+def _absence_claims(geometries, segments):
+    """Prove negative clauses from the complete final visible geometry set.
+
+    Annotations are part of that set: filtering them out before checking a
+    "no dimension annotation" clause would manufacture a false positive.
+    Multiple prohibited categories are each checked and each records its own
+    status; any failed or unknown category keeps the whole clause partial.
+    """
+    if not geometries:
+        return []
+    visible = [g for g in geometries
+               if isinstance(g, dict) and g.get("selected") is not False
+               and g.get("role") != "ignored"]
+    line_like = [g for g in visible
+                 if g.get("type") in {"centerline", "axis"}
+                 or g.get("role") in {"centerline", "axis"}]
+    annotation_like = [g for g in visible
+                       if g.get("type") in {"text", "dimension", "annotation"}
+                       or g.get("role") in {"annotation", "dimension"}]
+    claims = []
+    full_text = "".join(segment["text"] for segment in segments)
+    exclusive_scope = bool(re.search(r"只要|只需|仅要|仅需|只画|仅画", full_text))
+    for segment in segments:
+        text = segment["text"]
+        if not re.search(r"不要|不需要|不得|无需|不加|不含|没有", text):
+            continue
+        categories = []
+        if re.search(r"中心线|十字线|轴线", text):
+            categories.append(("centerline", line_like, None))
+        if re.search(r"尺寸标注|标注|尺寸线", text):
+            categories.append(("dimension", annotation_like, None))
+        if re.search(r"其它图形|其他图形|多余图形|装饰|文字|标题", text):
+            if exclusive_scope and len(visible) == 1:
+                categories.append(("extra_geometry", [], None))
+            else:
+                categories.append((
+                    "extra_geometry", None,
+                    "缺少排他作用域或最终可见实体不唯一，不能证明没有其它图形",
+                ))
+        for name, forbidden, unknown_reason in categories:
+            if unknown_reason is not None:
+                claims.append({
+                    "requirement": text,
+                    "source_evidence": text,
+                    "source_index": segment["source_index"],
+                    "role": "absence_" + name,
+                    "verifier": "source_absence_measurement",
+                    "status": "partial",
+                    "reason": unknown_reason,
+                    "measurement": {
+                        "visible_entity_count": len(visible),
+                        "visible_types": sorted({str(g.get("type")) for g in visible}),
+                        "forbidden_count": None,
+                    },
+                })
+                continue
+            forbidden = forbidden or []
+            claims.append({
+                "requirement": text,
+                "source_evidence": text,
+                "source_index": segment["source_index"],
+                "role": "absence_" + name,
+                "verifier": "source_absence_measurement",
+                "status": "failed" if forbidden else "verified",
+                "reason": ("检测到禁止实体" if forbidden else None),
+                "measurement": {
+                    "visible_entity_count": len(visible),
+                    "visible_types": sorted({str(g.get("type")) for g in visible}),
+                    "forbidden_count": len(forbidden),
+                    "forbidden_geometry_ids": [g.get("id") for g in forbidden],
+                    "forbidden_types": sorted({str(g.get("type")) for g in forbidden}),
+                },
+            })
+    return claims
+
+
 def _scope_claims(source_acceptance, segments):
     evidence = source_acceptance.get("scope_evidence") or {}
     if evidence.get("state") != "complete":
@@ -1033,7 +1240,9 @@ def _final_claims(report, segments, contract):
     return claims
 
 
-def build_requirement_coverage_evidence(text, source_acceptance):
+def build_requirement_coverage_evidence(
+    text, source_acceptance, geometries=None, logical_objects=None,
+):
     """Build the source-clause to verifier/measurement coverage ledger."""
     from .cad_requirement_contract import requirement_contract
 
@@ -1079,8 +1288,10 @@ def build_requirement_coverage_evidence(text, source_acceptance):
     final_claims = _final_claims(
         source_acceptance.get("final_source_acceptance") or {}, segments, contract,
     )
+    radial_claims = _radial_claims(geometries, segments, logical_objects)
+    absence_claims = _absence_claims(geometries, segments)
     claims = (semantic_claims + path_claims + scope_claims + generic_claims
-              + top_level_claims + final_claims)
+              + top_level_claims + final_claims + radial_claims + absence_claims)
 
     final_report = source_acceptance.get("final_source_acceptance") or {}
     final_checks = final_report.get("checks") or []
@@ -1162,6 +1373,29 @@ def build_requirement_coverage_evidence(text, source_acceptance):
                         },
                     })
                 else:
+                    radial = next(
+                        (claim for claim in applicable_claims
+                         if _radial_claim_matches_fact(claim, fact) is not None),
+                        None,
+                    )
+                    if radial:
+                        supported = True
+                        consumed_claims.add(id(radial))
+                        measured_mm = _radial_claim_matches_fact(radial, fact)
+                        evidence_items.append({
+                            "requirement_id": fact_id,
+                            "verifier": "source_radial_measurement",
+                            "status": "verified",
+                            "measurement": {
+                                "field": fact.get("field"),
+                                "actual_mm": measured_mm,
+                                "expected_mm": fact.get("value_mm"),
+                                "source_evidence": fact.get("evidence"),
+                                "geometry_id": (radial.get("measurement") or {}).get("geometry_id"),
+                                "authority": "backend_measured_geometry",
+                            },
+                        })
+                        continue
                     unresolved.append({
                         "requirement_id": fact_id,
                         "field": fact.get("field"),
@@ -1251,6 +1485,17 @@ def build_requirement_coverage_evidence(text, source_acceptance):
         for clause in clauses
         for item in clause.get("unsupported_evidence") or []
     }
+    # A report-level unknown is superseded when the same requirement id has
+    # already been proved by a source-bound clause measurement.  Keeping the
+    # stale unknown would re-block a radius/absence clause that the verifier
+    # just measured, and would make a local claim pass look like a full pass
+    # only in the opposite direction (a proved fact staying unverified).
+    covered_fact_ids.update({
+        item.get("requirement_id")
+        for clause in clauses
+        for item in clause.get("evidence") or []
+        if item.get("status") == "verified"
+    })
     for item in _unknown_requirements(source_acceptance):
         source_id = item.get("source_requirement_id")
         if source_id in covered_fact_ids:

@@ -141,8 +141,12 @@ def bind_construction_coverage(
         if not requirement:
             continue
         if _NEGATED_OR_EDIT.search(requirement):
-            # The binder proves creation/existence, never a negated or edit
-            # instruction.  Such clauses need their own executor evidence.
+            # Negative clauses are proved against the complete final visible
+            # geometry set, on every candidate pass.  Each prohibited category
+            # is checked separately; one failure or unknown category blocks
+            # the whole clause.
+            _bind_absence_clause(clause, requirement, geoms, source_text,
+                                 bound_clause_ids)
             continue
 
         op_binding = _operation_binding(requirement, project_evidence)
@@ -156,9 +160,17 @@ def bind_construction_coverage(
         if kind is None:
             continue
         if _DIMENSION_WORDS.search(requirement) and not (clause.get("unsupported_evidence") or []):
-            # A dimension requirement without a contract fact is not provable
-            # here; leave the original unverified state intact.
-            continue
+            radial_fact = _radial_dimension_fact(requirement, clause.get("requirement_id"))
+            if radial_fact is not None:
+                # The clause itself names the role and the explicit size.  The
+                # role selects the object first; only then is the radius/diameter
+                # compared.  This restores the contract fact lost when a
+                # source-acceptance pass is re-bound to the committed candidate.
+                clause["unsupported_evidence"] = [radial_fact]
+            else:
+                # A dimension requirement without a contract fact is not
+                # provable here; leave the original unverified state intact.
+                continue
         candidates = [
             item for item in objects if _object_kind(item, geoms) == kind
         ]
@@ -189,6 +201,21 @@ def bind_construction_coverage(
                 expected_circle_count, corner_placement,
             )
             continue
+        radial_role = _radial_role_kind(requirement) if kind == "circle" else None
+        if radial_role is not None:
+            # The source role word (外圆/内孔) chooses the object before any
+            # radius is measured.  This must run even when there is exactly one
+            # candidate: a sole inner hole cannot satisfy an outer-circle fact
+            # merely because its radius happens to match.
+            radial_matches = [
+                item for item in candidates
+                if _object_matches_radial_role(item, radial_role)
+            ]
+            if len(radial_matches) == 1:
+                candidates = radial_matches
+            else:
+                _record_unbound(clause, "径向角色未能唯一绑定构造对象")
+                continue
         if len(candidates) != 1:
             _record_unbound(clause, "多个同类对象无法唯一绑定")
             continue
@@ -605,8 +632,9 @@ def _bind_outline_clause(
         _record_unverified(clause, "轮廓对象缺少可追溯的构造步骤")
         return
     geometry = selected[0]
-    points = outline_points(geometry)
-    if len(points) < 3:
+    points = outline_points(geometry, keep_terminal_duplicate=True)
+    canonical_points = outline_points(geometry)
+    if len(canonical_points) < 3:
         _record_unverified(clause, "轮廓顶点不足，无法测量整体属性")
         return
     if re.search(r"矩形", requirement):
@@ -654,7 +682,7 @@ def _bind_outline_clause(
             return
         axis_x, axis_source = axis
         symmetry = mirror_symmetry(
-            points, axis_x, float(tolerance_mm), axis_source=axis_source,
+            canonical_points, axis_x, float(tolerance_mm), axis_source=axis_source,
             closed=geometry.get("closed") is True,
         )
         checks.append({"predicate": "mirror_symmetry", **symmetry})
@@ -663,16 +691,27 @@ def _bind_outline_clause(
                              "reason": "轮廓线段集合与镜像不重合",
                              "measurement": symmetry})
     if wants_closure or wants_smooth:
+        cusp_source = None
+        cusp_limit = 0
+        cusp_points = None
+        if heart_verified:
+            cusp_source = "heart_features"
+            cusp_limit = 2
+            cusp_points = heart_cusp_points(geometry)
+        elif "底部尖点" in requirement and canonical_points:
+            # The source names its single corner; do not penalise that
+            # declared cusp as an unexpected smoothness break.
+            cusp_source = "source:bottom_tip"
+            cusp_limit = 1
+            cusp_points = [min(canonical_points, key=lambda point: point[1])]
         closure = closure_measure(
             points,
             closed=geometry.get("closed") is True,
             tolerance_mm=float(tolerance_mm),
             require_smooth=wants_smooth,
-            allowed_cusp_source=("heart_features" if heart_verified else None),
-            allowed_cusp_limit=(2 if heart_verified else 0),
-            allowed_cusp_points=(
-                heart_cusp_points(geometry) if heart_verified else None
-            ),
+            allowed_cusp_source=cusp_source,
+            allowed_cusp_limit=cusp_limit,
+            allowed_cusp_points=cusp_points,
             smooth_closure_gap=wants_smooth,
         )
         checks.append({"predicate": "closure", **closure})
@@ -686,7 +725,8 @@ def _bind_outline_clause(
     measurement: dict[str, Any] = {
         "kind": "outline",
         "geometry_id": geometry.get("id"),
-        "vertex_count": len(points),
+        "vertex_count": len(canonical_points),
+        "recorded_vertex_count": len(points),
         "closed": geometry.get("closed") is True,
         "bounds": bounds,
         "width_mm": width_mm,
@@ -832,8 +872,59 @@ def _clause_shape_kind(text: str) -> str | None:
     matches = [(kind, bool(pattern.search(text))) for kind, pattern in _SHAPE_WORDS]
     found = [kind for kind, matched in matches if matched]
     if len(found) != 1:
+        if not found and _radial_role_kind(text) is not None:
+            # "内孔半径480毫米" names a circle only through its role word.
+            return "circle"
         return None
     return found[0]
+
+
+def _radial_dimension_fact(text: str, clause_id: str | None) -> dict[str, Any] | None:
+    """Parse an explicit role radius/diameter without using it for identity."""
+    if _radial_role_kind(text) is None:
+        return None
+    match = re.search(
+        r"半径\s*(?:为|是|=|：|:)?\s*([-+]?\d+(?:\.\d+)?)\s*"
+        r"(毫米|mm|厘米|cm|米|m)(?![a-zA-Z])",
+        text, re.I,
+    )
+    field = "radius"
+    if match is None:
+        match = re.search(
+            r"直径\s*(?:为|是|=|：|:)?\s*([-+]?\d+(?:\.\d+)?)\s*"
+            r"(毫米|mm|厘米|cm|米|m)(?![a-zA-Z])",
+            text, re.I,
+        )
+        field = "diameter"
+    if match is None:
+        return None
+    factor = {"毫米": 1.0, "mm": 1.0, "厘米": 10.0, "cm": 10.0,
+              "米": 1000.0, "m": 1000.0}[match.group(2).lower()]
+    return {
+        "requirement_id": clause_id,
+        "field": field,
+        "expected_mm": float(match.group(1)) * factor,
+        "source_evidence": match.group(0).strip(),
+    }
+
+
+def _radial_role_kind(text: str) -> str | None:
+    if "外圆" in text or "外圈" in text or "外环" in text:
+        return "outer"
+    if "内孔" in text or "内圆" in text or "内圈" in text:
+        return "inner"
+    return None
+
+
+def _object_matches_radial_role(obj: dict[str, Any], role: str) -> bool:
+    label = str(obj.get("label") or obj.get("name") or "")
+    object_id = str(obj.get("object_id") or "")
+    declared_role = str(obj.get("role") or "").lower()
+    if role == "outer":
+        return ("outer" in declared_role or "outer" in object_id
+                or "外圆" in label or "外圈" in label or "外环" in label)
+    return ("inner" in declared_role or "inner" in object_id
+            or "内孔" in label or "内圆" in label or "内圈" in label)
 
 
 def _object_kind(obj: dict[str, Any],
@@ -966,6 +1057,106 @@ def _number(value: Any) -> float | None:
     if not math.isfinite(float(value)):
         return None
     return float(value)
+
+
+def _bind_absence_clause(
+    clause: dict[str, Any],
+    requirement: str,
+    geometries: list[dict[str, Any]],
+    source_text: str,
+    bound_ids: list[str],
+) -> None:
+    """Prove each prohibited category from the complete visible geometry.
+
+    Annotations are visible geometry.  Filtering them before checking a
+    "no dimension annotation" clause would manufacture a false positive.
+    """
+    if not geometries:
+        _record_unverified(clause, "没有可用于否定证明的最终可见几何")
+        return
+    visible = [
+        item for item in geometries
+        if item.get("selected") is not False and item.get("role") != "ignored"
+    ]
+    line_like = [
+        item for item in visible
+        if item.get("type") in {"centerline", "axis"}
+        or item.get("role") in {"centerline", "axis"}
+    ]
+    annotation_like = [
+        item for item in visible
+        if item.get("type") in {"text", "dimension", "annotation"}
+        or item.get("role") in {"annotation", "dimension"}
+    ]
+    exclusive = bool(re.search(r"只要|只需|仅要|仅需|只画|仅画", source_text))
+    checks = []
+    if re.search(r"中心线|十字线|轴线", requirement):
+        checks.append(("absence_centerline", line_like, None))
+    if re.search(r"尺寸标注|标注|尺寸线", requirement):
+        checks.append(("absence_dimension", annotation_like, None))
+    if re.search(r"其它图形|其他图形|多余图形|装饰", requirement):
+        if exclusive and len(visible) == 1:
+            checks.append(("absence_extra_geometry", [], None))
+        else:
+            checks.append((
+                "absence_extra_geometry", None,
+                "缺少排他作用域或最终可见实体不唯一，不能证明没有其它图形",
+            ))
+    if not checks:
+        return
+    evidence = []
+    failures = []
+    unknown = False
+    for role, forbidden, unknown_reason in checks:
+        if unknown_reason is not None:
+            unknown = True
+            evidence.append({
+                "requirement_id": clause.get("requirement_id"),
+                "verifier": "source_absence_measurement",
+                "role": role,
+                "status": "unknown",
+                "reason": unknown_reason,
+                "measurement": {"visible_entity_count": len(visible)},
+            })
+            continue
+        forbidden = forbidden or []
+        passed = not forbidden
+        evidence.append({
+            "requirement_id": clause.get("requirement_id"),
+            "verifier": "source_absence_measurement",
+            "role": role,
+            "status": "verified" if passed else "failed",
+            "measurement": {
+                "visible_entity_count": len(visible),
+                "visible_types": sorted({str(item.get("type")) for item in visible}),
+                "forbidden_count": len(forbidden),
+                "forbidden_geometry_ids": [item.get("id") for item in forbidden],
+                "forbidden_types": sorted({str(item.get("type")) for item in forbidden}),
+                "authority": "backend_measured_geometry",
+            },
+        })
+        if not passed:
+            failures.append({
+                "role": role,
+                "reason": "检测到禁止实体",
+                "forbidden_geometry_ids": [item.get("id") for item in forbidden],
+            })
+    if failures:
+        _record_failure(clause, failures, evidence)
+        return
+    if unknown:
+        clause["status"] = "unverified"
+        clause["reason"] = "否定性条款存在无法证明的类别"
+        clause["evidence"] = evidence
+        return
+    binding = {
+        "schema": "cad.requirement-binding.v1",
+        "requirement_id": clause.get("requirement_id"),
+        "kind": "absence",
+        "evidence": evidence,
+        "authority": "backend_measured_geometry",
+    }
+    _promote_clause(clause, binding, bound_ids)
 
 
 def _promote_clause(clause: dict[str, Any], binding: dict[str, Any], bound_ids: list[str]) -> None:

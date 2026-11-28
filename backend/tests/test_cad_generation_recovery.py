@@ -33,6 +33,87 @@ def test_retry_policy_distinguishes_failure_causes(code,category,repair):
     assert should_repair(result)==repair
 
 
+def test_ready_discrete_residual_with_scope_is_repairable():
+    result={'status':'ready','provider_attempted':True,'acceptance_summary':{'status':'failed'},
+            'residual_vector':{'failing_numeric_count':0,'failing_discrete_count':1,
+                'repair_targets':{'teardrop_outer':{'strategy':'parameter_repair'}},
+                'records':[{'residual_type':'discrete','verification_status':'measured',
+                    'mandatory':True,'predicate':'source_requirement',
+                    'object_ids':['teardrop_outer'],'geometry_ids':[1],
+                    'plan_step_ids':['drop-outline'],'predicate_axis':'drop_outline',
+                    'passed':False,
+                    'repair_scope':{'strategy':'parameter_repair',
+                        'object_ids':['teardrop_outer'],'geometry_ids':[1],
+                        'plan_step_ids':['drop-outline']}}]}}
+    assert should_repair(result) is True
+
+
+def test_predicate_axis_is_not_misread_as_the_failure_category():
+    """A scope string must not be reclassified as a structural failure type."""
+    result={'status':'ready','provider_attempted':True,'acceptance_summary':{'status':'failed'},
+            'residual_vector':{'failing_numeric_count':0,'failing_discrete_count':1,
+                'repair_targets':{'obj':{'strategy':'parameter_repair'}},
+                'records':[{'residual_type':'discrete','verification_status':'measured',
+                    'mandatory':True,'predicate':'unsupported_predicate',
+                    'object_ids':['obj'],'predicate_axis':'drop_outline',
+                    'passed':False,
+                    'repair_scope':{'strategy':'parameter_repair','object_ids':['obj']}}]}}
+    assert should_repair(result) is False
+
+
+def test_generic_coverage_discrete_failure_is_not_a_structural_repair():
+    result={'status':'ready','provider_attempted':True,'acceptance_summary':{'status':'failed'},
+            'residual_vector':{'failing_numeric_count':0,'failing_discrete_count':2,
+                'repair_targets':{'center_circle':{'strategy':'parameter_repair'}},
+                'records':[{'residual_type':'discrete','verification_status':'measured',
+                    'mandatory':True,'predicate':'mandatory_fact_coverage','passed':False,
+                    'repair_scope':{'strategy':'parameter_repair'}}]}}
+    assert should_repair(result) is False
+
+
+def test_unverifiable_only_residual_is_not_a_repair():
+    result={'status':'ready','provider_attempted':True,'acceptance_summary':{'status':'failed'},
+            'residual_vector':{'failing_numeric_count':0,'failing_discrete_count':0,
+                'unverifiable_count':1,'repair_targets':{}}}
+    assert should_repair(result) is False
+
+
+def test_second_repair_accepts_measured_residual_progress_with_same_error_signature():
+    first={'status':'invalid','provider_attempted':True,'plan':{'steps':[1]},
+           'error':{'code':'assertion_failed','message':'同一粗粒度错误'},
+           'residual_vector':{'failing_numeric_count':2,'failing_discrete_count':1,
+                              'continuous_score':10.0,'max_normalized_residual':10.0}}
+    improved={'status':'invalid','provider_attempted':True,'plan':{'steps':[2]},
+              'error':{'code':'assertion_failed','message':'同一粗粒度错误'},
+              'residual_vector':{'failing_numeric_count':1,'failing_discrete_count':1,
+                                 'continuous_score':4.0,'max_normalized_residual':4.0}}
+    assert bounded_repair_available([first,improved]) is True
+
+
+def test_second_repair_rejects_a_failure_that_only_disappeared():
+    first={'status':'invalid','provider_attempted':True,'plan':{'steps':[1]},
+           'error':{'code':'assertion_failed','message':'同一粗粒度错误'},
+           'residual_vector':{'failing_numeric_count':1,'failing_discrete_count':0,
+                              'continuous_score':10.0,
+                              'records':[{'requirement_id':'r','predicate':'radius',
+                                          'unit':'mm','predicate_axis':'1',
+                                          'residual_type':'numeric','passed':False,
+                                          'mandatory':True,'normalized_residual':10.0}]}}
+    disappeared={'status':'invalid','provider_attempted':True,'plan':{'steps':[2]},
+                 'error':{'code':'assertion_failed','message':'同一粗粒度错误'},
+                 'residual_vector':{'failing_numeric_count':0,'failing_discrete_count':0,
+                                    'continuous_score':0.0,'records':[]}}
+    assert bounded_repair_available([first,disappeared]) is False
+
+
+def test_second_repair_still_rejects_same_plan_without_residual_progress():
+    repeated={'status':'invalid','provider_attempted':True,'plan':{'steps':[1]},
+              'error':{'code':'assertion_failed','message':'同一粗粒度错误'},
+              'residual_vector':{'failing_numeric_count':2,'failing_discrete_count':1,
+                                 'max_normalized_residual':10.0}}
+    assert bounded_repair_available([repeated,repeated]) is False
+
+
 def test_repair_records_both_plans_without_altering_input():
     first={'status':'invalid','plan':{'steps':[1]},'error':{'code':'invalid_model_output'}}
     second={'status':'ready','plan':{'steps':[2]}}

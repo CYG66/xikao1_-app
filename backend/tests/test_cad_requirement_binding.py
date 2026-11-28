@@ -6,6 +6,7 @@ from pathlib import Path
 from app.cad_candidate_state import candidate_is_accepted
 from app.cad_construction_commit import commit_construction_interpretation
 from app.cad_construction_interpreter import interpret_construction_request
+from app.cad_geometric_predicates import measure_geometry, rectangle_measure
 from app.cad_requirement_binding import bind_construction_coverage
 from app.creative_projects import CreativeProjectStore
 
@@ -359,3 +360,35 @@ def test_unbound_extra_requirement_stays_a_review_draft(tmp_path: Path) -> None:
     assert variant["acceptance_summary"]["status"] == "review_required"
     assert variant["acceptance_summary"]["review_required"] is True
     assert candidate_is_accepted(variant) is False
+
+
+def test_explicit_and_implicit_rectangle_closures_are_measured_equally() -> None:
+    corners = [
+        {"x": 0.0, "y": 0.0},
+        {"x": 4000.0, "y": 0.0},
+        {"x": 4000.0, "y": 2000.0},
+        {"x": 0.0, "y": 2000.0},
+    ]
+    implicit = {"id": 1, "type": "polyline", "closed": True, "vertices": corners}
+    explicit = {
+        "id": 2, "type": "polyline", "closed": True,
+        "vertices": corners + [corners[0]],
+    }
+    implicit_measure = measure_geometry(implicit)
+    explicit_measure = measure_geometry(explicit)
+    implicit_rect = rectangle_measure(implicit)
+    explicit_rect = rectangle_measure(explicit)
+
+    assert implicit_measure["vertex_count"] == 4
+    assert explicit_measure["vertex_count"] == 4
+    assert implicit_measure["recorded_vertex_count"] == 4
+    assert explicit_measure["recorded_vertex_count"] == 5
+    assert len(implicit_measure["points_mm"]) == 4
+    assert len(explicit_measure["points_mm"]) == 4
+    assert len(explicit_measure["recorded_points_mm"]) == 5
+
+    assert implicit_rect is not None and explicit_rect is not None
+    assert implicit_rect["width_mm"] == explicit_rect["width_mm"] == 4000.0
+    assert implicit_rect["height_mm"] == explicit_rect["height_mm"] == 2000.0
+    assert implicit_rect["corner_points_mm"] == explicit_rect["corner_points_mm"]
+    assert explicit_measure["endpoint_gap_mm"] == 0.0

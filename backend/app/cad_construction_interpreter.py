@@ -135,6 +135,7 @@ from .cad_standard_templates import template_profile
 
 from .cad_construction import (
     CadConstructionPlan,
+    ClosedAssertion,
     ConstructionPoint,
     ConstructionPlanError,
     _polyline_has_inherent_shape,
@@ -312,6 +313,119 @@ def clarify_construction_request(source_text: str) -> dict[str, Any]:
         "suggested_prompt": example,
         "prompt_template": "新建 CAD 图纸，生成一个【图形】，最大宽【数值+单位】、最大高【数值+单位】，并说明【闭合/对称/曲线类型】。",
     }
+
+
+_POSITION_ANCHOR = re.compile(
+    r"(?P<anchor>左上角|左下角|右上角|右下角|旁边|附近|边上|居中|"
+    r"中心(?:在|位于|坐标)?)"
+)
+_STAIR_SHAPE = re.compile(r"(?:台阶|踏步|楼梯|梯级)")
+_MIRROR_SHAPE = re.compile(r"(?:镜像|对称复制)")
+
+
+def _dimension_present(text: str, labels: str) -> bool:
+    return bool(re.search(
+        rf"(?:{labels})\s*(?:为|是|约|=|：|:)?\s*{_NUMBER}\s*{_UNIT}",
+        text, re.IGNORECASE,
+    ))
+
+
+def _parameter_group_satisfied(text: str, group: str) -> bool:
+    """Whether a parameter group is already explicit in effective sources."""
+    if group == "stair_profile":
+        total = _dimension_present(text, r"总宽|宽度|水平总长|总长")
+        height = _dimension_present(text, r"总高|高度|垂直总高")
+        tread = _dimension_present(text, r"踏面|踏步深|踏面深|单级宽")
+        riser = _dimension_present(text, r"单级高|级高|踏步高")
+        return (total and height) or (tread and riser)
+    if group == "placement":
+        point = bool(re.search(_POINT, text))
+        if point and re.search(r"中心|位置|坐标|位于", text):
+            return True
+        horizontal = bool(re.search(
+            rf"(?:水平|左右|横向|X)\s*(?:偏移|距离|间距)?\s*{_NUMBER}\s*{_UNIT}",
+            text, re.IGNORECASE,
+        ))
+        vertical = bool(re.search(
+            rf"(?:垂直|上下|纵向|Y)\s*(?:偏移|距离|间距)?\s*{_NUMBER}\s*{_UNIT}",
+            text, re.IGNORECASE,
+        ))
+        if horizontal and vertical:
+            return True
+        offset = re.search(r"(?:偏移|距离)[^，。；;]{0,24}", text)
+        return bool(offset and len(re.findall(rf"{_NUMBER}\s*{_UNIT}", offset.group(0))) >= 2)
+    if group == "mirror_axis":
+        return bool(re.search(
+            r"(?:沿|关于|以)?\s*(?:左右|上下|水平|垂直|竖直|横向|纵向)[^，。；;]{0,8}"
+            r"(?:方向|轴)?\s*(?:镜像|对称)",
+            text,
+        )) or bool(re.search(r"关于[^，。；;]{0,12}(?:轴|线)[^，。；;]{0,8}镜像", text))
+    return False
+
+
+def required_parameter_groups(source_text: str) -> list[str]:
+    """Return object-level facts a create request cannot be planned without.
+
+    This is a conservative classification, not a shape catalogue: it only
+    distinguishes facts that change the executable geometry (absolute size,
+    placement, stair profile, mirror axis).  Free proportions explicitly
+    delegated by the user stay out of the list.  A group that is already
+    explicit in the source is never returned: coverage must not turn into a
+    repeated question for a value the user has already supplied.
+    """
+    text = str(source_text or "")
+    groups: list[str] = []
+    if _STAIR_SHAPE.search(text) and not _parameter_group_satisfied(text, "stair_profile"):
+        groups.append("stair_profile")
+    if _POSITION_ANCHOR.search(text) and not _parameter_group_satisfied(text, "placement"):
+        groups.append("placement")
+    if _MIRROR_SHAPE.search(text) and not _parameter_group_satisfied(text, "mirror_axis"):
+        groups.append("mirror_axis")
+    return groups
+
+
+def enrich_clarification(source_text: str, clarification: dict[str, Any]) -> dict[str, Any]:
+    """Keep a model question but add necessary facts it failed to ask for.
+
+    The model owns wording; this function owns coverage.  It never invents a
+    value and never asks for control points.  A model question that already
+    covers a group is left untouched so correct clarifications stay concise.
+    """
+    if not isinstance(clarification, dict):
+        return clarification
+    question = str(clarification.get("question") or "").strip()
+    key = str(clarification.get("question_key") or "")
+    if not question or key not in {"size", "construction_scope"}:
+        return clarification
+    groups = required_parameter_groups(source_text)
+    additions: list[str] = []
+    if "stair_profile" in groups and re.search(r"例如|比如|例如总宽", question):
+        additions.append("分别给出总宽、总高和踏面深度")
+    elif "stair_profile" in groups and not re.search(
+        r"踏面|踏步深|单级高|级高|总高|总宽", question
+    ):
+        additions.append("说明总宽和总高，或踏面深度与单级高度")
+    elif "stair_profile" in groups and not (
+        re.search(r"总宽", question) and re.search(r"总高", question)
+    ) and not (re.search(r"踏面", question) and re.search(r"级高|单级高", question)):
+        additions.append("请把总宽和总高（或踏面深度与单级高度）分别给出")
+    if "placement" in groups and not re.search(
+        r"位置|坐标|偏移|左上|左下|右上|右下|中心", question
+    ):
+        anchor = _POSITION_ANCHOR.search(source_text)
+        anchor_text = anchor.group("anchor") if anchor else "基准点"
+        additions.append(
+            f"给出相对{anchor_text}的水平、垂直偏移距离"
+        )
+    if "mirror_axis" in groups and not re.search(r"镜像轴|左右|上下|水平|垂直", question):
+        additions.append("说明沿左右还是上下方向镜像")
+    if not additions:
+        return clarification
+    enriched = "；".join(additions)
+    if enriched:
+        enriched = "请同时" + enriched
+    merged = f"{question.rstrip('。？?')}。{enriched}。"
+    return {**clarification, "question": merged, "suggested_prompt": merged}
 
 
 def construction_interpretation_json_schema() -> dict[str, Any]:
@@ -573,6 +687,60 @@ def _verify_semantic_requirements_bound(original_requirement: str, result: dict[
             proof["reason_detail"] = ("逻辑对象映射缺失、过期或未通过后端图校验；绑定不确定，"
                                       "不得整体验收为通过。")
     return proof
+
+
+_OPEN_CONTOUR = re.compile(r"([^，。；;\n]{0,12}?)(不闭合|不封闭|未闭合|开口|开放轮廓)")
+
+
+def _drop_source_contradicted_closed_assertions(plan, source_text):
+    """Remove a closure assertion only for the uniquely bound open object.
+
+    A subject word such as ``outline``/``center`` is not an object identity: it
+    can match several steps in the same plan.  This function therefore binds the
+    open clause by its position in the same clause sequence used by the
+    deterministic parser.  If the plan step count or target refs do not match
+    that one-to-one sequence, nothing is dropped.
+    """
+    text = str(source_text or "")
+    clauses = [item.strip() for item in re.split(r"[；;。\n]+", text) if item.strip()]
+    steps = list(plan.steps)
+    open_targets: set[str] = set()
+    for index, clause in enumerate(clauses):
+        match = _OPEN_CONTOUR.search(clause)
+        if not match:
+            continue
+        positional = f"shape-{index + 1}"
+        if any(str(step.output_ref) == positional for step in steps):
+            open_targets.add(positional)
+            continue
+        subject = match.group(1).strip(" ，,、的")
+        if not subject:
+            continue
+        labelled = []
+        for step in steps:
+            semantic = getattr(step, "semantic", None)
+            label = (semantic.get("label") if isinstance(semantic, dict)
+                     else getattr(semantic, "label", "")) if semantic else ""
+            if subject in str(label or ""):
+                labelled.append(step)
+        if len(labelled) == 1:
+            open_targets.add(str(labelled[0].output_ref))
+    if not open_targets:
+        return []
+    dropped = []
+    kept = []
+    for assertion in plan.assertions:
+        if not isinstance(assertion, ClosedAssertion):
+            kept.append(assertion)
+            continue
+        target = str(getattr(assertion, "target_ref", "") or "")
+        if target not in open_targets:
+            kept.append(assertion)
+            continue
+        dropped.append(assertion.model_dump(mode="json"))
+    if dropped:
+        plan.assertions = kept
+    return dropped
 
 
 def interpret_construction_request(
@@ -1029,7 +1197,17 @@ def interpret_construction_request(
         repetition_preflight = validate_repetition_plan(original_requirement, plan)
         if repetition_preflight:
             preflight_structure = repetition_preflight
+        dropped_closed_assertions = _drop_source_contradicted_closed_assertions(
+            plan, original_requirement,
+        )
         result = execute_construction_plan(plan)
+        if dropped_closed_assertions:
+            result.setdefault("interpretation_repairs", []).append({
+                "code": "source_contradicted_closed_assertion_dropped",
+                "count": len(dropped_closed_assertions),
+                "assertions": dropped_closed_assertions,
+                "reason": "来源明确该轮廓不闭合/开口，模型闭合断言不是用户需求",
+            })
         if re.search(r'平滑|光滑|smooth|切向连续|C1', original_requirement, re.I):
             for quality in result.get('curve_quality', []):
                 if quality.get('kind') == 'composite' and quality.get('c1') is not True:
@@ -1135,7 +1313,10 @@ def interpret_construction_request(
             # remains blocking.
             from .cad_source_acceptance import build_requirement_coverage_evidence
             coverage_evidence = build_requirement_coverage_evidence(
-                original_requirement, source_acceptance)
+                original_requirement, source_acceptance,
+                geometries=result.get("geometries") or [],
+                logical_objects=result.get("logical_objects") or [],
+            )
             # Bind independent atomic facts before the repair decision.  The
             # commit path rebinds on persisted candidates, but the repair loop
             # runs earlier; without this call a measured closure or smoothness
@@ -4387,6 +4568,158 @@ def parse_rule_construction_plan(source_text: str) -> CadConstructionPlan | None
     })
 
 
+_HALF_ELLIPSE_SHAPE_TOLERANCE_MM = 25.0
+_CUBIC_ELLIPSE_RELATIVE_ERROR = 2.8e-4
+_APEX_LABELS = ("拱顶", "顶点", "最高点", "顶端", "峰点")
+_ENDPOINT_LABELS = ("两端", "端点", "弦端", "底端", "弦线", "底边")
+
+
+def _half_ellipse_user_tolerance_mm(clause: str) -> float | None:
+    """Read an explicit curve accuracy requirement, if the source states one."""
+    match = re.search(
+        rf"(?:形状|曲线|近似|轮廓)?\s*(?:误差|偏差|精度)"
+        rf"[^0-9，。；;]{{0,8}}({_NUMBER})\s*({_UNIT})",
+        clause, re.IGNORECASE,
+    )
+    if not match:
+        return None
+    return _to_m(match.group(1), match.group(2)) * 1000.0
+
+
+def _half_ellipse_named_size(clause: str, names: str) -> float | None:
+    match = re.search(
+        rf"(?:{names})\s*(?:为|是|约|=|：|:)?\s*({_NUMBER})\s*({_UNIT})",
+        clause, re.IGNORECASE,
+    )
+    if not match:
+        return None
+    return _to_m(match.group(1), match.group(2))
+
+
+def _half_ellipse_from_chord_and_apex(
+    clause: str, points: list[dict[str, float]], base: dict[str, Any],
+    semantic: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Build a half-ellipse from source-bound chord ends and apex.
+
+    Existing ``AddEllipseStep`` remains the exact primitive when the source
+    supplies a centre and both semi-axes.  This rule is only for the three-point
+    form and requires the source to label which point is the apex.  It never
+    searches all three points for a geometrically convenient "apex": that would
+    turn a coincidence into object identity.
+
+    Two cubic Bezier quarter-arcs approximate the elliptical half.  Their shape
+    error is bounded by ``2.8e-4 * max(a, b)`` and is deliberately separate
+    from ``max_sampling_error``, which only bounds polyline sampling of the
+    Bezier itself.  The approximation is rejected when its bound exceeds the
+    applicable curve tolerance, and an explicit exact-ellipse request is also
+    rejected rather than being mislabeled as exact.
+    """
+    normalised = clause
+    if "半椭圆" not in normalised or len(points) != 3:
+        return None
+    if re.search(r"精确椭圆|准确椭圆|严格椭圆", normalised):
+        return None
+
+    matches = list(re.finditer(_POINT, normalised))
+    if len(matches) != 3:
+        return None
+    apex_indices: list[int] = []
+    for index, match in enumerate(matches):
+        previous_end = matches[index - 1].end() if index else 0
+        before = normalised[previous_end:match.start()]
+        if any(label in before for label in _APEX_LABELS):
+            apex_indices.append(index)
+    if len(apex_indices) != 1:
+        return None
+    if not any(label in normalised for label in _ENDPOINT_LABELS):
+        return None
+    apex_index = apex_indices[0]
+    apex = points[apex_index]
+    ends = [points[index] for index in range(3) if index != apex_index]
+    left, right = ends[0], ends[1]
+
+    chord_x = right["x"] - left["x"]
+    chord_y = right["y"] - left["y"]
+    length = math.hypot(chord_x, chord_y)
+    if length <= 1e-9:
+        return None
+    cx = (left["x"] + right["x"]) / 2.0
+    cy = (left["y"] + right["y"]) / 2.0
+    dx = chord_x / 2.0
+    dy = chord_y / 2.0
+    a = math.hypot(dx, dy)
+    if a <= 1e-9:
+        return None
+    ux, uy = dx / a, dy / a
+    vx, vy = -uy, ux
+    b = (apex["x"] - cx) * vx + (apex["y"] - cy) * vy
+    if b < 0:
+        vx, vy, b = -vx, -vy, -b
+    if b <= 1e-9:
+        return None
+    # The labelled apex must describe a half-ellipse, not an arbitrary triangle
+    # apex: its projection onto the chord is the chord midpoint.
+    along = (apex["x"] - cx) * ux + (apex["y"] - cy) * uy
+    if abs(along) > max(1e-6, a * 1e-6):
+        return None
+
+    span = _half_ellipse_named_size(normalised, r"跨度|总跨度|弦长|宽度|总宽")
+    if span is not None and abs(span - 2.0 * a) > 0.0005:
+        return None
+    height = _half_ellipse_named_size(normalised, r"拱高|矢高|高度|总高")
+    if height is not None and abs(height - b) > 0.0005:
+        return None
+
+    approx_error_mm = _CUBIC_ELLIPSE_RELATIVE_ERROR * max(a, b) * 1000.0
+    user_tolerance_mm = _half_ellipse_user_tolerance_mm(normalised)
+    tolerance_mm = (
+        min(_HALF_ELLIPSE_SHAPE_TOLERANCE_MM, user_tolerance_mm)
+        if user_tolerance_mm is not None else _HALF_ELLIPSE_SHAPE_TOLERANCE_MM
+    )
+    # Error sources compose: a Bezier approximation that is within tolerance
+    # and a 1 mm sampling bound that is within tolerance can still exceed the
+    # user tolerance when added.  Use the conservative sum as the admission
+    # bound until a tighter certified overall bound is available.
+    total_error_mm = approx_error_mm + 1.0
+    if total_error_mm > tolerance_mm:
+        return None
+
+    open_contour = bool(_OPEN_CONTOUR.search(normalised))
+    closed_marker = bool(re.search(
+        r"闭合|封闭|底边|底部[^，。；;]{0,8}(?:直线|线段)|弦线[^，。；;]{0,8}(?:直线|闭合)",
+        normalised,
+    ))
+    closed = closed_marker and not open_contour
+    kappa = 4.0 / 3.0 * math.tan(math.pi / 8.0)
+
+    def world(x: float, y: float) -> dict[str, float]:
+        return {"x": cx + x * ux + y * vx, "y": cy + x * uy + y * vy}
+
+    left_point = world(-a, 0.0)
+    top_point = world(0.0, b)
+    right_point = world(a, 0.0)
+    segments = [
+        {"kind": "bezier", "control_points": [
+            left_point, world(-a, kappa * b), world(-kappa * a, b), top_point,
+        ]},
+        {"kind": "bezier", "control_points": [
+            top_point, world(kappa * a, b), world(a, kappa * b), right_point,
+        ]},
+    ]
+    if closed:
+        segments.append({"kind": "line", "start": right_point, "end": left_point})
+    return {
+        **base,
+        "op": "add_composite_path",
+        "semantic": semantic,
+        "segments": segments,
+        "closed": closed,
+        "continuity": "C0",
+        "max_sampling_error": 0.001,
+    }
+
+
 def _parse_clause(
     clause: str, index: int,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
@@ -4491,6 +4824,28 @@ def _parse_clause(
             "radius": _to_m(circle_reversed.group(1), circle_reversed.group(2)),
         }, [{"kind": "closed", "assertion_id": f"closed-{index}",
              "target_ref": base["output_ref"]}])
+
+    if "半椭圆" in clause:
+        points = [
+            _point(x, y, coordinate_scale) for x, y in re.findall(_POINT, clause)
+        ]
+        half_ellipse = _half_ellipse_from_chord_and_apex(
+            clause, points, base, semantic,
+        )
+        if half_ellipse is not None:
+            if half_ellipse.get("closed"):
+                assertions.append({
+                    "kind": "closed", "assertion_id": f"closed-{index}",
+                    "target_ref": base["output_ref"],
+                })
+            return half_ellipse, assertions
+        # The clause has already declared a half-ellipse.  Falling through to
+        # the generic polyline branch would connect the three supplied points
+        # into an ungrounded triangle merely because their role labels or
+        # dimensions did not satisfy the ellipse rule.  Return no rule plan so
+        # the caller can move to a legal curve path or ask for clarification;
+        # never reinterpret the same coordinates as a different primitive.
+        return None
 
     ellipse = re.search(
         rf"(?:椭圆).*?(?:中心|圆心)\s*{_POINT}.*?长半轴\s*({_NUMBER})\s*({_UNIT})"

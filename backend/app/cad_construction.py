@@ -1401,7 +1401,13 @@ def _sample_composite_path(step: AddCompositePathStep) -> list[ConstructionPoint
         if sampled and values:
             values = values[1:]
         sampled.extend(values)
-    if step.closed and len(sampled) > 1 and _point_distance(sampled[0], sampled[-1]) <= step.connection_tolerance:
+    if (step.closed and len(sampled) > 1
+            and _point_distance(sampled[0], sampled[-1])
+            <= step.connection_tolerance):
+        # The loop origin is already stored as the first vertex.  Drop only
+        # the duplicate terminal sample; the implicit closing edge spans one
+        # sampling interval and is handled by closure measurement.  Keeping
+        # the first vertex in place preserves segment-index reporting.
         sampled.pop()
     if len(sampled) < 2:
         raise ConstructionPlanError(
@@ -1591,7 +1597,7 @@ def _path_edges(
     points: list[ConstructionPoint], *, closed: bool,
 ) -> list[tuple[ConstructionPoint, ConstructionPoint]]:
     edges = list(zip(points, points[1:]))
-    if closed and len(points) > 2:
+    if closed and len(points) > 2 and points[-1] != points[0]:
         edges.append((points[-1], points[0]))
     return edges
 

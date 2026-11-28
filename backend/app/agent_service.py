@@ -132,6 +132,7 @@ from .cad_counterfactual_guard import (
 from .cad_edit_interpreter import parse_structured_cad_interpretation
 from .cad_construction_interpreter import (
     clarify_construction_request,
+    enrich_clarification,
     interpret_construction_request,
     parse_rule_construction_plan,
 )
@@ -7530,6 +7531,30 @@ class RobotAgentService:
             # → 不再重复追问确认，由统一构造计划入口返回明确失败。
             selected_id = self._project_id_from_route(route)
             selected = get_creative_project_store().get(selected_id) if selected_id else None
+            if (isinstance(clarification, dict)
+                    and interpretation.get("status") == "clarification_required"):
+                # Coverage belongs to the deterministic layer: a model may
+                # phrase the question well but omit a necessary fact (for
+                # example placement when only diameter was asked). Enriching
+                # never invents a value and never asks for control points.
+                source = (
+                    str(selected.get("original_prompt") or message)
+                    if isinstance(selected, dict) else message
+                )
+                if isinstance(selected, dict):
+                    requirements = selected.get("requirements")
+                    followups = (
+                        requirements.get("source_followups")
+                        if isinstance(requirements, dict) else None
+                    ) or selected.get("source_followups") or []
+                    sources = [source] + [
+                        str(item).strip() for item in followups
+                        if str(item or "").strip()
+                    ]
+                    if str(message or "").strip() and str(message).strip() not in sources:
+                        sources.append(str(message).strip())
+                    source = "\n".join(sources)
+                clarification = enrich_clarification(source, clarification)
             if (interpretation.get('model_required') and isinstance(selected,dict)
                     and not selected.get('missing_parameters')):
                 # The requirements are complete, so keep the project in the
@@ -12262,6 +12287,57 @@ class RobotAgentService:
     def _add_usage(left: dict[str, int], right: dict[str, int]) -> dict[str, int]:
         return {key: left[key] + right[key] for key in left}
 
+    @staticmethod
+    def _humanize_clarification_payload(message: str) -> dict[str, Any] | None:
+        """Turn a tool's raw JSON clarification into a user-facing question.
+
+        Some providers echo the parameterize/clarify tool payload verbatim.
+        A JSON object is machine data, not an answer; surfacing it both hides
+        the question and makes invented defaults look authoritative.
+        """
+        text = str(message or "").strip()
+        if not text.startswith("{"):
+            return None
+        try:
+            payload = json.loads(text)
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(payload, dict):
+            return None
+        # Only a genuine clarification envelope may be rewritten.  A business
+        # payload that happens to carry a ``questions`` field (quiz, survey,
+        # form) is not a CAD clarification and must pass through untouched.
+        status = str(payload.get("status") or "").lower()
+        is_clarification = (
+            status in {"clarification_required", "needs_clarification"}
+            or payload.get("clarification_required") is True
+            or isinstance(payload.get("missing"), list)
+        )
+        if not is_clarification:
+            return None
+        question = str(payload.get("next_question") or "").strip()
+        if not question:
+            questions = payload.get("questions")
+            if isinstance(questions, list):
+                question = "；".join(
+                    str(item).strip() for item in questions
+                    if str(item or "").strip()
+                )
+        if not question:
+            return None
+        missing = payload.get("missing")
+        question_key = str(payload.get("next_question_key") or "").strip()
+        if not question_key:
+            first_missing = str((missing or [""])[0] if isinstance(missing, list) and missing else "")
+            question_key = "shape" if "scope" in first_missing else "size"
+        return {
+            "question_key": question_key,
+            "question": question,
+            "suggested_prompt": question,
+            "recognized_size": not bool(missing),
+            "status": "clarification_required",
+        }
+
     def _result(
         self,
         message: str,
@@ -12270,6 +12346,7 @@ class RobotAgentService:
         *,
         tool_results: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
+        clarification = self._humanize_clarification_payload(message)
         result = {
             "ok": True,
             "configured": True,
@@ -12277,6 +12354,14 @@ class RobotAgentService:
             "usage": usage,
             "pending_action": pending_action,
         }
+        if clarification is not None:
+            result.update({
+                "ok": False,
+                "message": clarification["question"],
+                "clarification": clarification,
+                "suggested_prompt": clarification["suggested_prompt"],
+                "decision_source": "tool_clarification_payload",
+            })
         if tool_results:
             result["tool_results"] = tool_results
             previews = [

@@ -125,6 +125,12 @@ def test_invalid_interval_closure_and_unattainable_accuracy_fail(extra):
         execute_construction_plan(plan(**extra))
 
 
+def test_long_shallow_curve_uses_more_than_legacy_point_budget():
+    points, error = sample_curve("t", "0.001*t*t", -3000, 3000, .005)
+    assert len(points) > 2000
+    assert error <= .005
+
+
 def test_adaptive_result_matches_dense_independent_reference():
     points, _ = sample_curve("t*cos(t)/(3*pi)", "t*sin(t)/(3*pi)", 0, 6*math.pi, .001)
     for i in range(1001):

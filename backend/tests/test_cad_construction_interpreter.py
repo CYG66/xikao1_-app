@@ -824,7 +824,7 @@ def test_half_ellipse_open_curve_does_not_add_a_chord_or_closure_assertion() -> 
 def test_half_ellipse_requires_explicit_apex_identity() -> None:
     from app.cad_construction_interpreter import _parse_clause
 
-    ambiguous = "画一个半椭圆，经过(-3000,0)、(3000,0)、(0,2400)。"
+    ambiguous = "画一个半椭圆轮廓，经过(-3000,0)、(3000,0)、(0,2400)。"
     assert _parse_clause(ambiguous, 1) is None
 
 
@@ -832,7 +832,7 @@ def test_half_ellipse_rejects_span_conflicting_with_endpoint_coordinates() -> No
     from app.cad_construction_interpreter import _parse_clause
 
     conflicting = (
-        "画一个半椭圆，跨度5000毫米，两端在(-3000,0)和(3000,0)，"
+        "画一个半椭圆轮廓，跨度5000毫米，两端在(-3000,0)和(3000,0)，"
         "拱顶在(0,2400)。"
     )
     assert _parse_clause(conflicting, 1) is None
@@ -842,10 +842,42 @@ def test_half_ellipse_rejects_approximation_beyond_curve_tolerance() -> None:
     from app.cad_construction_interpreter import _parse_clause
 
     too_large = (
-        "画一个半椭圆，跨度200000毫米，两端在(-100000,0)和(100000,0)，"
+        "画一个半椭圆轮廓，跨度200000毫米，两端在(-100000,0)和(100000,0)，"
         "拱顶在(0,120000)。"
     )
     assert _parse_clause(too_large, 1) is None
+
+
+def test_half_ellipse_rule_rejection_never_becomes_a_polyline_triangle() -> None:
+    """The full parser, not only the private constructor, must block fallback."""
+    sources = [
+        "画一个半椭圆轮廓，经过(-3000,0)、(3000,0)、(0,2400)。",
+        (
+            "画一个半椭圆轮廓，跨度5000毫米，两端在(-3000,0)和(3000,0)，"
+            "拱顶在(0,2400)。"
+        ),
+        (
+            "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+            "拱顶在(0,2400)，形状误差不超过0.5毫米。"
+        ),
+    ]
+    for source in sources:
+        result = interpret_construction_request(source)
+        assert result["status"] != "ready", (source, result)
+        assert not result.get("plan"), (source, result)
+
+
+def test_half_ellipse_respects_a_stricter_user_accuracy_requirement() -> None:
+    accepted = (
+        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)，形状误差不超过5毫米。"
+    )
+    rejected = (
+        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)，形状误差不超过0.5毫米。"
+    )
+    assert interpret_construction_request(accepted)["status"] == "ready"
+    assert interpret_construction_request(rejected)["status"] != "ready"
 
 
 

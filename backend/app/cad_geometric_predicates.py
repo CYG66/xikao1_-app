@@ -35,13 +35,22 @@ def _point(item: Any) -> tuple[float, float] | None:
     return (x, y) if x is not None and y is not None else None
 
 
-def outline_points(geometry: dict[str, Any]) -> list[tuple[float, float]]:
-    """Return polyline vertices without an artificial duplicate endpoint."""
+def outline_points(
+    geometry: dict[str, Any], *, keep_terminal_duplicate: bool = False,
+) -> list[tuple[float, float]]:
+    """Return polyline vertices, optionally preserving the closing sample.
+
+    The terminal vertex is normally removed because it is a duplicate of the
+    first.  Closure measurement must retain it: otherwise a sampled smooth
+    curve looks like it ends one sampling interval short and its implicit
+    closing edge is misread as a straight chord.
+    """
     if not isinstance(geometry, dict) or geometry.get("type") != "polyline":
         return []
     vertices = geometry.get("vertices") or []
     points = [point for item in vertices if (point := _point(item)) is not None]
-    if len(points) > 1 and points[0] == points[-1]:
+    if (not keep_terminal_duplicate and len(points) > 1
+            and points[0] == points[-1]):
         points = points[:-1]
     return points
 
@@ -119,7 +128,7 @@ def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
                 "max_x": max(start[0], end[0]), "max_y": max(start[1], end[1]),
             },
         }
-    points = outline_points(geometry)
+    points = outline_points(geometry, keep_terminal_duplicate=True)
     if kind == "polyline" and len(points) >= 2:
         xs = [point[0] for point in points]
         ys = [point[1] for point in points]

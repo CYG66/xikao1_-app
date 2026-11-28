@@ -201,25 +201,24 @@ def bind_construction_coverage(
                 expected_circle_count, corner_placement,
             )
             continue
-        if len(candidates) != 1:
-            radial_role = _radial_role_kind(requirement)
-            if kind == "circle" and radial_role is not None:
-                # The source role word (外圆/内孔) chooses the object before any
-                # radius is measured.  The expected radius never participates
-                # in identity selection, so two circles with the same radius
-                # remain distinguishable.
-                radial_matches = [
-                    item for item in candidates
-                    if _object_matches_radial_role(item, radial_role)
-                ]
-                if len(radial_matches) == 1:
-                    candidates = radial_matches
-                else:
-                    _record_unbound(clause, "径向角色未能唯一绑定构造对象")
-                    continue
+        radial_role = _radial_role_kind(requirement) if kind == "circle" else None
+        if radial_role is not None:
+            # The source role word (外圆/内孔) chooses the object before any
+            # radius is measured.  This must run even when there is exactly one
+            # candidate: a sole inner hole cannot satisfy an outer-circle fact
+            # merely because its radius happens to match.
+            radial_matches = [
+                item for item in candidates
+                if _object_matches_radial_role(item, radial_role)
+            ]
+            if len(radial_matches) == 1:
+                candidates = radial_matches
             else:
-                _record_unbound(clause, "多个同类对象无法唯一绑定")
+                _record_unbound(clause, "径向角色未能唯一绑定构造对象")
                 continue
+        if len(candidates) != 1:
+            _record_unbound(clause, "多个同类对象无法唯一绑定")
+            continue
         obj = candidates[0]
         refs = [int(value) for value in (obj.get("geometry_refs") or []) if isinstance(value, int)]
         if not refs:
@@ -633,7 +632,7 @@ def _bind_outline_clause(
         _record_unverified(clause, "轮廓对象缺少可追溯的构造步骤")
         return
     geometry = selected[0]
-    points = outline_points(geometry)
+    points = outline_points(geometry, keep_terminal_duplicate=True)
     if len(points) < 3:
         _record_unverified(clause, "轮廓顶点不足，无法测量整体属性")
         return

@@ -45,7 +45,7 @@ def _teardrop_plan(segments):
             "op": "add_composite_path",
             "segments": segments,
             "closed": True,
-            "samples_per_curve": 32,
+            "samples_per_curve": 64,
             "connection_tolerance": 1e-06,
             "continuity": "C0",
             "tangent_tolerance_deg": 1.0,
@@ -140,7 +140,25 @@ def test_nonrectangular_structural_failure_repairs_through_production_entry(tmp_
         and record.get("repair_scope", {}).get("object_ids") == ["teardrop_outer"]
         for record in first_discrete
     )
+    first_widest = next(
+        record for record in first_residual.get("records", [])
+        if record.get("predicate") == "widest_point_at_mid_height"
+    )
+    assert first_widest["mandatory"] is True
+    assert first_widest["verification_status"] == "measured"
+    assert first_widest["passed"] is False
+    assert first_widest["measured"] == 2700.0
+    assert first_widest["expected"] == 1800.0
+
     assert attempts[1]["status"] == "ready", json.dumps(attempts[1], ensure_ascii=False)[:2000]
+    second_residual = attempts[1].get("residual_vector") or {}
+    second_failures = [
+        record for record in second_residual.get("records", [])
+        if record.get("mandatory") is True and record.get("passed") is False
+    ]
+    assert not second_failures, second_failures
+    assert result["variant"]["acceptance_summary"]["status"] == "passed"
+    assert result["variant"]["acceptance_summary"]["review_required"] is False
     assert recovery["repair_count"] == 1
     assert recovery["max_repairs"] == 2
     assert result["construction_commit"]["persisted_candidate_count"] == 1
@@ -148,3 +166,15 @@ def test_nonrectangular_structural_failure_repairs_through_production_entry(tmp_
     variants = reloaded.get("variants") or []
     assert len(variants) == 1
     assert len(variants[0].get("geometries") or []) == 1
+    vertices = variants[0]["geometries"][0]["vertices"]
+    widest = max(vertices, key=lambda point: abs(float(point["x"])))
+    assert abs(float(widest["x"])) == 1200.0
+    assert widest["y"] == 1800.0
+    bounds = {
+        "min_x": min(float(point["x"]) for point in vertices),
+        "max_x": max(float(point["x"]) for point in vertices),
+        "min_y": min(float(point["y"]) for point in vertices),
+        "max_y": max(float(point["y"]) for point in vertices),
+    }
+    assert bounds["max_x"] - bounds["min_x"] == 2400.0
+    assert bounds["max_y"] - bounds["min_y"] == 3600.0

@@ -89,7 +89,15 @@ def _arc_points(entity: dict[str, Any], samples: int = 96) -> list[tuple[float, 
     start = float(entity.get("start_deg", entity.get("start_angle", 0.0)))
     end = float(entity.get("end_deg", entity.get("end_angle", 360.0)))
     direction = str(entity.get("direction", "ccw"))
-    sweep = (end - start) % 360.0 if direction == "ccw" else -((start - end) % 360.0)
+    raw_sweep = end - start
+    if direction == "ccw":
+        sweep = raw_sweep % 360.0
+        if abs(raw_sweep) >= 360.0 - 1e-9:
+            sweep = 360.0
+    else:
+        sweep = -((-raw_sweep) % 360.0)
+        if abs(raw_sweep) >= 360.0 - 1e-9:
+            sweep = -360.0
     return [
         (
             center[0] + radius * math.cos(math.radians(start + sweep * index / samples)),
@@ -216,18 +224,32 @@ def measure_curve(
     actual_to_ideal = directed_hausdorff(actual_segments, ideal_segments)
     worst = max(ideal_to_actual, actual_to_ideal)
     tolerance = float(measurement.get("max_dev_mm", 25.0))
+    # Both directions are sampled.  This is an estimate of the segment-set
+    # Hausdorff distance, not a proof of the continuous-trace supremum.  Near
+    # the tolerance boundary, report an undetermined result instead of
+    # promoting a sampling accident to a pass.
+    margin = max(1e-9, tolerance * 0.01)
+    undetermined = bool(actual_segments) and (
+        tolerance - margin < worst < tolerance + margin
+    )
+    passed = bool(actual_segments) and worst <= tolerance - margin
     return {
         "check": measurement.get("id", "curve"),
         "type": "curve_deviation",
-        "passed": bool(actual_segments) and worst <= tolerance,
+        "passed": passed,
+        "status": "undetermined" if undetermined else ("passed" if passed else "failed"),
         "observed": worst,
         "expected": tolerance,
         "tolerance": tolerance,
+        "conservative_margin": margin,
+        "conclusive": not undetermined,
+        "measurement_kind": "finite_sample_segment_hausdorff_estimate",
         "note": (
             f"oracle={VERSION}; ideal_to_actual={ideal_to_actual:.6f}; "
             f"actual_to_ideal={actual_to_ideal:.6f}; "
             f"actual_segments={len(actual_segments)}; "
-            f"ideal_samples={ideal_samples}"
+            f"ideal_samples={ideal_samples}; "
+            "finite-sample estimate, not a continuous-trace error bound"
         ),
         "oracle_version": VERSION,
         "ideal_to_actual_mm": ideal_to_actual,
@@ -254,6 +276,7 @@ def evaluate_v2(
         if item.get("type") == "curve_deviation"
     }
     checks = []
+    seen: set[str] = set()
     for check in baseline.get("checks", []):
         measurement = measurements.get(str(check.get("check")))
         if measurement is None:
@@ -262,13 +285,28 @@ def evaluate_v2(
         corrected = measure_curve(geometry, measurement)
         corrected["frozen"] = check
         checks.append(corrected)
-    passed = all(item.get("passed") for item in checks)
+        seen.add(str(check.get("check")))
+    # A required curve measurement that the baseline omitted is not silently
+    # satisfied.  Missing evidence is a failed check, never an empty pass.
+    for measurement_id in sorted(set(measurements) - seen):
+        checks.append({
+            "check": measurement_id,
+            "type": "curve_deviation",
+            "passed": False,
+            "status": "failed",
+            "reason": "missing_required_measurement",
+            "observed": None,
+            "expected": measurements[measurement_id].get("max_dev_mm", 25.0),
+            "oracle_version": VERSION,
+        })
+    passed = bool(checks) and all(item.get("passed") is True for item in checks)
     return {
         "case_id": spec.get("case_id"),
         "passed": passed,
         "checks": checks,
-        "passed_count": sum(1 for item in checks if item.get("passed")),
+        "passed_count": sum(1 for item in checks if item.get("passed") is True),
         "check_count": len(checks),
+        "full_acceptance": bool(checks),
         "oracle_version": VERSION,
     }
 

@@ -394,6 +394,50 @@ def test_radial_identity_uses_logical_object_when_radii_are_equal() -> None:
     assert by_requirement["内孔半径480毫米"]["measurement"]["geometry_id"] == 2
 
 
+def test_single_wrong_radial_role_never_passes_on_equal_radius() -> None:
+    """A sole inner hole must not satisfy an outer-circle fact."""
+    from app.cad_requirement_binding import bind_construction_coverage
+
+    text = "外圆半径480毫米。"
+    geometries = [
+        {"id": 1, "type": "circle", "center": {"x": 0, "y": 0}, "radius": 480},
+    ]
+    logical_objects = [
+        {"object_id": "inner", "label": "法兰盘内孔", "geometry_refs": [1]},
+    ]
+    coverage = build_requirement_coverage_evidence(
+        text, _empty_acceptance(), geometries=geometries,
+        logical_objects=logical_objects,
+    )
+    bound = bind_construction_coverage(
+        coverage, logical_objects=logical_objects, geometries=geometries,
+        plan_steps=[{
+            "step_id": "inner-circle", "output_ref": "shape-1",
+            "op": "add_circle", "semantic": {"label": "法兰盘内孔"},
+        }],
+        symbol_table={"shape-1": [1]}, source_text=text,
+    )
+    clause = bound["clauses"][0]
+    assert clause["status"] != "verified", clause
+    assert clause["status"] == "unbound", clause
+    assert clause.get("unsupported_evidence"), clause
+
+    # Simulate the post-commit rebind path: a clause promoted by an earlier
+    # pass must be re-measured and cannot carry its verified status forward.
+    rebound_input = deepcopy(bound)
+    rebound_input["clauses"][0]["status"] = "verified"
+    rebound_input["clauses"][0]["reason"] = "上一轮通过"
+    rebound = bind_construction_coverage(
+        rebound_input, logical_objects=logical_objects, geometries=geometries,
+        plan_steps=[{
+            "step_id": "inner-circle", "output_ref": "shape-1",
+            "op": "add_circle", "semantic": {"label": "法兰盘内孔"},
+        }],
+        symbol_table={"shape-1": [1]}, source_text=text,
+    )
+    assert rebound["clauses"][0]["status"] != "verified"
+
+
 def test_dimension_annotation_is_checked_before_absence_is_verified() -> None:
     text = "只画一个圆，不要尺寸标注。"
     evidence = build_requirement_coverage_evidence(

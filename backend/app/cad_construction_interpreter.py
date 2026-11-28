@@ -4574,6 +4574,18 @@ _APEX_LABELS = ("拱顶", "顶点", "最高点", "顶端", "峰点")
 _ENDPOINT_LABELS = ("两端", "端点", "弦端", "底端", "弦线", "底边")
 
 
+def _half_ellipse_user_tolerance_mm(clause: str) -> float | None:
+    """Read an explicit curve accuracy requirement, if the source states one."""
+    match = re.search(
+        rf"(?:形状|曲线|近似|轮廓)?\s*(?:误差|偏差|精度)"
+        rf"[^0-9，。；;]{{0,8}}({_NUMBER})\s*({_UNIT})",
+        clause, re.IGNORECASE,
+    )
+    if not match:
+        return None
+    return _to_m(match.group(1), match.group(2)) * 1000.0
+
+
 def _half_ellipse_named_size(clause: str, names: str) -> float | None:
     match = re.search(
         rf"(?:{names})\s*(?:为|是|约|=|：|:)?\s*({_NUMBER})\s*({_UNIT})",
@@ -4660,7 +4672,15 @@ def _half_ellipse_from_chord_and_apex(
         return None
 
     approx_error_mm = _CUBIC_ELLIPSE_RELATIVE_ERROR * max(a, b) * 1000.0
-    if approx_error_mm > _HALF_ELLIPSE_SHAPE_TOLERANCE_MM:
+    user_tolerance_mm = _half_ellipse_user_tolerance_mm(normalised)
+    tolerance_mm = (
+        min(_HALF_ELLIPSE_SHAPE_TOLERANCE_MM, user_tolerance_mm)
+        if user_tolerance_mm is not None else _HALF_ELLIPSE_SHAPE_TOLERANCE_MM
+    )
+    # The Bezier approximation and the persisted polyline sampling are two
+    # independent error sources.  A tolerance below the 1 mm sampling bound
+    # cannot be met by this representation even if the Bezier itself is exact.
+    if approx_error_mm > tolerance_mm or 1.0 > tolerance_mm:
         return None
 
     open_contour = bool(_OPEN_CONTOUR.search(normalised))
@@ -4817,6 +4837,13 @@ def _parse_clause(
                     "target_ref": base["output_ref"],
                 })
             return half_ellipse, assertions
+        # The clause has already declared a half-ellipse.  Falling through to
+        # the generic polyline branch would connect the three supplied points
+        # into an ungrounded triangle merely because their role labels or
+        # dimensions did not satisfy the ellipse rule.  Return no rule plan so
+        # the caller can move to a legal curve path or ask for clarification;
+        # never reinterpret the same coordinates as a different primitive.
+        return None
 
     ellipse = re.search(
         rf"(?:椭圆).*?(?:中心|圆心)\s*{_POINT}.*?长半轴\s*({_NUMBER})\s*({_UNIT})"

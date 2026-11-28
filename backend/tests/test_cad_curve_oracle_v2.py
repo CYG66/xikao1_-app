@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-from cad_curve_oracle_v2 import VERSION, measure_curve
+from cad_curve_oracle_v2 import VERSION, entity_segments, evaluate_v2, measure_curve
 
 
 TOLERANCE_MM = 25.0
@@ -76,3 +76,46 @@ def test_wrong_closing_boundary_fails_from_the_actual_side():
     result = measure_curve(_polyline(points), _measurement(), ideal_samples=600)
     assert result["passed"] is False, result
     assert result["actual_to_ideal_mm"] > 100.0
+
+
+def test_full_circle_keeps_a_360_degree_sweep():
+    segments = entity_segments({
+        "type": "circle", "center": {"x": 0.0, "y": 0.0}, "radius": 100.0,
+    })
+    assert len(segments) == 144
+    points = {segment[0] for segment in segments}
+    assert len(points) > 100
+    assert all(abs(math.hypot(x, y) - 100.0) < 1e-6 for x, y in points)
+
+
+def test_empty_acceptance_never_passes_and_missing_measurement_fails():
+    geometry = _polyline(_half_ellipse_points())
+    spec = {"case_id": "empty", "measurement_method": {"measurements": [_measurement()]}}
+    empty = evaluate_v2(spec, geometry, lambda _spec, _geometry: {"checks": []})
+    assert empty["passed"] is False
+    assert empty["check_count"] == 1
+    assert empty["checks"][0]["reason"] == "missing_required_measurement"
+
+    no_checks = evaluate_v2(
+        {"case_id": "empty", "measurement_method": {"measurements": []}},
+        geometry,
+        lambda _spec, _geometry: {"checks": []},
+    )
+    assert no_checks["passed"] is False
+    assert no_checks["full_acceptance"] is False
+
+
+def test_near_boundary_result_is_conservatively_undetermined():
+    points = [
+        (
+            3000.0 * math.cos(math.pi - math.pi * index / 2000),
+            2400.0 * math.sin(math.pi - math.pi * index / 2000) + 24.8,
+        )
+        for index in range(2001)
+    ]
+    result = measure_curve(_polyline(points), _measurement(), ideal_samples=3000)
+    assert result["measurement_kind"] == "finite_sample_segment_hausdorff_estimate"
+    assert 24.75 < result["observed"] < 25.25
+    assert result["passed"] is False
+    assert result["status"] == "undetermined"
+    assert result["conclusive"] is False

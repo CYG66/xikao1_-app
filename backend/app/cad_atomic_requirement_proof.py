@@ -570,7 +570,7 @@ def _select(requirement: str, inventory: list[dict[str, Any]], *,
 
     if re.search(
             r"跨度|振幅|周期|平滑|不闭合|闭合|壁厚|中心|左下角|宽度|高度|包围盒|"
-            r"半径|圆心|开始|从|到|端点|单位|臂|总宽|总高|外框|宽|高|对称",
+            r"半径|圆心|开始|从|到|端点|单位|臂|总宽|总高|外框|宽|高|左右对称",
             requirement):
         # A property clause may omit the object noun.  It is still bindable only
         # when one measured kind is unique; multiple kinds remain ambiguous.

@@ -34,29 +34,122 @@ def recovery_category(result):
     return 'model_plan_invalid'
 
 
+def _residual_counts(result):
+    residual = result.get('residual_vector')
+    if not isinstance(residual, dict):
+        return 0, 0
+    return (int(residual.get('failing_numeric_count') or 0),
+            int(residual.get('failing_discrete_count') or 0))
+
+
+def _has_repairable_residual(result):
+    """Measured numeric *or* discrete residuals with a concrete repair scope.
+
+    A closed contour can fail an independent discrete check (wrong curve type,
+    missing part, object-count/topology mismatch) without producing a numeric
+    residual.  Those failures are still source-measured and carry a
+    ``repair_scope``; excluding them made P3 classify the result as "no
+    failure" and silently stop.  Unverifiable records are deliberately not
+    repairable because there is no measured defect to correct.
+    """
+    residual = result.get('residual_vector')
+    if not isinstance(residual, dict):
+        return False
+    if not residual.get('repair_targets'):
+        return False
+    numeric, discrete = _residual_counts(result)
+    return numeric > 0 or discrete > 0
+
+
+_STRUCTURAL_DISCRETE_AXES = {
+    "drop_outline", "curve_type", "object_count", "entity_count", "topology",
+    "part_count", "arc_sweep", "radial_gap", "closure", "continuity",
+}
+
+
+def _structural_discrete_failures(result):
+    """Count discrete failures that describe a repairable structure defect.
+
+    Generic ``mandatory_fact_coverage`` records are deliberately excluded: the
+    commit pass can bind those to a logical object without changing geometry.
+    Structural axes (missing outline, wrong curve type, object count, topology)
+    cannot be resolved by rebinding alone and are safe to admit to P3.
+    """
+    residual = result.get('residual_vector')
+    records = residual.get('records') if isinstance(residual, dict) else None
+    if not isinstance(records, list):
+        return 0
+    count = 0
+    for record in records:
+        if not isinstance(record, dict) or record.get('passed') is True:
+            continue
+        if record.get('residual_type') != 'discrete':
+            continue
+        if record.get('verification_status') != 'measured' or record.get('mandatory') is not True:
+            continue
+        axis = str(record.get('predicate_axis') or '')
+        scope = record.get('repair_scope') or {}
+        if axis in _STRUCTURAL_DISCRETE_AXES and scope.get('strategy') not in {None, '', 'diagnose_or_clarify'}:
+            count += 1
+    return count
+
+
 def should_repair(result):
     """Whether an executed result has a repairable, source-measured failure.
 
     A ``ready`` trial can still fail independent acceptance without being a
-    construction error (for example a measured closure gap).  Such a result is
-    repairable only when the residual vector carries a failing numeric residual
-    with an existing repair scope.  Missing parameters, unverifiable claims and
-    transport/persistence errors never enter this gate.
+    construction error (for example a measured closure gap or a wrong curve
+    type).  Numeric residuals are repairable on their own.  A discrete-only
+    residual is repairable only when an explicit acceptance summary already
+    reports a non-passed state: trial residuals alone are not enough, because
+    the commit pass may bind them successfully without changing geometry.
+    Missing parameters, unverifiable claims and transport/persistence errors
+    never enter this gate.
     """
     if not bool(result.get('provider_attempted')):
         return False
-    residual = result.get('residual_vector')
-    numeric_failure = bool(
-        isinstance(residual, dict)
-        and int(residual.get('failing_numeric_count') or 0) > 0
-        and bool(residual.get('repair_targets'))
-    )
     if result.get('status') == 'ready':
-        acceptance = result.get('acceptance_summary') or {}
-        return numeric_failure and acceptance.get('status') != 'passed'
+        acceptance = result.get('acceptance_summary')
+        if not isinstance(acceptance, dict) or acceptance.get('status') == 'passed':
+            return False
+        numeric, discrete = _residual_counts(result)
+        if numeric > 0:
+            return _has_repairable_residual(result)
+        return (discrete > 0
+                and _structural_discrete_failures(result) > 0
+                and str(acceptance.get('status') or '') in
+                {'failed', 'partial', 'review_required'}
+                and _has_repairable_residual(result))
     return (result.get('status') == 'invalid'
             and recovery_category(result) in
             {'model_plan_invalid', 'constraint_conflict', 'sampling_budget'})
+
+
+def _residual_progress(previous, current):
+    """True when the measured residual vector improved, even if error text did not.
+
+    The repair gate must not require a vendor/model-authored error string to
+    change: a real reduction in failing records or normalized residual is
+    stronger evidence of progress than a coarse signature.  A plan change is
+    still required by the caller, so replaying the same plan cannot pass.
+    """
+    before = previous.get('residual_vector')
+    after = current.get('residual_vector')
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return False
+    before_failures = (
+        int(before.get('failing_numeric_count') or 0)
+        + int(before.get('failing_discrete_count') or 0)
+    )
+    after_failures = (
+        int(after.get('failing_numeric_count') or 0)
+        + int(after.get('failing_discrete_count') or 0)
+    )
+    if after_failures < before_failures:
+        return True
+    before_score = float(before.get('max_normalized_residual') or 0.0)
+    after_score = float(after.get('max_normalized_residual') or 0.0)
+    return after_score + 1e-9 < before_score
 
 
 def bounded_repair_available(attempts, max_repairs=2):
@@ -65,6 +158,8 @@ def bounded_repair_available(attempts, max_repairs=2):
     A compound plan can expose failures sequentially: repairing component A may
     allow independent acceptance to reach component B.  Repeating the same
     failure or returning the same plan is model oscillation, not progress.
+    A changed plan that measurably reduced the residual vector is progress even
+    when the vendor error text is unchanged.
     """
     repairs=max(0,len(attempts)-1)
     if repairs>=max_repairs:
@@ -85,7 +180,9 @@ def bounded_repair_available(attempts, max_repairs=2):
                 json.dumps(error.get('details'),sort_keys=True,ensure_ascii=False,default=str))
     before=previous.get('plan') or previous.get('rejected_plan')
     after=current.get('plan') or current.get('rejected_plan')
-    return signature(previous)!=signature(current) and before!=after
+    return (before != after
+            and (signature(previous) != signature(current)
+                 or _residual_progress(previous, current)))
 
 
 def confidence_only_repair(before,after):

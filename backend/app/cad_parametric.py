@@ -95,11 +95,14 @@ def construction_expression_errors(plan):
     return errors
 
 
-def sample_curve(x_source, y_source, start, end, tolerance, max_points=500):
+def sample_curve(x_source, y_source, start, end, tolerance, max_points=8192):
     """Quarter-point chord checks with a fixed initial grid and bounded work.
 
     Error is an observed estimate, not a proof for arbitrary analytic functions.
     Unresolved intervals fail closed instead of silently reducing accuracy.
+    The point budget covers long, shallow analytic curves whose chord error is
+    only visible after several halvings; it is still a hard bound, never a
+    silent tolerance relaxation.
     """
     x, y = expression(x_source), expression(y_source)
     def point(t):
@@ -113,7 +116,7 @@ def sample_curve(x_source, y_source, start, end, tolerance, max_points=500):
     def split(a, b, pa, pb, depth=0):
         nonlocal worst, evaluations
         evaluations += 5
-        if evaluations > 16000 or depth > 16 or len(points) >= max_points:
+        if evaluations > 131072 or depth > 16 or len(points) >= max_points:
             raise ParametricError("曲线在采样预算内无法达到误差要求")
         errors = []
         # Include nonuniform probes so integer-period oscillations cannot

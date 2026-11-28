@@ -663,6 +663,21 @@ def _path_claim_matches_fact(claim, fact):
     return claim.get("value_mm") if _near_mm(claim.get("value_mm"), fact.get("value_mm")) else None
 
 
+def _radial_claim_matches_fact(claim, fact):
+    """Match a measured radius claim to an unresolved contract radius fact."""
+    if claim.get("status") != "verified" or claim.get("role") != "measured_radius":
+        return None
+    if fact.get("field") not in {"radius", "diameter"}:
+        return None
+    expected = fact.get("value_mm")
+    measured = (claim.get("measurement") or {}).get("measured_mm")
+    if expected is None or measured is None:
+        return None
+    if fact.get("field") == "diameter":
+        expected = float(expected) / 2.0
+    return measured if _near_mm(measured, expected) else None
+
+
 def _checks_all_passed(report):
     checks = report.get("checks") if isinstance(report, dict) else None
     if not isinstance(checks, list) or not checks:
@@ -853,6 +868,132 @@ def _path_claims(report, segments):
     return claims
 
 
+def _radial_claims(geometries, segments):
+    """Bind an explicit radius clause to a measured circle.
+
+    This is measurement, not recognition: the radius and its unit must appear
+    in the source clause.  ``外圆``/``内孔`` add only an ordering constraint
+    (largest / smaller-than-largest), so a coincidental equal radius cannot
+    satisfy the wrong role.
+    """
+    if not geometries:
+        return []
+    circles = []
+    for geometry in geometries:
+        if not isinstance(geometry, dict):
+            continue
+        if geometry.get("selected") is False or geometry.get("role") in {
+                "annotation", "reference", "ignored"}:
+            continue
+        if geometry.get("type") != "circle":
+            continue
+        try:
+            radius = float(geometry.get("radius"))
+        except (TypeError, ValueError):
+            continue
+        circles.append((radius, geometry.get("id")))
+    if not circles:
+        return []
+    largest = max(radius for radius, _ in circles)
+    claims = []
+    for segment in segments:
+        text = segment["text"]
+        if not re.search(r"半径", text):
+            continue
+        # A clause that also states the centre already has a complete circle
+        # binding path; adding a radius-only claim would hide the point fact.
+        if re.search(r"[（(]\s*[-+]?\d", text) or re.search(r"圆心|中心在|中心位于", text):
+            continue
+        match = re.search(
+            r"半径\s*(?:为|是|=|：|:)?\s*([-+]?\d+(?:\.\d+)?)\s*"
+            r"(毫米|mm|厘米|cm|米|m)(?![a-zA-Z])",
+            text, re.I,
+        )
+        if not match:
+            continue
+        factor = {"毫米": 1.0, "mm": 1.0, "厘米": 10.0, "cm": 10.0,
+                  "米": 1000.0, "m": 1000.0}[match.group(2).lower()]
+        expected = float(match.group(1)) * factor
+        candidates = [(radius, gid) for radius, gid in circles
+                      if abs(radius - expected) <= 0.5]
+        if "外圆" in text:
+            candidates = [(radius, gid) for radius, gid in candidates
+                          if abs(radius - largest) <= 0.5]
+        elif "内孔" in text or "内圆" in text:
+            candidates = [(radius, gid) for radius, gid in candidates
+                          if radius < largest - 0.5]
+        if not candidates:
+            continue
+        claims.append({
+            "requirement": text,
+            "source_evidence": match.group(0).strip(),
+            "source_index": segment["source_index"],
+            "role": "measured_radius",
+            "verifier": "source_radial_measurement",
+            "status": "verified",
+            "measurement": {
+                "expected_mm": expected,
+                "measured_mm": candidates[0][0],
+                "geometry_id": candidates[0][1],
+                "candidate_count": len(candidates),
+            },
+        })
+    return claims
+
+
+def _absence_claims(geometries, segments):
+    """Prove negative clauses from visible geometry, never from model text.
+
+    Only recognized absence categories are considered.  ``其它图形`` requires
+    an explicit exclusive-scope marker in the same clause plus one visible
+    entity; otherwise silence is not proof.
+    """
+    if not geometries:
+        return []
+    visible = [g for g in geometries
+               if isinstance(g, dict) and g.get("selected") is not False
+               and g.get("role") not in {"annotation", "reference", "ignored"}]
+    line_like = [g for g in visible
+                 if g.get("type") in {"line", "centerline", "axis"}
+                 or g.get("role") in {"centerline", "axis"}]
+    annotation_like = [g for g in visible
+                       if g.get("type") in {"text", "dimension", "annotation"}
+                       or g.get("role") in {"annotation", "dimension"}]
+    claims = []
+    full_text = "".join(segment["text"] for segment in segments)
+    exclusive_scope = bool(re.search(r"只要|只需|仅要|仅需|只画|仅画", full_text))
+    for segment in segments:
+        text = segment["text"]
+        if not re.search(r"不要|不需要|不得|无需|不加|不含|没有", text):
+            continue
+        categories = []
+        if re.search(r"中心线|十字线|轴线", text):
+            categories.append(("centerline", line_like))
+        if re.search(r"尺寸标注|标注|尺寸线", text):
+            categories.append(("dimension", annotation_like))
+        if re.search(r"其它图形|其他图形|多余图形|装饰|文字|标题", text):
+            if not exclusive_scope or len(visible) != 1:
+                continue
+            categories.append(("extra_geometry", visible[1:]))
+        for name, forbidden in categories:
+            if forbidden:
+                continue
+            claims.append({
+                "requirement": text,
+                "source_evidence": text,
+                "source_index": segment["source_index"],
+                "role": "absence_" + name,
+                "verifier": "source_absence_measurement",
+                "status": "verified",
+                "measurement": {
+                    "visible_entity_count": len(visible),
+                    "visible_types": sorted({str(g.get("type")) for g in visible}),
+                    "forbidden_count": 0,
+                },
+            })
+    return claims
+
+
 def _scope_claims(source_acceptance, segments):
     evidence = source_acceptance.get("scope_evidence") or {}
     if evidence.get("state") != "complete":
@@ -1033,7 +1174,7 @@ def _final_claims(report, segments, contract):
     return claims
 
 
-def build_requirement_coverage_evidence(text, source_acceptance):
+def build_requirement_coverage_evidence(text, source_acceptance, geometries=None):
     """Build the source-clause to verifier/measurement coverage ledger."""
     from .cad_requirement_contract import requirement_contract
 
@@ -1079,8 +1220,10 @@ def build_requirement_coverage_evidence(text, source_acceptance):
     final_claims = _final_claims(
         source_acceptance.get("final_source_acceptance") or {}, segments, contract,
     )
+    radial_claims = _radial_claims(geometries, segments)
+    absence_claims = _absence_claims(geometries, segments)
     claims = (semantic_claims + path_claims + scope_claims + generic_claims
-              + top_level_claims + final_claims)
+              + top_level_claims + final_claims + radial_claims + absence_claims)
 
     final_report = source_acceptance.get("final_source_acceptance") or {}
     final_checks = final_report.get("checks") or []
@@ -1162,6 +1305,29 @@ def build_requirement_coverage_evidence(text, source_acceptance):
                         },
                     })
                 else:
+                    radial = next(
+                        (claim for claim in applicable_claims
+                         if _radial_claim_matches_fact(claim, fact) is not None),
+                        None,
+                    )
+                    if radial:
+                        supported = True
+                        consumed_claims.add(id(radial))
+                        measured_mm = _radial_claim_matches_fact(radial, fact)
+                        evidence_items.append({
+                            "requirement_id": fact_id,
+                            "verifier": "source_radial_measurement",
+                            "status": "verified",
+                            "measurement": {
+                                "field": fact.get("field"),
+                                "actual_mm": measured_mm,
+                                "expected_mm": fact.get("value_mm"),
+                                "source_evidence": fact.get("evidence"),
+                                "geometry_id": (radial.get("measurement") or {}).get("geometry_id"),
+                                "authority": "backend_measured_geometry",
+                            },
+                        })
+                        continue
                     unresolved.append({
                         "requirement_id": fact_id,
                         "field": fact.get("field"),

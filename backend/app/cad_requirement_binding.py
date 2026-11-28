@@ -633,7 +633,8 @@ def _bind_outline_clause(
         return
     geometry = selected[0]
     points = outline_points(geometry, keep_terminal_duplicate=True)
-    if len(points) < 3:
+    canonical_points = outline_points(geometry)
+    if len(canonical_points) < 3:
         _record_unverified(clause, "轮廓顶点不足，无法测量整体属性")
         return
     if re.search(r"矩形", requirement):
@@ -681,7 +682,7 @@ def _bind_outline_clause(
             return
         axis_x, axis_source = axis
         symmetry = mirror_symmetry(
-            points, axis_x, float(tolerance_mm), axis_source=axis_source,
+            canonical_points, axis_x, float(tolerance_mm), axis_source=axis_source,
             closed=geometry.get("closed") is True,
         )
         checks.append({"predicate": "mirror_symmetry", **symmetry})
@@ -690,16 +691,27 @@ def _bind_outline_clause(
                              "reason": "轮廓线段集合与镜像不重合",
                              "measurement": symmetry})
     if wants_closure or wants_smooth:
+        cusp_source = None
+        cusp_limit = 0
+        cusp_points = None
+        if heart_verified:
+            cusp_source = "heart_features"
+            cusp_limit = 2
+            cusp_points = heart_cusp_points(geometry)
+        elif "底部尖点" in requirement and canonical_points:
+            # The source names its single corner; do not penalise that
+            # declared cusp as an unexpected smoothness break.
+            cusp_source = "source:bottom_tip"
+            cusp_limit = 1
+            cusp_points = [min(canonical_points, key=lambda point: point[1])]
         closure = closure_measure(
             points,
             closed=geometry.get("closed") is True,
             tolerance_mm=float(tolerance_mm),
             require_smooth=wants_smooth,
-            allowed_cusp_source=("heart_features" if heart_verified else None),
-            allowed_cusp_limit=(2 if heart_verified else 0),
-            allowed_cusp_points=(
-                heart_cusp_points(geometry) if heart_verified else None
-            ),
+            allowed_cusp_source=cusp_source,
+            allowed_cusp_limit=cusp_limit,
+            allowed_cusp_points=cusp_points,
             smooth_closure_gap=wants_smooth,
         )
         checks.append({"predicate": "closure", **closure})
@@ -713,7 +725,8 @@ def _bind_outline_clause(
     measurement: dict[str, Any] = {
         "kind": "outline",
         "geometry_id": geometry.get("id"),
-        "vertex_count": len(points),
+        "vertex_count": len(canonical_points),
+        "recorded_vertex_count": len(points),
         "closed": geometry.get("closed") is True,
         "bounds": bounds,
         "width_mm": width_mm,

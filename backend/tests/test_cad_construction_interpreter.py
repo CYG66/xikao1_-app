@@ -880,6 +880,20 @@ def test_half_ellipse_respects_a_stricter_user_accuracy_requirement() -> None:
     assert interpret_construction_request(rejected)["status"] != "ready"
 
 
+def test_half_ellipse_uses_combined_approximation_and_sampling_budget() -> None:
+    """Each source can pass alone while their sum exceeds the user tolerance."""
+    rejected = (
+        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)，形状误差不超过1.5毫米。"
+    )
+    accepted = (
+        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)，形状误差不超过1.9毫米。"
+    )
+    assert interpret_construction_request(rejected)["status"] != "ready"
+    assert interpret_construction_request(accepted)["status"] == "ready"
+
+
 
     text = (
         "画一条线段从(0,0)到(5,3)；"

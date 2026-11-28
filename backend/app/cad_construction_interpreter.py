@@ -4677,10 +4677,12 @@ def _half_ellipse_from_chord_and_apex(
         min(_HALF_ELLIPSE_SHAPE_TOLERANCE_MM, user_tolerance_mm)
         if user_tolerance_mm is not None else _HALF_ELLIPSE_SHAPE_TOLERANCE_MM
     )
-    # The Bezier approximation and the persisted polyline sampling are two
-    # independent error sources.  A tolerance below the 1 mm sampling bound
-    # cannot be met by this representation even if the Bezier itself is exact.
-    if approx_error_mm > tolerance_mm or 1.0 > tolerance_mm:
+    # Error sources compose: a Bezier approximation that is within tolerance
+    # and a 1 mm sampling bound that is within tolerance can still exceed the
+    # user tolerance when added.  Use the conservative sum as the admission
+    # bound until a tighter certified overall bound is available.
+    total_error_mm = approx_error_mm + 1.0
+    if total_error_mm > tolerance_mm:
         return None
 
     open_contour = bool(_OPEN_CONTOUR.search(normalised))

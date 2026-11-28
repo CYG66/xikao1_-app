@@ -105,6 +105,26 @@ def test_empty_acceptance_never_passes_and_missing_measurement_fails():
     assert no_checks["full_acceptance"] is False
 
 
+def test_missing_non_curve_measurement_fails_acceptance():
+    """A curve check cannot mask a missing required dimension measurement."""
+    geometry = _polyline(_half_ellipse_points())
+    spec = {
+        "case_id": "missing-dimension",
+        "measurement_method": {"measurements": [
+            {"id": "overall_width", "type": "dimension", "max_dev_mm": 20.0},
+        ]},
+    }
+    result = evaluate_v2(
+        spec, geometry,
+        lambda _spec, _geometry: {"checks": [{"check": "curve", "passed": True}]},
+    )
+    assert result["passed"] is False
+    assert result["full_acceptance"] is False
+    assert result["missing_measurement_ids"] == ["overall_width"]
+    assert result["checks"][-1]["reason"] == "missing_required_measurement"
+    assert result["checks"][-1]["type"] == "dimension"
+
+
 def test_near_boundary_result_is_conservatively_undetermined():
     points = [
         (

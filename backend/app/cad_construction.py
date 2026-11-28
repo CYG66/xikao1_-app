@@ -1401,11 +1401,14 @@ def _sample_composite_path(step: AddCompositePathStep) -> list[ConstructionPoint
         if sampled and values:
             values = values[1:]
         sampled.extend(values)
-    if step.closed and len(sampled) > 1 and _point_distance(sampled[0], sampled[-1]) <= step.connection_tolerance:
-        # Keep an exact terminal sample for a closed smooth path.  Dropping it
-        # leaves the last vertex one sampling interval from the start, which a
-        # smooth-closure acceptance correctly reads as a straight chord.
-        sampled[-1] = sampled[0]
+    if (step.closed and len(sampled) > 1
+            and _point_distance(sampled[0], sampled[-1])
+            <= step.connection_tolerance):
+        # The loop origin is already stored as the first vertex.  Drop only
+        # the duplicate terminal sample; the implicit closing edge spans one
+        # sampling interval and is handled by closure measurement.  Keeping
+        # the first vertex in place preserves segment-index reporting.
+        sampled.pop()
     if len(sampled) < 2:
         raise ConstructionPlanError(
             "empty_step_result", "复合路径没有生成足够的采样点", step_id=step.step_id,

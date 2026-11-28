@@ -270,43 +270,55 @@ def evaluate_v2(
     every non-curve check is byte-for-byte the frozen measurement.
     """
     baseline = baseline_evaluate(spec, geometry)
-    measurements = {
+    required_measurements = {
         str(item.get("id")): item
         for item in spec.get("measurement_method", {}).get("measurements", [])
+        if item.get("id")
+    }
+    measurements = {
+        measurement_id: item
+        for measurement_id, item in required_measurements.items()
         if item.get("type") == "curve_deviation"
     }
     checks = []
     seen: set[str] = set()
     for check in baseline.get("checks", []):
-        measurement = measurements.get(str(check.get("check")))
+        check_id = str(check.get("check"))
+        seen.add(check_id)
+        measurement = measurements.get(check_id)
         if measurement is None:
             checks.append(check)
             continue
         corrected = measure_curve(geometry, measurement)
         corrected["frozen"] = check
         checks.append(corrected)
-        seen.add(str(check.get("check")))
-    # A required curve measurement that the baseline omitted is not silently
-    # satisfied.  Missing evidence is a failed check, never an empty pass.
-    for measurement_id in sorted(set(measurements) - seen):
+    # Every required measurement, not only curve deviations, must appear in
+    # the frozen report.  A missing dimension or topology check is failed
+    # evidence, never silently satisfied by the remaining checks.
+    missing_measurements = sorted(set(required_measurements) - seen)
+    for measurement_id in missing_measurements:
+        measurement = required_measurements[measurement_id]
         checks.append({
             "check": measurement_id,
-            "type": "curve_deviation",
+            "type": measurement.get("type"),
             "passed": False,
             "status": "failed",
             "reason": "missing_required_measurement",
             "observed": None,
-            "expected": measurements[measurement_id].get("max_dev_mm", 25.0),
+            "expected": measurement.get("max_dev_mm"),
             "oracle_version": VERSION,
         })
-    passed = bool(checks) and all(item.get("passed") is True for item in checks)
+    passed = bool(checks) and not missing_measurements and all(
+        item.get("passed") is True for item in checks
+    )
     return {
         "case_id": spec.get("case_id"),
         "passed": passed,
         "checks": checks,
         "passed_count": sum(1 for item in checks if item.get("passed") is True),
         "check_count": len(checks),
-        "full_acceptance": bool(checks),
+        "missing_measurement_ids": missing_measurements,
+        "full_acceptance": bool(checks) and not missing_measurements,
         "oracle_version": VERSION,
     }
 

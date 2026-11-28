@@ -61,19 +61,22 @@ def _has_repairable_residual(result):
     return numeric > 0 or discrete > 0
 
 
-_STRUCTURAL_DISCRETE_AXES = {
-    "drop_outline", "curve_type", "object_count", "entity_count", "topology",
-    "part_count", "arc_sweep", "radial_gap", "closure", "continuity",
+_STRUCTURAL_DISCRETE_PREDICATES = {
+    "curve_type", "object_count", "entity_count", "topology",
+    "part_count", "arc_sweep", "radial_gap", "closure", "closure_gap",
+    "continuity", "object_identity", "object_id_uniqueness",
 }
 
 
 def _structural_discrete_failures(result):
-    """Count discrete failures that describe a repairable structure defect.
+    """Count measured discrete failures that carry a concrete repair target.
 
-    Generic ``mandatory_fact_coverage`` records are deliberately excluded: the
-    commit pass can bind those to a logical object without changing geometry.
-    Structural axes (missing outline, wrong curve type, object count, topology)
-    cannot be resolved by rebinding alone and are safe to admit to P3.
+    ``predicate_axis`` is an object/measurement scope (for example ``1,2,3`` or
+    an output ref), never the failure category.  The category is
+    ``residual_type``; the checked fact is ``predicate``.  A record is admitted
+    only when a real verifier marked it measured, failed and mandatory, and the
+    existing repair scope names an object, geometry or plan step.  No synthetic
+    combination of fields can replace this evidence.
     """
     residual = result.get('residual_vector')
     records = residual.get('records') if isinstance(residual, dict) else None
@@ -83,14 +86,30 @@ def _structural_discrete_failures(result):
     for record in records:
         if not isinstance(record, dict) or record.get('passed') is True:
             continue
-        if record.get('residual_type') != 'discrete':
+        if record.get('residual_type') not in {'discrete', 'topology'}:
             continue
         if record.get('verification_status') != 'measured' or record.get('mandatory') is not True:
             continue
-        axis = str(record.get('predicate_axis') or '')
         scope = record.get('repair_scope') or {}
-        if axis in _STRUCTURAL_DISCRETE_AXES and scope.get('strategy') not in {None, '', 'diagnose_or_clarify'}:
-            count += 1
+        strategy = scope.get('strategy')
+        if strategy in {None, '', 'diagnose_or_clarify'}:
+            continue
+        targets = (
+            list(scope.get('object_ids') or [])
+            + list(scope.get('geometry_ids') or [])
+            + list(scope.get('plan_step_ids') or [])
+        )
+        if not targets:
+            continue
+        predicate = str(record.get('predicate') or '')
+        # A generic source predicate is admissible only when it is a genuine
+        # measured failure with a concrete target.  Otherwise the structural
+        # predicates above keep the gate narrow.
+        if predicate and predicate not in _STRUCTURAL_DISCRETE_PREDICATES and predicate not in {
+            'source_requirement', 'mandatory_fact_coverage',
+        }:
+            continue
+        count += 1
     return count
 
 
@@ -126,30 +145,16 @@ def should_repair(result):
 
 
 def _residual_progress(previous, current):
-    """True when the measured residual vector improved, even if error text did not.
+    """Reuse the project's single residual-progress judgement.
 
-    The repair gate must not require a vendor/model-authored error string to
-    change: a real reduction in failing records or normalized residual is
-    stronger evidence of progress than a coarse signature.  A plan change is
-    still required by the caller, so replaying the same plan cannot pass.
+    Comparing only failure counts and the maximum residual would accept a
+    failure that disappeared with its fact id, changed object identity, or
+    became unverified.  ``evaluate_residual_progress`` already applies the
+    mandatory-fact, lost-failure and unverified-transition guards.
     """
-    before = previous.get('residual_vector')
-    after = current.get('residual_vector')
-    if not isinstance(before, dict) or not isinstance(after, dict):
-        return False
-    before_failures = (
-        int(before.get('failing_numeric_count') or 0)
-        + int(before.get('failing_discrete_count') or 0)
-    )
-    after_failures = (
-        int(after.get('failing_numeric_count') or 0)
-        + int(after.get('failing_discrete_count') or 0)
-    )
-    if after_failures < before_failures:
-        return True
-    before_score = float(before.get('max_normalized_residual') or 0.0)
-    after_score = float(after.get('max_normalized_residual') or 0.0)
-    return after_score + 1e-9 < before_score
+    from .cad_residual_repair import evaluate_residual_progress
+    result = evaluate_residual_progress(previous, current)
+    return bool(result.get('effective_improvement'))
 
 
 def bounded_repair_available(attempts, max_repairs=2):

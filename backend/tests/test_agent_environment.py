@@ -29,6 +29,28 @@ class AgentEnvironmentTest(unittest.TestCase):
         self.assertTrue(service.configured)
 
 
+def test_unrelated_business_json_with_questions_is_not_rewritten() -> None:
+    import json
+
+    payload = {
+        "ok": True,
+        "kind": "quiz",
+        "questions": ["第一题：选择一个答案", "第二题：选择一个答案"],
+    }
+    assert RobotAgentService._humanize_clarification_payload(
+        json.dumps(payload, ensure_ascii=False)
+    ) is None
+
+
+def test_unrelated_json_with_next_question_but_no_clarification_marker_is_untouched() -> None:
+    import json
+
+    payload = {"kind": "faq", "next_question": "下一步是什么？"}
+    assert RobotAgentService._humanize_clarification_payload(
+        json.dumps(payload, ensure_ascii=False)
+    ) is None
+
+
 if __name__ == "__main__":
     unittest.main()
 

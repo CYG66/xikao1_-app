@@ -806,7 +806,49 @@ def test_rules_build_closed_half_ellipse_from_chord_and_apex() -> None:
     assert top["y"] == pytest.approx(2400, abs=1.0)
 
 
-def test_rules_parse_line_polyline_arc_and_ellipse() -> None:
+def test_half_ellipse_open_curve_does_not_add_a_chord_or_closure_assertion() -> None:
+    from app.cad_construction_interpreter import interpret_construction_request
+
+    source = (
+        "画一个半椭圆，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)，不闭合。"
+    )
+    result = interpret_construction_request(source)
+    assert result["status"] == "ready", result
+    step = result["plan"]["steps"][0]
+    assert step["closed"] is False
+    assert [segment["kind"] for segment in step["segments"]] == ["bezier", "bezier"]
+    assert not any(item["kind"] == "closed" for item in result["plan"]["assertions"])
+
+
+def test_half_ellipse_requires_explicit_apex_identity() -> None:
+    from app.cad_construction_interpreter import _parse_clause
+
+    ambiguous = "画一个半椭圆，经过(-3000,0)、(3000,0)、(0,2400)。"
+    assert _parse_clause(ambiguous, 1) is None
+
+
+def test_half_ellipse_rejects_span_conflicting_with_endpoint_coordinates() -> None:
+    from app.cad_construction_interpreter import _parse_clause
+
+    conflicting = (
+        "画一个半椭圆，跨度5000毫米，两端在(-3000,0)和(3000,0)，"
+        "拱顶在(0,2400)。"
+    )
+    assert _parse_clause(conflicting, 1) is None
+
+
+def test_half_ellipse_rejects_approximation_beyond_curve_tolerance() -> None:
+    from app.cad_construction_interpreter import _parse_clause
+
+    too_large = (
+        "画一个半椭圆，跨度200000毫米，两端在(-100000,0)和(100000,0)，"
+        "拱顶在(0,120000)。"
+    )
+    assert _parse_clause(too_large, 1) is None
+
+
+
     text = (
         "画一条线段从(0,0)到(5,3)；"
         "画一条闭合多段线，经过(0,0)、(3,0)、(3,2)、(0,2)；"
@@ -1846,6 +1888,33 @@ def test_complete_clarification_is_not_padded_with_unnecessary_questions() -> No
         "recognized_size": False,
     }
     assert enrich_clarification(source, original) == original
+
+
+def test_clarification_does_not_ask_for_placement_already_given() -> None:
+    from app.cad_construction_interpreter import (
+        enrich_clarification, required_parameter_groups,
+    )
+
+    source = (
+        "画一个圆形检修口，直径500毫米，位置在设备基础左上角，"
+        "水平偏移300毫米，垂直偏移200毫米。"
+    )
+    assert "placement" not in required_parameter_groups(source)
+    original = {
+        "question_key": "size",
+        "question": "圆形检修口的直径是多少，使用什么单位？",
+        "recognized_size": False,
+    }
+    assert enrich_clarification(source, original) == original
+
+
+def test_clarification_does_not_ask_for_stair_or_mirror_facts_already_given() -> None:
+    from app.cad_construction_interpreter import required_parameter_groups
+
+    stair = "画一个三级台阶，总宽1200毫米，总高450毫米，踏面深300毫米，单级高150毫米。"
+    mirror = "画一个镜像图案，沿左右方向镜像。"
+    assert "stair_profile" not in required_parameter_groups(stair)
+    assert "mirror_axis" not in required_parameter_groups(mirror)
 
 
 def test_open_centerline_source_drops_only_the_model_closed_assertion():

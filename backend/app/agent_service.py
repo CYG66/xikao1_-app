@@ -7541,6 +7541,19 @@ class RobotAgentService:
                     str(selected.get("original_prompt") or message)
                     if isinstance(selected, dict) else message
                 )
+                if isinstance(selected, dict):
+                    requirements = selected.get("requirements")
+                    followups = (
+                        requirements.get("source_followups")
+                        if isinstance(requirements, dict) else None
+                    ) or selected.get("source_followups") or []
+                    sources = [source] + [
+                        str(item).strip() for item in followups
+                        if str(item or "").strip()
+                    ]
+                    if str(message or "").strip() and str(message).strip() not in sources:
+                        sources.append(str(message).strip())
+                    source = "\n".join(sources)
                 clarification = enrich_clarification(source, clarification)
             if (interpretation.get('model_required') and isinstance(selected,dict)
                     and not selected.get('missing_parameters')):
@@ -12290,6 +12303,17 @@ class RobotAgentService:
         except (TypeError, ValueError):
             return None
         if not isinstance(payload, dict):
+            return None
+        # Only a genuine clarification envelope may be rewritten.  A business
+        # payload that happens to carry a ``questions`` field (quiz, survey,
+        # form) is not a CAD clarification and must pass through untouched.
+        status = str(payload.get("status") or "").lower()
+        is_clarification = (
+            status in {"clarification_required", "needs_clarification"}
+            or payload.get("clarification_required") is True
+            or isinstance(payload.get("missing"), list)
+        )
+        if not is_clarification:
             return None
         question = str(payload.get("next_question") or "").strip()
         if not question:

@@ -9,6 +9,13 @@ from typing import Any
 
 from .cad_target_resolver import bind_resolved_target, resolve_cad_target
 from .geometry_catalog import build_geometry_catalog
+from .arc_semantics import (
+    ArcSemanticsError,
+    arc_bounds,
+    arc_spec_from_mapping,
+    reflect_arc_spec,
+    rotate_arc_spec,
+)
 
 
 _ORDINALS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5}
@@ -1245,10 +1252,44 @@ def _bounds(items: list[dict[str, Any]]) -> tuple[float, float, float, float] | 
     xs: list[float] = []
     ys: list[float] = []
     for item in items:
-        for point in _points(item):
+        # An arc's centre is not a point on its trace.  Pulling it into the
+        # generic point pass would make a small first-quadrant arc report the
+        # whole circle's extent (for example 0..r instead of 5..8.66 for a
+        # 30..60 degree arc at r=10), which then corrupts mirror axes and group
+        # pivots derived from these bounds.
+        for key in ("start", "end", "center", "position"):
+            point = item.get(key)
+            if not isinstance(point, dict):
+                continue
+            if item.get("type") == "arc" and key == "center":
+                continue
             xs.append(float(point["x"]))
             ys.append(float(point["y"]))
-        if item.get("type") in {"circle", "arc", "ellipse"}:
+        for key in ("vertices", "control_points"):
+            if isinstance(item.get(key), list):
+                for point in item[key]:
+                    if isinstance(point, dict):
+                        xs.append(float(point["x"]))
+                        ys.append(float(point["y"]))
+        if item.get("type") == "arc":
+            center = item.get("center")
+            radius = item.get("radius")
+            if not isinstance(center, dict) or not isinstance(radius, (int, float)):
+                continue
+            try:
+                spec = arc_spec_from_mapping(
+                    item,
+                    strict=isinstance(item.get("clockwise"), bool),
+                    source="incremental.bounds",
+                )
+            except (ArcSemanticsError, TypeError, ValueError):
+                continue
+            measured = arc_bounds(
+                (float(center["x"]), float(center["y"])), float(radius), spec,
+            )
+            xs.extend([measured["min_x"], measured["max_x"]])
+            ys.extend([measured["min_y"], measured["max_y"]])
+        elif item.get("type") in {"circle", "ellipse"}:
             center = item.get("center")
             if not isinstance(center, dict):
                 continue
@@ -1260,6 +1301,28 @@ def _bounds(items: list[dict[str, Any]]) -> tuple[float, float, float, float] | 
             xs.extend([float(center["x"]) - radius, float(center["x"]) + radius])
             ys.extend([float(center["y"]) - radius, float(center["y"]) + radius])
     return (min(xs), min(ys), max(xs), max(ys)) if xs else None
+
+
+def _rotation_center(items: list[dict[str, Any]]) -> tuple[float, float] | None:
+    """Resolve the pivot used by ``instance_center`` rotations.
+
+    A single arc rotates about its defining circle centre, which keeps the arc
+    in place while its traversal sweeps.  Using the arc's bounding-box centre
+    would translate the arc for no reason.  Groups and other geometry use the
+    true drawn bounds, never the whole-circle extent of an arc.
+    """
+
+    if len(items) == 1 and items[0].get("type") == "arc":
+        center = items[0].get("center")
+        if isinstance(center, dict):
+            try:
+                return float(center["x"]), float(center["y"])
+            except (KeyError, TypeError, ValueError):
+                pass
+    bounds = _bounds(items)
+    if bounds is None:
+        return None
+    return ((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2)
 
 
 def _translate(items: list[dict[str, Any]], dx: float, dy: float) -> None:
@@ -1283,9 +1346,27 @@ def _rotate(items: list[dict[str, Any]], degrees: float, cx: float, cy: float) -
             axis["x"] = round(x * cosine - y * sine, 8)
             axis["y"] = round(x * sine + y * cosine, 8)
         if geometry.get("type") == "arc":
-            for key in ("start_angle", "end_angle", "startAngle", "endAngle"):
-                if key in geometry:
-                    geometry[key] = (float(geometry[key]) + degrees) % 360
+            for start_key, end_key in (("start_angle", "end_angle"), ("startAngle", "endAngle")):
+                if start_key not in geometry or end_key not in geometry:
+                    continue
+                if start_key == "start_angle":
+                    spec = arc_spec_from_mapping(
+                        geometry,
+                        strict=isinstance(geometry.get("clockwise"), bool),
+                        source="incremental.rotate",
+                    )
+                else:
+                    spec = arc_spec_from_mapping(
+                        {"start_angle": geometry[start_key],
+                         "end_angle": geometry[end_key],
+                         "clockwise": geometry.get("clockwise")},
+                        strict=isinstance(geometry.get("clockwise"), bool),
+                        source="incremental.rotate",
+                    )
+                rotated_start, rotated_end = rotate_arc_spec(spec, degrees)
+                geometry[start_key] = rotated_start
+                geometry[end_key] = rotated_end
+                break
 
 
 def _scale(items: list[dict[str, Any]], factor: float, cx: float, cy: float) -> None:
@@ -1333,7 +1414,7 @@ def _geometry_signature(geometry: dict[str, Any]) -> tuple[Any, ...]:
         tuple(points),
         round(float(radius), 6) if isinstance(radius, (int, float)) else None,
         tuple((key,round(float(geometry[key]),6) if isinstance(geometry[key],(int,float)) else geometry[key])
-              for key in ('closed','degree','start_angle','end_angle','ratio','rotation','content','height') if key in geometry),
+              for key in ('closed','degree','start_angle','end_angle','clockwise','ratio','rotation','content','height') if key in geometry),
         tuple(round(float((geometry.get('major_axis') or {}).get(key,0)),6) for key in ('x','y'))
               if geometry.get('type')=='ellipse' else (),
     )
@@ -1371,14 +1452,30 @@ def _mirror_transform(items: list[dict[str, Any]], axis: str, coordinate: float 
             for start_key, end_key in (("start_angle", "end_angle"), ("startAngle", "endAngle")):
                 if start_key not in geometry or end_key not in geometry:
                     continue
-                start = float(geometry[start_key])
-                end = float(geometry[end_key])
-                if axis == "vertical":
-                    reflected_start, reflected_end = 180.0 - end, 180.0 - start
+                if start_key == "start_angle":
+                    spec = arc_spec_from_mapping(
+                        geometry,
+                        strict=isinstance(geometry.get("clockwise"), bool),
+                        source="incremental.mirror",
+                    )
                 else:
-                    reflected_start, reflected_end = -end, -start
-                geometry[start_key] = reflected_start % 360.0
-                geometry[end_key] = reflected_end % 360.0
+                    spec = arc_spec_from_mapping(
+                        {"start_angle": geometry[start_key],
+                         "end_angle": geometry[end_key],
+                         "clockwise": geometry.get("clockwise")},
+                        strict=isinstance(geometry.get("clockwise"), bool),
+                        source="incremental.mirror",
+                    )
+                reflected_start, reflected_end, reflected_clockwise = reflect_arc_spec(
+                    spec, axis,
+                )
+                geometry[start_key] = reflected_start
+                geometry[end_key] = reflected_end
+                if reflected_clockwise is None:
+                    geometry.pop("clockwise", None)
+                else:
+                    geometry["clockwise"] = reflected_clockwise
+                break
         elif geometry_type == "text":
             for key in ("rotation", "Rotation"):
                 if key not in geometry:
@@ -2173,11 +2270,10 @@ def _edit_candidate_geometries(
                 degrees = float(edit["angle_degrees"])
             except (KeyError, TypeError, ValueError):
                 return None, "请明确顺时针或逆时针旋转，以及旋转角度。"
-            bounds = _bounds(selected)
-            if bounds is None or not math.isfinite(degrees):
+            center = _rotation_center(selected)
+            if center is None or not math.isfinite(degrees):
                 return None, "无法计算选中线段的旋转中心或角度。"
-            _rotate(selected, degrees, (bounds[0] + bounds[2]) / 2,
-                    (bounds[1] + bounds[3]) / 2)
+            _rotate(selected, degrees, center[0], center[1])
             return geometries, None
         if operation == "scale":
             try:
@@ -2238,14 +2334,10 @@ def _edit_candidate_geometries(
                         item for item in geometries
                         if item["template_instance"] == value
                     ]
-                    bounds = _bounds(items)
-                    if bounds is None:
+                    center = _rotation_center(items)
+                    if center is None:
                         return None, f"无法计算第 {value} 个图形的旋转中心。"
-                    _rotate(
-                        items, degrees,
-                        (bounds[0] + bounds[2]) / 2,
-                        (bounds[1] + bounds[3]) / 2,
-                    )
+                    _rotate(items, degrees, center[0], center[1])
             else:
                 bounds = _bounds(selected)
                 if bounds is None:
@@ -2306,15 +2398,14 @@ def _edit_candidate_geometries(
             return [item for item in geometries if item["template_instance"] != instance], None
         return selected, None
     if edit["operation"] == "rotate":
-        bounds = _bounds(selected)
+        center = _rotation_center(selected)
         try:
             degrees = float(edit["angle_degrees"])
         except (KeyError, TypeError, ValueError):
             return None, "请明确顺时针或逆时针旋转，以及旋转角度。"
-        if bounds is None or not math.isfinite(degrees):
+        if center is None or not math.isfinite(degrees):
             return None, "无法计算图形旋转中心或角度。"
-        _rotate(selected, degrees, (bounds[0] + bounds[2]) / 2,
-                (bounds[1] + bounds[3]) / 2)
+        _rotate(selected, degrees, center[0], center[1])
         return geometries, None
     if edit["operation"] == "scale":
         bounds = _bounds(selected)

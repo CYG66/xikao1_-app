@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .config import MAX_ANGULAR_VELOCITY, MAX_LINEAR_VELOCITY
+from .arc_semantics import ArcSemanticsError, resolve_arc
 from .state import robot_state
 
 
@@ -59,6 +60,24 @@ class CadArc(CadGeometryBase):
     radius: float = Field(gt=0.0, le=50000.0)
     start_angle: float = Field(ge=-3600.0, le=3600.0)
     end_angle: float = Field(ge=-3600.0, le=3600.0)
+    clockwise: bool | None = Field(
+        default=None,
+        strict=True,
+        description=(
+            "Optional directed-arc contract. Omit for the legacy positive-sweep "
+            "arc. True/False selects the clockwise/counter-clockwise branch."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_arc_direction(self) -> "CadArc":
+        if self.clockwise is not None:
+            try:
+                resolve_arc(self.start_angle, self.end_angle, self.clockwise,
+                            strict=True, source="cad_arc")
+            except ArcSemanticsError as exc:
+                raise ValueError(f"{exc.code}: {exc.message}") from exc
+        return self
 
 
 class CadEllipse(CadGeometryBase):
@@ -303,6 +322,7 @@ class CadGeometryPatch(BaseModel):
     ratio: float | None = Field(default=None, gt=0.0, le=1.0)
     start_angle: float | None = Field(default=None, ge=-3600.0, le=3600.0)
     end_angle: float | None = Field(default=None, ge=-3600.0, le=3600.0)
+    clockwise: bool | None = Field(default=None, strict=True)
     degree: int | None = Field(default=None, ge=1, le=5)
     closed: bool | None = None
     content: str | None = Field(default=None, min_length=1, max_length=200)

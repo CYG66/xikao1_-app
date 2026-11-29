@@ -47,6 +47,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
+from .arc_semantics import arc_sweep_for_topology
+
 PROXIMITY_TOLERANCE = 1e-6
 SUBDIVISION_MAX_DEPTH = 16
 LEAF_SAMPLE_COUNT = 5
@@ -213,16 +215,7 @@ def _bspline_point(
 
 
 def _arc_sweep(segment: dict[str, Any]) -> tuple[float, float]:
-    start = float(segment["start_angle"])
-    end = float(segment["end_angle"])
-    clockwise = bool(segment.get("clockwise", False))
-    sweep = ((start - end) % 360.0) if clockwise else ((end - start) % 360.0)
-    if math.isclose(sweep, 0.0, abs_tol=1e-12) and not math.isclose(
-        end, start, abs_tol=1e-12
-    ):
-        sweep = 360.0
-    direction = -1.0 if clockwise else 1.0
-    return sweep, direction
+    return arc_sweep_for_topology(segment)
 
 
 def _arc_points(

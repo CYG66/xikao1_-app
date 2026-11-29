@@ -161,7 +161,7 @@ def planned_ink_fingerprint(segment: dict[str, Any]) -> str | None:
             key: segment.get(key)
             for key in (
                 "center", "radius", "major_axis", "ratio", "start_angle",
-                "end_angle", "rotation", "position", "content",
+                "end_angle", "clockwise", "rotation", "position", "content",
             )
             if key in segment
         }

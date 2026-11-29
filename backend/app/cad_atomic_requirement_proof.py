@@ -25,6 +25,7 @@ from .cad_geometric_predicates import (
     measure_geometry,
     mirror_symmetry,
 )
+from .arc_semantics import resolve_arc
 
 _NUMBER = r"[-+]?\d+(?:\.\d+)?"
 _UNIT = r"(?:毫米|厘米|米|mm|cm|m)"
@@ -632,6 +633,211 @@ def _canonical_contract_fact(name: str, requirement: str) -> str:
     return f"contract:{name}"
 
 
+_ARC_START_PATTERNS = (
+    rf"起始角\s*(?:为|是)?\s*({_NUMBER})\s*度",
+    rf"起点角\s*(?:为|是)?\s*({_NUMBER})\s*度",
+    rf"从\s*({_NUMBER})\s*度?\s*(?:开始|起)",
+)
+_ARC_END_PATTERNS = (
+    rf"终止角\s*(?:为|是)?\s*({_NUMBER})\s*度",
+    rf"终点角\s*(?:为|是)?\s*({_NUMBER})\s*度",
+    rf"结束角\s*(?:为|是)?\s*({_NUMBER})\s*度",
+)
+_ARC_SWEEP_RE = re.compile(
+    rf"(?:扫过|转过|扫角\s*(?:为|是)?|扫掠角\s*(?:为|是)?)\s*"
+    rf"({_NUMBER})\s*度",
+)
+_ARC_DIRECTION_CONFLICT_TOL = 1e-3
+
+
+def _arc_requirement_facts(requirement: str) -> dict[str, Any] | None:
+    """Parse the arc direction/sweep facts that must be proven explicitly.
+
+    A direction word is not an optional annotation after a pair of angles.
+    ``顺时针扫过210度`` carries its own mandatory sweep and direction facts even
+    when no ``从 X 到 Y`` expression exists.  The parser returns an invalid
+    marker instead of silently normalising zero, over-one-turn, or conflicting
+    requests through the legacy resolver.
+    """
+    if not re.search(r"圆弧|弧线|弧", requirement):
+        return None
+    pair = re.search(
+        rf"从\s*({_NUMBER})\s*度?[^，。；;]{{0,10}}?到\s*({_NUMBER})\s*度",
+        requirement,
+    )
+    start_match = next(
+        (match for pattern in _ARC_START_PATTERNS
+         if (match := re.search(pattern, requirement))),
+        None,
+    )
+    end_match = next(
+        (match for pattern in _ARC_END_PATTERNS
+         if (match := re.search(pattern, requirement))),
+        None,
+    )
+    start_language = re.search(r"起始角|起点角", requirement)
+    end_language = re.search(r"终止角|终点角|结束角", requirement)
+    start_value = (
+        float(pair.group(1)) if pair
+        else float(start_match.group(1)) if start_match
+        else None
+    )
+    end_value = (
+        float(pair.group(2)) if pair
+        else float(end_match.group(1)) if end_match
+        else None
+    )
+    has_angle_pair = start_value is not None and end_value is not None
+    sweep_match = _ARC_SWEEP_RE.search(requirement)
+    direction_text = re.sub(
+        r"counter[\s-]*clockwise", "", requirement, flags=re.I,
+    )
+    clockwise_word = bool(re.search(r"顺时针|clockwise", direction_text, re.I))
+    counterclockwise_word = bool(
+        re.search(r"逆时针|counter[\s-]*clockwise", requirement, re.I)
+    )
+    angle_language = re.search(
+        r"起始角|起点角|终止角|终点角|结束角|扫过|转过|扫角|扫掠角"
+        r"|从.{0,16}?到",
+        requirement,
+    )
+    if not any((start_match, end_match, sweep_match,
+                clockwise_word, counterclockwise_word, angle_language)):
+        return None
+
+    facts: list[str] = []
+    if has_angle_pair:
+        facts.append("arc_angles")
+    elif start_value is not None:
+        facts.append("arc_start_angle")
+    elif end_value is not None:
+        facts.append("arc_end_angle")
+    if sweep_match:
+        facts.append("arc_sweep")
+    if clockwise_word or counterclockwise_word:
+        facts.append("arc_direction")
+
+    details: dict[str, Any] = {
+        "facts": facts,
+        "start_deg": start_value,
+        "end_deg": end_value,
+        "sweep_abs_deg": None,
+        "clockwise": None,
+        "invalid": None,
+        "invalid_reason": None,
+        "expected": None,
+    }
+    if sweep_match:
+        details["sweep_abs_deg"] = abs(float(sweep_match.group(1)))
+        if float(sweep_match.group(1)) <= 0:
+            details["invalid"] = "arc_sweep_zero"
+            details["invalid_reason"] = "扫角必须大于零"
+        if details["sweep_abs_deg"] > 360.0 + _ARC_DIRECTION_CONFLICT_TOL:
+            details["invalid"] = "arc_sweep_exceeds_one_turn"
+            details["invalid_reason"] = "显式扫角不得超过一周"
+
+    # An angle or sweep word without a parseable number is not "no
+    # requirement": it is a requirement that must stay unverified.  Silently
+    # dropping it would let a clause prove only its radius and pass.  This also
+    # covers a parseable sweep paired with an unparseable explicit start/end
+    # angle: the sweep alone must not erase the other stated endpoint.
+    if (
+        (start_language and start_value is None)
+        or (end_language and end_value is None)
+        or (
+            start_value is None
+            and end_value is None
+            and sweep_match is None
+            and angle_language
+        )
+    ):
+        details["invalid"] = "arc_requirement_unparsed"
+        details["invalid_reason"] = "圆弧角度或扫角要求无法可靠解析"
+
+    if clockwise_word and counterclockwise_word:
+        details["invalid"] = "arc_direction_conflict"
+        details["invalid_reason"] = "同一圆弧同时要求顺时针和逆时针"
+    elif clockwise_word:
+        details["clockwise"] = True
+    elif counterclockwise_word:
+        details["clockwise"] = False
+
+    if details["invalid"]:
+        return details
+
+    direction = details["clockwise"]
+    start = details["start_deg"]
+    end = details["end_deg"]
+    sweep_abs = details["sweep_abs_deg"]
+    expected: dict[str, Any] | None = None
+
+    if has_angle_pair:
+        span = abs(float(end) - float(start))
+        if direction is None and span > 360.0 + _ARC_DIRECTION_CONFLICT_TOL:
+            details["invalid"] = "arc_sweep_exceeds_one_turn"
+            details["invalid_reason"] = "显式角度跨度超过一周"
+            return details
+        try:
+            spec = resolve_arc(
+                start, end, direction,
+                strict=direction is not None,
+                source="atomic_arc_requirement",
+            )
+        except ValueError as exc:
+            details["invalid"] = getattr(exc, "code", "arc_requirement_invalid")
+            details["invalid_reason"] = str(exc)
+            return details
+        if spec.sweep_abs_deg <= _ARC_DIRECTION_CONFLICT_TOL:
+            details["invalid"] = "arc_sweep_zero"
+            details["invalid_reason"] = "显式起止角形成零扫角"
+            return details
+        if sweep_abs is not None and abs(spec.sweep_abs_deg - sweep_abs) > _ARC_DIRECTION_CONFLICT_TOL:
+            details["invalid"] = "arc_sweep_conflict"
+            details["invalid_reason"] = "显式扫角与起止角不一致"
+            return details
+        expected = {
+            "start_deg": spec.start_deg,
+            "end_deg": spec.end_deg,
+            "sweep_deg": spec.sweep_deg,
+            "clockwise": spec.clockwise,
+        }
+    elif sweep_abs is not None:
+        if direction is None:
+            details["invalid"] = "arc_direction_required"
+            details["invalid_reason"] = "只给出扫角时必须明确顺时针或逆时针"
+            return details
+        swept = -sweep_abs if direction else sweep_abs
+        if start is None and end is not None:
+            # ``终止角90度，顺时针扫过90度`` anchors the path at 180 -> 90.
+            # Keeping the explicit end value is mandatory: deriving only from a
+            # missing start would otherwise leave the endpoint unchecked.
+            derived_start = float(end) - swept
+            derived_end = float(end)
+        else:
+            derived_start = start
+            derived_end = (float(start) + swept) if start is not None else None
+        expected = {
+            "start_deg": derived_start,
+            "end_deg": derived_end,
+            "sweep_deg": swept,
+            "clockwise": direction,
+        }
+    elif start is not None:
+        expected = {"start_deg": start, "end_deg": None, "sweep_deg": None,
+                    "clockwise": direction}
+    elif end is not None:
+        expected = {"start_deg": None, "end_deg": end, "sweep_deg": None,
+                    "clockwise": direction}
+
+    details["expected"] = expected
+    return details
+
+
+def _arc_requirement_fact_ids(requirement: str) -> set[str]:
+    parsed = _arc_requirement_facts(requirement)
+    return set(parsed["facts"]) if parsed else set()
+
+
 def _mandatory_facts(requirement: str, clause: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Build the complete fact list implied by one source clause.
 
@@ -783,6 +989,9 @@ def _mandatory_facts(requirement: str, clause: dict[str, Any]) -> dict[str, dict
         need("not_merged", "measured")
     if "同心" in requirement:
         need("concentric", "measured")
+
+    for fact_id in _arc_requirement_fact_ids(requirement):
+        need(fact_id, "measured")
 
     count = _count(requirement, "circle")
     if count is None and re.search(r"圆弧|弧", requirement):
@@ -938,7 +1147,8 @@ _PREDICATE_FACT_COVERAGE: dict[str, set[str]] = {
     "one_circle_per_source_point": {"count:per_point"},
     "inner_concentric": {"concentric"},
     "arc_radius": {"dimension:radius"},
-    "arc_angular_span": {"arc_angles"},
+    "arc_angular_span": {"arc_angles", "arc_start_angle", "arc_end_angle",
+                         "arc_sweep", "arc_direction"},
     "only_requested_primitive": {"only_requested"},
     "line_start_matches_source": {"point:0"},
     "line_end_matches_source": {"point:1"},
@@ -1132,24 +1342,58 @@ def _prove_arc(requirement: str, selected: list[dict[str, Any]],
         actual = arc["radius_mm"]
         checks.append(_check("arc_radius", abs(actual - radius) <= tolerance,
                              expected=radius, actual=actual))
-    angles = re.search(
-        rf"从\s*({_NUMBER})\s*度?[^，。；;]{{0,6}}?到\s*({_NUMBER})\s*度", requirement
-    )
-    if angles:
-        start, end = float(angles.group(1)), float(angles.group(2))
-        actual_start = arc.get("start_angle_deg")
-        actual_end = arc.get("end_angle_deg")
-        sweep = arc.get("sweep_deg")
-        expected_sweep = (end - start) % 360.0
+    parsed = _arc_requirement_facts(requirement)
+    if parsed is None:
+        return checks
+    actual_start = arc.get("start_angle_deg")
+    actual_end = arc.get("end_angle_deg")
+    sweep = arc.get("sweep_deg")
+    clockwise = arc.get("clockwise")
+    actual_payload = {"start_deg": actual_start, "end_deg": actual_end,
+                      "sweep_deg": sweep, "clockwise": clockwise}
+    if parsed["invalid"]:
         checks.append(_check(
             "arc_angular_span",
-            actual_start is not None and actual_end is not None
-            and abs(actual_start - start) <= tolerance
-            and abs(actual_end - end) <= tolerance
-            and sweep is not None and abs(sweep - expected_sweep) <= tolerance,
-            expected={"start_deg": start, "end_deg": end, "sweep_deg": expected_sweep},
-            actual={"start_deg": actual_start, "end_deg": actual_end, "sweep_deg": sweep},
+            False,
+            expected={"invalid": parsed["invalid_reason"]},
+            actual=actual_payload,
+            detail={"requirement": parsed,
+                    "invalid": parsed["invalid"]},
+            covers=set(parsed["facts"]),
         ))
+        return checks
+    expected = parsed["expected"]
+    if expected is None:
+        return checks
+    same_start = (
+        expected["start_deg"] is None
+        or (actual_start is not None
+            and abs((float(actual_start) - expected["start_deg"] + 180.0)
+                    % 360.0 - 180.0) <= tolerance)
+    )
+    same_end = (
+        expected["end_deg"] is None
+        or (actual_end is not None
+            and abs((float(actual_end) - expected["end_deg"] + 180.0)
+                    % 360.0 - 180.0) <= tolerance)
+    )
+    same_sweep = (
+        expected["sweep_deg"] is None
+        or (sweep is not None
+            and abs(float(sweep) - float(expected["sweep_deg"])) <= tolerance)
+    )
+    same_direction = (
+        expected["clockwise"] is None
+        or (clockwise is not None and bool(clockwise) == bool(expected["clockwise"]))
+    )
+    checks.append(_check(
+        "arc_angular_span",
+        same_start and same_end and same_sweep and same_direction,
+        expected=expected,
+        actual=actual_payload,
+        detail={"requirement": parsed, "tolerance_mm": tolerance},
+        covers=set(parsed["facts"]),
+    ))
     return checks
 
 

@@ -14,6 +14,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Iterable
 
+from .arc_semantics import ArcSemanticsError, resolve_arc
+
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 SUPPORTED_IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
@@ -131,8 +133,22 @@ def primitives_to_app_lines(
                 start_angle = -float(primitive.start_angle)
             else:
                 start_angle = -float(primitive.end_angle)
-            base["start_angle"] = start_angle % 360.0
-            base["end_angle"] = (start_angle + span) % 360.0
+            # Keep the historical [0, 360) start convention, but carry the
+            # measured span as an offset instead of folding both angles
+            # independently: a 360-degree arc must stay 0 -> 360, not 0 -> 0.
+            start_angle %= 360.0
+            spec = resolve_arc(
+                start_angle,
+                start_angle + span,
+                False,
+                strict=True,
+                source="image.import",
+            )
+            base["start_angle"] = spec.start_deg
+            base["end_angle"] = spec.end_deg
+            # Image Y coordinates are flipped into CAD, so the emitted trajectory
+            # is always counter-clockwise in the target coordinate system.
+            base["clockwise"] = False
         elif kind == "polyline":
             points = list(getattr(primitive, "points", []))
             if len(points) < 2:
@@ -269,8 +285,17 @@ def _geometry_segments(
             else:
                 start = float(geometry.get("start_angle") or 0.0)
                 end = float(geometry.get("end_angle") or 0.0)
-                sweep = (end - start) % 360.0 or 360.0
-                count = max(8, int(48 * sweep / 360.0))
+                try:
+                    spec = resolve_arc(
+                        start, end, geometry.get("clockwise"),
+                        strict=geometry.get("clockwise") is not None,
+                        source="image_drawing_import.preview")
+                except (ArcSemanticsError, TypeError, ValueError):
+                    return []
+                if abs(spec.sweep_deg) < 1e-9:
+                    return []
+                start, sweep = spec.start_deg, spec.sweep_deg
+                count = max(8, int(48 * abs(sweep) / 360.0))
             points = [
                 (
                     center[0] + radius * math.cos(math.radians(start + sweep * index / count)),

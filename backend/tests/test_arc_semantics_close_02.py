@@ -215,6 +215,62 @@ def test_direction_and_sweep_are_mandatory_facts_even_without_a_pair() -> None:
     assert coverage["status"] == "verified"
 
 
+def test_mirror_axis_uses_small_first_quadrant_arc_bounds() -> None:
+    # A 30..60 degree arc at r=10 has true bounds 5..8.6603 on both axes.
+    # Including the circle centre (0,0) would put the mirror axis at 4.3301
+    # and move the reflected circle centre only to 8.6603 instead of 13.6603.
+    source = {**_arc(30.0, 60.0, False), "template_instance": 1}
+    edited, error = edit_candidate_geometries([source], {
+        "operation": "mirror", "instance": 1, "mirror_axis": "vertical",
+    })
+    assert error is None and edited is not None
+    [_, mirrored] = edited
+    measured = measure_geometry(mirrored)
+    assert measured is not None
+    assert measured["center_mm"] == pytest.approx([13.660254, 0.0], abs=1e-4)
+    assert measured["bounds"]["min_x"] == pytest.approx(5.0)
+    assert measured["bounds"]["max_x"] == pytest.approx(8.660254, abs=1e-4)
+
+
+def test_terminal_angle_with_clockwise_sweep_derives_start_and_keeps_end() -> None:
+    geometry = _arc(180.0, 90.0, True)
+    requirement = "绘制半径为10毫米的圆弧，终止角90度，顺时针扫过90度"
+    accepted = prove_general_requirement_clause(
+        {"requirement": requirement}, "", _inventory(geometry),
+    )
+    assert accepted is not None and accepted["status"] == "verified"
+    span = next(c for c in accepted["checks"] if c["predicate"] == "arc_angular_span")
+    assert span["expected"]["start_deg"] == pytest.approx(180.0)
+    assert span["expected"]["end_deg"] == pytest.approx(90.0)
+    assert span["expected"]["sweep_deg"] == pytest.approx(-90.0)
+    assert span["expected"]["clockwise"] is True
+    assert {"arc_end_angle", "arc_sweep", "arc_direction"} <= set(span["covers"])
+
+
+def test_terminal_angle_with_sweep_rejects_the_opposite_trajectory() -> None:
+    wrong = _arc(0.0, -90.0, True)
+    result = prove_general_requirement_clause(
+        {"requirement": "绘制半径为10毫米的圆弧，终止角90度，顺时针扫过90度"},
+        "", _inventory(wrong),
+    )
+    assert result is not None and result["status"] == "failed"
+    span = next(c for c in result["checks"] if c["predicate"] == "arc_angular_span")
+    assert span["status"] == "failed"
+    assert "arc_end_angle" in set(span["covers"])
+
+
+def test_unparseable_terminal_angle_is_not_dropped_when_sweep_is_parseable() -> None:
+    geometry = _arc(180.0, 90.0, True)
+    result = prove_general_requirement_clause(
+        {"requirement": "绘制半径为10毫米的圆弧，终止角约九十度，顺时针扫过90度"},
+        "", _inventory(geometry),
+    )
+    assert result is not None and result["status"] == "failed"
+    span = next(c for c in result["checks"] if c["predicate"] == "arc_angular_span")
+    assert span["status"] == "failed"
+    assert (span.get("detail") or {}).get("invalid") == "arc_requirement_unparsed"
+
+
 @pytest.mark.parametrize("requirement, reason", [
     ("绘制半径为10毫米的圆弧，起始角0度，顺时针扫过0度", "arc_sweep_zero"),
     ("绘制半径为10毫米的圆弧，顺时针扫过400度", "arc_sweep_exceeds_one_turn"),

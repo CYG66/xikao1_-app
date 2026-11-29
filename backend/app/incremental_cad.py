@@ -1252,9 +1252,25 @@ def _bounds(items: list[dict[str, Any]]) -> tuple[float, float, float, float] | 
     xs: list[float] = []
     ys: list[float] = []
     for item in items:
-        for point in _points(item):
+        # An arc's centre is not a point on its trace.  Pulling it into the
+        # generic point pass would make a small first-quadrant arc report the
+        # whole circle's extent (for example 0..r instead of 5..8.66 for a
+        # 30..60 degree arc at r=10), which then corrupts mirror axes and group
+        # pivots derived from these bounds.
+        for key in ("start", "end", "center", "position"):
+            point = item.get(key)
+            if not isinstance(point, dict):
+                continue
+            if item.get("type") == "arc" and key == "center":
+                continue
             xs.append(float(point["x"]))
             ys.append(float(point["y"]))
+        for key in ("vertices", "control_points"):
+            if isinstance(item.get(key), list):
+                for point in item[key]:
+                    if isinstance(point, dict):
+                        xs.append(float(point["x"]))
+                        ys.append(float(point["y"]))
         if item.get("type") == "arc":
             center = item.get("center")
             radius = item.get("radius")

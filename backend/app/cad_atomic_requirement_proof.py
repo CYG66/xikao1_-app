@@ -675,6 +675,8 @@ def _arc_requirement_facts(requirement: str) -> dict[str, Any] | None:
          if (match := re.search(pattern, requirement))),
         None,
     )
+    start_language = re.search(r"起始角|起点角", requirement)
+    end_language = re.search(r"终止角|终点角|结束角", requirement)
     start_value = (
         float(pair.group(1)) if pair
         else float(start_match.group(1)) if start_match
@@ -736,12 +738,18 @@ def _arc_requirement_facts(requirement: str) -> dict[str, Any] | None:
 
     # An angle or sweep word without a parseable number is not "no
     # requirement": it is a requirement that must stay unverified.  Silently
-    # dropping it would let a clause prove only its radius and pass.
+    # dropping it would let a clause prove only its radius and pass.  This also
+    # covers a parseable sweep paired with an unparseable explicit start/end
+    # angle: the sweep alone must not erase the other stated endpoint.
     if (
-        start_value is None
-        and end_value is None
-        and sweep_match is None
-        and angle_language
+        (start_language and start_value is None)
+        or (end_language and end_value is None)
+        or (
+            start_value is None
+            and end_value is None
+            and sweep_match is None
+            and angle_language
+        )
     ):
         details["invalid"] = "arc_requirement_unparsed"
         details["invalid_reason"] = "圆弧角度或扫角要求无法可靠解析"
@@ -799,9 +807,18 @@ def _arc_requirement_facts(requirement: str) -> dict[str, Any] | None:
             details["invalid_reason"] = "只给出扫角时必须明确顺时针或逆时针"
             return details
         swept = -sweep_abs if direction else sweep_abs
+        if start is None and end is not None:
+            # ``终止角90度，顺时针扫过90度`` anchors the path at 180 -> 90.
+            # Keeping the explicit end value is mandatory: deriving only from a
+            # missing start would otherwise leave the endpoint unchecked.
+            derived_start = float(end) - swept
+            derived_end = float(end)
+        else:
+            derived_start = start
+            derived_end = (float(start) + swept) if start is not None else None
         expected = {
-            "start_deg": start,
-            "end_deg": (start + swept) if start is not None else None,
+            "start_deg": derived_start,
+            "end_deg": derived_end,
             "sweep_deg": swept,
             "clockwise": direction,
         }

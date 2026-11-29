@@ -1,0 +1,6 @@
+pytest_iso*
+*.db
+*.db-wal
+*.db-shm
+!*.log
+

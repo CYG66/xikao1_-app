@@ -1,0 +1,1236 @@
+{
+  "schema": "cad.opensource-foundation.c-occt.v1",
+  "environment": {
+    "python": "3.12.16",
+    "platform": "win32"
+  },
+  "cases": [
+    {
+      "case": "line_length",
+      "pass": true,
+      "data": {
+        "source_id": "l",
+        "ocp_type": "Geom_Line",
+        "first": 0.0,
+        "last": 10.0,
+        "start": [
+          0.0,
+          0.0
+        ],
+        "end": [
+          10.0,
+          0.0
+        ],
+        "kind": "line",
+        "origin": [
+          0.0,
+          0.0
+        ],
+        "direction": [
+          1.0,
+          0.0
+        ],
+        "length": 10.0,
+        "conversion": {
+          "source_id": "l",
+          "source_kind": "line",
+          "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+          "exact": true,
+          "parameter_range": [
+            0.0,
+            10.0
+          ],
+          "direction": "forward",
+          "identity_preserved": true,
+          "curve_type_changed": false,
+          "notes": [
+            "端点顺序保持不变"
+          ]
+        },
+        "identity_preserved": true
+      },
+      "expected": 10.0
+    },
+    {
+      "case": "circle_circumference",
+      "pass": true,
+      "data": {
+        "source_id": "circle",
+        "ocp_type": "Geom_Circle",
+        "first": 0.0,
+        "last": 6.283185307179586,
+        "start": [
+          5.0,
+          0.0
+        ],
+        "end": [
+          5.0,
+          -1.2246467991473533e-15
+        ],
+        "kind": "circle",
+        "center": [
+          0.0,
+          0.0
+        ],
+        "radius": 5.0,
+        "conversion": {
+          "source_id": "circle",
+          "source_kind": "circle",
+          "ocp_type": "Geom_Circle",
+          "exact": true,
+          "parameter_range": [
+            0.0,
+            6.283185307179586
+          ],
+          "direction": "ccw",
+          "identity_preserved": true,
+          "curve_type_changed": false,
+          "notes": [
+            "完整圆"
+          ]
+        },
+        "length": 31.41592653589793,
+        "identity_preserved": true
+      },
+      "expected": 31.41592653589793
+    },
+    {
+      "case": "arc_ccw",
+      "pass": true,
+      "data": {
+        "source_id": "arc",
+        "ocp_type": "Geom_Circle",
+        "first": 0.0,
+        "last": 1.5707963267948966,
+        "start": [
+          4.0,
+          0.0
+        ],
+        "end": [
+          2.4492935982947064e-16,
+          4.0
+        ],
+        "kind": "arc",
+        "center": [
+          0.0,
+          0.0
+        ],
+        "radius": 4.0,
+        "start_angle_deg": 0.0,
+        "end_angle_deg": 90.0,
+        "direction": "ccw",
+        "sweep_deg": 90.0,
+        "conversion": {
+          "source_id": "arc",
+          "source_kind": "arc",
+          "ocp_type": "Geom_TrimmedCurve(Geom_Circle)",
+          "exact": true,
+          "parameter_range": [
+            0.0,
+            1.5707963267948966
+          ],
+          "direction": "ccw",
+          "identity_preserved": true,
+          "curve_type_changed": false,
+          "notes": [
+            "start=0, end=90"
+          ]
+        },
+        "length": 6.283185307179586,
+        "identity_preserved": true
+      },
+      "expected": 6.283185307179586
+    },
+    {
+      "case": "arc_cw",
+      "pass": true,
+      "data": {
+        "source_id": "arc",
+        "ocp_type": "Geom_Circle",
+        "first": 4.71238898038469,
+        "last": 6.283185307179586,
+        "start": [
+          -7.347880794884119e-16,
+          4.0
+        ],
+        "end": [
+          4.0,
+          9.797174393178826e-16
+        ],
+        "kind": "arc",
+        "center": [
+          0.0,
+          0.0
+        ],
+        "radius": 4.0,
+        "start_angle_deg": 90.00000000000001,
+        "end_angle_deg": 1.4033418597069752e-14,
+        "direction": "cw",
+        "sweep_deg": 90.0,
+        "conversion": {
+          "source_id": "arc",
+          "source_kind": "arc",
+          "ocp_type": "Geom_TrimmedCurve(Geom_Circle)",
+          "exact": true,
+          "parameter_range": [
+            0.0,
+            1.5707963267948966
+          ],
+          "direction": "cw",
+          "identity_preserved": true,
+          "curve_type_changed": false,
+          "notes": [
+            "start=90, end=0"
+          ]
+        },
+        "length": 6.283185307179586,
+        "identity_preserved": true
+      },
+      "expected": 6.283185307179586
+    },
+    {
+      "case": "ellipse_readback",
+      "pass": true,
+      "data": {
+        "source_id": "ellipse",
+        "ocp_type": "Geom_Ellipse",
+        "first": 0.0,
+        "last": 6.283185307179586,
+        "start": [
+          6.0,
+          0.0
+        ],
+        "end": [
+          6.0,
+          -7.347880794884119e-16
+        ],
+        "kind": "ellipse",
+        "center": [
+          0.0,
+          0.0
+        ],
+        "major_radius": 6.0,
+        "minor_radius": 3.0,
+        "rotation_deg": 0.0,
+        "conversion": {
+          "source_id": "ellipse",
+          "source_kind": "ellipse",
+          "ocp_type": "Geom_Ellipse",
+          "exact": true,
+          "parameter_range": [
+            0.0,
+            6.283185307179586
+          ],
+          "direction": "ccw",
+          "identity_preserved": true,
+          "curve_type_changed": false,
+          "notes": [
+            "完整椭圆"
+          ]
+        },
+        "length": 29.103517873432498,
+        "identity_preserved": true
+      },
+      "expected": [
+        6.0,
+        3.0
+      ]
+    },
+    {
+      "case": "bezier_readback",
+      "pass": true,
+      "data": {
+        "source_id": "bez",
+        "ocp_type": "Geom_BezierCurve",
+        "first": 0.0,
+        "last": 1.0,
+        "start": [
+          0.0,
+          0.0
+        ],
+        "end": [
+          10.0,
+          0.0
+        ],
+        "kind": "bezier",
+        "control_points": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            3.0,
+            5.0
+          ],
+          [
+            7.0,
+            -2.0
+          ],
+          [
+            10.0,
+            0.0
+          ]
+        ],
+        "weights": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "conversion": {
+          "source_id": "bez",
+          "source_kind": "bezier",
+          "ocp_type": "Geom_BezierCurve",
+          "exact": true,
+          "parameter_range": [
+            0.0,
+            1.0
+          ],
+          "direction": "forward",
+          "identity_preserved": true,
+          "curve_type_changed": false,
+          "notes": [
+            "poles=4"
+          ]
+        },
+        "length": 11.261393917099806,
+        "identity_preserved": true
+      },
+      "expected": 4
+    },
+    {
+      "case": "bspline_readback",
+      "pass": true,
+      "data": {
+        "source_id": "spline",
+        "ocp_type": "Geom_BSplineCurve",
+        "first": 0.0,
+        "last": 1.0,
+        "start": [
+          0.0,
+          0.0
+        ],
+        "end": [
+          10.0,
+          0.0
+        ],
+        "kind": "bspline",
+        "control_points": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            3.0,
+            5.0
+          ],
+          [
+            7.0,
+            -2.0
+          ],
+          [
+            10.0,
+            0.0
+          ]
+        ],
+        "knots": [
+          0.0,
+          1.0
+        ],
+        "multiplicities": [
+          4,
+          4
+        ],
+        "degree": 3,
+        "weights": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "periodic": false,
+        "conversion": {
+          "source_id": "spline",
+          "source_kind": "bspline",
+          "ocp_type": "Geom_BSplineCurve",
+          "exact": true,
+          "parameter_range": [
+            0.0,
+            1.0
+          ],
+          "direction": "forward",
+          "identity_preserved": true,
+          "curve_type_changed": false,
+          "notes": [
+            "degree=3, periodic=False"
+          ]
+        },
+        "length": 11.261393917099806,
+        "identity_preserved": true
+      },
+      "expected": [
+        3,
+        [
+          4,
+          4
+        ]
+      ]
+    },
+    {
+      "case": "nurbs_readback",
+      "pass": true,
+      "data": {
+        "source_id": "nurbs",
+        "ocp_type": "Geom_BSplineCurve",
+        "first": 0.0,
+        "last": 1.0,
+        "start": [
+          10.0,
+          0.0
+        ],
+        "end": [
+          0.0,
+          10.0
+        ],
+        "kind": "bspline",
+        "control_points": [
+          [
+            10.0,
+            0.0
+          ],
+          [
+            10.0,
+            10.0
+          ],
+          [
+            0.0,
+            10.0
+          ]
+        ],
+        "knots": [
+          0.0,
+          1.0
+        ],
+        "multiplicities": [
+          3,
+          3
+        ],
+        "degree": 2,
+        "weights": [
+          1.0,
+          0.7071067811865475,
+          1.0
+        ],
+        "periodic": false,
+        "conversion": {
+          "source_id": "nurbs",
+          "source_kind": "bspline",
+          "ocp_type": "Geom_BSplineCurve",
+          "exact": true,
+          "parameter_range": [
+            0.0,
+            1.0
+          ],
+          "direction": "forward",
+          "identity_preserved": true,
+          "curve_type_changed": false,
+          "notes": [
+            "degree=2, periodic=False"
+          ]
+        },
+        "length": 15.707965592414299,
+        "identity_preserved": true
+      },
+      "expected": [
+        3,
+        2
+      ]
+    },
+    {
+      "case": "stadium_exact_wire",
+      "pass": true,
+      "data": {
+        "valid": true,
+        "closed": true,
+        "length": 32.56637061435917,
+        "bbox": [
+          -2.0000001,
+          -1e-07,
+          12.0000001,
+          4.0000001
+        ],
+        "segment_count": 4,
+        "segment_ids": [
+          "bottom",
+          "right",
+          "top",
+          "left"
+        ],
+        "curve_types": [
+          "Geom_TrimmedCurve(Geom_Line)",
+          "Geom_TrimmedCurve(Geom_Circle)",
+          "Geom_TrimmedCurve(Geom_Line)",
+          "Geom_TrimmedCurve(Geom_Circle)"
+        ],
+        "records": [
+          {
+            "source_id": "bottom",
+            "source_kind": "line",
+            "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+            "exact": true,
+            "parameter_range": [
+              0.0,
+              10.0
+            ],
+            "direction": "forward",
+            "identity_preserved": true,
+            "curve_type_changed": false,
+            "notes": [
+              "端点顺序保持不变"
+            ]
+          },
+          {
+            "source_id": "right",
+            "source_kind": "arc",
+            "ocp_type": "Geom_TrimmedCurve(Geom_Circle)",
+            "exact": true,
+            "parameter_range": [
+              -1.5707963267948966,
+              1.5707963267948966
+            ],
+            "direction": "ccw",
+            "identity_preserved": true,
+            "curve_type_changed": false,
+            "notes": [
+              "start=-90, end=90"
+            ]
+          },
+          {
+            "source_id": "top",
+            "source_kind": "line",
+            "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+            "exact": true,
+            "parameter_range": [
+              0.0,
+              10.0
+            ],
+            "direction": "forward",
+            "identity_preserved": true,
+            "curve_type_changed": false,
+            "notes": [
+              "端点顺序保持不变"
+            ]
+          },
+          {
+            "source_id": "left",
+            "source_kind": "arc",
+            "ocp_type": "Geom_TrimmedCurve(Geom_Circle)",
+            "exact": true,
+            "parameter_range": [
+              1.5707963267948966,
+              4.71238898038469
+            ],
+            "direction": "ccw",
+            "identity_preserved": true,
+            "curve_type_changed": false,
+            "notes": [
+              "start=90, end=270"
+            ]
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "case": "stadium_area",
+      "pass": true,
+      "data": {
+        "closed": true,
+        "area": 52.56637061435917,
+        "valid": true,
+        "bbox": [
+          -2.0000001,
+          -1e-07,
+          12.0000001,
+          4.0000001
+        ]
+      },
+      "expected": 52.56637061435917
+    },
+    {
+      "case": "stadium_continuity",
+      "pass": true,
+      "data": {
+        "junctions": [
+          {
+            "junction": 0,
+            "left": "bottom",
+            "right": "right",
+            "g0_gap": 0.0,
+            "g0": true,
+            "tangent_angle_deg": 0.0,
+            "g1": true,
+            "curvature_left": 0.0,
+            "curvature_right": 0.5,
+            "curvature_gap": 0.5,
+            "c1": false
+          },
+          {
+            "junction": 1,
+            "left": "right",
+            "right": "top",
+            "g0_gap": 0.0,
+            "g0": true,
+            "tangent_angle_deg": 0.0,
+            "g1": true,
+            "curvature_left": 0.5,
+            "curvature_right": 0.0,
+            "curvature_gap": 0.5,
+            "c1": false
+          },
+          {
+            "junction": 2,
+            "left": "top",
+            "right": "left",
+            "g0_gap": 1.2246467991473532e-16,
+            "g0": true,
+            "tangent_angle_deg": 0.0,
+            "g1": true,
+            "curvature_left": 0.0,
+            "curvature_right": 0.5,
+            "curvature_gap": 0.5,
+            "c1": false
+          }
+        ],
+        "all_g0": true,
+        "all_g1": true,
+        "all_c1": false
+      },
+      "expected": {
+        "all_g0": true,
+        "all_g1": true
+      }
+    },
+    {
+      "case": "route_comparison",
+      "pass": true,
+      "data": {
+        "route_a": {
+          "route": "A_exact_subentities_logical_aggregation",
+          "segment_count": 4,
+          "curve_types": [
+            "Geom_TrimmedCurve(Geom_Line)",
+            "Geom_TrimmedCurve(Geom_Circle)",
+            "Geom_TrimmedCurve(Geom_Line)",
+            "Geom_TrimmedCurve(Geom_Circle)"
+          ],
+          "exact_types": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "segment_lengths": {
+            "bottom": 10.0,
+            "right": 6.283185307179585,
+            "top": 10.0,
+            "left": 6.283185307179586
+          },
+          "total_length": 32.56637061435917,
+          "identity_preserved": true
+        },
+        "route_b": {
+          "route": "B_exact_subentities_ocp_wire",
+          "segment_count": 4,
+          "wire": {
+            "valid": true,
+            "closed": true,
+            "length": 32.56637061435917,
+            "bbox": [
+              -2.0000001,
+              -1e-07,
+              12.0000001,
+              4.0000001
+            ],
+            "segment_count": 4,
+            "segment_ids": [
+              "bottom",
+              "right",
+              "top",
+              "left"
+            ],
+            "curve_types": [
+              "Geom_TrimmedCurve(Geom_Line)",
+              "Geom_TrimmedCurve(Geom_Circle)",
+              "Geom_TrimmedCurve(Geom_Line)",
+              "Geom_TrimmedCurve(Geom_Circle)"
+            ],
+            "records": [
+              {
+                "source_id": "bottom",
+                "source_kind": "line",
+                "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+                "exact": true,
+                "parameter_range": [
+                  0.0,
+                  10.0
+                ],
+                "direction": "forward",
+                "identity_preserved": true,
+                "curve_type_changed": false,
+                "notes": [
+                  "端点顺序保持不变"
+                ]
+              },
+              {
+                "source_id": "right",
+                "source_kind": "arc",
+                "ocp_type": "Geom_TrimmedCurve(Geom_Circle)",
+                "exact": true,
+                "parameter_range": [
+                  -1.5707963267948966,
+                  1.5707963267948966
+                ],
+                "direction": "ccw",
+                "identity_preserved": true,
+                "curve_type_changed": false,
+                "notes": [
+                  "start=-90, end=90"
+                ]
+              },
+              {
+                "source_id": "top",
+                "source_kind": "line",
+                "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+                "exact": true,
+                "parameter_range": [
+                  0.0,
+                  10.0
+                ],
+                "direction": "forward",
+                "identity_preserved": true,
+                "curve_type_changed": false,
+                "notes": [
+                  "端点顺序保持不变"
+                ]
+              },
+              {
+                "source_id": "left",
+                "source_kind": "arc",
+                "ocp_type": "Geom_TrimmedCurve(Geom_Circle)",
+                "exact": true,
+                "parameter_range": [
+                  1.5707963267948966,
+                  4.71238898038469
+                ],
+                "direction": "ccw",
+                "identity_preserved": true,
+                "curve_type_changed": false,
+                "notes": [
+                  "start=90, end=270"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": "A preserves identity; B adds exact wire topology"
+    },
+    {
+      "case": "multi_arc_closed",
+      "pass": true,
+      "data": {
+        "wire": {
+          "valid": true,
+          "closed": true,
+          "length": 31.41592653589793,
+          "bbox": [
+            -5.0000001,
+            -5.0000001,
+            5.0000001,
+            5.0000001
+          ],
+          "segment_count": 2,
+          "segment_ids": [
+            "a1",
+            "a2"
+          ],
+          "curve_types": [
+            "Geom_TrimmedCurve(Geom_Circle)",
+            "Geom_TrimmedCurve(Geom_Circle)"
+          ],
+          "records": [
+            {
+              "source_id": "a1",
+              "source_kind": "arc",
+              "ocp_type": "Geom_TrimmedCurve(Geom_Circle)",
+              "exact": true,
+              "parameter_range": [
+                0.0,
+                3.141592653589793
+              ],
+              "direction": "ccw",
+              "identity_preserved": true,
+              "curve_type_changed": false,
+              "notes": [
+                "start=0, end=180"
+              ]
+            },
+            {
+              "source_id": "a2",
+              "source_kind": "arc",
+              "ocp_type": "Geom_TrimmedCurve(Geom_Circle)",
+              "exact": true,
+              "parameter_range": [
+                3.141592653589793,
+                6.283185307179586
+              ],
+              "direction": "ccw",
+              "identity_preserved": true,
+              "curve_type_changed": false,
+              "notes": [
+                "start=180, end=360"
+              ]
+            }
+          ]
+        },
+        "area": {
+          "closed": true,
+          "area": 78.53981633974482,
+          "valid": true,
+          "bbox": [
+            -5.0000001,
+            -5.0000001,
+            5.0000001,
+            5.0000001
+          ]
+        }
+      },
+      "expected": 78.53981633974483
+    },
+    {
+      "case": "multi_arc_c1",
+      "pass": true,
+      "data": {
+        "junctions": [
+          {
+            "junction": 0,
+            "left": "a1",
+            "right": "a2",
+            "g0_gap": 0.0,
+            "g0": true,
+            "tangent_angle_deg": 0.0,
+            "g1": true,
+            "curvature_left": 0.2,
+            "curvature_right": 0.2,
+            "curvature_gap": 0.0,
+            "c1": true
+          }
+        ],
+        "all_g0": true,
+        "all_g1": true,
+        "all_c1": true
+      },
+      "expected": true
+    },
+    {
+      "case": "line_bezier_closed",
+      "pass": true,
+      "data": {
+        "wire": {
+          "valid": true,
+          "closed": true,
+          "length": 25.076920004426647,
+          "bbox": [
+            -1e-07,
+            -1e-07,
+            10.0000001,
+            5.621135437256143
+          ],
+          "segment_count": 2,
+          "segment_ids": [
+            "l",
+            "bez"
+          ],
+          "curve_types": [
+            "Geom_TrimmedCurve(Geom_Line)",
+            "Geom_BezierCurve"
+          ],
+          "records": [
+            {
+              "source_id": "l",
+              "source_kind": "line",
+              "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+              "exact": true,
+              "parameter_range": [
+                0.0,
+                10.0
+              ],
+              "direction": "forward",
+              "identity_preserved": true,
+              "curve_type_changed": false,
+              "notes": [
+                "端点顺序保持不变"
+              ]
+            },
+            {
+              "source_id": "bez",
+              "source_kind": "bezier",
+              "ocp_type": "Geom_BezierCurve",
+              "exact": true,
+              "parameter_range": [
+                0.0,
+                1.0
+              ],
+              "direction": "forward",
+              "identity_preserved": true,
+              "curve_type_changed": false,
+              "notes": [
+                "poles=4"
+              ]
+            }
+          ]
+        },
+        "area": {
+          "closed": true,
+          "area": 36.0,
+          "valid": true,
+          "bbox": [
+            -1e-07,
+            -1e-07,
+            10.0000001,
+            5.621135437256143
+          ]
+        },
+        "continuity": {
+          "junctions": [
+            {
+              "junction": 0,
+              "left": "l",
+              "right": "bez",
+              "g0_gap": 0.0,
+              "g0": true,
+              "tangent_angle_deg": 90.0,
+              "g1": false,
+              "curvature_left": 0.0,
+              "curvature_right": 0.1851851851851852,
+              "curvature_gap": 0.1851851851851852,
+              "c1": false
+            }
+          ],
+          "all_g0": true,
+          "all_g1": false,
+          "all_c1": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "case": "annulus_with_hole",
+      "pass": true,
+      "data": {
+        "area": 263.8937829015426,
+        "valid": true,
+        "bbox": [
+          -10.0000001,
+          -10.0000001,
+          10.0000001,
+          10.0000001
+        ]
+      },
+      "expected": 263.89378290154264
+    },
+    {
+      "case": "open_composite",
+      "pass": true,
+      "data": {
+        "wire": {
+          "valid": true,
+          "closed": false,
+          "length": 8.141592653589793,
+          "bbox": [
+            -5.0000001,
+            -1e-07,
+            2.0000001,
+            2.0000000999999994
+          ],
+          "segment_count": 2,
+          "segment_ids": [
+            "l",
+            "arc"
+          ],
+          "curve_types": [
+            "Geom_TrimmedCurve(Geom_Line)",
+            "Geom_TrimmedCurve(Geom_Circle)"
+          ],
+          "records": [
+            {
+              "source_id": "l",
+              "source_kind": "line",
+              "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+              "exact": true,
+              "parameter_range": [
+                0.0,
+                5.0
+              ],
+              "direction": "forward",
+              "identity_preserved": true,
+              "curve_type_changed": false,
+              "notes": [
+                "端点顺序保持不变"
+              ]
+            },
+            {
+              "source_id": "arc",
+              "source_kind": "arc",
+              "ocp_type": "Geom_TrimmedCurve(Geom_Circle)",
+              "exact": true,
+              "parameter_range": [
+                4.71238898038469,
+                6.283185307179586
+              ],
+              "direction": "ccw",
+              "identity_preserved": true,
+              "curve_type_changed": false,
+              "notes": [
+                "start=270, end=360"
+              ]
+            }
+          ]
+        },
+        "continuity": {
+          "junctions": [
+            {
+              "junction": 0,
+              "left": "l",
+              "right": "arc",
+              "g0_gap": 3.6739403974420594e-16,
+              "g0": true,
+              "tangent_angle_deg": 0.0,
+              "g1": true,
+              "curvature_left": 0.0,
+              "curvature_right": 0.5,
+              "curvature_gap": 0.5,
+              "c1": false
+            }
+          ],
+          "all_g0": true,
+          "all_g1": true,
+          "all_c1": false
+        }
+      },
+      "expected": true
+    },
+    {
+      "case": "section_line_circle",
+      "pass": true,
+      "data": {
+        "done": true,
+        "vertices": 2,
+        "edges": 0,
+        "bbox": [
+          -5.000000100000079,
+          -1.0000015765166949e-07,
+          5.000000100000079,
+          1.0000007913199644e-07
+        ]
+      },
+      "expected": 2
+    },
+    {
+      "case": "minimum_distance",
+      "pass": true,
+      "data": 0.0,
+      "expected": 0.0
+    },
+    {
+      "case": "offset_wire",
+      "pass": true,
+      "data": {
+        "done": true,
+        "length": 38.283185307179586,
+        "valid": true,
+        "edge_count": 8,
+        "bbox": [
+          -1.0000001,
+          -1.0000001,
+          11.0000001,
+          7.0000001
+        ]
+      },
+      "expected": true
+    },
+    {
+      "case": "wire_validity",
+      "pass": true,
+      "data": {
+        "valid": true,
+        "closed": true,
+        "length": 32.0,
+        "bbox": [
+          -1e-07,
+          -1e-07,
+          10.0000001,
+          6.0000001
+        ],
+        "segment_count": 4,
+        "segment_ids": [
+          "l0",
+          "l1",
+          "l2",
+          "l3"
+        ],
+        "curve_types": [
+          "Geom_TrimmedCurve(Geom_Line)",
+          "Geom_TrimmedCurve(Geom_Line)",
+          "Geom_TrimmedCurve(Geom_Line)",
+          "Geom_TrimmedCurve(Geom_Line)"
+        ],
+        "records": [
+          {
+            "source_id": "l0",
+            "source_kind": "line",
+            "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+            "exact": true,
+            "parameter_range": [
+              0.0,
+              10.0
+            ],
+            "direction": "forward",
+            "identity_preserved": true,
+            "curve_type_changed": false,
+            "notes": [
+              "端点顺序保持不变"
+            ]
+          },
+          {
+            "source_id": "l1",
+            "source_kind": "line",
+            "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+            "exact": true,
+            "parameter_range": [
+              0.0,
+              6.0
+            ],
+            "direction": "forward",
+            "identity_preserved": true,
+            "curve_type_changed": false,
+            "notes": [
+              "端点顺序保持不变"
+            ]
+          },
+          {
+            "source_id": "l2",
+            "source_kind": "line",
+            "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+            "exact": true,
+            "parameter_range": [
+              0.0,
+              10.0
+            ],
+            "direction": "forward",
+            "identity_preserved": true,
+            "curve_type_changed": false,
+            "notes": [
+              "端点顺序保持不变"
+            ]
+          },
+          {
+            "source_id": "l3",
+            "source_kind": "line",
+            "ocp_type": "Geom_TrimmedCurve(Geom_Line)",
+            "exact": true,
+            "parameter_range": [
+              0.0,
+              6.0
+            ],
+            "direction": "forward",
+            "identity_preserved": true,
+            "curve_type_changed": false,
+            "notes": [
+              "端点顺序保持不变"
+            ]
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "case": "exact_bbox",
+      "pass": true,
+      "data": [
+        -1e-07,
+        -1e-07,
+        10.0000001,
+        6.0000001
+      ],
+      "expected": true
+    },
+    {
+      "case": "transform",
+      "pass": true,
+      "data": {
+        "done": true,
+        "length": 10.0,
+        "bbox": [
+          9.9999999,
+          -1e-07,
+          20.0000001,
+          1e-07
+        ]
+      },
+      "expected": 10.0
+    },
+    {
+      "case": "trim",
+      "pass": true,
+      "data": {
+        "edge": "<OCP.OCP.TopoDS.TopoDS_Edge object at 0x0000023DD1B5B270>",
+        "length": 4.0,
+        "valid": true
+      },
+      "expected": 4.0
+    },
+    {
+      "case": "fillet",
+      "pass": true,
+      "data": {
+        "done": true,
+        "area": 59.78539816339743,
+        "valid": true
+      },
+      "expected": "< 60"
+    },
+    {
+      "case": "chamfer",
+      "pass": true,
+      "data": {
+        "done": true,
+        "area": 59.49999999999999,
+        "valid": true
+      },
+      "expected": "< 60"
+    },
+    {
+      "case": "self_intersection",
+      "pass": true,
+      "data": {
+        "valid": false,
+        "has_errors": false,
+        "valid_basic": true
+      },
+      "expected": false
+    }
+  ],
+  "summary": {
+    "case_count": 27,
+    "passed": 27,
+    "failed": [],
+    "elapsed_ms": 7.776500002364628,
+    "limitations": [
+      "self-intersection uses BRepAlgoAPI_Check as a topological validity signal, not a semantic requirement proof",
+      "fillet/chamfer tested only on straight-line faces; curved-face blends not covered",
+      "freeform composite area and G1/C1 are tested on synthetic curves only"
+    ]
+  }
+}

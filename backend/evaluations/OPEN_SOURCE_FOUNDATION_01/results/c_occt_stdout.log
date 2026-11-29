@@ -1,0 +1,1 @@
+{"case_count": 27, "passed": 27, "failed": [], "elapsed_ms": 7.776500002364628, "limitations": ["self-intersection uses BRepAlgoAPI_Check as a topological validity signal, not a semantic requirement proof", "fillet/chamfer tested only on straight-line faces; curved-face blends not covered", "freeform composite area and G1/C1 are tested on synthetic curves only"]}

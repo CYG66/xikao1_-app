@@ -133,8 +133,19 @@ def primitives_to_app_lines(
                 start_angle = -float(primitive.start_angle)
             else:
                 start_angle = -float(primitive.end_angle)
-            base["start_angle"] = start_angle % 360.0
-            base["end_angle"] = (start_angle + span) % 360.0
+            # Keep the historical [0, 360) start convention, but carry the
+            # measured span as an offset instead of folding both angles
+            # independently: a 360-degree arc must stay 0 -> 360, not 0 -> 0.
+            start_angle %= 360.0
+            spec = resolve_arc(
+                start_angle,
+                start_angle + span,
+                False,
+                strict=True,
+                source="image.import",
+            )
+            base["start_angle"] = spec.start_deg
+            base["end_angle"] = spec.end_deg
             # Image Y coordinates are flipped into CAD, so the emitted trajectory
             # is always counter-clockwise in the target coordinate system.
             base["clockwise"] = False

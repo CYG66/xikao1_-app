@@ -22,6 +22,8 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .arc_semantics import arc_spec_from_mapping, rotate_arc_spec
+
 
 class ConstraintSolveError(ValueError):
     def __init__(self, code: str, message: str, *, constraint_id: str | None = None) -> None:
@@ -476,9 +478,25 @@ def _rotate(geometry: dict[str, Any], angle: float) -> None:
         axis["y"] = x * sin_a + y * cos_a
     if geometry.get("type") == "arc":
         degrees = math.degrees(angle)
-        for key in ("start_angle", "end_angle", "startAngle", "endAngle"):
-            if key in geometry:
-                geometry[key] = (float(geometry[key]) + degrees) % 360.0
+        for start_key, end_key in (("start_angle", "end_angle"), ("startAngle", "endAngle")):
+            if start_key not in geometry or end_key not in geometry:
+                continue
+            if start_key == "start_angle":
+                spec = arc_spec_from_mapping(
+                    geometry,
+                    strict=isinstance(geometry.get("clockwise"), bool),
+                    source="constraint.rotate",
+                )
+            else:
+                spec = arc_spec_from_mapping(
+                    {"start_angle": geometry[start_key],
+                     "end_angle": geometry[end_key],
+                     "clockwise": geometry.get("clockwise")},
+                    strict=isinstance(geometry.get("clockwise"), bool),
+                    source="constraint.rotate",
+                )
+            geometry[start_key], geometry[end_key] = rotate_arc_spec(spec, degrees)
+            break
 
 
 def _scale(geometry: dict[str, Any], sx: float, sy: float) -> None:

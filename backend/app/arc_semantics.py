@@ -288,6 +288,52 @@ def arc_direction_label(spec: ArcSpec) -> str:
     return "clockwise" if spec.clockwise else "counterclockwise"
 
 
+def rotate_arc_spec(spec: ArcSpec, degrees: float) -> tuple[float, float]:
+    """Rotate both defining angles without collapsing a full turn.
+
+    Adding the same offset to both raw angles preserves every signed sweep,
+    including legacy multi-turn arcs and an explicit ``0 -> 360`` full circle.
+    Applying ``% 360`` independently would turn ``40 -> 400`` into ``40 -> 40``
+    and destroy the trajectory.  The returned pair only applies a single common
+    shift so the start stays in ``[0, 360)`` for historical consumers while the
+    exact angular difference, including a legacy zero-span ``0 -> -360`` arc,
+    is retained.
+    """
+
+    offset = float(degrees)
+    start = spec.start_deg + offset
+    end = spec.end_deg + offset
+    common_shift = (start % 360.0) - start
+    return start + common_shift, end + common_shift
+
+
+def reflect_arc_spec(spec: ArcSpec, axis: str) -> tuple[float, float, bool | None]:
+    """Reflect an arc across a vertical or horizontal axis.
+
+    Explicit directed arcs keep their endpoint identity and flip direction.
+    Legacy arcs have no direction field, so exchanging the reflected endpoints
+    preserves the historical positive-sweep locus.
+    """
+
+    if axis == "vertical":
+        def reflect(angle: float) -> float:
+            return 180.0 - angle
+    elif axis == "horizontal":
+        def reflect(angle: float) -> float:
+            return -angle
+    else:
+        raise ArcSemanticsError(
+            "arc_reflection_axis_invalid",
+            "Arc reflection requires axis 'vertical' or 'horizontal'.",
+            details={"axis": axis},
+        )
+    reflected_start = reflect(spec.start_deg)
+    reflected_end = reflect(spec.end_deg)
+    if spec.clockwise is None:
+        return reflected_end, reflected_start, None
+    return reflected_start, reflected_end, not spec.clockwise
+
+
 def arc_sweep_for_topology(segment: Mapping[str, Any]) -> tuple[float, float]:
     """Compatibility helper for topology consumers: (absolute sweep, sign)."""
 

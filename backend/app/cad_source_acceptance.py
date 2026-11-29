@@ -336,7 +336,12 @@ def verify_scoped_primitives(text, geometries, logical_objects=None):
                 return (
                     abs((geometry_spec.start_deg - source_spec.start_deg + 180) % 360 - 180) < .001
                     and abs((geometry_spec.end_deg - source_spec.end_deg + 180) % 360 - 180) < .001
-                    and abs(geometry_spec.sweep_abs_deg - source_spec.sweep_abs_deg) < .001
+                    # A source without a direction field still selects the
+                    # legacy positive trajectory.  Equal absolute sweeps are
+                    # not enough: 0 -> 180 (+180) and 0 -> 180 (-180) are
+                    # opposite semicircles.  Compare the signed sweep so a
+                    # wrong directed candidate cannot be accepted.
+                    and abs(geometry_spec.sweep_deg - source_spec.sweep_deg) < .001
                 )
             return True
         if s["kind"]=="矩形":

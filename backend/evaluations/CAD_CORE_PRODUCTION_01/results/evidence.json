@@ -1,0 +1,288 @@
+{
+  "curve_evaluation": {
+    "bezier": {
+      "degree": 3,
+      "max_abs_error": 0.0,
+      "rows": [
+        {
+          "certified": [
+            0.0,
+            0.0
+          ],
+          "error": 0.0,
+          "legacy": [
+            0.0,
+            0.0
+          ],
+          "parameter": 0.0
+        },
+        {
+          "certified": [
+            0.41796875,
+            0.5361328125
+          ],
+          "error": 0.0,
+          "legacy": [
+            0.41796875,
+            0.5361328125
+          ],
+          "parameter": 0.125
+        },
+        {
+          "certified": [
+            0.90625,
+            0.7265625
+          ],
+          "error": 0.0,
+          "legacy": [
+            0.90625,
+            0.7265625
+          ],
+          "parameter": 0.25
+        },
+        {
+          "certified": [
+            2.0,
+            0.5625
+          ],
+          "error": 0.0,
+          "legacy": [
+            2.0,
+            0.5625
+          ],
+          "parameter": 0.5
+        },
+        {
+          "certified": [
+            3.09375,
+            0.4921875
+          ],
+          "error": 0.0,
+          "legacy": [
+            3.09375,
+            0.4921875
+          ],
+          "parameter": 0.75
+        },
+        {
+          "certified": [
+            3.58203125,
+            0.7998046875
+          ],
+          "error": 0.0,
+          "legacy": [
+            3.58203125,
+            0.7998046875
+          ],
+          "parameter": 0.875
+        },
+        {
+          "certified": [
+            4.0,
+            1.5
+          ],
+          "error": 0.0,
+          "legacy": [
+            4.0,
+            1.5
+          ],
+          "parameter": 1.0
+        }
+      ]
+    },
+    "bspline": {
+      "degree": 3,
+      "endpoint_end": [
+        4.0,
+        0.0
+      ],
+      "endpoint_start": [
+        0.0,
+        0.0
+      ],
+      "knots": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.5,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "rows": [
+        {
+          "certified": [
+            0.0,
+            0.0
+          ],
+          "endpoint": true,
+          "parameter": 0.0
+        },
+        {
+          "certified": [
+            1.1875,
+            0.625
+          ],
+          "endpoint": false,
+          "parameter": 0.25
+        },
+        {
+          "certified": [
+            2.0,
+            0.5
+          ],
+          "endpoint": false,
+          "parameter": 0.5
+        },
+        {
+          "certified": [
+            2.8125,
+            0.625
+          ],
+          "endpoint": false,
+          "parameter": 0.75
+        },
+        {
+          "certified": [
+            4.0,
+            0.0
+          ],
+          "endpoint": true,
+          "parameter": 1.0
+        }
+      ]
+    },
+    "schema": "cad.curve-evaluation-comparison.v1"
+  },
+  "exact_composite": {
+    "exact": {
+      "assembly_id": null,
+      "authority": "exact_subgeometry",
+      "closed": true,
+      "connection_tolerance_mm": 1e-06,
+      "geometry_id": "composite:path",
+      "junctions": [
+        {
+          "c1": false,
+          "closing_joint": false,
+          "g0": true,
+          "g1": false,
+          "gap_mm": 1.2246467991473533e-15,
+          "joint_index": 0,
+          "left_member_index": 0,
+          "position_mm": [
+            -10.0,
+            1.2246467991473533e-15
+          ],
+          "right_member_index": 1,
+          "tangent_angle_deg": 90.0
+        },
+        {
+          "c1": false,
+          "closing_joint": true,
+          "g0": true,
+          "g1": false,
+          "gap_mm": 0.0,
+          "joint_index": 1,
+          "left_member_index": 1,
+          "position_mm": [
+            10.0,
+            0.0
+          ],
+          "right_member_index": 0,
+          "tangent_angle_deg": 90.0
+        }
+      ],
+      "logical_object_id": "outline",
+      "output_ref": "path",
+      "preview": {
+        "authoritative": false,
+        "representation": "polyline",
+        "vertex_count": 33
+      },
+      "schema": "cad.exact-composite.v1",
+      "segment_count": 2,
+      "segments": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "clockwise": false,
+          "end_angle": 180.0,
+          "full_circle": false,
+          "kind": "arc",
+          "member_index": 0,
+          "output_ref": "path",
+          "parameter_interval": [
+            0.0,
+            1.0
+          ],
+          "radius": 10.0,
+          "source_step_id": "path",
+          "start_angle": 0.0,
+          "sweep_deg": 180.0
+        },
+        {
+          "end": {
+            "x": 10.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "kind": "line",
+          "member_index": 1,
+          "output_ref": "path",
+          "parameter_interval": [
+            0.0,
+            1.0
+          ],
+          "source_step_id": "path",
+          "start": {
+            "x": -10.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      ],
+      "source_step_id": "path",
+      "tangent_tolerance_deg": 1.0,
+      "units": "mm"
+    },
+    "expected": {
+      "area_mm2": 157.07963267948966,
+      "length_mm": 51.41592653589793
+    },
+    "geometry": {
+      "authoritative": "exact_subgeometry",
+      "geometry_id": "composite:path",
+      "id": 1,
+      "precision": "exact_subgeometry",
+      "preview_is_authoritative": false,
+      "preview_vertex_count": 33
+    },
+    "measurement": {
+      "area_mm2": 157.07963267948966,
+      "c1": false,
+      "closed": true,
+      "closure_gap_mm": 0.0,
+      "g0": true,
+      "g1": false,
+      "geometry_id": "composite:path",
+      "junction_count": 2,
+      "length_mm": 51.41592653589793,
+      "logical_object_id": "outline",
+      "schema": "cad.exact-composite-measurement.v1",
+      "segment_count": 2,
+      "segment_kinds": [
+        "arc",
+        "line"
+      ],
+      "signed_area_mm2": 157.07963267948966,
+      "source": "exact_segments"
+    },
+    "schema": "cad.exact-composite-evidence.v1"
+  }
+}

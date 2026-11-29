@@ -39,6 +39,11 @@ from .cad_curve_evaluation import (
     bezier_point as _certified_bezier_point,
     bspline_point as _certified_bspline_point,
 )
+from .exact_composite import (
+    build_exact_composite,
+    exact_points,
+    measure_exact_composite,
+)
 
 
 MAX_CONSTRUCTION_STEPS = 100
@@ -776,7 +781,9 @@ def execute_construction_plan(
                         if isinstance(step, AddTemplateStep) and key in {
                             "template_instance", "template_type", "label", "role", "path_semantic"}}
                 geometry = _GEOMETRY_ADAPTER.validate_python(
-                    {key: value for key, value in item.items() if key not in tags}).model_dump()
+                    {key: value for key, value in item.items() if key not in tags}).model_dump(
+                        exclude_none=True,
+                    )
                 if item.get("type") == "arc" and "clockwise" not in item:
                     # Legacy arcs must keep their pre-direction field shape.
                     geometry.pop("clockwise", None)
@@ -1357,10 +1364,25 @@ def _execute_step(
         }]
     if isinstance(step, AddCompositePathStep):
         vertices = _sample_composite_path(step)
+        preview = [point(value) for value in vertices]
+        logical_object_id = step.semantic.object_id or _safe_object_id(step.output_ref)
+        exact = build_exact_composite(
+            step,
+            scale=scale,
+            geometry_id=f"composite:{step.step_id}",
+            logical_object_id=logical_object_id,
+            assembly_id=step.semantic.assembly_id,
+            preview_vertices=preview,
+            connection_tolerance=step.connection_tolerance,
+            tangent_tolerance_deg=step.tangent_tolerance_deg,
+        )
         return [{
             **base, "type": "polyline",
-            "vertices": [point(value) for value in vertices],
+            "geometry_id": exact["geometry_id"],
+            "precision": "exact_subgeometry",
+            "vertices": preview,
             "closed": step.closed,
+            "exact_composite": exact,
         }]
     if isinstance(step, RectangularArrayStep):
         source_ids = set(refs[step.source_ref])
@@ -1996,6 +2018,11 @@ def _translate_geometry(geometry: dict[str, Any], dx: float, dy: float) -> dict[
         for value in result["control_points"]:
             value["x"] += dx
             value["y"] += dy
+    exact = result.get("exact_composite")
+    if isinstance(exact, dict):
+        for point in exact_points(exact):
+            point["x"] += dx
+            point["y"] += dy
     return result
 
 

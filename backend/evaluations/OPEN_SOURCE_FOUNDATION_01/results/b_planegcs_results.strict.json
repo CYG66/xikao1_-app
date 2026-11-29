@@ -1,0 +1,2048 @@
+{
+  "schema": "cad.opensource-foundation.b-planegcs.v1",
+  "environment": {
+    "python": "3.12.16",
+    "platform": "win32",
+    "production_import": true
+  },
+  "cases": [
+    {
+      "case": "coupled_lines",
+      "constraint_count": 3,
+      "builtin": {
+        "backend": "builtin",
+        "supported": true,
+        "status": "solved",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 3,
+        "constraint_count": 3,
+        "rate": 1.0,
+        "elapsed_ms": 3.4585999965202063,
+        "peak_memory_kb": null,
+        "failed": [],
+        "solver_report": {
+          "schema": "cad.constraint-solve.v1",
+          "requested_backend": "builtin",
+          "backend": "builtin",
+          "external_backends": {
+            "builtin": {
+              "available": true,
+              "executable": null,
+              "transport": "in_process"
+            },
+            "solvespace": {
+              "available": true,
+              "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+              "transport": "isolated_python_worker",
+              "package": "slvs"
+            },
+            "planegcs": {
+              "available": true,
+              "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+              "transport": "isolated_python_worker",
+              "package": "planegcs"
+            }
+          },
+          "verified": true,
+          "constraint_count": 3,
+          "constraints": [
+            {
+              "constraint_id": "c1",
+              "kind": "parallel",
+              "target_ref": "a",
+              "reference_ref": "b",
+              "verified": true,
+              "residual": 0.0,
+              "tolerance": 0.01,
+              "metric": "angle_deg"
+            },
+            {
+              "constraint_id": "c2",
+              "kind": "perpendicular",
+              "target_ref": "b",
+              "reference_ref": "c",
+              "verified": true,
+              "residual": 0.0,
+              "tolerance": 0.01,
+              "metric": "angle_deg"
+            },
+            {
+              "constraint_id": "c3",
+              "kind": "perpendicular",
+              "target_ref": "a",
+              "reference_ref": "c",
+              "verified": true,
+              "residual": 0.0,
+              "tolerance": 0.01,
+              "metric": "angle_deg"
+            }
+          ],
+          "native_result": null,
+          "builtin_fallback_constraint_ids": [],
+          "geometry_is_authoritative": true
+        }
+      },
+      "old_planegcs_per_constraint": {
+        "backend": "planegcs_per_constraint",
+        "supported": true,
+        "status": "sequential",
+        "solver_success": false,
+        "all_satisfied": false,
+        "satisfied_count": 1,
+        "constraint_count": 3,
+        "rate": 0.3333333333333333,
+        "elapsed_ms": 2.474699998856522,
+        "peak_memory_kb": null,
+        "runs": [
+          {
+            "constraint_id": "c1",
+            "status": "success",
+            "elapsed_ms": 0.8700999969732948
+          },
+          {
+            "constraint_id": "c2",
+            "status": "failed",
+            "elapsed_ms": 0.5784999957541004
+          },
+          {
+            "constraint_id": "c3",
+            "status": "success",
+            "elapsed_ms": 0.5429000011645257
+          }
+        ],
+        "failed": [
+          {
+            "value": null,
+            "metric": "degenerate_line",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c1",
+            "kind": "parallel",
+            "refs": [
+              "a",
+              "b"
+            ],
+            "source_text": "b 与 a 平行"
+          },
+          {
+            "value": null,
+            "metric": "degenerate_line",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c2",
+            "kind": "perpendicular",
+            "refs": [
+              "b",
+              "c"
+            ],
+            "source_text": "b 与 c 垂直"
+          }
+        ]
+      },
+      "new_planegcs_whole_sketch": {
+        "backend": "planegcs_whole_sketch",
+        "supported": true,
+        "status": "success",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 3,
+        "constraint_count": 3,
+        "rate": 1.0,
+        "dof": 10,
+        "elapsed_ms": 0.8043999987421557,
+        "peak_memory_kb": 11.2890625,
+        "conflicting_constraint_ids": [],
+        "residual_failed_constraint_ids": [],
+        "redundant_constraint_ids": [
+          "c3"
+        ],
+        "fixed_entity_deltas": [],
+        "failed": [],
+        "report": {
+          "case": "coupled_lines",
+          "status": "success",
+          "solver_success": true,
+          "all_constraints_satisfied": true,
+          "dof": 10,
+          "conflicting": [],
+          "redundant": [
+            3
+          ],
+          "partially_redundant": [],
+          "conflicting_constraint_ids": [],
+          "residual_failed_constraint_ids": [],
+          "redundant_constraint_ids": [
+            "c3"
+          ],
+          "conflicting_info": [],
+          "redundant_info": [
+            {
+              "tag": 3,
+              "constraint_id": "c3",
+              "type_name": "perpendicular",
+              "entities": [
+                6,
+                8
+              ],
+              "driving": true
+            }
+          ],
+          "partially_redundant_info": [],
+          "constraint_errors": {
+            "c1": 3.573530360512223e-18,
+            "c2": 8.009200191584234e-17,
+            "c3": 7.548040534883765e-18
+          },
+          "residuals": [
+            {
+              "value": 2.1961599205866378e-15,
+              "metric": "abs_sin_angle",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c1",
+              "kind": "parallel",
+              "refs": [
+                "a",
+                "b"
+              ],
+              "source_text": "b 与 a 平行"
+            },
+            {
+              "value": 3.7816971776294395e-16,
+              "metric": "abs_cos_angle",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c2",
+              "kind": "perpendicular",
+              "refs": [
+                "b",
+                "c"
+              ],
+              "source_text": "b 与 c 垂直"
+            },
+            {
+              "value": 1.817990202823694e-15,
+              "metric": "abs_cos_angle",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c3",
+              "kind": "perpendicular",
+              "refs": [
+                "a",
+                "c"
+              ],
+              "source_text": "a 与 c 垂直"
+            }
+          ],
+          "fixed_entity_deltas": [],
+          "elapsed_ms": 0.8043999987421557,
+          "peak_memory_kb": 11.2890625,
+          "geometry": {
+            "name": "coupled_lines",
+            "points": [
+              {
+                "id": "a_a",
+                "x": 1.8623155974139762,
+                "y": -0.02823746315605902,
+                "fixed": false
+              },
+              {
+                "id": "a_b",
+                "x": 1.8637927920983222,
+                "y": 0.02823746315605902,
+                "fixed": false
+              },
+              {
+                "id": "b_a",
+                "x": 9.998326790656154,
+                "y": 2.7802937471823395,
+                "fixed": false
+              },
+              {
+                "id": "b_b",
+                "x": 10.035976994751232,
+                "y": 4.219706252817661,
+                "fixed": false
+              },
+              {
+                "id": "c_a",
+                "x": 1.3641450244586153,
+                "y": 6.184639114759832,
+                "fixed": false
+              },
+              {
+                "id": "c_b",
+                "x": 7.835854975541384,
+                "y": 6.0153608852401685,
+                "fixed": false
+              }
+            ],
+            "lines": [
+              {
+                "id": "a",
+                "start": "a_a",
+                "end": "a_b",
+                "fixed": false
+              },
+              {
+                "id": "b",
+                "start": "b_a",
+                "end": "b_b",
+                "fixed": false
+              },
+              {
+                "id": "c",
+                "start": "c_a",
+                "end": "c_b",
+                "fixed": false
+              }
+            ],
+            "circles": [],
+            "arcs": [],
+            "ellipses": [],
+            "beziers": [],
+            "bsplines": [],
+            "constraints": [
+              {
+                "id": "c1",
+                "kind": "parallel",
+                "refs": [
+                  "a",
+                  "b"
+                ],
+                "value": null,
+                "source_text": "b 与 a 平行",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c2",
+                "kind": "perpendicular",
+                "refs": [
+                  "b",
+                  "c"
+                ],
+                "value": null,
+                "source_text": "b 与 c 垂直",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c3",
+                "kind": "perpendicular",
+                "refs": [
+                  "a",
+                  "c"
+                ],
+                "value": null,
+                "source_text": "a 与 c 垂直",
+                "tolerance": 1e-06
+              }
+            ],
+            "metadata": {}
+          },
+          "error": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "case": "conflicting_lines",
+      "constraint_count": 3,
+      "builtin": {
+        "backend": "builtin",
+        "supported": true,
+        "status": "exception",
+        "solver_success": false,
+        "all_satisfied": false,
+        "error": "ConstraintSolveError('最终几何未同时满足约束：c1')",
+        "elapsed_ms": 3.514199997880496
+      },
+      "old_planegcs_per_constraint": {
+        "backend": "planegcs_per_constraint",
+        "supported": true,
+        "status": "sequential",
+        "solver_success": false,
+        "all_satisfied": false,
+        "satisfied_count": 1,
+        "constraint_count": 3,
+        "rate": 0.3333333333333333,
+        "elapsed_ms": 2.322900007129647,
+        "peak_memory_kb": null,
+        "runs": [
+          {
+            "constraint_id": "c1",
+            "status": "success",
+            "elapsed_ms": 0.6034000034560449
+          },
+          {
+            "constraint_id": "c2",
+            "status": "failed",
+            "elapsed_ms": 0.5686000004061498
+          },
+          {
+            "constraint_id": "c3",
+            "status": "success",
+            "elapsed_ms": 0.5065000004833564
+          }
+        ],
+        "failed": [
+          {
+            "value": null,
+            "metric": "degenerate_line",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c1",
+            "kind": "parallel",
+            "refs": [
+              "a",
+              "b"
+            ],
+            "source_text": "b 与 a 平行"
+          },
+          {
+            "value": null,
+            "metric": "degenerate_line",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c2",
+            "kind": "perpendicular",
+            "refs": [
+              "b",
+              "c"
+            ],
+            "source_text": "b 与 c 垂直"
+          }
+        ]
+      },
+      "new_planegcs_whole_sketch": {
+        "backend": "planegcs_whole_sketch",
+        "supported": true,
+        "status": "degenerate_geometry",
+        "solver_success": true,
+        "all_satisfied": false,
+        "satisfied_count": 1,
+        "constraint_count": 3,
+        "rate": 0.3333333333333333,
+        "dof": 9,
+        "elapsed_ms": 0.85120000585448,
+        "peak_memory_kb": 11.25,
+        "conflicting_constraint_ids": [],
+        "residual_failed_constraint_ids": [
+          "c1",
+          "c2"
+        ],
+        "redundant_constraint_ids": [],
+        "fixed_entity_deltas": [],
+        "failed": [
+          {
+            "value": null,
+            "metric": "degenerate_line",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c1",
+            "kind": "parallel",
+            "refs": [
+              "a",
+              "b"
+            ],
+            "source_text": "b 与 a 平行"
+          },
+          {
+            "value": null,
+            "metric": "degenerate_line",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c2",
+            "kind": "perpendicular",
+            "refs": [
+              "b",
+              "c"
+            ],
+            "source_text": "b 与 c 垂直"
+          }
+        ],
+        "report": {
+          "case": "conflicting_lines",
+          "status": "success",
+          "solver_success": true,
+          "all_constraints_satisfied": false,
+          "dof": 9,
+          "conflicting": [],
+          "redundant": [],
+          "partially_redundant": [],
+          "conflicting_constraint_ids": [],
+          "residual_failed_constraint_ids": [
+            "c1",
+            "c2"
+          ],
+          "redundant_constraint_ids": [],
+          "conflicting_info": [],
+          "redundant_info": [],
+          "partially_redundant_info": [],
+          "constraint_errors": {
+            "c1": 0.0,
+            "c2": 0.0,
+            "c3": 2.270324463756161e-17
+          },
+          "residuals": [
+            {
+              "value": null,
+              "metric": "degenerate_line",
+              "tolerance": 1e-06,
+              "verified": false,
+              "constraint_id": "c1",
+              "kind": "parallel",
+              "refs": [
+                "a",
+                "b"
+              ],
+              "source_text": "b 与 a 平行"
+            },
+            {
+              "value": null,
+              "metric": "degenerate_line",
+              "tolerance": 1e-06,
+              "verified": false,
+              "constraint_id": "c2",
+              "kind": "perpendicular",
+              "refs": [
+                "b",
+                "c"
+              ],
+              "source_text": "b 与 c 垂直"
+            },
+            {
+              "value": 2.5587171270657905e-17,
+              "metric": "abs_sin_angle",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c3",
+              "kind": "parallel",
+              "refs": [
+                "a",
+                "c"
+              ],
+              "source_text": "a 与 c 平行"
+            }
+          ],
+          "fixed_entity_deltas": [],
+          "elapsed_ms": 0.85120000585448,
+          "peak_memory_kb": 11.25,
+          "geometry": {
+            "name": "conflicting_lines",
+            "points": [
+              {
+                "id": "a_a",
+                "x": 0.5964442675652806,
+                "y": 0.014435510648515552,
+                "fixed": false
+              },
+              {
+                "id": "a_b",
+                "x": 9.40355573243472,
+                "y": -0.014435510648515552,
+                "fixed": false
+              },
+              {
+                "id": "b_a",
+                "x": 10.021051662988695,
+                "y": 4.602180550939977,
+                "fixed": false
+              },
+              {
+                "id": "b_b",
+                "x": 10.021051662988695,
+                "y": 4.602180550939977,
+                "fixed": false
+              },
+              {
+                "id": "c_a",
+                "x": 0.19994325045773667,
+                "y": 6.058561449361735,
+                "fixed": false
+              },
+              {
+                "id": "c_b",
+                "x": 9.000056749542264,
+                "y": 6.02971336843738,
+                "fixed": false
+              }
+            ],
+            "lines": [
+              {
+                "id": "a",
+                "start": "a_a",
+                "end": "a_b",
+                "fixed": false
+              },
+              {
+                "id": "b",
+                "start": "b_a",
+                "end": "b_b",
+                "fixed": false
+              },
+              {
+                "id": "c",
+                "start": "c_a",
+                "end": "c_b",
+                "fixed": false
+              }
+            ],
+            "circles": [],
+            "arcs": [],
+            "ellipses": [],
+            "beziers": [],
+            "bsplines": [],
+            "constraints": [
+              {
+                "id": "c1",
+                "kind": "parallel",
+                "refs": [
+                  "a",
+                  "b"
+                ],
+                "value": null,
+                "source_text": "b 与 a 平行",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c2",
+                "kind": "perpendicular",
+                "refs": [
+                  "b",
+                  "c"
+                ],
+                "value": null,
+                "source_text": "b 与 c 垂直",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c3",
+                "kind": "parallel",
+                "refs": [
+                  "a",
+                  "c"
+                ],
+                "value": null,
+                "source_text": "a 与 c 平行",
+                "tolerance": 1e-06
+              }
+            ],
+            "metadata": {}
+          },
+          "error": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "case": "circles_equal_distance",
+      "constraint_count": 2,
+      "builtin": {
+        "backend": "builtin",
+        "supported": true,
+        "status": "solved",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 2,
+        "constraint_count": 2,
+        "rate": 1.0,
+        "elapsed_ms": 3.1133999946177937,
+        "peak_memory_kb": null,
+        "failed": [],
+        "solver_report": {
+          "schema": "cad.constraint-solve.v1",
+          "requested_backend": "builtin",
+          "backend": "builtin",
+          "external_backends": {
+            "builtin": {
+              "available": true,
+              "executable": null,
+              "transport": "in_process"
+            },
+            "solvespace": {
+              "available": true,
+              "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+              "transport": "isolated_python_worker",
+              "package": "slvs"
+            },
+            "planegcs": {
+              "available": true,
+              "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+              "transport": "isolated_python_worker",
+              "package": "planegcs"
+            }
+          },
+          "verified": true,
+          "constraint_count": 2,
+          "constraints": [
+            {
+              "constraint_id": "c1",
+              "kind": "equal_radius",
+              "target_ref": "a",
+              "reference_ref": "b",
+              "verified": true,
+              "residual": 0.0,
+              "tolerance": 1e-06,
+              "metric": "radius_delta_mm"
+            },
+            {
+              "constraint_id": "c2",
+              "kind": "center_distance",
+              "target_ref": "a",
+              "reference_ref": "b",
+              "verified": true,
+              "residual": 0.0,
+              "tolerance": 1e-06,
+              "metric": "distance_delta_mm"
+            }
+          ],
+          "native_result": null,
+          "builtin_fallback_constraint_ids": [],
+          "geometry_is_authoritative": true
+        }
+      },
+      "old_planegcs_per_constraint": {
+        "backend": "planegcs_per_constraint",
+        "supported": true,
+        "status": "sequential",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 2,
+        "constraint_count": 2,
+        "rate": 1.0,
+        "elapsed_ms": 1.3756999978795648,
+        "peak_memory_kb": null,
+        "runs": [
+          {
+            "constraint_id": "c1",
+            "status": "success",
+            "elapsed_ms": 0.531600002432242
+          },
+          {
+            "constraint_id": "c2",
+            "status": "success",
+            "elapsed_ms": 0.5712000056519173
+          }
+        ],
+        "failed": []
+      },
+      "new_planegcs_whole_sketch": {
+        "backend": "planegcs_whole_sketch",
+        "supported": true,
+        "status": "success",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 2,
+        "constraint_count": 2,
+        "rate": 1.0,
+        "dof": 4,
+        "elapsed_ms": 0.5359999995562248,
+        "peak_memory_kb": 7.34375,
+        "conflicting_constraint_ids": [],
+        "residual_failed_constraint_ids": [],
+        "redundant_constraint_ids": [],
+        "fixed_entity_deltas": [],
+        "failed": [],
+        "report": {
+          "case": "circles_equal_distance",
+          "status": "success",
+          "solver_success": true,
+          "all_constraints_satisfied": true,
+          "dof": 4,
+          "conflicting": [],
+          "redundant": [],
+          "partially_redundant": [],
+          "conflicting_constraint_ids": [],
+          "residual_failed_constraint_ids": [],
+          "redundant_constraint_ids": [],
+          "conflicting_info": [],
+          "redundant_info": [],
+          "partially_redundant_info": [],
+          "constraint_errors": {
+            "c1": 0.0,
+            "c2": 0.0
+          },
+          "residuals": [
+            {
+              "value": 0.0,
+              "metric": "radius_difference_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c1",
+              "kind": "equal_radius",
+              "refs": [
+                "a",
+                "b"
+              ],
+              "source_text": "两圆等半径"
+            },
+            {
+              "value": 0.0,
+              "metric": "distance_error_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c2",
+              "kind": "distance",
+              "refs": [
+                "a",
+                "b"
+              ],
+              "source_text": "圆心距 8"
+            }
+          ],
+          "fixed_entity_deltas": [],
+          "elapsed_ms": 0.5359999995562248,
+          "peak_memory_kb": 7.34375,
+          "geometry": {
+            "name": "circles_equal_distance",
+            "points": [
+              {
+                "id": "a_c",
+                "x": 1.0807611844574883,
+                "y": 0.0,
+                "fixed": false
+              },
+              {
+                "id": "b_c",
+                "x": 9.080761184457488,
+                "y": 0.0,
+                "fixed": false
+              }
+            ],
+            "lines": [],
+            "circles": [
+              {
+                "id": "a",
+                "center": "a_c",
+                "radius": 3.0,
+                "fixed": false
+              },
+              {
+                "id": "b",
+                "center": "b_c",
+                "radius": 3.0,
+                "fixed": false
+              }
+            ],
+            "arcs": [],
+            "ellipses": [],
+            "beziers": [],
+            "bsplines": [],
+            "constraints": [
+              {
+                "id": "c1",
+                "kind": "equal_radius",
+                "refs": [
+                  "a",
+                  "b"
+                ],
+                "value": null,
+                "source_text": "两圆等半径",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c2",
+                "kind": "distance",
+                "refs": [
+                  "a",
+                  "b"
+                ],
+                "value": 8,
+                "source_text": "圆心距 8",
+                "tolerance": 1e-06
+              }
+            ],
+            "metadata": {}
+          },
+          "error": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "case": "redundant_parallel",
+      "constraint_count": 2,
+      "builtin": {
+        "backend": "builtin",
+        "supported": true,
+        "status": "solved",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 2,
+        "constraint_count": 2,
+        "rate": 1.0,
+        "elapsed_ms": 3.0211999983293936,
+        "peak_memory_kb": null,
+        "failed": [],
+        "solver_report": {
+          "schema": "cad.constraint-solve.v1",
+          "requested_backend": "builtin",
+          "backend": "builtin",
+          "external_backends": {
+            "builtin": {
+              "available": true,
+              "executable": null,
+              "transport": "in_process"
+            },
+            "solvespace": {
+              "available": true,
+              "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+              "transport": "isolated_python_worker",
+              "package": "slvs"
+            },
+            "planegcs": {
+              "available": true,
+              "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+              "transport": "isolated_python_worker",
+              "package": "planegcs"
+            }
+          },
+          "verified": true,
+          "constraint_count": 2,
+          "constraints": [
+            {
+              "constraint_id": "c1",
+              "kind": "parallel",
+              "target_ref": "a",
+              "reference_ref": "b",
+              "verified": true,
+              "residual": 0.0,
+              "tolerance": 0.01,
+              "metric": "angle_deg"
+            },
+            {
+              "constraint_id": "c2",
+              "kind": "parallel",
+              "target_ref": "a",
+              "reference_ref": "b",
+              "verified": true,
+              "residual": 0.0,
+              "tolerance": 0.01,
+              "metric": "angle_deg"
+            }
+          ],
+          "native_result": null,
+          "builtin_fallback_constraint_ids": [],
+          "geometry_is_authoritative": true
+        }
+      },
+      "old_planegcs_per_constraint": {
+        "backend": "planegcs_per_constraint",
+        "supported": true,
+        "status": "sequential",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 2,
+        "constraint_count": 2,
+        "rate": 1.0,
+        "elapsed_ms": 1.5767999939271249,
+        "peak_memory_kb": null,
+        "runs": [
+          {
+            "constraint_id": "c1",
+            "status": "success",
+            "elapsed_ms": 0.5696000007446855
+          },
+          {
+            "constraint_id": "c2",
+            "status": "success",
+            "elapsed_ms": 0.6757000010111369
+          }
+        ],
+        "failed": []
+      },
+      "new_planegcs_whole_sketch": {
+        "backend": "planegcs_whole_sketch",
+        "supported": true,
+        "status": "converged",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 2,
+        "constraint_count": 2,
+        "rate": 1.0,
+        "dof": 7,
+        "elapsed_ms": 0.6697999997413717,
+        "peak_memory_kb": 8.3125,
+        "conflicting_constraint_ids": [],
+        "residual_failed_constraint_ids": [],
+        "redundant_constraint_ids": [
+          "c2"
+        ],
+        "fixed_entity_deltas": [],
+        "failed": [],
+        "report": {
+          "case": "redundant_parallel",
+          "status": "converged",
+          "solver_success": true,
+          "all_constraints_satisfied": true,
+          "dof": 7,
+          "conflicting": [],
+          "redundant": [
+            2
+          ],
+          "partially_redundant": [],
+          "conflicting_constraint_ids": [],
+          "residual_failed_constraint_ids": [],
+          "redundant_constraint_ids": [
+            "c2"
+          ],
+          "conflicting_info": [],
+          "redundant_info": [
+            {
+              "tag": 2,
+              "constraint_id": "c2",
+              "type_name": "parallel",
+              "entities": [
+                4,
+                5
+              ],
+              "driving": true
+            }
+          ],
+          "partially_redundant_info": [],
+          "constraint_errors": {
+            "c1": 1.4712434747134555e-17,
+            "c2": 1.4712434747134555e-17
+          },
+          "residuals": [
+            {
+              "value": 1.3877787807814457e-17,
+              "metric": "abs_sin_angle",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c1",
+              "kind": "parallel",
+              "refs": [
+                "a",
+                "b"
+              ],
+              "source_text": "b 与 a 平行"
+            },
+            {
+              "value": 1.3877787807814457e-17,
+              "metric": "abs_sin_angle",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c2",
+              "kind": "parallel",
+              "refs": [
+                "a",
+                "b"
+              ],
+              "source_text": "再次声明 b 与 a 平行"
+            }
+          ],
+          "fixed_entity_deltas": [],
+          "elapsed_ms": 0.6697999997413717,
+          "peak_memory_kb": 8.3125,
+          "geometry": {
+            "name": "redundant_parallel",
+            "points": [
+              {
+                "id": "a_a",
+                "x": 0.019332812056748833,
+                "y": -0.18884677459261223,
+                "fixed": false
+              },
+              {
+                "id": "a_b",
+                "x": 9.980667187943252,
+                "y": 0.18884677459261223,
+                "fixed": false
+              },
+              {
+                "id": "b_a",
+                "x": -0.00148514660818728,
+                "y": 2.4489790111502967,
+                "fixed": false
+              },
+              {
+                "id": "b_b",
+                "x": 9.001485146608188,
+                "y": 2.790335266742452,
+                "fixed": false
+              }
+            ],
+            "lines": [
+              {
+                "id": "a",
+                "start": "a_a",
+                "end": "a_b",
+                "fixed": false
+              },
+              {
+                "id": "b",
+                "start": "b_a",
+                "end": "b_b",
+                "fixed": false
+              }
+            ],
+            "circles": [],
+            "arcs": [],
+            "ellipses": [],
+            "beziers": [],
+            "bsplines": [],
+            "constraints": [
+              {
+                "id": "c1",
+                "kind": "parallel",
+                "refs": [
+                  "a",
+                  "b"
+                ],
+                "value": null,
+                "source_text": "b 与 a 平行",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c2",
+                "kind": "parallel",
+                "refs": [
+                  "a",
+                  "b"
+                ],
+                "value": null,
+                "source_text": "再次声明 b 与 a 平行",
+                "tolerance": 1e-06
+              }
+            ],
+            "metadata": {}
+          },
+          "error": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "case": "degenerate_parallel_perpendicular",
+      "constraint_count": 2,
+      "builtin": {
+        "backend": "builtin",
+        "supported": true,
+        "status": "exception",
+        "solver_success": false,
+        "all_satisfied": false,
+        "error": "ConstraintSolveError('最终几何未同时满足约束：c1')",
+        "elapsed_ms": 3.053100001125131
+      },
+      "old_planegcs_per_constraint": {
+        "backend": "planegcs_per_constraint",
+        "supported": true,
+        "status": "sequential",
+        "solver_success": true,
+        "all_satisfied": false,
+        "satisfied_count": 1,
+        "constraint_count": 2,
+        "rate": 0.5,
+        "elapsed_ms": 1.8098000000463799,
+        "peak_memory_kb": null,
+        "runs": [
+          {
+            "constraint_id": "c1",
+            "status": "success",
+            "elapsed_ms": 0.5734000005759299
+          },
+          {
+            "constraint_id": "c2",
+            "status": "success",
+            "elapsed_ms": 0.9176000021398067
+          }
+        ],
+        "failed": [
+          {
+            "value": 1.0,
+            "metric": "abs_sin_angle",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c1",
+            "kind": "parallel",
+            "refs": [
+              "a",
+              "b"
+            ],
+            "source_text": "b 与 a 平行"
+          }
+        ]
+      },
+      "new_planegcs_whole_sketch": {
+        "backend": "planegcs_whole_sketch",
+        "supported": true,
+        "status": "degenerate_geometry",
+        "solver_success": true,
+        "all_satisfied": false,
+        "satisfied_count": 0,
+        "constraint_count": 2,
+        "rate": 0.0,
+        "dof": 6,
+        "elapsed_ms": 0.6315999999060296,
+        "peak_memory_kb": 8.3125,
+        "conflicting_constraint_ids": [],
+        "residual_failed_constraint_ids": [
+          "c1",
+          "c2"
+        ],
+        "redundant_constraint_ids": [],
+        "fixed_entity_deltas": [],
+        "failed": [
+          {
+            "value": null,
+            "metric": "degenerate_line",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c1",
+            "kind": "parallel",
+            "refs": [
+              "a",
+              "b"
+            ],
+            "source_text": "b 与 a 平行"
+          },
+          {
+            "value": null,
+            "metric": "degenerate_line",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c2",
+            "kind": "perpendicular",
+            "refs": [
+              "a",
+              "b"
+            ],
+            "source_text": "b 与 a 垂直"
+          }
+        ],
+        "report": {
+          "case": "degenerate_parallel_perpendicular",
+          "status": "success",
+          "solver_success": true,
+          "all_constraints_satisfied": false,
+          "dof": 6,
+          "conflicting": [],
+          "redundant": [],
+          "partially_redundant": [],
+          "conflicting_constraint_ids": [],
+          "residual_failed_constraint_ids": [
+            "c1",
+            "c2"
+          ],
+          "redundant_constraint_ids": [],
+          "conflicting_info": [],
+          "redundant_info": [],
+          "partially_redundant_info": [],
+          "constraint_errors": {
+            "c1": 0.0,
+            "c2": 0.0
+          },
+          "residuals": [
+            {
+              "value": null,
+              "metric": "degenerate_line",
+              "tolerance": 1e-06,
+              "verified": false,
+              "constraint_id": "c1",
+              "kind": "parallel",
+              "refs": [
+                "a",
+                "b"
+              ],
+              "source_text": "b 与 a 平行"
+            },
+            {
+              "value": null,
+              "metric": "degenerate_line",
+              "tolerance": 1e-06,
+              "verified": false,
+              "constraint_id": "c2",
+              "kind": "perpendicular",
+              "refs": [
+                "a",
+                "b"
+              ],
+              "source_text": "b 与 a 垂直"
+            }
+          ],
+          "fixed_entity_deltas": [],
+          "elapsed_ms": 0.6315999999060296,
+          "peak_memory_kb": 8.3125,
+          "geometry": {
+            "name": "degenerate_parallel_perpendicular",
+            "points": [
+              {
+                "id": "a_a",
+                "x": 1.8733460246993887,
+                "y": 1.0977757091328995e-17,
+                "fixed": false
+              },
+              {
+                "id": "a_b",
+                "x": 8.126653975300611,
+                "y": -1.0977757091328995e-17,
+                "fixed": false
+              },
+              {
+                "id": "b_a",
+                "x": 6.893932909720272,
+                "y": 2.7659925455244747,
+                "fixed": false
+              },
+              {
+                "id": "b_b",
+                "x": 6.893932909720272,
+                "y": 2.7659925455244747,
+                "fixed": false
+              }
+            ],
+            "lines": [
+              {
+                "id": "a",
+                "start": "a_a",
+                "end": "a_b",
+                "fixed": false
+              },
+              {
+                "id": "b",
+                "start": "b_a",
+                "end": "b_b",
+                "fixed": false
+              }
+            ],
+            "circles": [],
+            "arcs": [],
+            "ellipses": [],
+            "beziers": [],
+            "bsplines": [],
+            "constraints": [
+              {
+                "id": "c1",
+                "kind": "parallel",
+                "refs": [
+                  "a",
+                  "b"
+                ],
+                "value": null,
+                "source_text": "b 与 a 平行",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c2",
+                "kind": "perpendicular",
+                "refs": [
+                  "a",
+                  "b"
+                ],
+                "value": null,
+                "source_text": "b 与 a 垂直",
+                "tolerance": 1e-06
+              }
+            ],
+            "metadata": {}
+          },
+          "error": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "case": "constraint_matrix_new_only",
+      "constraint_count": 9,
+      "builtin": {
+        "backend": "builtin",
+        "supported": false,
+        "reason": "constraint kind not supported by production builtin backend"
+      },
+      "old_planegcs_per_constraint": {
+        "backend": "planegcs_per_constraint",
+        "supported": true,
+        "status": "sequential",
+        "solver_success": true,
+        "all_satisfied": false,
+        "satisfied_count": 6,
+        "constraint_count": 9,
+        "rate": 0.6666666666666666,
+        "elapsed_ms": 5.372500003431924,
+        "peak_memory_kb": null,
+        "runs": [
+          {
+            "constraint_id": "c_fixed",
+            "status": "success",
+            "elapsed_ms": 0.4093000025022775
+          },
+          {
+            "constraint_id": "c_h",
+            "status": "success",
+            "elapsed_ms": 0.4549999939627014
+          },
+          {
+            "constraint_id": "c_v",
+            "status": "success",
+            "elapsed_ms": 0.393600006646011
+          },
+          {
+            "constraint_id": "c_len",
+            "status": "success",
+            "elapsed_ms": 0.41539999801898375
+          },
+          {
+            "constraint_id": "c_coincident",
+            "status": "success",
+            "elapsed_ms": 0.3758999955607578
+          },
+          {
+            "constraint_id": "c_radius",
+            "status": "success",
+            "elapsed_ms": 0.31830000079935417
+          },
+          {
+            "constraint_id": "c_concentric",
+            "status": "success",
+            "elapsed_ms": 0.6447999985539354
+          },
+          {
+            "constraint_id": "c_equal_radius",
+            "status": "success",
+            "elapsed_ms": 0.6420999998226762
+          },
+          {
+            "constraint_id": "c_tangent",
+            "status": "success",
+            "elapsed_ms": 0.5849000008311123
+          }
+        ],
+        "failed": [
+          {
+            "value": 0.0493578200687792,
+            "metric": "radius_error_mm",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c_radius",
+            "kind": "radius",
+            "refs": [
+              "circle"
+            ],
+            "source_text": "圆半径 3"
+          },
+          {
+            "value": 0.0034501948306144615,
+            "metric": "center_distance_mm",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c_concentric",
+            "kind": "concentric",
+            "refs": [
+              "circle",
+              "arc"
+            ],
+            "source_text": "圆与圆弧同心"
+          },
+          {
+            "value": 0.0034501948304836993,
+            "metric": "radius_difference_mm",
+            "tolerance": 1e-06,
+            "verified": false,
+            "constraint_id": "c_equal_radius",
+            "kind": "equal_radius",
+            "refs": [
+              "circle",
+              "arc"
+            ],
+            "source_text": "圆与圆弧等半径"
+          }
+        ]
+      },
+      "new_planegcs_whole_sketch": {
+        "backend": "planegcs_whole_sketch",
+        "supported": true,
+        "status": "success",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 9,
+        "constraint_count": 9,
+        "rate": 1.0,
+        "dof": 6,
+        "elapsed_ms": 1.4382000008481555,
+        "peak_memory_kb": 21.3828125,
+        "conflicting_constraint_ids": [],
+        "residual_failed_constraint_ids": [],
+        "redundant_constraint_ids": [
+          "c_h",
+          "c_tangent"
+        ],
+        "fixed_entity_deltas": [
+          {
+            "entity_id": "base_a",
+            "kind": "Point",
+            "max_delta": 0.0
+          },
+          {
+            "entity_id": "base_b",
+            "kind": "Point",
+            "max_delta": 0.0
+          }
+        ],
+        "failed": [],
+        "report": {
+          "case": "constraint_matrix",
+          "status": "success",
+          "solver_success": true,
+          "all_constraints_satisfied": true,
+          "dof": 6,
+          "conflicting": [],
+          "redundant": [
+            6,
+            13
+          ],
+          "partially_redundant": [],
+          "conflicting_constraint_ids": [],
+          "residual_failed_constraint_ids": [],
+          "redundant_constraint_ids": [
+            "c_h",
+            "c_tangent"
+          ],
+          "conflicting_info": [],
+          "redundant_info": [
+            {
+              "tag": 6,
+              "constraint_id": "c_h",
+              "type_name": "horizontal_line",
+              "entities": [
+                7
+              ],
+              "driving": true
+            },
+            {
+              "tag": 13,
+              "constraint_id": "c_tangent",
+              "type_name": "tangent_circle_arc",
+              "entities": [
+                9,
+                12
+              ],
+              "driving": true
+            }
+          ],
+          "partially_redundant_info": [],
+          "constraint_errors": {
+            "c_h": 0.0,
+            "c_v": 0.0,
+            "c_len": 0.0,
+            "c_coincident": 0.0,
+            "c_radius": 0.0,
+            "c_concentric": 0.0,
+            "c_equal_radius": 0.0,
+            "c_tangent": 0.0
+          },
+          "residuals": [
+            {
+              "value": 0.0,
+              "metric": "fixed",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c_fixed",
+              "kind": "fixed",
+              "refs": [
+                "base"
+              ],
+              "source_text": "底边固定"
+            },
+            {
+              "value": 0.0,
+              "metric": "delta_y_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c_h",
+              "kind": "horizontal",
+              "refs": [
+                "base"
+              ],
+              "source_text": "底边水平"
+            },
+            {
+              "value": 0.0,
+              "metric": "delta_x_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c_v",
+              "kind": "vertical",
+              "refs": [
+                "side"
+              ],
+              "source_text": "侧边竖直"
+            },
+            {
+              "value": 0.0,
+              "metric": "length_error_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c_len",
+              "kind": "length",
+              "refs": [
+                "side"
+              ],
+              "source_text": "侧边长 6"
+            },
+            {
+              "value": 0.0,
+              "metric": "point_distance_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c_coincident",
+              "kind": "coincident",
+              "refs": [
+                "side_b",
+                "side_top"
+              ],
+              "source_text": "侧边端点重合"
+            },
+            {
+              "value": 0.0,
+              "metric": "radius_error_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c_radius",
+              "kind": "radius",
+              "refs": [
+                "circle"
+              ],
+              "source_text": "圆半径 3"
+            },
+            {
+              "value": 0.0,
+              "metric": "center_distance_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c_concentric",
+              "kind": "concentric",
+              "refs": [
+                "circle",
+                "arc"
+              ],
+              "source_text": "圆与圆弧同心"
+            },
+            {
+              "value": 0.0,
+              "metric": "radius_difference_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c_equal_radius",
+              "kind": "equal_radius",
+              "refs": [
+                "circle",
+                "arc"
+              ],
+              "source_text": "圆与圆弧等半径"
+            },
+            {
+              "value": 0.0,
+              "metric": "circle_tangency_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c_tangent",
+              "kind": "tangent_circle_arc",
+              "refs": [
+                "circle",
+                "arc"
+              ],
+              "source_text": "圆与圆弧相切"
+            }
+          ],
+          "fixed_entity_deltas": [
+            {
+              "entity_id": "base_a",
+              "kind": "Point",
+              "max_delta": 0.0
+            },
+            {
+              "entity_id": "base_b",
+              "kind": "Point",
+              "max_delta": 0.0
+            }
+          ],
+          "elapsed_ms": 1.4382000008481555,
+          "peak_memory_kb": 21.3828125,
+          "geometry": {
+            "name": "constraint_matrix",
+            "points": [
+              {
+                "id": "base_a",
+                "x": 0.0,
+                "y": 0.0,
+                "fixed": true
+              },
+              {
+                "id": "base_b",
+                "x": 10.0,
+                "y": 0.0,
+                "fixed": true
+              },
+              {
+                "id": "side_a",
+                "x": 0.0,
+                "y": 0.0,
+                "fixed": false
+              },
+              {
+                "id": "side_b",
+                "x": 0.0,
+                "y": 6.0,
+                "fixed": false
+              },
+              {
+                "id": "side_top",
+                "x": 0.0,
+                "y": 6.0,
+                "fixed": false
+              },
+              {
+                "id": "circle_c",
+                "x": 0.002080445895541858,
+                "y": 6.023945975918344,
+                "fixed": false
+              },
+              {
+                "id": "arc_center",
+                "x": 0.002080445895541858,
+                "y": 6.023945975918344,
+                "fixed": false
+              }
+            ],
+            "lines": [
+              {
+                "id": "base",
+                "start": "base_a",
+                "end": "base_b",
+                "fixed": false
+              },
+              {
+                "id": "side",
+                "start": "side_a",
+                "end": "side_b",
+                "fixed": false
+              }
+            ],
+            "circles": [
+              {
+                "id": "circle",
+                "center": "circle_c",
+                "radius": 3.0,
+                "fixed": false
+              }
+            ],
+            "arcs": [
+              {
+                "id": "arc",
+                "center": "arc_center",
+                "radius": 3.0,
+                "start_angle_deg": -0.0077765390050455055,
+                "end_angle_deg": 89.57614614642743,
+                "direction": "ccw",
+                "fixed": false
+              }
+            ],
+            "ellipses": [],
+            "beziers": [],
+            "bsplines": [],
+            "constraints": [
+              {
+                "id": "c_fixed",
+                "kind": "fixed",
+                "refs": [
+                  "base"
+                ],
+                "value": null,
+                "source_text": "底边固定",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c_h",
+                "kind": "horizontal",
+                "refs": [
+                  "base"
+                ],
+                "value": null,
+                "source_text": "底边水平",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c_v",
+                "kind": "vertical",
+                "refs": [
+                  "side"
+                ],
+                "value": null,
+                "source_text": "侧边竖直",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c_len",
+                "kind": "length",
+                "refs": [
+                  "side"
+                ],
+                "value": 6,
+                "source_text": "侧边长 6",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c_coincident",
+                "kind": "coincident",
+                "refs": [
+                  "side_b",
+                  "side_top"
+                ],
+                "value": null,
+                "source_text": "侧边端点重合",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c_radius",
+                "kind": "radius",
+                "refs": [
+                  "circle"
+                ],
+                "value": 3,
+                "source_text": "圆半径 3",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c_concentric",
+                "kind": "concentric",
+                "refs": [
+                  "circle",
+                  "arc"
+                ],
+                "value": null,
+                "source_text": "圆与圆弧同心",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c_equal_radius",
+                "kind": "equal_radius",
+                "refs": [
+                  "circle",
+                  "arc"
+                ],
+                "value": null,
+                "source_text": "圆与圆弧等半径",
+                "tolerance": 1e-06
+              },
+              {
+                "id": "c_tangent",
+                "kind": "tangent_circle_arc",
+                "refs": [
+                  "circle",
+                  "arc"
+                ],
+                "value": null,
+                "source_text": "圆与圆弧相切",
+                "tolerance": 1e-06
+              }
+            ],
+            "metadata": {}
+          },
+          "error": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "case": "arc_direction_new_only",
+      "constraint_count": 1,
+      "builtin": {
+        "backend": "builtin",
+        "supported": false,
+        "reason": "constraint kind not supported by production builtin backend"
+      },
+      "old_planegcs_per_constraint": {
+        "backend": "planegcs_per_constraint",
+        "supported": true,
+        "status": "sequential",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 1,
+        "constraint_count": 1,
+        "rate": 1.0,
+        "elapsed_ms": 0.5681000038748607,
+        "peak_memory_kb": null,
+        "runs": [
+          {
+            "constraint_id": "c_radius",
+            "status": "success",
+            "elapsed_ms": 0.4681999998865649
+          }
+        ],
+        "failed": []
+      },
+      "new_planegcs_whole_sketch": {
+        "backend": "planegcs_whole_sketch",
+        "supported": true,
+        "status": "success",
+        "solver_success": true,
+        "all_satisfied": true,
+        "satisfied_count": 1,
+        "constraint_count": 1,
+        "rate": 1.0,
+        "dof": 4,
+        "elapsed_ms": 0.4562999965855852,
+        "peak_memory_kb": 5.1796875,
+        "conflicting_constraint_ids": [],
+        "residual_failed_constraint_ids": [],
+        "redundant_constraint_ids": [],
+        "fixed_entity_deltas": [],
+        "failed": [],
+        "report": {
+          "case": "arc_direction",
+          "status": "success",
+          "solver_success": true,
+          "all_constraints_satisfied": true,
+          "dof": 4,
+          "conflicting": [],
+          "redundant": [],
+          "partially_redundant": [],
+          "conflicting_constraint_ids": [],
+          "residual_failed_constraint_ids": [],
+          "redundant_constraint_ids": [],
+          "conflicting_info": [],
+          "redundant_info": [],
+          "partially_redundant_info": [],
+          "constraint_errors": {
+            "c_radius": 0.0
+          },
+          "residuals": [
+            {
+              "value": 0.0,
+              "metric": "radius_error_mm",
+              "tolerance": 1e-06,
+              "verified": true,
+              "constraint_id": "c_radius",
+              "kind": "radius",
+              "refs": [
+                "arc"
+              ],
+              "source_text": "圆弧半径 4"
+            }
+          ],
+          "fixed_entity_deltas": [],
+          "elapsed_ms": 0.4562999965855852,
+          "peak_memory_kb": 5.1796875,
+          "geometry": {
+            "name": "arc_direction",
+            "points": [
+              {
+                "id": "c",
+                "x": 0.0009450139244008321,
+                "y": 0.018670955369352638,
+                "fixed": false
+              }
+            ],
+            "lines": [],
+            "circles": [],
+            "arcs": [
+              {
+                "id": "arc",
+                "center": "c",
+                "radius": 4.0,
+                "start_angle_deg": -0.004597818514840884,
+                "end_angle_deg": 89.55913982657266,
+                "direction": "ccw",
+                "fixed": false
+              }
+            ],
+            "ellipses": [],
+            "beziers": [],
+            "bsplines": [],
+            "constraints": [
+              {
+                "id": "c_radius",
+                "kind": "radius",
+                "refs": [
+                  "arc"
+                ],
+                "value": 4,
+                "source_text": "圆弧半径 4",
+                "tolerance": 1e-06
+              }
+            ],
+            "metadata": {}
+          },
+          "error": null,
+          "notes": []
+        }
+      }
+    }
+  ],
+  "summary": {
+    "case_count": 7,
+    "new_solver_success_cases": 5,
+    "builtin_all_satisfied_cases": 3,
+    "old_planegcs_all_satisfied_cases": 3
+  },
+  "strict_json": {
+    "schema": "cad.planegcs-results.strict.v1",
+    "source": "b_planegcs_results.json",
+    "source_sha256": "6384374f20c6e40f273abdd7227dce23f529c94e1ef1ec8796844f1d22f83d18",
+    "policy": "non-finite numbers become null; original token is recorded in non_finite_values",
+    "non_finite_values": [
+      {
+        "path": "cases[0].old_planegcs_per_constraint.failed[0].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[0].old_planegcs_per_constraint.failed[1].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[1].old_planegcs_per_constraint.failed[0].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[1].old_planegcs_per_constraint.failed[1].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[1].new_planegcs_whole_sketch.failed[0].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[1].new_planegcs_whole_sketch.failed[1].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[1].new_planegcs_whole_sketch.report.residuals[0].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[1].new_planegcs_whole_sketch.report.residuals[1].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[4].new_planegcs_whole_sketch.failed[0].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[4].new_planegcs_whole_sketch.failed[1].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[4].new_planegcs_whole_sketch.report.residuals[0].value",
+        "original": "Infinity",
+        "replacement": null
+      },
+      {
+        "path": "cases[4].new_planegcs_whole_sketch.report.residuals[1].value",
+        "original": "Infinity",
+        "replacement": null
+      }
+    ]
+  }
+}

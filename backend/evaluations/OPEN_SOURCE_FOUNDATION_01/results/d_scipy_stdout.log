@@ -1,0 +1,105 @@
+{
+  "schema": "cad.opensource-foundation.d-scipy.v1",
+  "environment": {
+    "python": "3.11.18 | packaged by Anaconda, Inc. | (main, Oct 26 2026, 18:13:29) [MSC v.1942 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.28000-SP0",
+    "scipy": "1.17.1",
+    "numpy": "2.4.6"
+  },
+  "cases": [
+    {
+      "case": "bezier_evaluation",
+      "kind": "bezier",
+      "degree": 3,
+      "samples": 101,
+      "max_error_mm": 3.552713678800501e-15,
+      "tolerance_mm": 1e-12,
+      "pass": true
+    },
+    {
+      "case": "bspline_evaluation",
+      "kind": "bspline",
+      "degree": 3,
+      "knots": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "samples": 101,
+      "max_error_mm": 3.554447978966673e-15,
+      "tolerance_mm": 1e-12,
+      "pass": true
+    },
+    {
+      "case": "drawing_store_spline_preview",
+      "kind": "bspline_preview",
+      "samples": 65,
+      "max_error_mm": 1.7798229048217483e-15,
+      "tolerance_mm": 1e-12,
+      "pass": true
+    },
+    {
+      "case": "bezier_derivative",
+      "kind": "derivative",
+      "samples": 101,
+      "max_error": 4.440892098500626e-15,
+      "tolerance": 1e-12,
+      "pass": true
+    },
+    {
+      "case": "nurbs_quarter_circle",
+      "kind": "nurbs",
+      "degree": 2,
+      "weights": [
+        1.0,
+        0.7071067811865475,
+        1.0
+      ],
+      "knots": [
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_radius_error_mm": 1.7763568394002505e-15,
+      "max_curvature_error": 4.163336342344337e-17,
+      "tolerance_mm": 1e-09,
+      "pass": true
+    },
+    {
+      "case": "nurbs_quarter_circle_length",
+      "kind": "arc_length",
+      "measured": 15.70796326794897,
+      "expected": 15.707963267948966,
+      "error": 3.552713678800501e-15,
+      "tolerance": 1e-07,
+      "pass": true
+    },
+    {
+      "case": "adaptive_sampling",
+      "kind": "adaptive_sampling",
+      "tolerance_mm": 0.01,
+      "sample_count": 27,
+      "uniform_count": 65,
+      "max_chord_error_mm": 0.00982833038861866,
+      "pass": true
+    }
+  ],
+  "summary": {
+    "all_pass": true,
+    "case_count": 7,
+    "failed_cases": [],
+    "limitations": [
+      "periodic curve parity was not certified in this first batch",
+      "legacy helper was compared only for uniform clamped B-splines"
+    ]
+  },
+  "elapsed_ms": 52.45679999643471
+}

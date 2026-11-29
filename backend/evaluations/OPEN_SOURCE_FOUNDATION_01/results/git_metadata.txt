@@ -1,0 +1,20 @@
+CAD-CORE-OPEN-SOURCE-MIGRATION-01 GIT METADATA
+archive_revision_date: 2026-11-29
+
+remote: https://github.com/CYG66/xikao1_-app.git
+baseline_main: c02d2a47b90d5d147f4fb2a3cbca983a9062cbf9
+baseline_main_tree: a956f3c32955fed4727fbb7ec6876dad5a06e952
+reviewed_head: 138b733290f250fa6537c543d00ce606a0841279
+reviewed_head_tree: c9428b718affde1e543a96b9e04eae5c9ada3788
+code_commit: fa46e3db0ede6f63e80d30b290e47556ab753db3
+code_commit_tree: 8154f3b77f0d7ccdf4ed8508306201bfbcde7d1f
+object_format: sha1
+base_is_ancestor: true
+worktree_status: clean at archive revision generation
+
+COMMITS:
+138b733 docs(cad): add evidence manifest and git metadata
+fa46e3d test(cad): add open-source geometry foundation POC
+
+DIFF STAT:
+ 48 files changed, 7933 insertions(+)

@@ -1,0 +1,71 @@
+{
+  "E_shapely": {
+    "square_area": 60.0,
+    "square_perimeter": 32.0,
+    "contains_center": true,
+    "intersects_edge": true,
+    "point_to_boundary_distance": 3.0,
+    "hausdorff_square_to_round_offset": 1.0000000000000004,
+    "round_offset_area": 95.13654849054596,
+    "round_offset_expected": 95.1415926535898,
+    "mitre_offset_area": 96.0,
+    "mitre_offset_expected": 96.0,
+    "bowtie_is_valid": false,
+    "bowtie_area": 0.0,
+    "note": "Shapely area/offset are exact for linear polygons; arcs require polygonal approximation and cannot prove exact arc requirements."
+  },
+  "F_scipy_optimize": {
+    "x": 9.539392014169458,
+    "y": 3.0,
+    "length": 10.000000000000002,
+    "residual_norm": 1.7763568394002505e-15,
+    "status": 1,
+    "nfev": 6,
+    "message": "`gtol` termination condition is satisfied.",
+    "bounds": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        20.0,
+        20.0
+      ]
+    ]
+  },
+  "G1_networkx": {
+    "components": [
+      [
+        "p0",
+        "p1",
+        "p2"
+      ],
+      [
+        "p3",
+        "p4"
+      ]
+    ],
+    "component_count": 2,
+    "cycle_basis": [
+      [
+        "p0",
+        "p1",
+        "p2"
+      ]
+    ],
+    "cycle_count": 1,
+    "note": "A cycle in a constraint graph is not automatically a conflict; it may be a legitimate closed loop."
+  },
+  "G3_sqlite": {
+    "records": 200,
+    "updates": 300,
+    "full_json_seconds": 0.712032099996577,
+    "full_json_bytes_written_estimate": 182607000,
+    "full_json_final_size": 608690,
+    "sqlite_update_seconds": 0.002979000004415866,
+    "sqlite_final_size": 1709616,
+    "sqlite_rows": 200,
+    "speedup": 239.0171530517319,
+    "note": "Baseline only; WAL, indexes and concurrency still need production design."
+  }
+}

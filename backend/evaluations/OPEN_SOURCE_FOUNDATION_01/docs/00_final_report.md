@@ -1,9 +1,10 @@
 # CAD-CORE-OPEN-SOURCE-MIGRATION-01 第一批最终报告
 
-- 报告日期：2026-10-10
+- 报告日期：实验 2026-10-10；归档修订 2026-11-29
 - 基线：`origin/main c02d2a47b90d5d147f4fb2a3cbca983a9062cbf9`
+- 归档复核 HEAD：`138b733290f250fa6537c543d00ce606a0841279`，Tree `c9428b718affde1e543a96b9e04eae5c9ada3788`
 - 分支：`core/opensource-foundation-01`
-- 环境：Python 3.12.16 POC（B/C）；Python 3.11.18 项目环境（D 对照）
+- 环境：Python 3.12.16 POC（B/C）；Python 3.11.18 项目环境（D 对照）；Windows 11 `10.0.28000`
 - 真实模型授权：0；真实请求：0；部署：0；正式保留集重跑：0
 - `main`：未修改
 
@@ -71,6 +72,7 @@
 - `src/run_b_planegcs.py`、`src/run_c_occt.py`、`src/run_d_scipy.py`、`src/run_efg_probes.py`
 - `tests/test_poc_ir.py`、`tests/test_planegcs_whole_sketch.py`、`tests/test_occt_exact.py`、`tests/test_scipy_curves.py`
 - `results/*.json`、`results/*_stdout.log`、`results/pytest_*.log`
+- `results/b_planegcs_results.strict.json`（严格 JSON 派生；原始结果未覆盖）
 
 ## 6. 明确未完成
 
@@ -88,4 +90,12 @@
 - **需要门禁后再做**：B 线整草图替换（Python 3.12/子进程/冲突诊断/回退）。
 - **需要架构决策**：C 线精确复合路径采用“方案 A 持久化 + 方案 B 按需拓扑”，不二选一。
 - **暂不做**：SolveSpace 整草图、DWG 自研、全量 P3 重构、知识检索向量库。
+
+## 8. 归档修订（2026-11-29）
+
+- B 线按共同支持可满足 3 案例、新增能力 2 案例、应拒绝 2 案例重新分组；共同支持组 builtin 3/3、POC 逐对 2/3、新联立 3/3；新增能力 2/2；应拒绝 2/2。明确 POC 逐对不是生产 worker 原样调用。
+- C 线明确 `all_c1` 只是曲率相等 smoke 指标，不是 C1；闭合首尾连接未检查；椭圆/NURBS/偏移/圆角/倒角/Section/变换等部分案例只是 smoke。
+- D 线明确三点采样只是误差估计，`max_depth` 终止不能认证满足容差。
+- 原始结果冻结；新增 `b_planegcs_results.strict.json`，12 个非有限值替换为 `null` 并记录原 token。
+- manifest 同时记录工作区 SHA-256 与 Git blob SHA-1/SHA-256；报告日期、Windows 11 环境与 reviewed HEAD/Tree 已核对。
 

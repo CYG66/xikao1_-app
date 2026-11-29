@@ -66,9 +66,9 @@ $env:XLINE_TEST_ISOLATION_ROOT="$root\evaluations\OPEN_SOURCE_FOUNDATION_01\resu
 | 线 | 结果 |
 | --- | --- |
 | A | 映射表完成（函数级） |
-| B | PARTIAL：7 案例；5 个可满足全通过；2 个冲突/退化拒绝 |
-| C | PASS：27/27 |
-| D | PARTIAL：7/7 覆盖项通过；周期曲线未认证 |
+| B | PARTIAL：共同支持可满足 3 案例 builtin 3/3、POC 逐对 2/3、新联立 3/3；新增能力 2/2；应拒绝 2/2 |
+| C | PASS：27/27；C1 未认证，部分案例仅 smoke |
+| D | PARTIAL：7/7 覆盖项通过；三点采样仅为误差估计，周期曲线未认证 |
 | E/F/G | PARTIAL：最小验证完成 |
 | H | 设计完成，未生产切换 |
 | 测试 3.12 | 9 passed |

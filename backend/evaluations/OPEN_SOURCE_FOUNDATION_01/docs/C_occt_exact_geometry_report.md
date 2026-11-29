@@ -2,8 +2,8 @@
 
 - 实验代码：`src/occt_backend.py`、`src/run_c_occt.py`
 - 原始结果：`results/c_occt_results.json`（27 个案例）
-- 环境：Python 3.12.16，`cadquery-ocp==7.8.1.1.post1`（`OCP`），Windows 10
-- 结论：**C 线 PASS（有明确边界）**。OCCT 能承担精确曲线、复合 Wire、面积/长度/包围盒、交点、距离、偏移、变换、圆角/倒角、Wire 有效性；但不能把 `IsValid` 当作语义验收。
+- 环境：Python 3.12.16，`cadquery-ocp==7.8.1.1.post1`（`OCP`），Windows 11（10.0.28000）
+- 结论：**C 线 PASS（有明确边界；C1 未认证）**。OCCT 能承担精确曲线、复合 Wire、面积/长度/包围盒、交点、距离、偏移、变换、圆角/倒角、Wire 有效性；但不能把 `IsValid` 当作语义验收，也不能把曲率相等当作 C1。
 
 ## 1. C1 精确几何转换
 
@@ -34,7 +34,7 @@
 | 案例 | 结果 |
 | --- | --- |
 | 直线 + 两圆弧闭合“跑道” | Wire `valid=True`、`closed=True`、4 段；长度 32.56637061435917；面积 52.56637061435917（= 40 + 4π） |
-| 两段半圆弧闭合整圆 | `valid=True`、`closed=True`；面积 78.53981633974483（=25π）；G0/G1/C1 全部通过 |
+| 两段半圆弧闭合整圆 | `valid=True`、`closed=True`；面积 78.53981633974483（=25π）；G0/G1 通过；曲率数值相等，但**未据此认证 C1** |
 | 直线 + 三次 Bezier 闭合 | `valid=True`、`closed=True`；面积 36.0；连接点 G0 通过、G1 不通过（切线夹角 90°） |
 | 直线 + 圆弧开放路径 | `valid=True`、`closed=False`；G0/G1 通过 |
 | 圆环（外圆 + 内孔） | 面积 263.8937829015426（=π(100−16)）、`valid=True` |
@@ -44,7 +44,7 @@
 
 1. **内孔必须反向**。不反转内 Wire 时 OCCT 把内圆当成额外材料，面积变成 364.42 且 `valid=False`；用 `TopoDS.Wire_s(inner.Reversed())` 后面积 263.89、`valid=True`。这是“不能静默改变孔洞/对象数量”的直接证据。
 2. **闭合轮廓面积用 Face，不用采样多边形**。所有面积由 `BRepGProp.SurfaceProperties_s` 计算。
-3. **G0/G1/C1 用 OCP 切线与曲率**。`composite_continuity` 读取端点、切线和 `GeomLProp_CLProps.Curvature()`；跑道案例 all_g1=true、all_c1=false（直线曲率 0，圆弧 0.5），两段同半径圆弧 all_c1=true。
+3. **G0/G1 用端点、切线与参数方向检查；C1 未认证**。`composite_continuity` 读取端点和 `GeomLProp_CLProps` 的切线与曲率；跑道案例 `all_g1=true`、`all_c1=false`（直线曲率 0，圆弧曲率 0.5）。两段同半径圆弧的曲率数值相等，但这只说明曲率大小相同，**不等于 C1 连续**：C1 还要求一阶导矢（含方向、参数化速度）在连接点一致，当前实现没有做该认证。因此原结果中的 `all_c1` 字段只能视为“曲率相等 smoke 指标”，报告和后续生产代码不得把它当 C1。
 4. **方案 A 与方案 B 的对照**：
    - 方案 A：精确子图元 + 有序逻辑对象聚合 + 现有 IR。保留 `source_id` 和身份，适合持久化/编辑；但没有 OCP Wire 拓扑。
    - 方案 B：精确子图元 + OCP Edge/Wire。能直接做面积、偏移、有效性、Section、距离；但 Wire 是派生对象，不能替代逻辑身份。
@@ -75,7 +75,15 @@
 - 圆角/倒角只测了直线边构成的平面 Face；曲线边、3D 圆角未覆盖。
 - 面积/长度是几何内核测量；用户要求是否满足仍由项目语义层判断。
 
-## 4. 结论与建议
+## 4. 必须保留的限制
+
+1. **C1 定义错误必须保留在案**：`all_c1` 由“曲率相等”推导，只适用于曲率大小的 smoke 检查，不是 C1 连续认证。C1 至少需要连接点两侧的一阶导矢（方向和参数速度）一致；当前没有实现，也没有用错例证明。后续生产代码不得沿用该字段名或该判定。
+2. **闭合轮廓首尾连接未检查**：复合路径只检查相邻段；没有对“最后一段终点 → 第一段起点”的闭合连接做位置、切线或方向检查。闭合 `closed=True` 只代表 OCP 认为 Wire 闭合，不代表首尾连接语义正确。
+3. **部分案例只是 smoke 验证**：椭圆只做构造/参数回读；Bezier/B-spline/NURBS 只做单案例回读；偏移只测一个矩形外偏；圆角/倒角只测直线边平面 Face；Section 只测一条线与一个圆；变换只测平移。它们证明接口可用，不证明全参数矩阵、退化输入和复杂拓扑都正确。
+4. **不能用 `BRepCheck_Analyzer.IsValid` 证明需求满足**：蝴蝶结 Wire 仍返回 true，必须叠加 `BRepAlgoAPI_Check` 和项目语义层。
+5. **OCP 许可证未完成法务审查**：`cadquery-ocp` wheel 无 LICENSE 文件，生产分发前必须补齐 OCCT LGPL-2.1 with OCCT exception 文本及动态链接义务说明。
+
+## 5. 结论与建议
 
 **C 线 PASS**，但只覆盖第一批平面精确几何：
 
@@ -84,7 +92,7 @@
 - OCP 121.4 MB、首次导入慢；生产按需加载，不放入核心启动路径。
 - 生产接入前必须解决：OCCT 许可证与 exception 文本、圆弧端点契约、内外环方向、自交/有效性的语义层封装、失败/超时隔离。
 
-## 5. 复现
+## 6. 复现
 
 ```powershell
 $py='C:\Users\29924\Codes\poc-envs\opensource-312\python.exe'

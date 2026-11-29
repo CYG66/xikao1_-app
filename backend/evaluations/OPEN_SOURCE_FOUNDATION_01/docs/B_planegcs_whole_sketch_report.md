@@ -2,7 +2,7 @@
 
 - 实验代码：`src/poc_ir.py`、`src/planegcs_backend.py`、`src/run_b_planegcs.py`
 - 原始结果：`results/b_planegcs_results.json`
-- 环境：Python 3.12.16，`planegcs==0.9.6`，Windows 10
+- 环境：Python 3.12.16，`planegcs==0.9.6`，Windows 11（10.0.28000）
 - 生产代码基线：`origin/main c02d2a47b90d5d147f4fb2a3cbca983a9062cbf9`
 - 本轮未修改生产后端，未调用真实模型
 
@@ -39,10 +39,16 @@
 | `constraint_matrix_new_only`（固定/重合/水平/垂直/长度/半径/同心/等半径/相切） | 9 | 不支持一元约束 | 6/9 通过 | `success`，dof=6 | 9/9 通过 |
 | `arc_direction_new_only`（圆弧半径，保留顺逆时针） | 1 | 不支持 | 1/1 通过 | `success`，dof=4 | 1/1 通过 |
 
-汇总：
+汇总必须按“共同支持”“新增能力”“应拒绝”分组，不能把不同总体混成一个 5/7 结论：
 
-- 新整草图方案：7 个案例中 5 个可满足案例全部通过；2 个应拒绝案例被独立残差拒绝。
-- 旧逐对方案：7 个案例中仅 3 个最终全部满足；`coupled_lines` 只满足 1/3，`constraint_matrix` 只满足 6/9。
+| 分组 | 案例 | builtin | POC 逐对 PlaneGCS | 新整草图 |
+| --- | --- | --- | --- | --- |
+| 共同支持且可满足 | `coupled_lines`、`circles_equal_distance`、`redundant_parallel` | 3/3 全部满足 | 2/3 全部满足（`coupled_lines` 仅 1/3） | 3/3 全部满足 |
+| 新增能力 | `constraint_matrix_new_only`、`arc_direction_new_only` | 0/2（一元约束不支持） | 1/2 全部满足（`constraint_matrix` 仅 6/9） | 2/2 全部满足 |
+| 应拒绝 | `conflicting_lines`、`degenerate_parallel_perpendicular` | 0/2 未满足 | 0/2 未满足，但不是按独立退化语义拒绝 | 2/2 被独立残差拒绝 |
+
+- **必须明确的对照口径**：表中的“POC 逐对 PlaneGCS”是 `src/run_b_planegcs.py` 中的逐条约束顺序求解复现，**不是生产 `native_constraint_worker._planegcs_pair` 子进程的原样调用**。因此这组数据只能说明算法形态差异，不能冒充生产 worker 的实测结论。
+- 新整草图方案在 3 个共同支持可满足案例上 3/3，在 2 个新增能力案例上 2/2，在 2 个应拒绝案例上 2/2 拒绝；合计 7 个案例全部达到预期，但总体只有 5 个“可满足”案例，不能表述为“5/5 覆盖全部 7 个案例”。
 - builtin：只支持生产已有的 6 类约束；遇到一元约束直接标记 `supported=false`，没有伪造通过。
 
 ## 4. 实际几何与约束覆盖
@@ -76,6 +82,8 @@ $env:PYTHONPATH="$root;$root\evaluations\OPEN_SOURCE_FOUNDATION_01\src"
 ```
 
 结果文件包含每个案例的 `geometry`、`residuals`、`fixed_entity_deltas`、`conflicting_constraint_ids`、`redundant_constraint_ids` 和耗时/内存。
+
+原始 `results/b_planegcs_results.json` 已冻结，其中含 Python 扩展的 `Infinity` 值，不是严格 RFC 8259 JSON。需要机器处理时使用派生文件 `results/b_planegcs_results.strict.json`：12 个非有限数值替换为 `null`，原 token 记录在 `strict_json.non_finite_values`，并用 `allow_nan=False` 重新序列化。派生文件不覆盖原始证据；默认 `json.loads` 会接受 `Infinity`，不能用它证明严格 JSON 合法，必须用 `parse_constant` 拒绝非有限值后再解析。
 
 ## 7. 建议
 

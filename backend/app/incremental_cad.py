@@ -1333,7 +1333,7 @@ def _geometry_signature(geometry: dict[str, Any]) -> tuple[Any, ...]:
         tuple(points),
         round(float(radius), 6) if isinstance(radius, (int, float)) else None,
         tuple((key,round(float(geometry[key]),6) if isinstance(geometry[key],(int,float)) else geometry[key])
-              for key in ('closed','degree','start_angle','end_angle','ratio','rotation','content','height') if key in geometry),
+              for key in ('closed','degree','start_angle','end_angle','clockwise','ratio','rotation','content','height') if key in geometry),
         tuple(round(float((geometry.get('major_axis') or {}).get(key,0)),6) for key in ('x','y'))
               if geometry.get('type')=='ellipse' else (),
     )
@@ -1373,7 +1373,18 @@ def _mirror_transform(items: list[dict[str, Any]], axis: str, coordinate: float 
                     continue
                 start = float(geometry[start_key])
                 end = float(geometry[end_key])
-                if axis == "vertical":
+                directed = isinstance(geometry.get("clockwise"), bool)
+                if directed:
+                    # Reflection maps both endpoints and reverses the signed
+                    # traversal.  Keep the directed start/end identity.
+                    if axis == "vertical":
+                        reflected_start, reflected_end = 180.0 - start, 180.0 - end
+                    else:
+                        reflected_start, reflected_end = -start, -end
+                    geometry["clockwise"] = not geometry["clockwise"]
+                elif axis == "vertical":
+                    # Legacy arc has no direction: preserve its old locus by
+                    # exchanging the endpoint order, exactly as before.
                     reflected_start, reflected_end = 180.0 - end, 180.0 - start
                 else:
                     reflected_start, reflected_end = -end, -start

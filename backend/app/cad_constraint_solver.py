@@ -474,6 +474,11 @@ def _rotate(geometry: dict[str, Any], angle: float) -> None:
         x, y = float(axis["x"]), float(axis["y"])
         axis["x"] = x * cos_a - y * sin_a
         axis["y"] = x * sin_a + y * cos_a
+    if geometry.get("type") == "arc":
+        degrees = math.degrees(angle)
+        for key in ("start_angle", "end_angle", "startAngle", "endAngle"):
+            if key in geometry:
+                geometry[key] = (float(geometry[key]) + degrees) % 360.0
 
 
 def _scale(geometry: dict[str, Any], sx: float, sy: float) -> None:

@@ -255,6 +255,8 @@ jobs:
           tests/test_cad_atomic_requirement_proof.py
           tests/test_cad_generalization_bridge.py
           tests/test_cad_construction_interpreter.py
+          tests/test_arc_semantics_contract.py
+          tests/test_arc_semantics_production.py
           tests/test_cad_curve_oracle_v2.py
           tests/test_cad_p3_nonrectangular_production_repair.py
           tests/test_cad_residual_repair.py

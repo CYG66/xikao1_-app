@@ -17,6 +17,7 @@ import math
 from typing import Any, Iterable
 
 from .cad_semantic_dispatch import heart_features
+from .arc_semantics import ArcSemanticsError, arc_bounds, arc_spec_from_mapping
 
 DEFAULT_TOLERANCE_MM = 0.5
 
@@ -81,36 +82,29 @@ def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
     if kind == "arc":
         center = _point(geometry.get("center"))
         radius = _number(geometry.get("radius"))
-        start = _number(geometry.get("start_angle"))
-        end = _number(geometry.get("end_angle"))
         if center is None or radius is None or radius <= 0:
             return None
-        sweep = ((end - start) % 360.0) if start is not None and end is not None else None
-        if sweep is not None and sweep <= 1e-9 and end is not None and start is not None \
-                and end > start:
-            sweep = 360.0
-        angles = []
-        if sweep is not None:
-            count = max(2, int(abs(sweep) / 2.0) + 1)
-            angles = [math.radians((start or 0.0) + sweep * index / (count - 1))
-                      for index in range(count)]
-        coordinates = [(center[0] + radius * math.cos(angle),
-                        center[1] + radius * math.sin(angle)) for angle in angles]
-        xs = [point[0] for point in coordinates] or [center[0] - radius, center[0] + radius]
-        ys = [point[1] for point in coordinates] or [center[1] - radius, center[1] + radius]
+        try:
+            spec = arc_spec_from_mapping(
+                geometry, strict=geometry.get("clockwise") is not None,
+                source="cad_geometric_predicates",
+            )
+        except (ArcSemanticsError, TypeError, ValueError):
+            return None
+        if abs(spec.sweep_deg) < 1e-9 and not spec.legacy:
+            return None
         return {
             "kind": "arc",
             "geometry_id": geometry.get("id"),
             "center_mm": list(center),
             "radius_mm": radius,
             "diameter_mm": radius * 2.0,
-            "start_angle_deg": start,
-            "end_angle_deg": end,
-            "sweep_deg": sweep,
-            "bounds": {
-                "min_x": min(xs), "min_y": min(ys),
-                "max_x": max(xs), "max_y": max(ys),
-            },
+            "start_angle_deg": spec.start_deg,
+            "end_angle_deg": spec.end_deg,
+            "sweep_deg": spec.sweep_deg,
+            "clockwise": spec.clockwise,
+            "legacy_arc": spec.legacy,
+            "bounds": arc_bounds(center, radius, spec),
         }
     if kind == "line":
         start = _point(geometry.get("start"))

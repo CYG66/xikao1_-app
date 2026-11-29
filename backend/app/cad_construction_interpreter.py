@@ -14,6 +14,7 @@ import re
 from .cad_plan_component_repair import ComponentRepairError
 from .cad_residual_repair import build_residual_vector
 from .eval_request_guard import is_eval_fatal
+from .arc_semantics import resolve_arc
 
 
 _DEFORMATION_DENIAL = re.compile(
@@ -3873,9 +3874,13 @@ def normalize_composite_path_connections_once(
                 from .cad_construction import CompositeArcSegment
                 arc=CompositeArcSegment.model_validate(segment)
                 start,end=arc.start_angle,arc.end_angle
-                ccw = (end - start) % 360.0
-                cw = (start - end) % 360.0
-                if not (math.isclose(ccw, 180.0, abs_tol=1e-6) and math.isclose(cw, 180.0, abs_tol=1e-6)):
+                ccw_spec = resolve_arc(start, end, False, strict=False,
+                                       source="semicircle_orientation")
+                cw_spec = resolve_arc(start, end, True, strict=False,
+                                      source="semicircle_orientation")
+                ccw = ccw_spec.sweep_abs_deg
+                if not (math.isclose(ccw, 180.0, abs_tol=1e-6)
+                        and math.isclose(cw_spec.sweep_abs_deg, 180.0, abs_tol=1e-6)):
                     continue
                 ccw_mid_y = math.sin(math.radians(start + ccw / 2))
                 want_clockwise = (vertical == 'upper' and ccw_mid_y < 0) or (vertical == 'lower' and ccw_mid_y > 0)

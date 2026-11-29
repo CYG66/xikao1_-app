@@ -6,7 +6,7 @@ eligible for the execution planner.
 """
 from __future__ import annotations
 
-from math import cos, pi, sin
+from math import cos, pi, radians, sin, tan
 from io import StringIO
 import os
 import re
@@ -14,6 +14,8 @@ import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Iterable
+
+from .arc_semantics import ArcSemanticsError, resolve_arc
 
 
 UNIT_FACTORS = {
@@ -378,7 +380,11 @@ def parse_dxf(
         center = {"x": midpoint[0] + normal[0] * offset, "y": midpoint[1] + normal[1] * offset, "z": 0.0}
         start_angle = __import__("math").degrees(__import__("math").atan2(y1 - center["y"], x1 - center["x"]))
         end_angle = start_angle + __import__("math").degrees(theta)
-        return {"center": center, "radius": round(radius, 3), "start_angle": start_angle, "end_angle": end_angle}
+        return {
+            "center": center, "radius": round(radius, 3),
+            "start_angle": start_angle, "end_angle": end_angle,
+            "clockwise": bool(bulge < 0.0),
+        }
 
     def add_polyline(
         entity: Any,
@@ -671,7 +677,49 @@ def export_dxf(payload: dict[str, Any]) -> tuple[bytes, list[str]]:
             elif kind == "circle":
                 entity = modelspace.add_circle(point(geometry.get("center")), float(geometry["radius"]), dxfattribs={"layer": layer})
             elif kind == "arc":
-                entity = modelspace.add_arc(point(geometry.get("center")), float(geometry["radius"]), float(geometry.get("start_angle", 0.0)), float(geometry.get("end_angle", 360.0)), dxfattribs={"layer": layer})
+                center = point(geometry.get("center"))
+                radius = float(geometry["radius"])
+                start = float(geometry.get("start_angle", 0.0))
+                end = float(geometry.get("end_angle", 360.0))
+                if geometry.get("clockwise") is None:
+                    # Legacy arc: keep the historical ARC output unchanged.
+                    entity = modelspace.add_arc(
+                        center, radius, start, end, dxfattribs={"layer": layer})
+                else:
+                    try:
+                        spec = resolve_arc(
+                            start, end, bool(geometry.get("clockwise")),
+                            strict=True, source="dxf_export")
+                    except ArcSemanticsError as exc:
+                        raise ValueError(f"{exc.code}: {exc.message}") from exc
+                    if abs(spec.sweep_deg) < 1e-9:
+                        raise ValueError("arc_zero_sweep: directed arc has no length")
+                    if spec.full_circle:
+                        entity = modelspace.add_circle(
+                            center,
+                            radius,
+                            dxfattribs={"layer": layer},
+                        )
+                        warnings.append(
+                            f"图元 {geometry.get('id', '?')} 为整圆；DXF CIRCLE "
+                            "不保留起止角与有向路径，仅保留同一圆周轨迹"
+                        )
+                    elif spec.clockwise:
+                        start_point = (center[0] + radius * cos(radians(spec.start_deg)),
+                                       center[1] + radius * sin(radians(spec.start_deg)))
+                        end_point = (center[0] + radius * cos(radians(spec.end_deg)),
+                                     center[1] + radius * sin(radians(spec.end_deg)))
+                        bulge = tan(radians(spec.sweep_deg) / 4.0)
+                        entity = modelspace.add_lwpolyline(
+                            [(start_point[0], start_point[1], bulge),
+                             (end_point[0], end_point[1], 0.0)],
+                            format="xyb",
+                            dxfattribs={"layer": layer},
+                        )
+                    else:
+                        entity = modelspace.add_arc(
+                            center, radius, spec.start_deg, spec.end_deg,
+                            dxfattribs={"layer": layer})
             elif kind in {"polyline", "lwpolyline"}:
                 vertices = [point(value) for value in geometry.get("vertices", [])]
                 if len(vertices) < 2:

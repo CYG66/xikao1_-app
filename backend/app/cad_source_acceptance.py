@@ -8,6 +8,7 @@ import re
 from copy import deepcopy
 
 from .cad_structure_contract import StructureContractError
+from .arc_semantics import resolve_arc
 
 N=r"[-+]?\d+(?:\.\d+)?"
 P=rf"[（(]\s*({N})\s*[,，]\s*({N})\s*[）)]"
@@ -322,13 +323,21 @@ def verify_scoped_primitives(text, geometries, logical_objects=None):
             if g.get("type")!=({"圆":"circle","圆弧":"arc"}[s["kind"]]):return False
             if not near(s["center"],point(g["center"])) or abs(s["radius"]-g["radius"])>.5:return False
             if s["kind"]=="圆弧":
-                def sweep(start,end):
-                    delta=end-start
-                    if abs(delta)<1e-9:return 360.0
-                    if delta<0:delta+=360*math.ceil(-delta/360)
-                    return delta
-                return (all(abs((g[k]-s[k]+180)%360-180)<.001 for k in ("start_angle","end_angle"))
-                    and abs(sweep(g["start_angle"],g["end_angle"])-sweep(s["start_angle"],s["end_angle"]))<.001)
+                try:
+                    source_spec = resolve_arc(
+                        s["start_angle"], s["end_angle"], s.get("clockwise"),
+                        strict=False, source="source_acceptance")
+                    geometry_spec = resolve_arc(
+                        g["start_angle"], g["end_angle"], g.get("clockwise"),
+                        strict=g.get("clockwise") is not None,
+                        source="source_acceptance")
+                except (TypeError, ValueError):
+                    return False
+                return (
+                    abs((geometry_spec.start_deg - source_spec.start_deg + 180) % 360 - 180) < .001
+                    and abs((geometry_spec.end_deg - source_spec.end_deg + 180) % 360 - 180) < .001
+                    and abs(geometry_spec.sweep_abs_deg - source_spec.sweep_abs_deg) < .001
+                )
             return True
         if s["kind"]=="矩形":
             frame=_frame(g)

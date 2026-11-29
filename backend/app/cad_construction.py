@@ -19,6 +19,12 @@ from .agent_skills import (
     drawing_template_geometries, compose_template_geometries,
     build_template_logical_object_graph,
 )
+from .arc_semantics import (
+    ArcSemanticsError,
+    arc_bounds,
+    composite_arc_spec,
+    resolve_arc,
+)
 from .cad_constraint_solver import (
     ConstructionConstraint,
     ConstraintSolveError,
@@ -167,6 +173,25 @@ class AddArcStep(ConstructionStepBase):
     radius: float = Field(gt=0.0, le=50000.0)
     start_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
     end_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
+    clockwise: bool | None = Field(
+        default=None,
+        strict=True,
+        description=(
+            "Optional directed-arc contract. Omit for the legacy positive-sweep "
+            "arc. True/False selects the clockwise/counter-clockwise branch; a "
+            "directed arc may not have a zero sweep or more than one full turn."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_arc_direction(self) -> "AddArcStep":
+        if self.clockwise is not None:
+            try:
+                resolve_arc(self.start_angle, self.end_angle, self.clockwise,
+                            strict=True, source="add_arc")
+            except ArcSemanticsError as exc:
+                raise ValueError(f"{exc.code}: {exc.message}") from exc
+        return self
 
 
 class AddEllipseStep(ConstructionStepBase):
@@ -245,7 +270,16 @@ class CompositeArcSegment(_StrictModel):
     radius: float = Field(gt=0.0, le=50000.0)
     start_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
     end_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
-    clockwise: bool = False
+    clockwise: bool = Field(default=False, strict=True)
+
+    @model_validator(mode="after")
+    def validate_one_turn(self) -> "CompositeArcSegment":
+        if abs(self.end_angle - self.start_angle) > 360.0 + 1e-7:
+            raise ValueError(
+                "composite arc may not span more than one full turn; "
+                "use a single 360-degree turn for a whole circle"
+            )
+        return self
 
 
 CompositePathSegment = Annotated[
@@ -396,9 +430,7 @@ def _expand_rotational_path(step: AddRotationalPathStep) -> AddCompositePathStep
         for index,segment in enumerate(seed_segments):
             if not isinstance(segment,CompositeArcSegment) or _point_distance(segment.center,step.center)>step.connection_tolerance:
                 continue
-            sweep=((segment.start_angle-segment.end_angle) if segment.clockwise
-                   else (segment.end_angle-segment.start_angle))%360
-            if math.isclose(sweep,0,abs_tol=1e-12) and not math.isclose(segment.start_angle,segment.end_angle,abs_tol=1e-12):sweep=360
+            sweep=composite_arc_spec(segment).sweep_abs_deg
             period=360/step.count
             if sweep>period+math.degrees(step.connection_tolerance/segment.radius):
                 alternative=360-sweep
@@ -740,6 +772,9 @@ def execute_construction_plan(
                             "template_instance", "template_type", "label", "role", "path_semantic"}}
                 geometry = _GEOMETRY_ADAPTER.validate_python(
                     {key: value for key, value in item.items() if key not in tags}).model_dump()
+                if item.get("type") == "arc" and "clockwise" not in item:
+                    # Legacy arcs must keep their pre-direction field shape.
+                    geometry.pop("clockwise", None)
                 checked.append({**geometry, **tags})
         except Exception as exc:
             raise ConstructionPlanError(
@@ -1274,11 +1309,21 @@ def _execute_step(
             "radius": step.radius * scale,
         }]
     if isinstance(step, AddArcStep):
-        return [{
+        try:
+            spec = resolve_arc(step.start_angle, step.end_angle, step.clockwise,
+                               strict=step.clockwise is not None, source="add_arc")
+        except ArcSemanticsError as exc:
+            raise ConstructionPlanError(
+                exc.code, exc.message, step_id=step.step_id, details=exc.details,
+            ) from exc
+        geometry = {
             **base, "type": "arc", "center": point(step.center),
             "radius": step.radius * scale,
-            "start_angle": step.start_angle, "end_angle": step.end_angle,
-        }]
+            "start_angle": spec.start_deg, "end_angle": spec.end_deg,
+        }
+        if step.clockwise is not None:
+            geometry["clockwise"] = step.clockwise
+        return [geometry]
     if isinstance(step, AddEllipseStep):
         angle = math.radians(step.rotation_deg)
         return [{
@@ -1562,21 +1607,14 @@ def _sample_composite_segment(
     if isinstance(segment, CompositeLineSegment):
         return [segment.start, segment.end]
     if isinstance(segment, CompositeArcSegment):
-        sweep = ((segment.start_angle - segment.end_angle) % 360.0
-                 if segment.clockwise
-                 else (segment.end_angle - segment.start_angle) % 360.0)
-        if math.isclose(sweep, 0.0, abs_tol=1e-12) and not math.isclose(
-            segment.end_angle, segment.start_angle, abs_tol=1e-12,
-        ):
-            sweep = 360.0
-        direction = -1.0 if segment.clockwise else 1.0
+        spec = composite_arc_spec(segment)
         return [
             ConstructionPoint(
                 x=segment.center.x + segment.radius * math.cos(math.radians(
-                    segment.start_angle + direction * sweep * index / samples_per_curve
+                    spec.start_deg + spec.sweep_deg * index / samples_per_curve
                 )),
                 y=segment.center.y + segment.radius * math.sin(math.radians(
-                    segment.start_angle + direction * sweep * index / samples_per_curve
+                    spec.start_deg + spec.sweep_deg * index / samples_per_curve
                 )),
             )
             for index in range(samples_per_curve + 1)
@@ -1850,14 +1888,8 @@ def _maximum_composite_sampling_error(step: AddCompositePathStep, samples_per_cu
             for fraction in (.25, .5, .75):
                 parameter = (index + fraction) / effective_samples
                 if isinstance(segment, CompositeArcSegment):
-                    sweep = ((segment.start_angle - segment.end_angle) % 360.0
-                             if segment.clockwise
-                             else (segment.end_angle - segment.start_angle) % 360.0)
-                    if math.isclose(sweep, 0.0, abs_tol=1e-12) and not math.isclose(
-                        segment.end_angle, segment.start_angle, abs_tol=1e-12,
-                    ):
-                        sweep = 360.0
-                    angle = segment.start_angle + (-sweep if segment.clockwise else sweep) * parameter
+                    spec = composite_arc_spec(segment)
+                    angle = spec.start_deg + spec.sweep_deg * parameter
                     midpoint = ConstructionPoint(
                         x=segment.center.x + segment.radius * math.cos(math.radians(angle)),
                         y=segment.center.y + segment.radius * math.sin(math.radians(angle)),
@@ -1908,10 +1940,8 @@ def _segment_end(segment: CompositePathSegment) -> ConstructionPoint:
     if isinstance(segment, CompositeLineSegment):
         return segment.end
     if isinstance(segment, CompositeArcSegment):
-        sweep = ((segment.start_angle - segment.end_angle) % 360.0
-                 if segment.clockwise
-                 else (segment.end_angle - segment.start_angle) % 360.0)
-        angle = math.radians(segment.start_angle + (-sweep if segment.clockwise else sweep))
+        spec = composite_arc_spec(segment)
+        angle = math.radians(spec.start_deg + spec.sweep_deg)
         return ConstructionPoint(
             x=segment.center.x + segment.radius * math.cos(angle),
             y=segment.center.y + segment.radius * math.sin(angle),
@@ -2272,25 +2302,18 @@ def _bounds(geometries: list[dict[str, Any]]) -> dict[str, float]:
         elif kind == "arc":
             x, y = _xy(item["center"])
             radius = float(item["radius"])
-            start = float(item["start_angle"])
-            end = float(item["end_angle"])
-            sweep = (end - start) % 360.0
-            angles = [start, end]
-            if math.isclose(sweep, 0.0, abs_tol=1e-9) and not math.isclose(
-                end, start, abs_tol=1e-9,
-            ):
-                angles.extend((0.0, 90.0, 180.0, 270.0))
-            else:
-                for candidate in (0.0, 90.0, 180.0, 270.0):
-                    if (candidate - start) % 360.0 <= sweep + 1e-9:
-                        angles.append(candidate)
-            points.extend(
-                (
-                    x + radius * math.cos(math.radians(angle)),
-                    y + radius * math.sin(math.radians(angle)),
+            try:
+                spec = resolve_arc(
+                    item.get("start_angle"), item.get("end_angle"),
+                    item.get("clockwise"),
+                    strict=item.get("clockwise") is not None,
+                    source="cad_construction._bounds",
                 )
-                for angle in angles
-            )
+            except ArcSemanticsError as exc:
+                raise ConstructionPlanError(exc.code, exc.message, details=exc.details) from exc
+            bounds = arc_bounds((x, y), radius, spec)
+            points.extend(((bounds["min_x"], bounds["min_y"]),
+                           (bounds["max_x"], bounds["max_y"])))
         elif kind == "ellipse":
             x, y = _xy(item["center"])
             axis_x = float(item["major_axis"]["x"])

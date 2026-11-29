@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import XLINE_WS_DIR
+from .arc_semantics import ArcSemanticsError, resolve_arc
 
 
 UNIT_CONVERSION_FACTOR = 1000.0
@@ -230,7 +231,13 @@ def _sample_circle(geometry: dict[str, Any]) -> list[list[float]]:
     ]
 
 
-def _positive_sweep(start: float, end: float) -> float:
+def _positive_ellipse_sweep(start: float, end: float) -> float:
+    """Legacy positive span used only for elliptical-arc previews.
+
+    Circular arcs are resolved by :mod:`arc_semantics`; this helper must not be
+    used for ``type == "arc"``.
+    """
+
     sweep = end - start
     if abs(sweep) < 1e-9:
         return 2 * pi
@@ -244,13 +251,28 @@ def _sample_arc(geometry: dict[str, Any]) -> list[list[float]]:
     radius = _number(geometry.get("radius")) / UNIT_CONVERSION_FACTOR
     if center is None or radius <= 0:
         return []
-    start = _angle(geometry, "start_angle", "startAngle", 0.0)
-    end = _angle(geometry, "end_angle", "endAngle", 360.0)
-    sweep = _positive_sweep(start, end)
-    count = max(8, round(CURVE_SAMPLES * sweep / (2 * pi)))
+    start_deg = _number(geometry.get("start_angle", geometry.get("startAngle", 0.0)))
+    end_deg = _number(geometry.get("end_angle", geometry.get("endAngle", 360.0)))
+    try:
+        spec = resolve_arc(
+            start_deg, end_deg, geometry.get("clockwise"),
+            strict=geometry.get("clockwise") is not None,
+            source="drawing_store.preview",
+        )
+    except (ArcSemanticsError, TypeError, ValueError):
+        return []
+    if abs(spec.sweep_deg) < 1e-9:
+        if spec.legacy:
+            # Preserve the historical degenerate preview for a legacy arc
+            # whose raw angle difference is a non-zero whole number of turns.
+            return [[center[0] + radius * cos(pi * spec.start_deg / 180.0),
+                     center[1] + radius * sin(pi * spec.start_deg / 180.0)]
+                    for _ in range(9)]
+        return []
+    count = max(8, round(CURVE_SAMPLES * spec.sweep_abs_deg / 360.0))
     return [
-        [center[0] + radius * cos(start + sweep * index / count),
-         center[1] + radius * sin(start + sweep * index / count)]
+        [center[0] + radius * cos(pi * (spec.start_deg + spec.sweep_deg * index / count) / 180.0),
+         center[1] + radius * sin(pi * (spec.start_deg + spec.sweep_deg * index / count) / 180.0)]
         for index in range(count + 1)
     ]
 
@@ -269,7 +291,7 @@ def _sample_ellipse(geometry: dict[str, Any]) -> list[list[float]]:
     orientation = atan2(axis[1], axis[0]) + rotation
     start = _angle(geometry, "start_angle", "startAngle", 0.0)
     end = _angle(geometry, "end_angle", "endAngle", 360.0)
-    sweep = _positive_sweep(start, end)
+    sweep = _positive_ellipse_sweep(start, end)
     count = max(12, round(CURVE_SAMPLES * sweep / (2 * pi)))
     result = []
     for index in range(count + 1):

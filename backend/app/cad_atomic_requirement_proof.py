@@ -25,6 +25,7 @@ from .cad_geometric_predicates import (
     measure_geometry,
     mirror_symmetry,
 )
+from .arc_semantics import resolve_arc
 
 _NUMBER = r"[-+]?\d+(?:\.\d+)?"
 _UNIT = r"(?:毫米|厘米|米|mm|cm|m)"
@@ -1140,15 +1141,39 @@ def _prove_arc(requirement: str, selected: list[dict[str, Any]],
         actual_start = arc.get("start_angle_deg")
         actual_end = arc.get("end_angle_deg")
         sweep = arc.get("sweep_deg")
-        expected_sweep = (end - start) % 360.0
+        direction = None
+        if re.search(r"逆时针|counter[\s-]?clockwise", requirement, re.I):
+            direction = False
+        elif re.search(r"顺时针|clockwise", requirement, re.I):
+            direction = True
+        expected = resolve_arc(start, end, direction, strict=False,
+                               source="atomic_arc_proof")
+        same_start = (
+            actual_start is not None
+            and abs((float(actual_start) - expected.start_deg + 180.0) % 360.0 - 180.0) <= tolerance
+        )
+        same_end = (
+            actual_end is not None
+            and abs((float(actual_end) - expected.end_deg + 180.0) % 360.0 - 180.0) <= tolerance
+        )
+        same_sweep = (
+            sweep is not None
+            and abs(float(sweep) - expected.sweep_deg) <= tolerance
+        )
+        same_direction = (
+            direction is None
+            or (sweep is not None and (float(sweep) < 0) == direction)
+        )
         checks.append(_check(
             "arc_angular_span",
-            actual_start is not None and actual_end is not None
-            and abs(actual_start - start) <= tolerance
-            and abs(actual_end - end) <= tolerance
-            and sweep is not None and abs(sweep - expected_sweep) <= tolerance,
-            expected={"start_deg": start, "end_deg": end, "sweep_deg": expected_sweep},
-            actual={"start_deg": actual_start, "end_deg": actual_end, "sweep_deg": sweep},
+            same_start and same_end and same_sweep and same_direction,
+            expected={
+                "start_deg": expected.start_deg, "end_deg": expected.end_deg,
+                "sweep_deg": expected.sweep_deg,
+                "clockwise": expected.clockwise,
+            },
+            actual={"start_deg": actual_start, "end_deg": actual_end,
+                    "sweep_deg": sweep, "clockwise": arc.get("clockwise")},
         ))
     return checks
 

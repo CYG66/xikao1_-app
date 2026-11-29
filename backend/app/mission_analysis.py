@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 
 from .config import MAX_TASK_LINEAR_VELOCITY
+from .arc_semantics import ArcSemanticsError, resolve_arc
 from typing import Any
 
 
@@ -67,13 +68,17 @@ def segment_length_m(segment: dict[str, Any]) -> float | None:
             length_mm = 2 * math.pi * radius
     elif geometry_type == "arc":
         radius = _number(segment.get("radius"))
-        start = _number(segment.get("start_angle"))
-        end = _number(segment.get("end_angle"))
-        if radius is not None and radius > 0 and start is not None and end is not None:
-            sweep = abs(end - start)
-            if sweep > 2 * math.pi + 1e-6:
-                sweep = math.radians(sweep)
-            length_mm = radius * sweep
+        if radius is not None and radius > 0:
+            try:
+                spec = resolve_arc(
+                    segment.get("start_angle"), segment.get("end_angle"),
+                    segment.get("clockwise"), strict=segment.get("clockwise") is not None,
+                    source="mission_analysis",
+                )
+            except (ArcSemanticsError, TypeError, ValueError):
+                spec = None
+            if spec is not None:
+                length_mm = spec.length(radius)
     elif geometry_type == "ellipse":
         raw_major = segment.get("major_axis", segment.get("radius"))
         if isinstance(raw_major, dict):

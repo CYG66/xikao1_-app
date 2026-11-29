@@ -48,6 +48,11 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable
 
 from .arc_semantics import arc_sweep_for_topology
+from .cad_curve_evaluation import (
+    CurveEvaluationError,
+    bezier_point as _certified_bezier_point,
+    bspline_point as _certified_bspline_point,
+)
 
 PROXIMITY_TOLERANCE = 1e-6
 SUBDIVISION_MAX_DEPTH = 16
@@ -147,14 +152,10 @@ def _parse_segment(segment: Any) -> tuple[str, list[tuple[float, float]], dict[s
 
 
 def _eval_bezier(points: list[tuple[float, float]], t: float) -> tuple[float, float]:
-    values = list(points)
-    while len(values) > 1:
-        values = [
-            (left[0] + (right[0] - left[0]) * t,
-             left[1] + (right[1] - left[1]) * t)
-            for left, right in zip(values, values[1:])
-        ]
-    return values[0]
+    try:
+        return _certified_bezier_point(points, t)
+    except CurveEvaluationError as exc:
+        raise ValueError(f"{exc.code}: {exc.message}") from exc
 
 
 def _split_bezier(points: list[tuple[float, float]]) -> tuple[
@@ -176,42 +177,16 @@ def _split_bezier(points: list[tuple[float, float]]) -> tuple[
 
 
 # ---------------------------------------------------------------------------
-# Arc and clamped-uniform spline evaluation (mirrors the construction layer's
-# clamped-uniform knot scheme; kept local so this module stays pure geometry).
+# Arc and clamped-uniform spline evaluation.  The spline subset is delegated
+# to the single certified production evaluator.
 # ---------------------------------------------------------------------------
-
-def _clamped_uniform_knots(count: int, degree: int) -> list[float]:
-    interior_count = count - degree - 1
-    knots = [0.0] * (degree + 1)
-    if interior_count > 0:
-        knots.extend(index / (interior_count + 1) for index in range(1, interior_count + 1))
-    knots.extend([1.0] * (degree + 1))
-    return knots
-
-
 def _bspline_point(
     control: list[tuple[float, float]], degree: int, parameter: float
 ) -> tuple[float, float]:
-    count = len(control)
-    knots = _clamped_uniform_knots(count, degree)
-    if parameter >= 1.0:
-        return control[-1]
-    span = degree
-    for index in range(degree, count):
-        if knots[index] <= parameter < knots[index + 1]:
-            span = index
-            break
-    values = [list(control[index]) for index in range(span - degree, span + 1)]
-    for level in range(1, degree + 1):
-        for index in range(degree, level - 1, -1):
-            knot_index = span - degree + index
-            denominator = knots[knot_index + degree - level + 1] - knots[knot_index]
-            alpha = 0.0 if abs(denominator) < 1e-12 else (
-                parameter - knots[knot_index]
-            ) / denominator
-            values[index][0] = (1.0 - alpha) * values[index - 1][0] + alpha * values[index][0]
-            values[index][1] = (1.0 - alpha) * values[index - 1][1] + alpha * values[index][1]
-    return values[degree][0], values[degree][1]
+    try:
+        return _certified_bspline_point(control, degree, parameter)
+    except CurveEvaluationError as exc:
+        raise ValueError(f"{exc.code}: {exc.message}") from exc
 
 
 def _arc_sweep(segment: dict[str, Any]) -> tuple[float, float]:

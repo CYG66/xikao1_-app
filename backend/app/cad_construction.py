@@ -34,6 +34,11 @@ from .logical_topology import validate_logical_object_graph
 from .tooling import CadGeometry
 from .cad_parametric import ParametricError, expression, sample_curve
 from .cad_topology_safety import analyze_composite_segments
+from .cad_curve_evaluation import (
+    CurveEvaluationError,
+    bezier_point as _certified_bezier_point,
+    bspline_point as _certified_bspline_point,
+)
 
 
 MAX_CONSTRUCTION_STEPS = 100
@@ -1956,53 +1961,21 @@ def _point_distance(left: ConstructionPoint, right: ConstructionPoint) -> float:
 def _bezier_point(
     control_points: list[ConstructionPoint], parameter: float,
 ) -> ConstructionPoint:
-    values = [(point.x, point.y) for point in control_points]
-    while len(values) > 1:
-        values = [
-            (
-                left[0] + (right[0] - left[0]) * parameter,
-                left[1] + (right[1] - left[1]) * parameter,
-            )
-            for left, right in zip(values, values[1:])
-        ]
-    return ConstructionPoint(x=values[0][0], y=values[0][1])
+    try:
+        x, y = _certified_bezier_point(control_points, parameter)
+    except CurveEvaluationError as exc:
+        raise ValueError(f"{exc.code}: {exc.message}") from exc
+    return ConstructionPoint(x=x, y=y)
 
 
 def _bspline_point(
     control_points: list[ConstructionPoint], degree: int, parameter: float,
 ) -> ConstructionPoint:
-    count = len(control_points)
-    knots = _clamped_uniform_knots(count, degree)
-    if parameter >= 1.0:
-        return control_points[-1]
-    span = degree
-    for index in range(degree, count):
-        if knots[index] <= parameter < knots[index + 1]:
-            span = index
-            break
-    values = [
-        [control_points[index].x, control_points[index].y]
-        for index in range(span - degree, span + 1)
-    ]
-    for level in range(1, degree + 1):
-        for index in range(degree, level - 1, -1):
-            knot_index = span - degree + index
-            denominator = knots[knot_index + degree - level + 1] - knots[knot_index]
-            alpha = 0.0 if abs(denominator) < 1e-12 else (
-                parameter - knots[knot_index]
-            ) / denominator
-            values[index][0] = (1.0 - alpha) * values[index - 1][0] + alpha * values[index][0]
-            values[index][1] = (1.0 - alpha) * values[index - 1][1] + alpha * values[index][1]
-    return ConstructionPoint(x=values[degree][0], y=values[degree][1])
-
-
-def _clamped_uniform_knots(control_point_count: int, degree: int) -> list[float]:
-    interior_count = control_point_count - degree - 1
-    knots = [0.0] * (degree + 1)
-    if interior_count > 0:
-        knots.extend(index / (interior_count + 1) for index in range(1, interior_count + 1))
-    knots.extend([1.0] * (degree + 1))
-    return knots
+    try:
+        x, y = _certified_bspline_point(control_points, degree, parameter)
+    except CurveEvaluationError as exc:
+        raise ValueError(f"{exc.code}: {exc.message}") from exc
+    return ConstructionPoint(x=x, y=y)
 
 
 def _translate_geometry(geometry: dict[str, Any], dx: float, dy: float) -> dict[str, Any]:

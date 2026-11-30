@@ -1,0 +1,5 @@
+python 3.12.16 | packaged by Anaconda, Inc. | (main, Oct 26 2026, 20:13:05) [MSC v.1942 64 bit (AMD64)]
+executable C:\Users\29924\Codes\poc-envs\opensource-312\python.exe
+planegcs 0.9.6
+module C:\Users\29924\Codes\poc-envs\opensource-312\Lib\site-packages\planegcs\__init__.py
+platform Windows-11-10.0.28000-SP0

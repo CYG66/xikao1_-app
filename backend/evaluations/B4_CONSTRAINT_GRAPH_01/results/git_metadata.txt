@@ -1,0 +1,51 @@
+schema=cad.b4-git-metadata.v1
+base_main=a48b39a60e61829fae6dc785e21ce686b17acfd8
+base_tree=22744e86864d6c6d78fc1a15810ff8e7bfac5ab0
+branch=core/cad-b4-constraint-graph
+code_head=1f5e6a06816a6f40425f7047ef4f4ebbe11d97ed
+code_tree=0a7e5da67d723f9b8cfe722ba341e912caf39c0b
+model_calls=0
+model_cost_usd=0
+
+[diff stat vs base main]
+ .github/workflows/release-test-01-regression.yml   |   1 +
+ backend/app/cad_constraint_graph.py                | 143 +++++
+ backend/app/cad_constraint_solver.py               | 165 +++++-
+ backend/app/native_constraint_worker.py            | 337 +++++++++---
+ .../evaluations/B4_CONSTRAINT_GRAPH_01/README.md   |  50 ++
+ .../B4_CONSTRAINT_GRAPH_01/docs/00_final_report.md | 283 ++++++++++
+ .../results/b4_evidence.json                       | 128 +++++
+ .../B4_CONSTRAINT_GRAPH_01/results/cad_gate.txt    |  45 ++
+ .../B4_CONSTRAINT_GRAPH_01/results/cad_gate.xml    |   1 +
+ .../results/failure_diff.json                      |  24 +
+ .../results/failure_diff.txt                       |  17 +
+ .../results/frozen_baseline_failures.txt           |   9 +
+ .../B4_CONSTRAINT_GRAPH_01/results/new_tests.txt   |   2 +
+ .../results/new_tests_no_native.txt                |   2 +
+ .../results/regression_full.txt                    | 522 +++++++++++++++++++
+ .../results/regression_full.xml                    | 415 +++++++++++++++
+ .../B4_CONSTRAINT_GRAPH_01/src/compare_failures.py |  75 +++
+ .../B4_CONSTRAINT_GRAPH_01/src/produce_evidence.py | 208 ++++++++
+ backend/tests/test_cad_b4_constraint_graph.py      | 574 +++++++++++++++++++++
+ 19 files changed, 2928 insertions(+), 73 deletions(-)
+
+[changed files]
+M	.github/workflows/release-test-01-regression.yml
+A	backend/app/cad_constraint_graph.py
+M	backend/app/cad_constraint_solver.py
+M	backend/app/native_constraint_worker.py
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/README.md
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/docs/00_final_report.md
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/results/b4_evidence.json
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/results/cad_gate.txt
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/results/cad_gate.xml
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/results/failure_diff.json
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/results/failure_diff.txt
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/results/frozen_baseline_failures.txt
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/results/new_tests.txt
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/results/new_tests_no_native.txt
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/results/regression_full.txt
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/results/regression_full.xml
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/src/compare_failures.py
+A	backend/evaluations/B4_CONSTRAINT_GRAPH_01/src/produce_evidence.py
+A	backend/tests/test_cad_b4_constraint_graph.py

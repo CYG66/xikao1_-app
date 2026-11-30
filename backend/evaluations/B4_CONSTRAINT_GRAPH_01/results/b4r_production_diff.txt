@@ -1,0 +1,7 @@
+ backend/app/cad_constraint_graph.py     | 143 ++++++++++
+ backend/app/cad_constraint_solver.py    | 260 +++++++++++++++++-
+ backend/app/native_constraint_worker.py | 468 +++++++++++++++++++++++++++-----
+ 3 files changed, 798 insertions(+), 73 deletions(-)
+A	backend/app/cad_constraint_graph.py
+M	backend/app/cad_constraint_solver.py
+M	backend/app/native_constraint_worker.py

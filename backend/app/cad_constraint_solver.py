@@ -23,6 +23,11 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .arc_semantics import arc_spec_from_mapping, rotate_arc_spec
+from .cad_constraint_graph import (
+    ConstraintGraph,
+    ConstraintGraphEdge,
+    build_constraint_graph,
+)
 from .exact_composite import exact_bounds, exact_points, refresh_exact_geometry
 
 
@@ -141,6 +146,16 @@ def solve_geometric_constraints(
     solved = deepcopy(geometries)
     native_report: dict[str, Any] | None = None
     fallback_ids: list[str] = []
+    graph_mode = selected == "planegcs" and _constraint_graph_enabled()
+    if selected == "solvespace" and _constraint_graph_enabled():
+        raise ConstraintSolveError(
+            "constraint_graph_backend_unsupported",
+            "统一约束图整草图求解当前只支持 PlaneGCS；未将 SolveSpace 静默降级为逐对求解",
+        )
+    constraint_graph = (
+        _build_constraint_graph(solved, symbol_table, constraints)
+        if graph_mode else None
+    )
     if selected == "builtin":
         for constraint in constraints:
             target = _single_geometry(solved, symbol_table, constraint.target_ref, constraint.constraint_id)
@@ -156,19 +171,29 @@ def solve_geometric_constraints(
             if isinstance(constraint, EqualSizeConstraint):
                 fallback_ids.append(constraint.constraint_id)
         before_native = deepcopy(solved)
-        native_result = _run_native_solver(
-            selected,
-            solved,
-            symbol_table,
-            constraints,
-            unit_scale=unit_scale,
-            executable=str(capabilities[selected]["executable"]),
-        )
+        if graph_mode:
+            native_result = _run_native_graph_solver(
+                selected,
+                solved,
+                constraint_graph,
+                unit_scale=unit_scale,
+                executable=str(capabilities[selected]["executable"]),
+            )
+        else:
+            native_result = _run_native_solver(
+                selected,
+                solved,
+                symbol_table,
+                constraints,
+                unit_scale=unit_scale,
+                executable=str(capabilities[selected]["executable"]),
+            )
         solved = native_result["geometries"]
         _verify_native_scope(before_native, solved, symbol_table, constraints)
         native_report = {
             key: value for key, value in native_result.items() if key != "geometries"
         }
+        native_report["mode"] = "constraint_graph" if graph_mode else "pairwise"
 
     reports: list[dict[str, Any]] = []
     for constraint in constraints:
@@ -194,16 +219,18 @@ def solve_geometric_constraints(
             "metric": metric,
         })
     failures = [item for item in reports if not item['verified']]
+    residual_failed_ids = [item['constraint_id'] for item in failures]
     if failures:
         error = ConstraintSolveError(
             'constraint_residual_exceeded',
-            '最终几何未同时满足约束：' + ', '.join(item['constraint_id'] for item in failures),
+            '最终几何未同时满足约束：' + ', '.join(residual_failed_ids),
             constraint_id=failures[0]['constraint_id'],
         )
         # Sequential failure is not proof of mathematical infeasibility.
         error.category = 'constraint_unsatisfied'
         error.reports = deepcopy(reports)
         error.failed_constraints = deepcopy(failures)
+        error.residual_failed_constraint_ids = residual_failed_ids
         raise error
     return solved, {
         "schema": "cad.constraint-solve.v1",
@@ -214,9 +241,200 @@ def solve_geometric_constraints(
         "constraint_count": len(reports),
         "constraints": reports,
         "native_result": native_report,
+        "constraint_graph": (
+            constraint_graph.summary() if constraint_graph is not None
+            else {"enabled": False}
+        ),
+        "residual_failed_constraint_ids": [],
         "builtin_fallback_constraint_ids": fallback_ids,
         "geometry_is_authoritative": True,
     }
+
+
+def _constraint_graph_enabled() -> bool:
+    """Feature flag for whole-sketch solving.  Off preserves pairwise transport."""
+    return os.getenv("XLINE_CONSTRAINT_GRAPH", "off").strip().lower() in {
+        "1", "true", "on", "yes",
+    }
+
+
+def _build_constraint_graph(
+    geometries: list[dict[str, Any]],
+    symbol_table: dict[str, list[int]],
+    constraints: list[ConstructionConstraint],
+) -> ConstraintGraph:
+    edges: list[ConstraintGraphEdge] = []
+    for constraint in constraints:
+        target = _single_geometry(
+            geometries, symbol_table, constraint.target_ref, constraint.constraint_id,
+        )
+        reference = _single_geometry(
+            geometries, symbol_table, constraint.reference_ref, constraint.constraint_id,
+        )
+        edges.append(ConstraintGraphEdge(
+            constraint_id=constraint.constraint_id,
+            kind=constraint.kind,
+            target_ref=constraint.target_ref,
+            reference_ref=constraint.reference_ref,
+            target_geometry_id=int(target["id"]),
+            reference_geometry_id=int(reference["id"]),
+            constraint=constraint,
+        ))
+    return build_constraint_graph(
+        [int(geometry["id"]) for geometry in geometries], edges,
+    )
+
+
+def _run_native_graph_solver(
+    backend: Literal["solvespace", "planegcs"],
+    geometries: list[dict[str, Any]],
+    graph: ConstraintGraph | None,
+    *,
+    unit_scale: float,
+    executable: str,
+) -> dict[str, Any]:
+    if graph is None:
+        raise ConstraintSolveError(
+            "constraint_graph_invalid_request", "缺少统一约束图请求",
+        )
+    components: list[dict[str, Any]] = []
+    expected_constraint_ids: list[str] = []
+    expected_components: dict[str, set[str]] = {}
+    for component in graph.components:
+        edges = [{
+            "constraint_id": edge.constraint_id,
+            "target_geometry_id": int(edge.target_geometry_id),
+            "reference_geometry_id": int(edge.reference_geometry_id),
+            "constraint": edge.constraint.model_dump(mode="json"),
+        } for edge in component.edges]
+        expected_constraint_ids.extend(edge["constraint_id"] for edge in edges)
+        expected_components[component.component_id] = {
+            edge["constraint_id"] for edge in edges
+        }
+        components.append({
+            **component.summary(),
+            "edges": edges,
+        })
+    payload = {
+        "schema": "cad.native-constraint-request.v1",
+        "mode": "constraint_graph",
+        "backend": backend,
+        "geometries": geometries,
+        "components": components,
+        "unit_scale": unit_scale,
+    }
+    result = _invoke_native_worker(
+        backend, payload, expected_geometry_count=len(geometries),
+        executable=executable,
+    )
+    if result.get("schema") != "cad.native-constraint-result.v1":
+        raise ConstraintSolveError(
+            "constraint_backend_invalid_response",
+            f"约束求解后端 {backend} 返回了错误的 schema",
+        )
+    if result.get("backend") != backend:
+        raise ConstraintSolveError(
+            "constraint_backend_invalid_response",
+            f"约束求解后端 {backend} 返回了错误的来源身份",
+        )
+    if result.get("mode") != "constraint_graph":
+        raise ConstraintSolveError(
+            "constraint_backend_invalid_response",
+            f"约束求解后端 {backend} 未按统一约束图模式返回",
+        )
+
+    def invalid(detail: str) -> None:
+        raise ConstraintSolveError(
+            "constraint_backend_invalid_response",
+            f"约束求解后端 {backend} 响应协议不完整：{detail}",
+        )
+
+    output = result.get("geometries")
+    if not isinstance(output, list) or len(output) != len(geometries):
+        invalid("图元集合长度不匹配")
+    expected_geometry_ids = [int(item.get("id", -1)) for item in geometries]
+    returned_geometry_ids: list[int] = []
+    for expected, actual in zip(geometries, output):
+        if not isinstance(actual, dict):
+            invalid("图元记录不是字典")
+        try:
+            actual_id = int(actual.get("id"))
+        except (TypeError, ValueError):
+            invalid("图元缺少可解析的身份")
+        returned_geometry_ids.append(actual_id)
+        if actual_id != int(expected.get("id", -1)):
+            invalid(f"图元身份或顺序异常：{actual_id}")
+        for key in ("type", "source_step_id", "logical_object_id", "assembly_id"):
+            if key in expected and actual.get(key) != expected.get(key):
+                invalid(f"图元 {actual_id} 的 {key} 身份异常")
+        expected_exact = expected.get("exact_composite")
+        if isinstance(expected_exact, dict):
+            actual_exact = actual.get("exact_composite")
+            if (
+                not isinstance(actual_exact, dict)
+                or actual_exact.get("source_step_id")
+                != expected_exact.get("source_step_id")
+            ):
+                invalid(f"图元 {actual_id} 的精确复合来源身份异常")
+    if returned_geometry_ids != expected_geometry_ids:
+        invalid("图元集合缺失、重复或未知")
+
+    reports = result.get("components")
+    if not isinstance(reports, list) or len(reports) != len(graph.components):
+        invalid("未返回全部约束图连通分量")
+    seen_components: set[str] = set()
+    returned_constraint_ids: list[str] = []
+    for report in reports:
+        if not isinstance(report, dict):
+            invalid("分量记录不是字典")
+        component_id = report.get("component_id")
+        if not isinstance(component_id, str) or component_id not in expected_components:
+            invalid(f"未知或缺失的分量 ID：{component_id!r}")
+        if component_id in seen_components:
+            invalid(f"重复的分量 ID：{component_id}")
+        seen_components.add(component_id)
+        constraints = report.get("constraints")
+        if not isinstance(constraints, list):
+            invalid(f"分量 {component_id} 的约束记录不是列表")
+        for item in constraints:
+            if not isinstance(item, dict):
+                invalid(f"分量 {component_id} 的约束记录不是字典")
+            constraint_id = item.get("constraint_id")
+            if not isinstance(constraint_id, str):
+                invalid(f"分量 {component_id} 的约束缺少 ID")
+            if constraint_id not in expected_components[component_id]:
+                invalid(
+                    f"约束 {constraint_id} 归属到错误分量 {component_id}"
+                )
+            if constraint_id in returned_constraint_ids:
+                invalid(f"重复的约束 ID：{constraint_id}")
+            returned_constraint_ids.append(constraint_id)
+    if seen_components != set(expected_components):
+        invalid("分量集合缺失或未知")
+    if (
+        len(returned_constraint_ids) != len(expected_constraint_ids)
+        or sorted(returned_constraint_ids) != sorted(expected_constraint_ids)
+    ):
+        invalid("约束集合缺失、重复或未知")
+
+    flat_reports = result.get("constraints")
+    if not isinstance(flat_reports, list):
+        invalid("顶层约束记录不是列表")
+    flat_ids: list[str] = []
+    for item in flat_reports:
+        if not isinstance(item, dict):
+            invalid("顶层约束记录不是字典")
+        constraint_id = item.get("constraint_id")
+        if not isinstance(constraint_id, str):
+            invalid("顶层约束缺少 ID")
+        flat_ids.append(constraint_id)
+    if (
+        len(flat_ids) != len(expected_constraint_ids)
+        or len(flat_ids) != len(set(flat_ids))
+        or sorted(flat_ids) != sorted(expected_constraint_ids)
+    ):
+        invalid("顶层约束集合缺失、重复或未知")
+    return result
 
 
 def _run_native_solver(
@@ -228,8 +446,6 @@ def _run_native_solver(
     unit_scale: float,
     executable: str,
 ) -> dict[str, Any]:
-    timeout_seconds = float(os.getenv("XLINE_NATIVE_SOLVER_TIMEOUT_SECONDS", "8"))
-    timeout_seconds = min(60.0, max(0.5, timeout_seconds))
     payload = {
         "schema": "cad.native-constraint-request.v1",
         "backend": backend,
@@ -238,6 +454,21 @@ def _run_native_solver(
         "constraints": [item.model_dump(mode="json") for item in constraints],
         "unit_scale": unit_scale,
     }
+    return _invoke_native_worker(
+        backend, payload, expected_geometry_count=len(geometries),
+        executable=executable,
+    )
+
+
+def _invoke_native_worker(
+    backend: Literal["solvespace", "planegcs"],
+    payload: dict[str, Any],
+    *,
+    expected_geometry_count: int,
+    executable: str,
+) -> dict[str, Any]:
+    timeout_seconds = float(os.getenv("XLINE_NATIVE_SOLVER_TIMEOUT_SECONDS", "8"))
+    timeout_seconds = min(60.0, max(0.5, timeout_seconds))
     try:
         completed = subprocess.run(
             [executable, "-m", "app.native_constraint_worker"],
@@ -268,6 +499,11 @@ def _run_native_solver(
             "constraint_backend_invalid_response",
             f"约束求解后端 {backend} 返回了无效结果：{detail or '非 JSON 输出'}",
         ) from exc
+    if not isinstance(result, dict):
+        raise ConstraintSolveError(
+            "constraint_backend_invalid_response",
+            f"约束求解后端 {backend} 返回的结果不是 JSON 对象",
+        )
     if completed.returncode != 0 or result.get("schema") != "cad.native-constraint-result.v1":
         message = str(result.get("message") or completed.stderr.strip() or "原生求解失败")
         raise ConstraintSolveError(
@@ -275,7 +511,7 @@ def _run_native_solver(
             f"约束求解后端 {backend} 失败：{message}",
         )
     output = result.get("geometries")
-    if not isinstance(output, list) or len(output) != len(geometries):
+    if not isinstance(output, list) or len(output) != expected_geometry_count:
         raise ConstraintSolveError(
             "constraint_backend_invalid_response",
             f"约束求解后端 {backend} 未返回完整图元集合",

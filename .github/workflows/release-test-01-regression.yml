@@ -261,6 +261,7 @@ jobs:
           tests/test_cad_curve_oracle_v2.py
           tests/test_cad_curve_evaluation_production.py
           tests/test_cad_exact_composite_acceptance.py
+          tests/test_cad_b4_constraint_graph.py
           tests/test_cad_p3_nonrectangular_production_repair.py
           tests/test_cad_residual_repair.py
           tests/test_cad_residual_repair_offline_scenarios.py
@@ -285,7 +286,116 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # 4. Directed offline mock/stub regression set (no real model call).
+  # 4. Native PlaneGCS gate (Python 3.12, real native wheel).
+  #    This job is deliberately separate from the builtin CAD acceptance gate:
+  #    the native backend must be installed and imported for the B4/B4-R and
+  #    legacy PlaneGCS paths to execute. A missing wheel or ABI failure is a
+  #    real red gate, never converted to a skip via importorskip.
+  # ---------------------------------------------------------------------------
+  native-cad-gate:
+    runs-on: ubuntu-24.04
+    needs: import-check
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+            backend/requirements-native-cad.txt
+
+      - name: Install runtime, test and verified native dependencies
+        run: |
+          pip install -r requirements.txt -r requirements-dev.txt
+          pip install -r requirements-native-cad.txt
+          python - <<'PY'
+          import importlib.metadata
+          import planegcs
+          import slvs
+          planegcs_version = importlib.metadata.version("planegcs")
+          slvs_version = importlib.metadata.version("slvs")
+          assert planegcs_version == "0.9.6", planegcs_version
+          assert slvs_version == "3.2", slvs_version
+          print(f"planegcs {planegcs_version} imported from {planegcs.__file__}")
+          print(f"slvs {slvs_version} imported from {slvs.__file__}")
+          PY
+
+      - name: Export isolated state paths and native interpreter
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-state" "$RUNNER_TEMP/ci-config" "$RUNNER_TEMP/ci-workspace" "$RUNNER_TEMP/junit"
+          NATIVE_PYTHON="$(python -c 'import sys; print(sys.executable)')"
+          {
+            echo "XLINE_STATE_DIR=$RUNNER_TEMP/ci-state"
+            echo "XLINE_CONFIG_DIR=$RUNNER_TEMP/ci-config"
+            echo "XLINE_WS_ROOT=$RUNNER_TEMP/ci-workspace"
+            echo "XLINE_DATABASE_PATH=$RUNNER_TEMP/ci-state/xline-test.db"
+            echo "XLINE_TEST_ISOLATION_ROOT=$RUNNER_TEMP"
+            echo "XLINE_CREATIVE_PROJECT_STORE=$RUNNER_TEMP/ci-state/creative_projects.json"
+            echo "XLINE_AGENT_TASK_STORE=$RUNNER_TEMP/ci-state/tasks.json"
+            echo "XLINE_AGENT_RUN_STORE=$RUNNER_TEMP/ci-state/agent_runs.json"
+            echo "XLINE_AGENT_PLAN_STORE=$RUNNER_TEMP/ci-state/agent_plans.sqlite3"
+            echo "XLINE_AGENT_AUDIT_STORE=$RUNNER_TEMP/ci-state/agent_audit.jsonl"
+            echo "XLINE_AGENT_MEMORY_STORE=$RUNNER_TEMP/ci-state/conversation_memory.json"
+            echo "XLINE_MISSION_LEDGER_STORE=$RUNNER_TEMP/ci-state/mission_ledger.json"
+            echo "XLINE_DRAWING_VERSION_STORE=$RUNNER_TEMP/ci-state/drawing_versions.json"
+            echo "XLINE_AGENT_ATTACHMENTS_DIR=$RUNNER_TEMP/ci-state/attachments"
+            echo "XLINE_PLANNED_RESULTS_DIR=$RUNNER_TEMP/ci-workspace/planned_results"
+            echo "XLINE_CAD_DIR=$RUNNER_TEMP/ci-workspace/cad"
+            echo "XLINE_AGENT_USER_CONFIG_PATH=$RUNNER_TEMP/ci-config/xline-agent-users.json"
+            echo "XLINE_AGENT_MODEL_CONFIG_PATH=$RUNNER_TEMP/ci-config/xline-agent.json"
+            echo "XLINE_PLANEGCS_PYTHON=$NATIVE_PYTHON"
+            echo "XLINE_SOLVESPACE_PYTHON=$NATIVE_PYTHON"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify native backend is actually available to the solver
+        run: |
+          python - <<'PY'
+          from app.cad_constraint_solver import available_constraint_backends
+          capabilities = available_constraint_backends()
+          assert capabilities["planegcs"]["available"] is True, capabilities
+          assert capabilities["solvespace"]["available"] is True, capabilities
+          print("planegcs backend available:", capabilities["planegcs"])
+          print("solvespace backend available:", capabilities["solvespace"])
+          PY
+
+      - name: Run native B4 and B4-R constraint graph tests
+        env:
+          XLINE_CONSTRAINT_GRAPH: "on"
+        run: >-
+          python -m pytest
+          tests/test_cad_b4_constraint_graph.py
+          tests/test_cad_b4r_constraint_semantics.py
+          -m "not manual_field"
+          --junitxml=${{ runner.temp }}/junit/native-cad.xml
+
+      - name: Run legacy PlaneGCS and D1/B3 authority geometry regressions
+        env:
+          XLINE_CONSTRAINT_GRAPH: ""
+        run: >-
+          python -m pytest
+          tests/test_cad_constraint_solver.py
+          tests/test_cad_constraint_conflicts.py
+          tests/test_cad_object_constraints.py
+          tests/test_constraint_intent_regressions.py
+          tests/test_cad_curve_evaluation_production.py
+          tests/test_cad_exact_composite_acceptance.py
+          tests/test_cad_curve_oracle_v2.py
+          -m "not manual_field"
+          --junitxml=${{ runner.temp }}/junit/native-cad-legacy.xml
+
+      - name: Upload native CAD JUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-native-cad
+          path: ${{ runner.temp }}/junit/native-cad*.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # 5. Directed offline mock/stub regression set (no real model call).
   # ---------------------------------------------------------------------------
   offline-mock-regression:
     runs-on: ubuntu-latest
@@ -511,6 +621,7 @@ jobs:
       - flutter-auth-gate
       - security-isolation
       - cad-acceptance-gate
+      - native-cad-gate
       - offline-mock-regression
       - manual-collection
       - collect-audit
@@ -579,6 +690,13 @@ jobs:
           name: junit-cad
           path: ${{ runner.temp }}/reports/junit-cad
 
+      - name: Download native CAD JUnit report
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          name: junit-native-cad
+          path: ${{ runner.temp }}/reports/junit-native-cad
+
       - name: Download offline JUnit report
         if: always()
         uses: actions/download-artifact@v4
@@ -606,6 +724,8 @@ jobs:
           python scripts/ci/diff_failures.py
           --junit ${{ runner.temp }}/reports/junit-security/security.xml
           ${{ runner.temp }}/reports/junit-cad/cad.xml
+          ${{ runner.temp }}/reports/junit-native-cad/native-cad.xml
+          ${{ runner.temp }}/reports/junit-native-cad/native-cad-legacy.xml
           ${{ runner.temp }}/reports/junit-offline/offline.xml
           --baseline scripts/ci/baseline_failures.json
           --collect-errors ${{ runner.temp }}/reports/collect-audit/collect-errors.txt

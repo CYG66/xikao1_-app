@@ -40,6 +40,8 @@ B4-R 的完整说明见 `docs/01_b4r_final_report.md`，原始输出见 `results
 | `results/b4r_native_env.txt` | 原生 Python 与 `planegcs 0.9.6` 导入记录 |
 | `results/legacy_compare.md` / `.json` 等 | 固定 main 与候选 legacy 路径 17 用例对照 |
 | `results/b4r_git_metadata.json` / `results/b4r_ci.txt` | 提交后的 HEAD/tree/PR/CI 记录 |
+| `results/native-cad.xml` | 远端 `native-cad-gate` 的 B4 16 项 + B4-R 33 项 JUnit（49 tests / 0 failures） |
+| `results/native-cad-legacy.xml` | 远端旧 PlaneGCS/SolveSpace、D1/B3 与生产入口集成 JUnit（72 tests / 1 skipped） |
 | `results/b4_evidence.json` | 通过生产入口生成的机器可读证据 |
 | `results/new_tests.txt` | B4 定向测试（PlanGCS 可用） |
 | `results/new_tests_no_native.txt` | B4 定向测试（无 PlanGCS，验证诚实跳过） |
@@ -70,4 +72,4 @@ $env:XLINE_CONSTRAINT_GRAPH='on'
 - 未调用真实大模型，费用为 0。
 - 未修复 9 项冻结基线失败，未接触保留评测集。
 - `equal_size` 仍为 builtin fallback；`equal_radius` 不支持精确复合路径。
-- 远端 CI 的默认 Python 3.13 未安装 `planegcs`，原生 B4 用例按设计 skip；本地 PlanGCS 3.12 环境已执行全部 16 项。
+- 远端 `native-cad-gate` 使用 Python 3.12、`planegcs 0.9.6` 与 `slvs 3.2`，实际执行 49 项 B4/B4-R 与 72 项 legacy/D1 集成测试；本轮最新 run 9/9 job 全绿。

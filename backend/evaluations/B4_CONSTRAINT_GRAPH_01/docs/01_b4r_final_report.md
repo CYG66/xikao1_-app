@@ -157,8 +157,8 @@ B4 的整草图实现只改变 `XLINE_CONSTRAINT_GRAPH=on` 且后端为 PlaneGCS
 
 - `ubuntu-24.04` + Python `3.12`；
 - `pip install -r requirements.txt -r requirements-dev.txt`；
-- `pip install planegcs==0.9.6`，并用 `importlib.metadata` 校验版本；
-- 预检 `available_constraint_backends()["planegcs"]["available"] is True`，缺失原生后端时 job 直接失败；
+- `pip install -r requirements-native-cad.txt`，安装 `planegcs==0.9.6` 与 `slvs==3.2`，并用 `importlib.metadata` 校验两个版本；
+- 预检 `available_constraint_backends()` 中 `planegcs` 与 `solvespace` 均为 `available=True`，缺失任一原生后端时 job 直接失败；
 - 第一组：`XLINE_CONSTRAINT_GRAPH=on` 执行 B4 原 16 项与 B4-R 全部原生用例；
 - 第二组：`XLINE_CONSTRAINT_GRAPH=""` 执行旧 PlaneGCS 回归、D1/B3 权威几何回归、真实生产入口集成；
 - 上传两份 JUnit，并纳入 `report-diff` 的失败对照。
@@ -174,7 +174,19 @@ B4 的整草图实现只改变 `XLINE_CONSTRAINT_GRAPH=on` 且后端为 PlaneGCS
 | 旧 PlaneGCS/SolveSpace 历史 4 文件 | 同上 | 35 passed, 1 skipped |
 | D1/B3 权威几何 3 文件 | 项目 Python 3.11 | 36 passed |
 
-原生环境记录：`results/b4r_native_env.txt`。远端 CI 实际执行记录与结论在推送后写入 `results/b4r_ci.txt`。
+原生环境记录：`results/b4r_native_env.txt`。
+
+### 远端 CI 实际执行
+
+- 成功 run：[46387494730](https://github.com/CYG66/xikao1_-app/actions/runs/46387494730)，9/9 job 成功；
+- `native-cad-gate`：[141741636458](https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141741636458)；
+- 实际导入：Python `3.12.16`，`planegcs 0.9.6`，`slvs 3.2`；`planegcs` 与 `solvespace` 均 `available=True`；
+- B4 原 16 项 + B4-R 33 项：`49 passed`；
+- 旧 PlaneGCS/SolveSpace、D1/B3 与生产入口集成：`71 passed, 1 skipped`；
+- JUnit 原文件：`results/native-cad.xml`（49 tests / 0 failures）与 `results/native-cad-legacy.xml`（72 tests / 1 skipped，即 71 passed）；
+- 首轮 run [46386807065](https://github.com/CYG66/xikao1_-app/actions/runs/46386807065) 因 workflow 只装了 `planegcs`、未装 `slvs` 导致 `[solvespace]` 用例失败；已改为安装 `requirements-native-cad.txt` 并对两个后端做预检，重跑后全绿。未使用 `importorskip` 掩盖缺失依赖。
+
+完整记录：`results/b4r_ci.txt`。
 
 ## 8. 原 CAD 门禁与全量回归
 

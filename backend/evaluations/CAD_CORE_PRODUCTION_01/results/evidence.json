@@ -199,7 +199,9 @@
       "output_ref": "path",
       "preview": {
         "authoritative": false,
+        "derived_from": "exact_segments",
         "representation": "polyline",
+        "samples_per_curve": 32,
         "vertex_count": 33
       },
       "schema": "cad.exact-composite.v1",
@@ -268,10 +270,12 @@
       "c1": false,
       "closed": true,
       "closure_gap_mm": 0.0,
+      "closure_verified": true,
       "g0": true,
       "g1": false,
       "geometry_id": "composite:path",
       "junction_count": 2,
+      "junction_source": "remeasured_current_segments",
       "length_mm": 51.41592653589793,
       "logical_object_id": "outline",
       "schema": "cad.exact-composite-measurement.v1",

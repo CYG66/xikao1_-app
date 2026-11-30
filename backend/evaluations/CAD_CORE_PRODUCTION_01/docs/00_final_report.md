@@ -1,16 +1,17 @@
-# CAD-CORE-OPEN-SOURCE-PRODUCTION-01 最终报告
+# CAD-CORE-PRODUCTION-CLOSE-01 最终报告
 
 ## 0. 结论
 
 | 维度 | 结论 |
 | --- | --- |
 | D1 曲线求值统一 | `CURVE_EVALUATION_UNIFIED`：生产内三处重复 Bezier/B-spline 求值收敛到一个认证入口；旧预览毫米→米转换保持。 |
-| B3 精确复合曲线核心 | `EXACT_COMPOSITE_PRODUCTION_READY`：`add_composite_path` 输出权威 `exact_composite`，有序成员保留原生直线、圆弧、Bezier、非周期 clamped B-spline；采样 `vertices` 降级为预览。 |
-| B3.3 OCP 原生 worker | `NOT_ACTIVATED`：本轮没有发现必须绕经 OCP 才能完成的几何运算；现有精确成员 + SciPy/解析积分已覆盖长度、面积、闭合与连接诊断。许可证/分发审查未完成，不进入核心启动路径。 |
-| 独立验收 | `19 passed`（D1 6 + B3 13）。 |
-| 完整 CAD 门禁 | `644 passed`（按 CI 37 个文件列表，`-m "not manual_field"`）。 |
-| 全量离线回归 | `9 failed / 2444 passed / 7 skipped / 62 subtests passed`；失败集合与基线逐项一致，新增失败 0。 |
-| 总体 | `OFFLINE_REGRESSION_PASS`；`WAIT_MASTER_REVIEW`；`MODEL_FROZEN`、`DEPLOY_NO_GO`。 |
+| B3 精确复合曲线核心 | `EXACT_COMPOSITE_AUTHORITY_CLOSED`：`exact_composite` 是唯一权威几何，`vertices` 仅为派生预览缓存；平移、旋转、等比缩放、镜像、复制与阵列同时更新实际成员。 |
+| R01 精确成员/预览一致性 | `CLOSED`：自由轮廓布局、约束平移/旋转/缩放、增量编辑和复制阵列不再只改预览；非等比曲线缩放、曲线 offset、精确实体自动转向明确拒绝且不保存不一致版本。 |
+| R02 权威测量与结构校验 | `CLOSED`：面积、边界、G0/G1/C1 从当前精确成员重算；空成员、非有限参数、缺失连接和结构不完整被拒绝；Bezier/spline 极值区分导数根与保守控制包络。 |
+| R03 身份与持久化 | `CLOSED`：副本获得独立 `geometry_id`/`logical_object_id` 与来源映射；真实 `CreativeProjectStore` 新实例重载后仍可再编辑；DXF 逐成员导出并核验数量与参数。 |
+| R04 回归与证据 | `PASS`：27 项新增测试全过，两个测试文件纳入远端 CAD 门禁，全量离线回归无新增失败，证据哈希口径修正。 |
+| OCP 原生 worker | `NOT_ACTIVATED`：主控确认不构成本轮合并阻塞；许可证/分发审查未完成，不进入核心启动路径。 |
+| 总体 | `D1_B3_INTEGRATED / EXACT_GEOMETRY_AUTHORITY_CLOSED / B4_READY / MODEL_FROZEN / DEPLOY_NO_GO`。 |
 
 本轮没有真实模型请求、没有读取 API Key、没有部署、没有重跑正式保留集；B4 未切换默认约束求解后端。
 
@@ -22,11 +23,10 @@
 | --- | --- | --- |
 | D1 | `450e5798e2c95e2a57648a4fc2b279585f911990` | 5 文件，+330 / -82 |
 | B3 | `6a2535fd3a97e12b3e193fbe47e486381e8c19af` | 7 文件，+975 / -5 |
+| CLOSE-01 代码 | `ee7f254e5a79e61d7ba7ac36a25bbd30edb08978` | 8 文件，+1045 / -109 |
 | 证据 | PR HEAD（证据提交） | 证据包目录，未改生产代码 |
 
-PR 的代码 HEAD 为 B3 `6a2535f`，PR 实际 HEAD 为证据提交；两者只差 `backend/evaluations/CAD_CORE_PRODUCTION_01/`。证据提交的准确 SHA 与 tree 以 PR 页面及 `results/git_metadata.txt` 的外部交付记录为准，不在被提交文件内自引用。
-
-D1 与 B3 分提交，可独立检出、独立回退。D1 已在 detached worktree 中单独运行其 6 个测试，`6 passed`，不依赖 B3 文件。
+CLOSE-01 代码 HEAD tree 为 `7daa20272105a6d3d925c2056b34710a2e467df9`。D1、B3、CLOSE-01 分提交，可独立检出、独立回退。D1 已在 detached worktree 中单独运行其 6 个测试，`6 passed`，不依赖 B3 文件。
 
 ## 2. D1：统一成熟曲线求值
 
@@ -160,8 +160,26 @@ DXF 映射：
 - 旋转、缩放、镜像只修改被授权对象的精确段；其他对象保持不变。
 - 精确圆弧的方向、整周属性、起止角在变换后刷新，不退化为折线。
 - 编辑保护由 `test_edit_only_changes_authorised_object_and_exact_arc` 验证。
+- 复制、镜像副本、偏移副本和矩形/环形阵列副本使用现有数字图元 ID 与逻辑对象 ID 规则。精确副本新增独立 `geometry_id`，并在 `source_geometry_id` / `source_logical_object_id` 记录来源；不建立第二套身份体系。
+- 修改副本不改变原对象，由 `test_duplicate_exact_path_gets_independent_authority_identity` 验证。
+- 原始 JSON 测试已明确改名为 `test_schema_round_trip_preserves_exact_identity`，只证明 schema 往返；真实 `CreativeProjectStore` 保存、新实例重载、再编辑由 HTTP 闭环测试覆盖。
 
-### 3.6 B3.3 OCP 边界
+### 3.6 R01/R02 收口
+
+统一更新顺序为：先更新实际精确成员，再从成员生成预览，重算连接诊断，最后更新测量与导出。
+
+- `cad_construction._apply_free_outline_layout` 对精确复合使用实际成员的质心、边界和等比缩放；非等比宽高拉伸、精确自动转向明确拒绝。
+- `cad_construction._translate_geometry`、矩形阵列克隆和 `cad_constraint_solver` / `incremental_cad` 的平移、旋转、等比缩放、镜像同时更新精确成员并刷新预览与 junction 缓存。
+- `cad_selected_operations` 的 offset 对精确复合直接拒绝，不把预览多边形当作新精确几何；复制/阵列副本调用统一身份分配。
+- `_closed_geometry_area` 与 `_bounds` 优先使用精确成员；精确面积和边界不可靠时抛出 `invalid_exact_geometry`，不回退采样值冒充精确测量。
+- `measure_exact_composite` 强制结构校验，随后按当前成员重算 G0/G1/C1 并写回 `junctions`；不再信任历史 pass 字段。空成员、缺失 junction、非有限参数、非法圆弧和未实际闭合的 `closed=True` 均被拒绝。
+- `_tangent` 的 B-spline 归一化参数导数修正为 `d/dt = span * d/du`；`_endpoint` 通过 BSpline 参数端点求值。
+- Bezier/B-spline 边界优先由 `PPoly` 导数根求实际极值并标记 `derivative_roots`；数值失败才回退控制多边形保守包络并标记 `conservative_control_hull`，不把采样结果冒充精确测量。
+- 圆弧边界继续复用 `ArcSpec`/`arc_bounds`；闭合属性与实际闭合分开验证。
+
+未支持能力保持明确边界：含曲线精确复合的非等比缩放返回不支持；精确复合 offset 返回不支持；精确实体自动转向返回不支持。拒绝路径不保存新版本，原对象不变。
+
+### 3.7 B3.3 OCP 边界
 
 本轮 **没有** 落地 Python 3.12 OCP 原生 worker。理由与事实：
 
@@ -173,7 +191,7 @@ DXF 映射：
 
 ## 4. 独立验收矩阵
 
-新增 `test_cad_curve_evaluation_production.py`（6 项）与 `test_cad_exact_composite_acceptance.py`（13 项），合计 `19 passed`。验收使用合成数学任务，不读取私有保留集 Oracle。
+新增 `test_cad_curve_evaluation_production.py`（6 项）与 `test_cad_exact_composite_acceptance.py`（21 项），合计 `27 passed`。验收使用合成数学任务，不读取私有保留集 Oracle。
 
 | # | 要求 | 覆盖测试 | 结果 |
 | --- | --- | --- | --- |
@@ -186,38 +204,47 @@ DXF 映射：
 | 7 | 正确连接、错误连接、自交、重叠 | `test_wrong_connection_self_intersection_and_overlap_are_rejected` | PASS |
 | 8 | G1 成立但 C1 不成立 | `test_tangent_continuity_does_not_imply_c1_continuity` | PASS |
 | 9 | 闭合末段与首段错误连接 | `test_closed_path_last_to_first_wrong_connection_is_rejected` | PASS |
-| 10 | 保存与独立重载身份保持 | `test_save_and_independent_reload_preserve_exact_identity` | PASS |
-| 11 | DXF 往返实际曲线类型 | `test_dxf_round_trip_keeps_actual_curve_types` | PASS |
+| 10 | Schema 往返身份保持 | `test_schema_round_trip_preserves_exact_identity` | PASS |
+| 11 | DXF 往返实际曲线类型、数量与参数 | `test_dxf_round_trip_keeps_actual_curve_types` | PASS |
 | 12 | 编辑只改授权对象 | `test_edit_only_changes_authorised_object_and_exact_arc` | PASS |
-| 13 | 受控 Mock `/api/agent/chat` 生成与编辑闭环 | `test_controlled_mock_http_generation_and_edit_keep_exact_composite` | PASS（见边界） |
+| 13 | 真实 `/api/agent/chat` 受控 Mock 生成、验收、编辑、保存、新实例重载、再编辑 | `test_controlled_mock_http_generation_and_edit_keep_exact_composite` | PASS |
+| 14 | 精确复合自由轮廓定位与等比尺寸调整 | `test_free_outline_layout_scales_exact_members_and_preview_together` | PASS |
+| 15 | 非等比精确拉伸明确拒绝且原计划不变 | `test_non_uniform_exact_layout_is_rejected_without_mutating_source` | PASS |
+| 16 | 精确复合 offset 明确拒绝且原对象不变 | `test_exact_composite_offset_is_explicitly_rejected_and_unchanged` | PASS |
+| 17 | 复制副本独立身份、来源映射、原对象隔离 | `test_duplicate_exact_path_gets_independent_authority_identity` | PASS |
+| 18 | 约束平移同时覆盖精确成员与预览 | `test_constraint_translation_moves_exact_members_and_preview_together` | PASS |
+| 19 | junction 重算、空成员/损坏/非有限结构拒绝 | `test_measurement_recomputes_junctions_and_rejects_broken_structures` | PASS |
+| 20 | Bezier 边界使用导数根而非控制包络 | `test_exact_bounds_use_derivative_roots_not_control_hull` | PASS |
+| 21 | B-spline 归一化导数参数跨度修正 | `test_spline_normalized_tangent_uses_parameter_span` | PASS |
 
 补充说明：
 
-- 受控 Mock 只提供冻结的结构化计划和必要意图，不返回验收结论；生成与编辑均通过真实 HTTP 入口。
-- Mock 来源使用纯“新建图纸”，没有把无法独立验证的半径/中心语义 clause 塞进精确复合验收。因此“精确复合已覆盖全部独立语义 clause”是 `PARTIAL`，不得宣称全部语义验收通过。
+- 受控 Mock 只提供冻结的结构化计划和必要意图，不返回验收结论；生成、编辑、保存、重载均通过真实 HTTP 入口与真实 `CreativeProjectStore`。
+- Mock 来源改为“新建一个宽20毫米、高10毫米的闭合精确半圆轮廓”，明确包含尺寸与闭合要求；结构化计划仍由冻结输入提供，不宣称模型自然语言理解已独立证明。
 - 现有 `cad_source_acceptance` / `cad_requirement_binding` 只认 `type == "arc"/"circle"` 或矩形 polyline，不能为复合路径中的 arc 成员生成独立 claim；本轮没有放宽验收或伪造 claim。这是明确的未支持边界。
+- `test_schema_round_trip_preserves_exact_identity` 只证明 Pydantic schema 往返；真实项目重载不在该测试中冒充完成。
 
 ## 5. 门禁与回归
 
 ### 5.1 新增测试
 
-`results/new_tests.txt`：`19 passed, 8 warnings in 45.57s`。
+`results/new_tests.txt`：`27 passed, 8 warnings in 249.29s (0:04:09)`。
 
 ### 5.2 完整 CAD 门禁
 
 按 `.github/workflows/release-test-01-regression.yml` 的 37 个文件列表执行，`-m "not manual_field"`：
 
-`results/cad_gate.txt`：`644 passed, 8 warnings in 211.33s`。
+`results/cad_gate.txt`：`671 passed, 8 warnings in 803.49s (0:13:23)`。
 
 ### 5.3 全量离线回归
 
 `results/regression_full.txt`：
 
 ```
-9 failed, 2444 passed, 7 skipped, 8 warnings, 62 subtests passed in 981.56s (0:16:21)
+9 failed, 2452 passed, 7 skipped, 8 warnings, 62 subtests passed in 2891.84s (0:48:11)
 ```
 
-冻结基线为 `9 failed / 2425 passed / 7 skipped / 62 subtests passed`。通过数增加 19，正好等于本轮新增的两个测试文件；失败集合与基线逐项一致：
+冻结基线为 `9 failed / 2425 passed / 7 skipped / 62 subtests passed`。通过数增加 27，正好等于本轮新增的两个测试文件；失败集合与基线逐项一致：
 
 ```
 tests/test_c_round8_caller_wiring.py::test_A1_single_heart_uses_backend_binding_and_heart_channel
@@ -232,6 +259,8 @@ tests/test_integration_m2m3_defaults.py::test_flags_are_independent
 ```
 
 结论：`IDENTICAL_FAILURE_SET`，新增失败 0；未宣称全绿。完整报告见 `results/failure_diff.txt`。
+
+环境说明：首次全量运行使用 UTF-8 模式，`icacls` 输出的本地化字节被按 UTF-8 解码，造成 `test_auth_token_private_file.py` 两项 `UnicodeDecodeError`。使用系统本地编码重跑该文件为 `4 passed`；上表的 9 失败运行使用 `PYTHONUTF8=0`、`PYTHONIOENCODING=gbk`，两项 ACL 测试包含在全量运行内并通过。该问题属于运行环境编码，不是本轮生产变更。
 
 ### 5.4 同一冻结计划的新旧生产几何对照
 
@@ -249,30 +278,31 @@ tests/test_integration_m2m3_defaults.py::test_flags_are_independent
 
 ## 6. 未完成与风险
 
-1. **OCP worker 未落地**：B3.3 为 PARTIAL；无 Python 3.12 原生 worker、无超时/异常/身份映射实现。许可证与分发审查未完成。
-2. **精确复合的语义验收覆盖不全**：独立 arc/circle claim 仍不能从复合成员生成；HTTP Mock 只覆盖固定计划与“新建图纸”来源。
-3. **`type = "polyline"` 兼容外壳**：`exact_composite` 是权威，但类型名仍是折线。是否被主控接受为“精确子图元 + 有序逻辑对象聚合”的最终表示，尚待验收。
+1. **OCP worker 未落地**：B3.3 为 PARTIAL；无 Python 3.12 原生 worker、无超时/异常/身份映射实现。许可证与分发审查未完成。主控已确认不构成本轮合并阻塞，但不得进入核心启动路径或正式部署。
+2. **精确复合的独立源码 claim 仍受限**：`cad_source_acceptance` 不能为复合路径中的 arc 成员生成独立 arc/circle claim，能力边界如实保留，未放宽、未伪造。
+3. **`type = "polyline"` 兼容外壳**：主控已批准该兼容外壳；`exact_composite` 是唯一权威几何，`vertices` 是派生预览缓存。
 4. **C1 的参数化定义**：当前 C1 使用归一化参数下的一阶导矢向量相等；不同参数速度的几何光滑曲线会被判为非 C1。这是严格定义，不是缺陷，但消费方需理解。
 5. **B-spline 认证范围窄**：只支持非周期、clamped、显式非降节点；周期、有理权重、退化参数仍走旧路径。
-6. **B4 未启动**：默认约束求解后端未切换；PlaneGCS 逐对对照、连通分量、圆弧端点/单位、有限线段/圆弧相切、内外切、固定实体保护、全局退化、冲突诊断、编辑后约束保持率、严格 JSON 非有限值拒绝均未解决。
-7. **同步清单路径冲突**：偏好路径不存在，只能写实际恢复工作区清单；`SYNC_LIST_PATH_CONFLICT` 仍 OPEN。
+6. **精确曲线非等比缩放与 offset**：含 arc/Bezier/spline 的精确复合明确拒绝非等比缩放和等距偏移；精确实体自动转向明确拒绝。后续如需要，须单独设计精确算法，不能回退预览折线。
+7. **DXF 信息损失**：整周圆弧导出为 CIRCLE 时无法保留起止角与有向路径；DXF 不能表达的逻辑身份不在文件中，仅保存在项目 JSON。轨迹、参数、身份三种“无损”必须分开表述。
+8. **B4 未启动**：默认约束求解后端未切换；PlaneGCS 逐对对照、连通分量、圆弧端点/单位、有限线段/圆弧相切、内外切、固定实体保护、全局退化、冲突诊断、编辑后约束保持率、严格 JSON 非有限值拒绝均未解决。
+9. **同步清单路径冲突**：偏好路径不存在，只能写实际恢复工作区清单；`SYNC_LIST_PATH_CONFLICT` 仍 OPEN。
 
 ## 7. 纪律声明
 
-- 未修改 `main`；D1/B3 在独立分支分提交。
+- 未修改 `main`；D1/B3/CLOSE-01 在独立分支分提交。
 - 未删除已验收能力；未针对具体测试题写专用生成器；未降低几何验收标准；未删除独立证明或编辑保护。
-- 未把采样折线冒充精确曲线；`vertices` 明确为预览。
+- 未把采样折线冒充精确曲线；`vertices` 明确为派生预览缓存。
 - 未使用私有保留集 Oracle；未读 API Key；未调用真实模型；未部署；未重跑正式保留集。
 - 未通过改断言、跳过测试、放宽容差制造通过。
+- 不支持的操作明确拒绝，且不保存新版本。
 
 ## 8. 交付状态
 
 ```
-CURVE_EVALUATION_UNIFIED
-EXACT_COMPOSITE_PRODUCTION_READY
-OCP_WORKER_NOT_ACTIVATED (PARTIAL)
-OFFLINE_REGRESSION_PASS
-WAIT_MASTER_REVIEW
+D1_B3_INTEGRATED
+EXACT_GEOMETRY_AUTHORITY_CLOSED
+B4_READY
 MODEL_FROZEN
 DEPLOY_NO_GO
 ```

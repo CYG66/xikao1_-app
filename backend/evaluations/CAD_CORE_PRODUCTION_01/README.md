@@ -8,13 +8,16 @@
 | 项目 | 状态 |
 | --- | --- |
 | D1 曲线求值统一 | `CURVE_EVALUATION_UNIFIED` |
-| B3 精确复合曲线核心 | `EXACT_COMPOSITE_PRODUCTION_READY` |
-| 独立验收 | `19 passed` |
-| 完整 CAD 门禁 | `644 passed` |
-| 全量离线回归 | `9 failed / 2444 passed / 7 skipped`；失败集合与基线一致，新增失败 0 |
+| B3 精确复合曲线核心 | `EXACT_GEOMETRY_AUTHORITY_CLOSED` |
+| R01 精确成员/预览一致性 | `CLOSED` |
+| R02 权威测量与结构校验 | `CLOSED` |
+| R03 身份、持久化与 DXF | `CLOSED` |
+| 独立验收 | `27 passed` |
+| 完整 CAD 门禁 | `671 passed` |
+| 全量离线回归 | `9 failed / 2452 passed / 7 skipped`；失败集合与基线一致，新增失败 0 |
 | OCP 原生 worker | `NOT_ACTIVATED`（无已证明的 OCP-only 收益；许可证未完成审查） |
 | 真实模型请求 / API Key / 部署 / 正式保留集 | `0 / 0 / 0 / 0` |
-| 总体 | `OFFLINE_REGRESSION_PASS / WAIT_MASTER_REVIEW` |
+| 总体 | `D1_B3_INTEGRATED / EXACT_GEOMETRY_AUTHORITY_CLOSED / B4_READY / MODEL_FROZEN / DEPLOY_NO_GO` |
 
 ## 提交
 
@@ -23,7 +26,8 @@
 | base | `4fe6c3cd4f758cab82cdc891cde6bcc33108a8f5` | PR20 合并后的 main |
 | D1 | `450e5798e2c95e2a57648a4fc2b279585f911990` | `feat(cad): unify certified curve evaluation` |
 | B3 | `6a2535fd3a97e12b3e193fbe47e486381e8c19af` | `feat(cad): persist exact composite subgeometry` |
-| 证据 | PR HEAD（证据提交） | `docs(cad): add production migration evidence` |
+| CLOSE-01 代码 | `ee7f254e5a79e61d7ba7ac36a25bbd30edb08978` | `fix(cad): close exact composite geometry authority`；8 文件，+1045/−109 |
+| 证据 | PR HEAD（证据提交） | `docs(cad): close exact geometry authority evidence` |
 
 base tree `37f123a6b1a448355b8ac8566ac8ef4d87897c45`；
 B3 tree `e251b636058eac75c356c213728422ffa1fdfe3c`。

@@ -15,10 +15,12 @@
 | 固定 `main` tree | `22744e86864d6c6d78fc1a15810ff8e7bfac5ab0` |
 | B4 原 HEAD | `59448c052d350f2f6100c7678b40b830c500f4cd` |
 | B4 原 tree | `7971f5089e17912864e7d3d5888bea454de412dc` |
+| B4-R 代码 HEAD | `2b51f53d16662b7733e9bb70524bc7dff5f42410` |
+| B4-R 代码 tree | `c1ed0ecc985daee67094459d4826b97be35ec926` |
 | 分支 | `core/cad-b4-constraint-graph` |
 | Draft PR | [#22](https://github.com/CYG66/xikao1_-app/pull/22) |
 
-本轮最终 HEAD、tree、生产 diff 与 CI run 在提交后记录于 `results/b4r_git_metadata.json`、`results/b4r_ci.txt`。
+本轮最终代码 HEAD、tree、生产 diff 与 CI run 记录于 `results/b4r_git_metadata.json`、`results/b4r_ci.txt`。本报告与证据文件的最后一次同步是 docs-only 提交，不改变生产代码、测试或求解语义。
 
 ## 2. B4-R01 旧路径兼容性
 
@@ -178,12 +180,13 @@ B4 的整草图实现只改变 `XLINE_CONSTRAINT_GRAPH=on` 且后端为 PlaneGCS
 
 ### 远端 CI 实际执行
 
-- 成功 run：[46387494730](https://github.com/CYG66/xikao1_-app/actions/runs/46387494730)，9/9 job 成功；
-- `native-cad-gate`：[141741636458](https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141741636458)；
+- 最终代码 HEAD 成功 run：[46388452734](https://github.com/CYG66/xikao1_-app/actions/runs/46388452734)，HEAD `2b51f53`，9/9 job 成功；
+- `native-cad-gate`：[141744848385](https://github.com/CYG66/xikao1_-app/actions/runs/46388452734/job/141744848385)；
 - 实际导入：Python `3.12.16`，`planegcs 0.9.6`，`slvs 3.2`；`planegcs` 与 `solvespace` 均 `available=True`；
 - B4 原 16 项 + B4-R 33 项：`49 passed`；
 - 旧 PlaneGCS/SolveSpace、D1/B3 与生产入口集成：`71 passed, 1 skipped`；
 - JUnit 原文件：`results/native-cad.xml`（49 tests / 0 failures）与 `results/native-cad-legacy.xml`（72 tests / 1 skipped，即 71 passed）；
+- 前一代码 HEAD `b053166` 的成功 run [46387494730](https://github.com/CYG66/xikao1_-app/actions/runs/46387494730) 同样 9/9，作为首次全绿记录保留；
 - 首轮 run [46386807065](https://github.com/CYG66/xikao1_-app/actions/runs/46386807065) 因 workflow 只装了 `planegcs`、未装 `slvs` 导致 `[solvespace]` 用例失败；已改为安装 `requirements-native-cad.txt` 并对两个后端做预检，重跑后全绿。未使用 `importorskip` 掩盖缺失依赖。
 
 完整记录：`results/b4r_ci.txt`。

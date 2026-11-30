@@ -4,29 +4,29 @@ B4-R REMOTE CI RECORD
 Repository : CYG66/xikao1_-app
 Branch     : core/cad-b4-constraint-graph
 Pull request: #22 (draft, open, not merged)
-Verified code HEAD: b053166129fb31f14394161d08b1736586197bdc
-Verified tree     : 991d04c4ef62b98c78df8a4ddc103dbb7a10b200
+Verified code HEAD: 2b51f53d16662b7733e9bb70524bc7dff5f42410
+Verified tree     : c1ed0ecc985daee67094459d4826b97be35ec926
 Workflow   : release-test-01-regression
 Event      : pull_request
-Run ID     : 46387494730
+Run ID     : 46388452734
 Run attempt: 1
 Status     : completed
 Conclusion : success
-Run URL    : https://github.com/CYG66/xikao1_-app/actions/runs/46387494730
+Run URL    : https://github.com/CYG66/xikao1_-app/actions/runs/46388452734
 
 All jobs (9/9 success)
 ----------------------
 | Job | Conclusion | Job URL |
 | --- | --- | --- |
-| import-check (3.13) | success | https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141741400460 |
-| flutter-auth-gate | success | https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141741400891 |
-| native-cad-gate | success | https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141741636458 |
-| cad-acceptance-gate | success | https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141741636462 |
-| security-isolation | success | https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141741636540 |
-| collect-audit | success | https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141741636567 |
-| manual-collection | success | https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141741636608 |
-| offline-mock-regression | success | https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141741636655 |
-| report-diff | success | https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/job/141742600466 |
+| import-check (3.13) | success | https://github.com/CYG66/xikao1_-app/actions/runs/46388452734/job/141744604818 |
+| flutter-auth-gate | success | https://github.com/CYG66/xikao1_-app/actions/runs/46388452734/job/141744604630 |
+| native-cad-gate | success | https://github.com/CYG66/xikao1_-app/actions/runs/46388452734/job/141744848385 |
+| cad-acceptance-gate | success | https://github.com/CYG66/xikao1_-app/actions/runs/46388452734/job/141744848566 |
+| security-isolation | success | https://github.com/CYG66/xikao1_-app/actions/runs/46388452734/job/141744848487 |
+| collect-audit | success | https://github.com/CYG66/xikao1_-app/actions/runs/46388452734/job/141744848553 |
+| manual-collection | success | https://github.com/CYG66/xikao1_-app/actions/runs/46388452734/job/141744848417 |
+| offline-mock-regression | success | https://github.com/CYG66/xikao1_-app/actions/runs/46388452734/job/141744848667 |
+| report-diff | success | https://github.com/CYG66/xikao1_-app/actions/runs/46388452734/job/141746140161 |
 
 Native job evidence
 -------------------
@@ -59,10 +59,12 @@ The single skip is the existing test that skips when a native solver is availabl
 (test_constraint_references_are_strict_and_native_backend_is_not_faked), not a
 missing native environment.
 
-JUnit artifact:
-  name: junit-native-cad
-  artifact id: 15362235109
-  URL: https://github.com/CYG66/xikao1_-app/actions/runs/46387494730/artifacts/15362235109
+Historical successful run
+-------------------------
+Run 46387494730 verified the preceding code HEAD b053166129fb31f14394161d08b1736586197bdc
+(tree 991d04c4ef62b98c78df8a4ddc103dbb7a10b200), also 9/9 success. It remains the
+first fully green native run after the slvs installation fix. Run 46388452734 above
+verifies the final code HEAD and supersedes it for acceptance.
 
 Previous failed attempt (kept for traceability)
 -----------------------------------------------
@@ -71,7 +73,13 @@ native-cad-gate with 1 failed, 70 passed, 1 skipped. Root cause: the workflow
 installed only planegcs==0.9.6, so the parameterized solvespace case failed with
 "No module named 'slvs'". Fix in b053166: install requirements-native-cad.txt
 (planegcs==0.9.6 and slvs==3.2) and preflight both backend capabilities. Rerun
-46387494730 is fully green. No importorskip was used to mask the missing native
-dependency.
+46387494730 is fully green; final run 46388452734 is also fully green. No
+importorskip was used to mask the missing native dependency.
   Failed run: https://github.com/CYG66/xikao1_-app/actions/runs/46386807065
   Failed job: https://github.com/CYG66/xikao1_-app/actions/runs/46386807065/job/141739301226
+
+Evidence commit note
+--------------------
+This file is updated by a docs-only evidence commit after the verified code HEAD.
+Production code and tests are identical to 2b51f53d16662b7733e9bb70524bc7dff5f42410.
+The CI run above is the authoritative run for that code HEAD.

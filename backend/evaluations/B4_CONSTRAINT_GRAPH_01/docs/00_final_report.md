@@ -252,9 +252,11 @@ B4 分支全量回归应保持同一失败集合；新增 B4 测试单独统计�
 | 研发分支 | `core/cad-b4-constraint-graph` |
 | 研发提交（HEAD） | `1f5e6a06816a6f40425f7047ef4f4ebbe11d97ed` |
 | 研发提交 Tree | `0a7e5da67d723f9b8cfe722ba341e912caf39c0b` |
+| 证据/报告提交 | `70df2a608bfe3a5471330fc55a1de587af58e8c7`，tree `8da52561cb90173fec47fd680d4a32975cb974b7` |
 | 机器可读元数据 | `results/git_metadata.txt`（含 base、diff stat、changed files） |
-| Draft PR | 见 `results/ci.txt`；本轮只创建 Draft，不合并 |
-| CI | 见 `results/ci.txt`；推送后由 GitHub Actions 执行 |
+| Draft PR | [#22](https://github.com/CYG66/xikao1_-app/pull/22)，状态 `OPEN / Draft`，未合并 |
+| CI | run [46367542478](https://github.com/CYG66/xikao1_-app/actions/runs/46367542478)，8/8 success；最终 head 以 [PR checks](https://github.com/CYG66/xikao1_-app/pull/22/checks) 为准 |
+| CI 覆盖 | `import-check (3.13)`、`flutter-auth-gate`、`security-isolation`、`cad-acceptance-gate`、`offline-mock-regression`、`manual-collection`、`collect-audit`、`report-diff` 全部 success |
 
 未合并、未 force push、未直接修改 main。
 

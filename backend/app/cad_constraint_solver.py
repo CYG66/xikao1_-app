@@ -23,6 +23,7 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .arc_semantics import arc_spec_from_mapping, rotate_arc_spec
+from .exact_composite import exact_bounds, exact_points, refresh_exact_geometry
 
 
 class ConstraintSolveError(ValueError):
@@ -418,10 +419,18 @@ def _points(geometry: dict[str, Any]) -> list[dict[str, Any]]:
     for key in ("vertices", "control_points"):
         if isinstance(geometry.get(key), list):
             values.extend(item for item in geometry[key] if isinstance(item, dict))
+    exact = geometry.get("exact_composite")
+    if isinstance(exact, dict):
+        values.extend(exact_points(exact))
     return values
 
 
 def _center(geometry: dict[str, Any]) -> tuple[float, float]:
+    exact = geometry.get("exact_composite")
+    if isinstance(exact, dict):
+        bounds = exact_bounds(exact)
+        return ((bounds["min_x"] + bounds["max_x"]) / 2.0,
+                (bounds["min_y"] + bounds["max_y"]) / 2.0)
     if isinstance(geometry.get("center"), dict):
         center = geometry["center"]
         return float(center["x"]), float(center["y"])
@@ -434,6 +443,10 @@ def _center(geometry: dict[str, Any]) -> tuple[float, float]:
 
 
 def _size(geometry: dict[str, Any]) -> tuple[float, float]:
+    exact = geometry.get("exact_composite")
+    if isinstance(exact, dict):
+        bounds = exact_bounds(exact)
+        return bounds["width_mm"], bounds["height_mm"]
     if geometry.get("type") in {"circle", "arc"}:
         diameter = 2.0 * float(geometry["radius"])
         return diameter, diameter
@@ -444,6 +457,22 @@ def _size(geometry: dict[str, Any]) -> tuple[float, float]:
 
 
 def _direction_angle(geometry: dict[str, Any]) -> float:
+    exact = geometry.get("exact_composite")
+    if isinstance(exact, dict):
+        from .exact_composite import _tangent
+        for segment in exact.get("segments") or []:
+            if segment.get("kind") == "line":
+                start, end = segment["start"], segment["end"]
+                return math.atan2(
+                    float(end["y"]) - float(start["y"]),
+                    float(end["x"]) - float(start["x"]),
+                )
+            if segment.get("kind") in {"bezier", "spline", "arc"}:
+                dx, dy = _tangent(segment, 0.0)
+                return math.atan2(dy, dx)
+        raise ConstraintSolveError(
+            "constraint_geometry_type_unsupported", "精确复合图元没有可求方向的实际成员",
+        )
     if geometry.get("type") == "line":
         start, end = geometry["start"], geometry["end"]
     elif geometry.get("type") == "polyline" and len(geometry.get("vertices") or []) >= 2:
@@ -462,6 +491,7 @@ def _translate(geometry: dict[str, Any], dx: float, dy: float) -> None:
     for point in _points(geometry):
         point["x"] = float(point["x"]) + dx
         point["y"] = float(point["y"]) + dy
+    refresh_exact_geometry(geometry)
 
 
 def _rotate(geometry: dict[str, Any], angle: float) -> None:
@@ -497,9 +527,32 @@ def _rotate(geometry: dict[str, Any], angle: float) -> None:
                 )
             geometry[start_key], geometry[end_key] = rotate_arc_spec(spec, degrees)
             break
+    exact = geometry.get("exact_composite")
+    if isinstance(exact, dict):
+        for segment in exact.get("segments") or []:
+            if segment.get("kind") != "arc":
+                continue
+            spec = arc_spec_from_mapping(segment, strict=True, source="constraint.rotate.exact")
+            start, end = rotate_arc_spec(spec, math.degrees(angle))
+            segment["start_angle"] = start
+            segment["end_angle"] = end
+            refreshed = arc_spec_from_mapping(segment, strict=True, source="constraint.rotate.exact")
+            segment["sweep_deg"] = float(refreshed.sweep_deg)
+            segment["clockwise"] = bool(refreshed.clockwise)
+            segment["full_circle"] = bool(refreshed.full_circle)
+        refresh_exact_geometry(geometry)
 
 
 def _scale(geometry: dict[str, Any], sx: float, sy: float) -> None:
+    exact = geometry.get("exact_composite")
+    if isinstance(exact, dict) and any(
+        segment.get("kind") in {"arc", "bezier", "spline"}
+        for segment in exact.get("segments") or []
+    ) and not math.isclose(sx, sy, rel_tol=1e-12, abs_tol=1e-12):
+        raise ConstraintSolveError(
+            "constraint_geometry_type_unsupported",
+            "精确复合曲线不支持非等比缩放约束",
+        )
     cx, cy = _center(geometry)
     if geometry.get("type") in {"circle", "arc"}:
         if abs(sx - sy) > 1e-9:
@@ -511,6 +564,11 @@ def _scale(geometry: dict[str, Any], sx: float, sy: float) -> None:
     for point in _points(geometry):
         point["x"] = cx + (float(point["x"]) - cx) * sx
         point["y"] = cy + (float(point["y"]) - cy) * sy
+    if isinstance(exact, dict):
+        for segment in exact.get("segments") or []:
+            if segment.get("kind") == "arc":
+                segment["radius"] = float(segment["radius"]) * sx
+        refresh_exact_geometry(geometry)
 
 
 def _normalize_signed_angle(value: float) -> float:

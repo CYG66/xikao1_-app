@@ -13,10 +13,20 @@ from pathlib import Path
 
 import pytest
 
-from app.cad_construction import ConstructionPlanError, execute_construction_plan
+from app.cad_construction import (
+    ConstructionPlanError,
+    construction_geometry_area,
+    construction_geometry_bounds,
+    execute_construction_plan,
+)
 from app.cad_geometric_predicates import measure_geometry
 from app.cad_import import export_dxf, parse_dxf
-from app.exact_composite import measure_exact_composite
+from app.cad_selected_operations import apply_selected_operation
+from app.exact_composite import (
+    exact_bounds,
+    measure_exact_composite,
+    validate_exact_composite,
+)
 from app.incremental_cad import edit_candidate_geometries, parse_incremental_edit
 from app.tooling import CadPolyline
 
@@ -219,7 +229,8 @@ def test_closed_path_last_to_first_wrong_connection_is_rejected() -> None:
     assert error.value.details["next_segment"] == 1
 
 
-def test_save_and_independent_reload_preserve_exact_identity() -> None:
+def test_schema_round_trip_preserves_exact_identity() -> None:
+    """Schema round-trip only; project-store reload is covered separately."""
     geometry = _execute([
         _arc((0, 0), 4.0, 45.0, 315.0, False),
         _line((4 / math.sqrt(2), -4 / math.sqrt(2)),
@@ -255,7 +266,24 @@ def test_dxf_round_trip_keeps_actual_curve_types(tmp_path: Path) -> None:
     path.write_bytes(data)
     parsed, parse_warnings = parse_dxf(path, "mm")
     kinds = [str(item.get("type")) for item in parsed["lines"]]
-    assert "line" in kinds and "arc" in kinds and "spline" in kinds
+    assert kinds == ["line", "arc", "spline", "spline", "line"]  # no preview polyline
+    line_start, arc, bezier, spline, line_end = parsed["lines"]
+    assert line_start["start"]["x"] == pytest.approx(0.0)
+    assert line_start["end"]["x"] == pytest.approx(2.0)
+    assert arc["center"]["x"] == pytest.approx(2.0)
+    assert arc["center"]["y"] == pytest.approx(1.0)
+    assert arc["radius"] == pytest.approx(1.0)
+    assert arc["start_angle"] == pytest.approx(270.0)
+    assert arc["end_angle"] == pytest.approx(360.0)
+    assert bezier["degree"] == 2
+    assert [(p["x"], p["y"]) for p in bezier["control_points"]] == [
+        (3.0, 1.0), (4.0, 3.0), (5.0, 1.0),
+    ]
+    assert spline["degree"] == 3
+    assert [(p["x"], p["y"]) for p in spline["control_points"]] == [
+        (5.0, 1.0), (6.0, 2.0), (7.0, 2.0), (8.0, 1.0),
+    ]
+    assert line_end["end"]["x"] == pytest.approx(9.0)
     assert warnings == []
     assert isinstance(parse_warnings, list)
 
@@ -311,7 +339,7 @@ def test_controlled_mock_http_generation_and_edit_keep_exact_composite(tmp_path,
     from app.creative_projects import CreativeProjectStore
     from app.main import app
 
-    source = "新建图纸"
+    source = "新建一个宽20毫米、高10毫米的闭合精确半圆轮廓"
     plan = {
         "schema_version": "cad.construction-plan.v1", "units": "m",
         "steps": [
@@ -342,7 +370,8 @@ def test_controlled_mock_http_generation_and_edit_keep_exact_composite(tmp_path,
         source, model_callback=lambda *_: payload, force_structured_model=True,
     )
     assert frozen["status"] == "ready"
-    store = CreativeProjectStore(Path(tmp_path) / "projects.json")
+    store_path = Path(tmp_path) / "projects.json"
+    store = CreativeProjectStore(store_path)
     memory = ConversationMemoryStore(Path(tmp_path) / "memory.json")
     state: dict[str, str | None] = {"phase": "create"}
 
@@ -414,3 +443,223 @@ def test_controlled_mock_http_generation_and_edit_keep_exact_composite(tmp_path,
     assert segment["start_angle"] == pytest.approx(90.0)
     assert segment["end_angle"] == pytest.approx(270.0)
     assert segment["sweep_deg"] == pytest.approx(180.0)
+
+    # A fresh store instance must reload the persisted authority and remain
+    # editable; json.dumps/json.loads in the schema test is not a reload.
+    reloaded = CreativeProjectStore(store_path)
+    persisted = reloaded.get(project_id)
+    assert persisted is not None
+    persisted_variant = next(
+        item for item in persisted["variants"] if str(item["id"]) == str(variant["id"])
+    )
+    persisted_exact = next(
+        g for g in persisted_variant["geometries"] if g["id"] == 1
+    )["exact_composite"]
+    assert persisted_exact["segments"] == edited_exact["exact_composite"]["segments"]
+
+    state.update(variant_id=str(variant["id"]), phase="edit")
+    edited_again = client.post("/api/agent/chat", json={
+        "message": "把选中的图形向右移动2毫米", "mode": "advanced",
+        "conversation_id": conversation, "client_id": "prod01",
+        "project_id": project_id,
+    })
+    assert edited_again.status_code == 200
+    again_body = edited_again.json()
+    assert again_body["ok"] is True, again_body.get("message")
+    again_geometry = next(
+        g for g in again_body["variant"]["geometries"] if g["id"] == 1
+    )
+    again_exact = again_geometry["exact_composite"]
+    assert again_exact["segments"][0]["start_angle"] == pytest.approx(90.0)
+    assert again_exact["segments"][0]["radius"] == pytest.approx(10.0)
+    assert again_exact["segments"][1]["start"]["x"] > edited_exact["exact_composite"]["segments"][1]["start"]["x"]
+
+    final_store = CreativeProjectStore(store_path).get(project_id)
+    assert final_store is not None
+    final_variant = next(
+        item for item in final_store["variants"]
+        if str(item["id"]) == str(again_body["variant"]["id"])
+    )
+    final_exact = next(
+        g for g in final_variant["geometries"] if g["id"] == 1
+    )["exact_composite"]
+    assert final_exact["segments"] == again_exact["segments"]
+
+
+def test_free_outline_layout_scales_exact_members_and_preview_together() -> None:
+    plan = _plan([
+        _arc((0, 0), 1.0, 0.0, 180.0, False),
+        _line((-1, 0), (1, 0)),
+    ], closed=True)
+    plan["free_outline_layout"] = [{
+        "target_ref": "path", "width": 4.0, "height": 2.0,
+        "preserve_shape": True,
+    }]
+    geometry = execute_construction_plan(plan)["geometries"][0]
+    exact = _exact(geometry)
+    assert exact["segments"][0]["radius"] == pytest.approx(2.0)
+    line = exact["segments"][1]
+    assert math.dist(
+        (line["start"]["x"], line["start"]["y"]),
+        (line["end"]["x"], line["end"]["y"]),
+    ) == pytest.approx(4.0)
+    measured = exact_bounds(exact)
+    assert measured["width_mm"] == pytest.approx(4.0)
+    assert measured["height_mm"] == pytest.approx(2.0)
+    public_bounds = construction_geometry_bounds([geometry])
+    assert public_bounds["max_x"] - public_bounds["min_x"] == pytest.approx(4.0)
+    assert construction_geometry_area([geometry]) == pytest.approx(2.0 * math.pi)
+
+
+def test_non_uniform_exact_layout_is_rejected_without_mutating_source() -> None:
+    plan = _plan([
+        _arc((0, 0), 1.0, 0.0, 180.0, False),
+        _line((-1, 0), (1, 0)),
+    ], closed=True)
+    plan["free_outline_layout"] = [{
+        "target_ref": "path", "width": 4.0, "height": 1.0,
+        "preserve_shape": False,
+    }]
+    snapshot = deepcopy(plan)
+    with pytest.raises(ConstructionPlanError) as error:
+        execute_construction_plan(plan)
+    assert error.value.code == "unsupported_exact_composite_transform"
+    assert plan == snapshot
+
+
+def test_exact_composite_offset_is_explicitly_rejected_and_unchanged() -> None:
+    geometry = _execute([
+        _arc((0, 0), 1.0, 0.0, 180.0, False),
+        _line((-1, 0), (1, 0)),
+    ], closed=True)
+    source = deepcopy(geometry)
+    result, message = apply_selected_operation(
+        [geometry], [geometry],
+        {"operation": "offset", "distance_mm": 1.0, "offset_side": "outside"},
+    )
+    assert result is None
+    assert "暂不支持" in message
+    assert geometry == source
+
+
+def test_duplicate_exact_path_gets_independent_authority_identity() -> None:
+    geometry = _execute([
+        _arc((0, 0), 1.0, 0.0, 180.0, False),
+        _line((-1, 0), (1, 0)),
+    ], closed=True)
+    original = deepcopy(geometry)
+    result, error = apply_selected_operation(
+        [geometry], [geometry],
+        {"operation": "duplicate", "direction": "右", "distance_mm": 10.0},
+    )
+    assert error is None and result is not None and len(result) == 2
+    source, copy = result
+    assert source["id"] != copy["id"]
+    assert source["geometry_id"] != copy["geometry_id"]
+    source_exact, copy_exact = _exact(source), _exact(copy)
+    assert source_exact["geometry_id"] != copy_exact["geometry_id"]
+    assert copy_exact["source_geometry_id"] == source_exact["geometry_id"]
+    assert copy_exact["logical_object_id"] != source_exact["logical_object_id"]
+    assert copy_exact["assembly_id"] == source_exact["assembly_id"]
+    copy_exact["segments"][0]["radius"] = 99.0
+    assert _exact(source) == original["exact_composite"]
+
+
+def test_constraint_translation_moves_exact_members_and_preview_together() -> None:
+    result = execute_construction_plan({
+        "schema_version": "cad.construction-plan.v1", "units": "m",
+        "steps": [
+            {
+                "op": "add_composite_path", "step_id": "path", "output_ref": "path",
+                "semantic": _semantic("精确轮廓", "path"),
+                "segments": [
+                    {"kind": "line", "start": {"x": 0, "y": 0},
+                     "end": {"x": 1, "y": 0}},
+                ], "closed": False,
+            },
+            {
+                "op": "add_line", "step_id": "ref", "output_ref": "ref",
+                "semantic": _semantic("参考线", "ref"),
+                "start": {"x": 5, "y": 0}, "end": {"x": 6, "y": 0},
+            },
+        ],
+        "constraints": [{
+            "kind": "center_distance", "constraint_id": "distance",
+            "target_ref": "path", "reference_ref": "ref", "distance": 0.01,
+        }],
+    })
+    geometry = result["geometries"][0]
+    exact = _exact(geometry)
+    expected_shift = (5500.0 - 10.0) - 500.0
+    assert exact["segments"][0]["start"]["x"] == pytest.approx(expected_shift)
+    assert exact["segments"][0]["end"]["x"] == pytest.approx(expected_shift + 1000.0)
+    assert geometry["vertices"][0]["x"] == pytest.approx(expected_shift)
+
+
+def test_measurement_recomputes_junctions_and_rejects_broken_structures() -> None:
+    geometry = _execute([
+        _line((0, 0), (2, 0)),
+        _line((2, 0), (2, 2)),
+        _line((2, 2), (0, 2)),
+        _line((0, 2), (0, 0)),
+    ], closed=True)
+    exact = deepcopy(_exact(geometry))
+    exact["junctions"] = [{"g0": False, "g1": False, "c1": False} for _ in exact["junctions"]]
+    measured = measure_exact_composite(exact)
+    assert measured["g0"] is True and measured["g1"] is False
+    assert measured["junction_source"] == "remeasured_current_segments"
+    assert all(item["g0"] for item in exact["junctions"])
+
+    empty = deepcopy(exact)
+    empty["segments"] = []
+    with pytest.raises(ValueError):
+        validate_exact_composite(empty)
+    broken = deepcopy(exact)
+    broken["segments"][-1]["end"] = {"x": 1.0, "y": 1.0}
+    with pytest.raises(ValueError):
+        measure_exact_composite(broken)
+    nonfinite = deepcopy(exact)
+    nonfinite["segments"][0]["parameter_interval"] = [0.0, float("nan")]
+    with pytest.raises(ValueError):
+        validate_exact_composite(nonfinite)
+
+
+def test_exact_bounds_use_derivative_roots_not_control_hull() -> None:
+    geometry = _execute([{
+        "kind": "bezier", "control_points": [
+            {"x": 0, "y": 0}, {"x": 1, "y": 2}, {"x": 2, "y": 0},
+        ],
+    }], closed=False)
+    measured = exact_bounds(_exact(geometry))
+    assert measured["max_y"] == pytest.approx(1.0)
+    assert measured["method"] == "actual_exact_members"
+    assert "conservative" not in measured["segment_methods"][0]
+
+
+def test_spline_normalized_tangent_uses_parameter_span() -> None:
+    exact = {
+        "schema": "cad.exact-composite.v1", "authority": "exact_subgeometry",
+        "geometry_id": "spline-span", "logical_object_id": "spline-span",
+        "assembly_id": None, "closed": False, "units": "mm",
+        "connection_tolerance_mm": 1e-6, "tangent_tolerance_deg": 1e-6,
+        "segments": [
+            {
+                "kind": "spline", "degree": 3,
+                "control_points": [
+                    {"x": 0, "y": 0}, {"x": 0.5, "y": 0},
+                    {"x": 1.5, "y": 0}, {"x": 2, "y": 0},
+                ],
+                "knots": [0, 0, 0, 0, 2, 2, 2, 2],
+                "rational": False, "periodic": False,
+                "member_index": 0, "parameter_interval": [0.0, 1.0],
+            },
+            {
+                "kind": "line", "start": {"x": 2, "y": 0}, "end": {"x": 3.5, "y": 0},
+                "member_index": 1, "parameter_interval": [0.0, 1.0],
+            },
+        ],
+        "junctions": [{}], "segment_count": 2,
+    }
+    measured = measure_exact_composite(exact)
+    assert measured["g1"] is True
+    assert measured["c1"] is True

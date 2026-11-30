@@ -16,6 +16,11 @@ from .arc_semantics import (
     reflect_arc_spec,
     rotate_arc_spec,
 )
+from .exact_composite import (
+    clone_exact_identity,
+    exact_bounds,
+    refresh_exact_geometry,
+)
 
 
 _ORDINALS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5}
@@ -1228,6 +1233,7 @@ def _split_shared_boundaries_for_edit(
         while next_id in used:
             next_id += 1
         clone["id"] = next_id
+        _assign_copy_identity(clone, item, next_id)
         used.add(next_id)
         created.append(next_id)
         output.append(clone)
@@ -1273,6 +1279,12 @@ def _bounds(items: list[dict[str, Any]]) -> tuple[float, float, float, float] | 
     xs: list[float] = []
     ys: list[float] = []
     for item in items:
+        exact = item.get("exact_composite")
+        if isinstance(exact, dict):
+            measured = exact_bounds(exact)
+            xs.extend([measured["min_x"], measured["max_x"]])
+            ys.extend([measured["min_y"], measured["max_y"]])
+            continue
         # An arc's centre is not a point on its trace.  Pulling it into the
         # generic point pass would make a small first-quadrant arc report the
         # whole circle's extent (for example 0..r instead of 5..8.66 for a
@@ -1369,6 +1381,7 @@ def _translate(items: list[dict[str, Any]], dx: float, dy: float) -> None:
         for point in _points(geometry):
             point["x"] = float(point["x"]) + dx
             point["y"] = float(point["y"]) + dy
+        refresh_exact_geometry(geometry)
 
 
 def _rotate(items: list[dict[str, Any]], degrees: float, cx: float, cy: float) -> None:
@@ -1418,6 +1431,8 @@ def _rotate(items: list[dict[str, Any]], degrees: float, cx: float, cy: float) -
                                                source="incremental.exact_rotate")
             segment["sweep_deg"] = float(refreshed.sweep_deg)
             segment["clockwise"] = bool(refreshed.clockwise)
+            segment["full_circle"] = bool(refreshed.full_circle)
+        refresh_exact_geometry(geometry)
 
 
 def _scale(items: list[dict[str, Any]], factor: float, cx: float, cy: float) -> None:
@@ -1439,11 +1454,31 @@ def _scale(items: list[dict[str, Any]], factor: float, cx: float, cy: float) -> 
                 segment.get("radius"), (int, float)
             ):
                 segment["radius"] = round(float(segment["radius"]) * factor, 8)
+        refresh_exact_geometry(geometry)
         if geometry_type == "text" and isinstance(
             geometry.get("height"), (int, float)
         ):
             geometry["height"] = round(float(geometry["height"]) * factor, 8)
 
+
+
+def _assign_copy_identity(
+    copied: dict[str, Any], source: dict[str, Any], new_id: int,
+) -> None:
+    """Give an exact-bearing copy its own authority identity and source link."""
+    exact = copied.get("exact_composite")
+    if not isinstance(exact, dict):
+        return
+    base = str(source.get("geometry_id") or exact.get("geometry_id") or f"geometry:{source.get('id')}")
+    geometry_id = f"{base}#copy:{new_id}"
+    logical_base = str(exact.get("logical_object_id") or base)
+    copied["geometry_id"] = geometry_id
+    clone_exact_identity(
+        exact,
+        geometry_id=geometry_id,
+        logical_object_id=f"{logical_base}#copy:{new_id}",
+        assembly_id=exact.get("assembly_id"),
+    )
 
 
 def _geometry_signature(geometry: dict[str, Any]) -> tuple[Any, ...]:
@@ -1558,6 +1593,7 @@ def _mirror_transform(items: list[dict[str, Any]], axis: str, coordinate: float 
                     continue
                 angle = float(geometry[key])
                 geometry[key] = ((180.0 - angle) if axis == "vertical" else -angle) % 360.0
+        refresh_exact_geometry(geometry)
 
 
 def _line_direction(items: list[dict[str, Any]]) -> float | None:
@@ -1633,6 +1669,7 @@ def _array_rectangular_copies(
                 while str(next_id) in used_ids:
                     next_id += 1
                 copied["id"] = next_id
+                _assign_copy_identity(copied, item, next_id)
                 used_ids.add(str(next_id))
                 next_id += 1
                 copied["template_instance"] = current
@@ -1664,6 +1701,7 @@ def _array_polar_copies(
             while str(next_id) in used_ids:
                 next_id += 1
             copied["id"] = next_id
+            _assign_copy_identity(copied, item, next_id)
             used_ids.add(str(next_id))
             next_id += 1
             copied["template_instance"] = current
@@ -2520,6 +2558,7 @@ def _edit_candidate_geometries(
                 next_id += 1
             copied["id"] = next_id
             copied["_cad_source_id"] = item.get("id")
+            _assign_copy_identity(copied, item, next_id)
             used_ids.add(str(next_id))
             next_id += 1
             copied["template_instance"] = new_instance
@@ -2574,6 +2613,7 @@ def _edit_candidate_geometries(
             while str(next_id) in used_ids:
                 next_id += 1
             copied["id"] = next_id
+            _assign_copy_identity(copied, item, next_id)
             used_ids.add(str(next_id))
             next_id += 1
             copied["template_instance"] = new_instance
@@ -2621,6 +2661,7 @@ def _edit_candidate_geometries(
             while str(next_id) in used_ids:
                 next_id += 1
             copied["id"] = next_id
+            _assign_copy_identity(copied, item, next_id)
             used_ids.add(str(next_id))
             next_id += 1
             copied["template_instance"] = new_instance

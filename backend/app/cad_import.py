@@ -726,6 +726,9 @@ def export_dxf(payload: dict[str, Any]) -> tuple[bytes, list[str]]:
                     # Exact sub-geometry is the exported authority; the
                     # sampled vertices are preview-only and must not be written
                     # as a second copy of the same curve.
+                    from .exact_composite import validate_exact_composite
+                    validate_exact_composite(exact)
+                    before_members = len(modelspace)
                     for member in exact["segments"]:
                         member_kind = str(member.get("kind") or "")
                         if member_kind == "line":
@@ -783,6 +786,12 @@ def export_dxf(payload: dict[str, Any]) -> tuple[bytes, list[str]]:
                         else:
                             raise ValueError(f"未知精确成员类型 {member_kind or 'unknown'}")
                         entity.dxf.layer = layer
+                    written_members = len(modelspace) - before_members
+                    if written_members != len(exact["segments"]):
+                        raise ValueError(
+                            f"精确复合成员导出数量不一致：期望 {len(exact['segments'])}，"
+                            f"实际 {written_members}"
+                        )
                     continue
                 vertices = [point(value) for value in geometry.get("vertices", [])]
                 if len(vertices) < 2:

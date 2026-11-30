@@ -2144,16 +2144,79 @@ def _intersection_key(a: tuple[float, float], b: tuple[float, float], c: tuple[f
 
 
 def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: float = 1.0) -> dict[str, Any]:
-    """Analyze endpoint connectivity and sampled-curve intersections."""
-    paths = preview_paths({"lines": geometries})
+    """Analyze endpoint connectivity and path intersections.
+
+    Straight vertices are authoritative.  Exact composite paths are checked by
+    their exact curve members (``cad_topology_safety``) and their display
+    samples are never used as the acceptance result.  Other curves are still
+    measured on display preview samples and are reported as such in
+    ``precision``; they are not silently advertised as exact.
+    """
+    from .cad_topology_facts import (
+        exact_composite_facts,
+        exact_geometry_signature,
+        has_exact_composite,
+        is_active,
+        is_exact_linework,
+    )
+    from .drawing_store import geometry_preview_paths
+
+    preview_items = geometry_preview_paths({"lines": geometries})
+    paths = [item["points"] for item in preview_items]
+    by_id = {g.get("id"): g for g in geometries if isinstance(g, dict)}
+    exact_composite_ids: set[Any] = set()
+    preview_curve_ids: set[Any] = set()
+    unsupported_ids: set[Any] = set()
+    exact_composite_contacts = 0
+    authorized_exact_composite_contacts = 0
+    unresolved_exact_composite: list[Any] = []
+    exact_signatures: dict[int, tuple[Any, ...]] = {}
+    for index, item in enumerate(preview_items):
+        geometry = by_id.get(item.get("geometry_id"))
+        if not isinstance(geometry, dict) or not is_active(geometry):
+            continue
+        if has_exact_composite(geometry):
+            exact_composite_ids.add(geometry.get("id"))
+            facts = exact_composite_facts(geometry)
+            contacts = facts.get("blocking_contacts") or []
+            exact_composite_contacts += len(contacts)
+            if facts.get("self_intersection_authorized"):
+                authorized_exact_composite_contacts += len(contacts)
+            if facts.get("unresolved"):
+                unresolved_exact_composite.append(geometry.get("id"))
+            try:
+                exact_signatures[index] = exact_geometry_signature(geometry)
+            except (TypeError, ValueError):
+                unsupported_ids.add(geometry.get("id"))
+        elif is_exact_linework(geometry):
+            try:
+                exact_signatures[index] = exact_geometry_signature(geometry)
+            except (TypeError, ValueError):
+                unsupported_ids.add(geometry.get("id"))
+        else:
+            preview_curve_ids.add(geometry.get("id"))
+            try:
+                exact_signatures[index] = exact_geometry_signature(geometry)
+            except (TypeError, ValueError):
+                unsupported_ids.add(geometry.get("id"))
+
     segments: list[tuple[tuple[float, float], tuple[float, float], int, int]] = []
     endpoints: list[tuple[float, float]] = []
     closed_loop_count = 0
+    path_closed: dict[int, bool] = {}
+    exact_composite_path_indices: set[int] = set()
     for path_index, path in enumerate(paths):
         points = [(float(point[0]) * 1000, float(point[1]) * 1000) for point in path]
         if len(points) < 2:
             continue
-        is_closed = math.dist(points[0], points[-1]) <= tolerance_mm
+        geometry_id = preview_items[path_index].get("geometry_id")
+        geometry = by_id.get(geometry_id)
+        exact_closed = None
+        if isinstance(geometry, dict) and has_exact_composite(geometry):
+            exact_closed = bool(exact_composite_facts(geometry).get("closed"))
+            exact_composite_path_indices.add(path_index)
+        is_closed = exact_closed if exact_closed is not None else math.dist(points[0], points[-1]) <= tolerance_mm
+        path_closed[path_index] = is_closed
         if is_closed:
             closed_loop_count += 1
         else:
@@ -2198,6 +2261,11 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
                 if not shared:
                     key = _intersection_key(left[0], left[1], right[0], right[1])
                     if left[2] == right[2]:
+                        # Exact composite self-contact is adjudicated by
+                        # exact_composite_facts; its display tessellation must
+                        # not add a second, approximate self verdict.
+                        if left[2] in exact_composite_path_indices:
+                            continue
                         intersection_keys.add(key)
                     else:
                         # Different CAD entities may intentionally cross (for
@@ -2205,30 +2273,41 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
                         # Report that for review, but do not call it a
                         # self-intersection of either continuous path.
                         cross_path_intersection_keys.add(key)
-    path_self_intersections = len(intersection_keys)
+    blocking_exact_composite_contacts = (
+        exact_composite_contacts - authorized_exact_composite_contacts
+    )
+    path_self_intersections = len(intersection_keys) + blocking_exact_composite_contacts
     # Keep the historical field name compatible: callers used this count for
-    # every geometric crossing, while only same-path crossings are blocking.
-    self_intersections = len(intersection_keys | cross_path_intersection_keys)
+    # every geometric crossing, while only same-path linework crossings and
+    # unauthorized exact-composite self-contacts are blocking here.  The
+    # construction/structure gate owns the explicit-allowance decision, and a
+    # feasibility pass must not silently re-adjudicate an authorized one.
+    self_intersections = len(intersection_keys | cross_path_intersection_keys) + exact_composite_contacts
     duplicate_geometry_count = 0
     signatures: set[tuple[Any, ...]] = set()
-    for path in paths:
-        signature = tuple(tuple(round(float(value), 3) for value in point) for point in path)
-        reverse = tuple(reversed(signature))
-        canonical = min(signature, reverse)
-        if len(signature) > 3 and signature[0] == signature[-1]:
-            ring = signature[:-1]
-            # Closed paths have no distinguished starting vertex. Reversal
-            # and cyclic shifts must identify the same physical contour.
-            smallest = min(ring)
-            canonical = min(
-                seq[i:] + seq[:i]
-                for seq in (ring, tuple(reversed(ring)))
-                for i, point in enumerate(seq) if point == smallest
-            )
+    for path_index, path in enumerate(paths):
+        canonical = exact_signatures.get(path_index)
+        if canonical is None:
+            signature = tuple(tuple(round(float(value), 3) for value in point) for point in path)
+            reverse = tuple(reversed(signature))
+            canonical = min(signature, reverse)
+            if len(signature) > 3 and signature[0] == signature[-1]:
+                ring = signature[:-1]
+                # Closed paths have no distinguished starting vertex. Reversal
+                # and cyclic shifts must identify the same physical contour.
+                smallest = min(ring)
+                canonical = min(
+                    seq[i:] + seq[:i]
+                    for seq in (ring, tuple(reversed(ring)))
+                    for i, point in enumerate(seq) if point == smallest
+                )
         if canonical in signatures:
             duplicate_geometry_count += 1
         signatures.add(canonical)
-    open_chain_count = sum(1 for path in paths if len(path) >= 2 and math.dist(path[0], path[-1]) * 1000 > tolerance_mm)
+    open_chain_count = sum(
+        1 for path_index, path in enumerate(paths)
+        if len(path) >= 2 and not path_closed.get(path_index, False)
+    )
     warnings: list[str] = []
     if open_chain_count:
         warnings.append(f"存在 {open_chain_count} 条未闭合路径；开放路径不一定错误，请确认设计意图")
@@ -2240,11 +2319,33 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
         )
     if duplicate_geometry_count:
         warnings.append(f"检测到 {duplicate_geometry_count} 条重复几何")
+    if unresolved_exact_composite:
+        warnings.append("部分精确复合路径的拓扑接触无法判定，不能视为通过")
+    precision = {
+        "authority": "mixed" if preview_curve_ids else "exact_vertices",
+        "linework_geometry_count": sum(
+            1 for g in geometries if isinstance(g, dict) and is_active(g) and is_exact_linework(g)
+        ),
+        "exact_composite_geometry_ids": sorted(exact_composite_ids, key=str),
+        "preview_curve_geometry_ids": sorted(preview_curve_ids, key=str),
+        "unsupported_geometry_ids": sorted(unsupported_ids, key=str),
+        "exact_composite_contact_count": exact_composite_contacts,
+        "authorized_exact_composite_contact_count": authorized_exact_composite_contacts,
+        "blocking_exact_composite_contact_count": blocking_exact_composite_contacts,
+        "unresolved_exact_composite_ids": sorted(unresolved_exact_composite, key=str),
+        "curve_preview_is_acceptance_evidence": False,
+    }
     return {
-        "ok": path_self_intersections == 0 and duplicate_geometry_count == 0,
+        "ok": (
+            path_self_intersections == 0
+            and duplicate_geometry_count == 0
+            and not unresolved_exact_composite
+        ),
         "errors": list(dict.fromkeys(
             ([f"检测到 {path_self_intersections} 处同一路径自相交"] if path_self_intersections else [])
             + ([f"检测到 {duplicate_geometry_count} 条重复几何"] if duplicate_geometry_count else [])
+            + ([f"检测到 {len(unresolved_exact_composite)} 条精确复合路径拓扑未判定"]
+               if unresolved_exact_composite else [])
         )),
         "warnings": warnings,
         "open_chain_count": open_chain_count,
@@ -2255,6 +2356,7 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
         "duplicate_geometry_count": duplicate_geometry_count,
         "disconnected_component_count": components,
         "endpoint_count": len(endpoints),
+        "precision": precision,
     }
 
 

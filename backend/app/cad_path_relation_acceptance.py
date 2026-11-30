@@ -5,23 +5,115 @@ import re
 from .cad_structure_contract import StructureContractError
 
 
+def _boundary_points_mm(geometry, tolerance_mm):
+    """Boundary points with an explicit precision class.
+
+    Straight vertices are exact.  A circle/arc is tessellated with a certified
+    chord-height bound so that the caller's tolerance is never exceeded; this
+    is reported as a bounded tolerance result, not as exact curve geometry.
+    An exact composite is sampled from its exact members (never from display
+    ``vertices``) and is likewise reported as bounded sampling for product
+    connectivity, not as exact curve acceptance.  Free curves are rejected.
+    """
+    from .arc_semantics import arc_spec_from_mapping
+    from .cad_topology_facts import (
+        TopologyPrecisionError,
+        exact_linework_points,
+        exact_shape_points,
+        has_exact_composite,
+    )
+    kind = str(geometry.get("type") or "").lower()
+    if kind in {"line", "polyline"}:
+        if has_exact_composite(geometry):
+            return (
+                exact_shape_points(geometry, samples_per_curve=512),
+                "bounded_exact_member_sampling",
+            )
+        return exact_linework_points(geometry, context="assemble_closed_boundary"), "exact_vertices"
+    if kind not in {"arc", "circle"}:
+        raise TopologyPrecisionError(
+            "exact_curve_not_linework", f"{kind} 不能转换为边界折线",
+            geometry_id=geometry.get("id"), geometry_type=kind,
+        )
+    center = geometry.get("center") or {}
+    try:
+        cx, cy = float(center["x"]), float(center["y"])
+        radius = float(geometry["radius"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise TopologyPrecisionError(
+            "invalid_curve_parameters", "圆/圆弧中心或半径无效",
+            geometry_id=geometry.get("id"),
+        ) from exc
+    if radius <= 0 or not (math.isfinite(cx) and math.isfinite(cy) and math.isfinite(radius)):
+        raise TopologyPrecisionError(
+            "invalid_curve_parameters", "圆/圆弧半径必须为正的有限值",
+            geometry_id=geometry.get("id"),
+        )
+    sagitta = max(1e-9, min(tolerance_mm / 4.0, 0.05))
+    if kind == "circle":
+        sweep = 2.0 * math.pi
+        sample = None
+    else:
+        try:
+            sample = arc_spec_from_mapping(
+                geometry, strict=geometry.get("clockwise") is not None,
+                source="assemble_closed_boundary",
+            )
+        except Exception as exc:
+            raise TopologyPrecisionError(
+                "invalid_arc_parameters", f"圆弧参数无效：{exc}",
+                geometry_id=geometry.get("id"),
+            ) from exc
+        sweep = abs(sample.sweep_rad)
+    if radius <= sagitta:
+        count = 8
+    else:
+        step = 2.0 * math.acos(max(-1.0, 1.0 - sagitta / radius))
+        count = max(8, int(math.ceil(sweep / max(step, 1e-12))))
+    if count > 4096:
+        raise TopologyPrecisionError(
+            "bounded_tessellation_budget_exceeded",
+            "圆弧在给定容差下所需分段超过上限，无法给出有界结果",
+            geometry_id=geometry.get("id"), required_pieces=count,
+        )
+    if sample is None:
+        points = [
+            (cx + radius * math.cos(2 * math.pi * index / count),
+             cy + radius * math.sin(2 * math.pi * index / count))
+            for index in range(count)
+        ]
+        points.append(points[0])
+    else:
+        points = sample.sample_points((cx, cy), radius, count=count, include_end=True)
+    return points, "bounded_arc_tessellation"
+
+
 def assemble_closed_boundary(geometries, tolerance_mm=.5):
     """Inspect an existing boundary, independent of primitive segmentation.
 
     Endpoints may share their measured tolerance; no missing edges are added.
     Return a polygon for measurement only, never replacement CAD geometry.
+    Straight vertices are exact; circular arcs use a certified chord-height
+    bound and are reported as a bounded tolerance result.
     """
-    from .drawing_store import _geometry_points
+    from .cad_topology_facts import TopologyPrecisionError
     from shapely.geometry import LineString
     from shapely.ops import polygonize, unary_union
-    nodes=[];degrees=[];lines=[]
+    nodes=[];degrees=[];lines=[];verification=set()
     def node(point):
         index=next((i for i,p in enumerate(nodes) if math.dist(p,point)<=tolerance_mm),None)
         if index is None:index=len(nodes);nodes.append(point);degrees.append(0)
         degrees[index]+=1
         return nodes[index]
     for g in geometries:
-        points=[(p[0]*1000,p[1]*1000) for p in _geometry_points(g)]
+        try:
+            raw,precision=_boundary_points_mm(g,tolerance_mm)
+            verification.add(precision)
+            points=[(p[0],p[1]) for p in raw]
+        except TopologyPrecisionError as exc:
+            raise StructureContractError('图元不是可精确判定的直线闭合边界',{
+                'geometry_id':g.get('id'),'precision_error':exc.code,
+                'verification':'exact_curve_members_required'}) from exc
         if len(points)<2:continue
         if g.get('closed') and math.dist(points[0],points[-1])>tolerance_mm:
             points.append(points[0])
@@ -34,6 +126,7 @@ def assemble_closed_boundary(geometries, tolerance_mm=.5):
         raise StructureContractError('图元未组成唯一、无重复边的闭合边界',{
             'geometry_ids':[g['id'] for g in geometries],
             'endpoint_degrees':degrees,'closed_region_count':len(polygons),
+            'verification':sorted(verification),
             'requires_structural_replan':True,
             'repair_instruction':'保持用户部件和尺寸，将现有线段/圆弧首尾连接成唯一边界；不得用重复边、补画整圆或丢弃不相连片段绕过检查。'})
     return polygons[0]
@@ -173,13 +266,19 @@ def verify_perpendicular_arm_dimensions(text, geometries):
     if requirement is None:
         return None
     a,b=requirement['arm_extents_m'];w=requirement['width_m']
-    from .drawing_store import _geometry_points
+    from .cad_topology_facts import TopologyPrecisionError, exact_linework_points
     from shapely.geometry import LineString
     from shapely.ops import polygonize, unary_union
     from .cad_semantic_acceptance import _corners
     lines=[]
     for geometry in geometries:
-        points=_geometry_points(geometry)
+        try:
+            points=[(p[0]/1000.0,p[1]/1000.0) for p in exact_linework_points(
+                geometry, context="verify_perpendicular_arm_dimensions")]
+        except TopologyPrecisionError as exc:
+            raise StructureContractError('两臂边界包含无法精确判定的曲线图元',{
+                'geometry_id':geometry.get('id'),'precision_error':exc.code,
+                'verification':'exact_curve_members_required'}) from exc
         if geometry.get('closed') and points and points[0]!=points[-1]:
             points=points+[points[0]]
         if len(points)>1:

@@ -178,7 +178,10 @@ def _outline_points(g: dict[str, Any]) -> list[tuple[float, float]]:
                     (float(end["x"]), float(end["y"]))]
         return []
     if g.get("type") == "polyline":
-        pts = [(float(p["x"]), float(p["y"])) for p in g.get("vertices", [])]
+        from .cad_topology_facts import exact_shape_points, has_exact_composite
+        pts = exact_shape_points(g) if has_exact_composite(g) else [
+            (float(p["x"]), float(p["y"])) for p in g.get("vertices", [])
+        ]
         if len(pts) > 1 and g.get("closed") and math.dist(pts[0], pts[-1]) < 1e-6:
             pts.pop()
         return pts

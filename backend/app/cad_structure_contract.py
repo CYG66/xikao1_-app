@@ -470,25 +470,77 @@ def validate_explicit_composition(contract, geometries):
     # Independent topology gate: component counts and dimensions are not
     # enough to prove that a closed component is actually drawable. Reject
     # open, self-intersecting, or degenerate outlines before persistence.
-    from shapely.geometry import LineString
+    #
+    # Straight vertices are checked by Shapely/GEOS.  An exact composite path
+    # stores display vertices that are not authoritative, so it is checked by
+    # its exact curve members instead of being fed to Shapely as a polyline.
+    from .cad_topology_facts import (
+        TopologyPrecisionError,
+        exact_composite_facts,
+        exact_polygon_facts,
+        has_exact_composite,
+    )
     for geometry in geometries:
         if geometry.get("type") != "polyline":
             continue
-        vertices = geometry.get("vertices") or []
-        if geometry.get("closed") is not True or len(vertices) < 3:
-            raise StructureContractError("组成图形必须是至少三点的闭合轮廓", {
-                "geometry_id": geometry.get("id")
-            })
-        points = [(float(point["x"]), float(point["y"])) for point in vertices]
-        if len({(round(x, 9), round(y, 9)) for x, y in points}) < 3:
-            raise StructureContractError("组成图形存在重复点或退化轮廓", {
-                "geometry_id": geometry.get("id")
-            })
-        ring = LineString(points + [points[0]])
-        if not ring.is_simple:
-            raise StructureContractError("组成图形存在自交，无法通过几何验收", {
-                "geometry_id": geometry.get("id")
-            })
+        try:
+            if has_exact_composite(geometry):
+                facts = exact_composite_facts(geometry)
+                if not facts["closed"]:
+                    if facts.get("reason") == "closure_gap_exceeded":
+                        raise StructureContractError("精确复合轮廓的首尾间隙超出闭合容差", {
+                            "geometry_id": geometry.get("id"),
+                            "verification": facts["verification"],
+                            "closure_gap_mm": facts["closure_gap_mm"],
+                            "closure_tolerance_mm": facts["closure_tolerance_mm"],
+                        })
+                    raise StructureContractError("组成图形必须是至少三点的闭合轮廓", {
+                        "geometry_id": geometry.get("id"),
+                        "verification": facts["verification"],
+                    })
+                if facts["unresolved"]:
+                    raise StructureContractError("精确复合轮廓的拓扑接触无法判定", {
+                        "geometry_id": geometry.get("id"),
+                        "verification": facts["verification"],
+                    })
+                if facts["self_intersection"]:
+                    raise StructureContractError("组成图形存在自交，无法通过几何验收", {
+                        "geometry_id": geometry.get("id"),
+                        "verification": facts["verification"],
+                        "contacts": facts["contacts"],
+                    })
+                if facts["area_mm2"] <= 1e-9:
+                    raise StructureContractError("组成图形面积为零，无法通过几何验收", {
+                        "geometry_id": geometry.get("id"),
+                        "verification": facts["verification"],
+                    })
+                continue
+
+            facts = exact_polygon_facts(geometry)
+            reason = facts.get("reason")
+            payload = {
+                "geometry_id": geometry.get("id"),
+                "verification": facts["authority"],
+                "reason": reason,
+            }
+            if reason == "open_outline":
+                raise StructureContractError("组成图形必须是至少三点的闭合轮廓", payload)
+            if reason == "degenerate_outline":
+                raise StructureContractError("组成图形存在重复点或退化轮廓", payload)
+            if reason == "closure_gap_exceeded":
+                raise StructureContractError("组成图形的首尾间隙超出闭合容差", payload)
+            if reason == "zero_length_edge":
+                raise StructureContractError("组成图形存在零长度退化边", payload)
+            if reason == "self_intersection_or_invalid_ring":
+                raise StructureContractError("组成图形存在自交，无法通过几何验收", payload)
+            if reason == "zero_area":
+                raise StructureContractError("组成图形面积为零，无法通过几何验收", payload)
+        except TopologyPrecisionError as exc:
+            raise StructureContractError("组成图形的精确拓扑无法判定", {
+                "geometry_id": geometry.get("id"),
+                **(exc.details or {}),
+                "precision_error": exc.code,
+            }) from exc
     rectangles=[g for g in geometries if _frame(g) is not None]
     circles=[g for g in geometries if g.get("type")=="circle"]
     lines=[g for g in geometries if g.get("type")=="line"]
@@ -692,7 +744,11 @@ def _validate_geometric_relationships(contract, geometries):
 def _points(g):
     if g.get("type") != "polyline" or not g.get("closed"):
         return []
-    points = [(p["x"], p["y"]) for p in g.get("vertices", [])]
+    from .cad_topology_facts import exact_shape_points, has_exact_composite
+    if has_exact_composite(g):
+        points = exact_shape_points(g)
+    else:
+        points = [(p["x"], p["y"]) for p in g.get("vertices", [])]
     if len(points)>1 and math.dist(points[0], points[-1]) < 1e-6:
         points.pop()
     return points

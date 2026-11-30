@@ -351,9 +351,15 @@ def _verify_semantic_requirements_raw(source,geometries,logical_objects=None,top
 def _build_linework(gs):
     from shapely.geometry import LineString,Polygon
     from shapely.ops import unary_union
+    from .cad_topology_facts import TopologyPrecisionError, exact_linework_points
     lines=[];polys=[]
     for g in gs:
-        pts=[(g[k]['x'],g[k]['y']) for k in ('start','end')] if g['type']=='line' else [(p['x'],p['y']) for p in g['vertices']]
+        try:
+            pts=exact_linework_points(g,context="_build_linework")
+        except TopologyPrecisionError as exc:
+            raise StructureContractError('语义形状验收只接受可精确判定的直线轮廓',{
+                'geometry_id':g.get('id'),'precision_error':exc.code,
+                'verification':'exact_curve_members_required'}) from exc
         if g.get('closed') and pts[0]!=pts[-1]:pts.append(pts[0])
         lines.append(LineString(pts))
         if g.get('closed') and len(pts)>=4:

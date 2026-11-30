@@ -376,6 +376,9 @@ def build_exact_composite(
         "output_ref": step.output_ref,
         "closed": bool(step.closed),
         "units": "mm",
+        "allow_self_intersection": bool(
+            getattr(step, "allow_self_intersection", False)
+        ),
         "connection_tolerance_mm": tolerance,
         "tangent_tolerance_deg": float(tangent_tolerance_deg),
         "segments": segments,

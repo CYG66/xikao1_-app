@@ -1,0 +1,98 @@
+{
+  "schema": "phase4.topology-evidence.v1",
+  "dependencies": {
+    "shapely": {
+      "version": "2.2.0",
+      "license": "BSD-3-Clause"
+    },
+    "networkx": {
+      "version": "3.6.1",
+      "license": "BSD-3-Clause"
+    }
+  },
+  "polygon": {
+    "rectangle_area_mm2": 1000000.0,
+    "concave_area_mm2": 3000000.0,
+    "bowtie_status": "rejected",
+    "bowtie_reason": "self_intersection_or_invalid_ring"
+  },
+  "relations": {
+    "touch": true,
+    "touch_area_mm2": 0.0,
+    "overlap_area_mm2": 500000.0,
+    "contains_hole": true,
+    "left_minus_hole_area_mm2": 750000.0,
+    "line_collinear_overlap_length_mm": 500.0
+  },
+  "exact_composite": {
+    "square_area_mm2": 4000000.0,
+    "square_status": "accepted",
+    "preview_vertices_are_not_authority": "accepted",
+    "crossing_self_intersection": true,
+    "crossing_gate": {
+      "rejected": "组成图形存在自交，无法通过几何验收"
+    }
+  },
+  "template": {
+    "match_count": 2,
+    "geometry_count": 37,
+    "ok": true,
+    "errors": [],
+    "topology_self_intersections": 64,
+    "duplicate_count": 0,
+    "precision": {
+      "authority": "mixed",
+      "linework_geometry_count": 30,
+      "exact_composite_geometry_ids": [],
+      "preview_curve_geometry_ids": [
+        13,
+        16,
+        17,
+        3,
+        5,
+        8,
+        9
+      ],
+      "unsupported_geometry_ids": [],
+      "exact_composite_contact_count": 0,
+      "authorized_exact_composite_contact_count": 0,
+      "blocking_exact_composite_contact_count": 0,
+      "unresolved_exact_composite_ids": [],
+      "curve_preview_is_acceptance_evidence": false
+    },
+    "topology_path_self_intersections": 0,
+    "topology_cross_path_intersections": 64
+  },
+  "networkx_production_imports": [],
+  "full_regression": {
+    "failed": 9,
+    "passed": 2499,
+    "skipped": 36,
+    "subtests_passed": 62,
+    "duration_seconds": 654.62,
+    "junit_tests": 2606,
+    "junit_failures": 9,
+    "junit_errors": 0,
+    "new_failures": 0,
+    "missing_expected_failures": 0,
+    "failure_set": "IDENTICAL_FAILURE_SET",
+    "environment": "Windows Python 3.11.18, PYTHONUTF8=0"
+  },
+  "phase4_tests": {
+    "file": "backend/tests/test_cad_phase4_topology_facts.py",
+    "count": 27,
+    "result": "passed"
+  },
+  "code_commit": "959e407d0c7e08ea7330b1ebec82ffb3dd2fa581",
+  "code_tree": "df44425c1565240ba0994e53c2785467937b0097",
+  "pull_request": "https://github.com/CYG66/xikao1_-app/pull/23",
+  "ci": {
+    "run": "https://github.com/CYG66/xikao1_-app/actions/runs/46460350583",
+    "status": "success",
+    "jobs": "9/9",
+    "duration": "4m 18s",
+    "cad_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46460350583/job/141994874203",
+    "native_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46460350583/job/141994874072",
+    "report_diff_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46460350583/job/141996898249"
+  }
+}

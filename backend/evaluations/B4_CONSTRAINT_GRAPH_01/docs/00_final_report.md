@@ -250,10 +250,11 @@ B4 分支全量回归应保持同一失败集合；新增 B4 测试单独统计�
 | 基线 main | `a48b39a60e61829fae6dc785e21ce686b17acfd8` |
 | 基线 tree | `22744e86864d6c6d78fc1a15810ff8e7bfac5ab0` |
 | 研发分支 | `core/cad-b4-constraint-graph` |
-| HEAD | 见 `results/git_metadata.txt` |
-| Tree | 见 `results/git_metadata.txt` |
-| Draft PR | 见 `results/git_metadata.txt` / `results/ci.txt` |
-| CI | 见 `results/ci.txt` |
+| 研发提交（HEAD） | `1f5e6a06816a6f40425f7047ef4f4ebbe11d97ed` |
+| 研发提交 Tree | `0a7e5da67d723f9b8cfe722ba341e912caf39c0b` |
+| 机器可读元数据 | `results/git_metadata.txt`（含 base、diff stat、changed files） |
+| Draft PR | 见 `results/ci.txt`；本轮只创建 Draft，不合并 |
+| CI | 见 `results/ci.txt`；推送后由 GitHub Actions 执行 |
 
 未合并、未 force push、未直接修改 main。
 

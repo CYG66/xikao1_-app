@@ -1,0 +1,128 @@
+{
+  "schema": "cad.b4-evidence.v1",
+  "environment": {
+    "python": "3.11.18",
+    "platform": "Windows-10-10.0.28000-SP0",
+    "planegcs_executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+    "flag": "on"
+  },
+  "cases": {
+    "chain": {
+      "centers": [
+        {
+          "x": 14.999999999999998,
+          "y": 3.2136365315123624e-15,
+          "z": 0.0
+        },
+        {
+          "x": 20.0,
+          "y": 2.5676727653683196e-15,
+          "z": 0.0
+        },
+        {
+          "x": 40.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      ],
+      "geometry_ids": [
+        1,
+        2,
+        3
+      ],
+      "residuals": [
+        0.0,
+        0.0
+      ],
+      "verified": true,
+      "native_mode": "constraint_graph",
+      "constraint_graph": {
+        "schema": "cad.constraint-graph.v1",
+        "geometry_count": 3,
+        "involved_geometry_ids": [
+          1,
+          2,
+          3
+        ],
+        "uninvolved_geometry_ids": [],
+        "edge_count": 2,
+        "component_count": 1,
+        "components": [
+          {
+            "component_id": "component:1-2-3",
+            "geometry_ids": [
+              1,
+              2,
+              3
+            ],
+            "target_geometry_ids": [
+              1,
+              2
+            ],
+            "fixed_geometry_ids": [
+              3
+            ],
+            "constraint_ids": [
+              "ab",
+              "bc"
+            ],
+            "constraint_count": 2
+          }
+        ]
+      },
+      "residual_failed_constraint_ids": [],
+      "model_calls": 0
+    },
+    "exact_composite": {
+      "exact_segment": {
+        "kind": "line",
+        "start": {
+          "x": 4990.0,
+          "y": 9.625916424734658e-14,
+          "z": 0.0
+        },
+        "end": {
+          "x": 5990.0,
+          "y": 9.625916424734658e-14,
+          "z": 0.0
+        },
+        "member_index": 0,
+        "parameter_interval": [
+          0.0,
+          1.0
+        ],
+        "source_step_id": "path",
+        "output_ref": "path"
+      },
+      "preview_first_vertex": {
+        "x": 4990.0,
+        "y": 9.625916424734658e-14,
+        "z": 0.0
+      },
+      "source_step_id": "path",
+      "residuals": [
+        0.0
+      ],
+      "verified": true,
+      "model_calls": 0
+    },
+    "equal_size": {
+      "verified": true,
+      "builtin_fallback_constraint_ids": [
+        "same-size"
+      ],
+      "native_constraint_status": "builtin_fallback",
+      "model_calls": 0
+    },
+    "residual_rejection": {
+      "rejected": true,
+      "code": "constraint_backend_failed",
+      "category": "solver_failed",
+      "residual_failed_constraint_ids": null,
+      "has_conflicting_constraint_ids": false,
+      "model_calls": 0
+    }
+  },
+  "model_calls": 0,
+  "model_cost_usd": 0
+}

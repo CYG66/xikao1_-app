@@ -261,6 +261,7 @@ jobs:
           tests/test_cad_curve_oracle_v2.py
           tests/test_cad_curve_evaluation_production.py
           tests/test_cad_exact_composite_acceptance.py
+          tests/test_cad_b4_constraint_graph.py
           tests/test_cad_p3_nonrectangular_production_repair.py
           tests/test_cad_residual_repair.py
           tests/test_cad_residual_repair_offline_scenarios.py

@@ -69,10 +69,12 @@ def _add_entity(
     direction_free: bool,
     radius_required: bool,
     radius_free: bool,
+    center_seed: tuple[float, float] | None = None,
 ) -> _SketchEntity:
     cx, cy = _center(geometry)
+    sx, sy = center_seed if center_seed is not None else (cx, cy)
     center_id = (
-        sketch.add_point(cx, cy) if center_free
+        sketch.add_point(sx, sy) if center_free
         else sketch.add_fixed_point(cx, cy)
     )
     entity = _SketchEntity(
@@ -85,12 +87,14 @@ def _add_entity(
         length = math.hypot(dx, dy)
         if not math.isfinite(length) or length <= 1e-12:
             raise ValueError(f"geometry {entity.geometry_id} has a degenerate direction")
-        end_id = (
-            sketch.add_point(cx + dx, cy + dy) if direction_free
-            else sketch.add_fixed_point(cx + dx, cy + dy)
-        )
-        if direction_free:
-            sketch.set_p2p_distance(center_id, end_id, length)
+        # The direction endpoint is always expressed relative to the centre.
+        # A fixed world-space endpoint would silently rotate the entity when
+        # the centre itself is free (for example, centre_distance moves it),
+        # coupling two independent degrees of freedom.
+        end_id = sketch.add_point(sx + dx, sy + dy)
+        sketch.set_p2p_distance(center_id, end_id, length)
+        if not direction_free:
+            sketch.set_p2p_angle(center_id, end_id, math.atan2(dy, dx))
         entity.direction_point_id = end_id
         entity.line_id = sketch.add_line(center_id, end_id)
         entity.old_angle = math.atan2(dy, dx)
@@ -246,6 +250,126 @@ def _solvespace_pair(kind: str, target: dict[str, Any], reference: dict[str, Any
     }
 
 
+def _equal_size_groups(
+    edge_rows: list[dict[str, Any]],
+) -> list[tuple[int, list[int]]]:
+    """Return deterministic equal-size closure groups (root = smallest id)."""
+    adjacency: dict[int, set[int]] = {}
+    for edge in edge_rows:
+        if str(edge["constraint"]["kind"]) != "equal_size":
+            continue
+        target = int(edge["target_geometry_id"])
+        reference = int(edge["reference_geometry_id"])
+        adjacency.setdefault(target, set()).add(reference)
+        adjacency.setdefault(reference, set()).add(target)
+    groups: list[tuple[int, list[int]]] = []
+    visited: set[int] = set()
+    for start in sorted(adjacency):
+        if start in visited:
+            continue
+        stack = [start]
+        members: list[int] = []
+        while stack:
+            current = stack.pop()
+            if current in visited:
+                continue
+            visited.add(current)
+            members.append(current)
+            stack.extend(sorted(adjacency.get(current, ())))
+        root = min(members)
+        groups.append((root, sorted(members)))
+    return groups
+
+
+def _validate_equal_size_mix(
+    edge_rows: list[dict[str, Any]],
+    by_id: dict[int, dict[str, Any]],
+    equal_ids: set[int],
+) -> None:
+    """Reject mixes whose native result would invalidate the builtin fallback.
+
+    equal_size is a bounding-box operation.  Rotation changes that box, and a
+    native equal_radius may change a radius after the fallback ran.  Only the
+    provably compatible case (equal_radius entirely inside an all-circle
+    equal_size closure) is admitted; everything else is an explicit refusal,
+    never a false acceptance.
+    """
+    all_circles = all(
+        by_id[geometry_id].get("type") in {"circle", "arc"}
+        for geometry_id in equal_ids
+    )
+    for edge in edge_rows:
+        kind = str(edge["constraint"]["kind"])
+        if kind == "equal_size":
+            continue
+        target = int(edge["target_geometry_id"])
+        reference = int(edge["reference_geometry_id"])
+        if not ({target, reference} & equal_ids):
+            continue
+        if kind in {"parallel", "perpendicular"}:
+            raise ValueError(
+                "unsupported constraint mix: equal_size with "
+                f"{kind} on a shared geometry"
+            )
+        if kind == "equal_radius":
+            if all_circles and target in equal_ids and reference in equal_ids:
+                continue
+            raise ValueError(
+                "unsupported constraint mix: equal_size with equal_radius "
+                "outside an all-circle equal_size closure"
+            )
+
+
+def _apply_equal_size_closure(
+    by_id: dict[int, dict[str, Any]],
+    edge_rows: list[dict[str, Any]],
+) -> list[int]:
+    """Apply equal_size as a deterministic per-component closure.
+
+    Sequential target-by-target scaling is order dependent: A=B then B=C
+    leaves A at the old B size.  Scaling every member to the smallest-id root
+    makes the result independent of the constraint input order.
+    """
+    equal_ids = {
+        geometry_id
+        for edge in edge_rows
+        if str(edge["constraint"]["kind"]) == "equal_size"
+        for geometry_id in (
+            int(edge["target_geometry_id"]),
+            int(edge["reference_geometry_id"]),
+        )
+    }
+    if not equal_ids:
+        return []
+    _validate_equal_size_mix(edge_rows, by_id, equal_ids)
+    target_ids = {
+        int(edge["target_geometry_id"])
+        for edge in edge_rows
+        if str(edge["constraint"]["kind"]) == "equal_size"
+    }
+    for root, members in _equal_size_groups(edge_rows):
+        # A reference-only geometry is never a legal write target.  Prefer a
+        # sink reference as the anchor (A->B->C anchors at C); a cycle has no
+        # sink, so its smallest id becomes the deterministic anchor.
+        sinks = [geometry_id for geometry_id in members if geometry_id not in target_ids]
+        root = min(sinks) if sinks else min(members)
+        root_width, root_height = _size(by_id[root])
+        if root_width <= 0 or root_height <= 0:
+            raise ValueError("equal-size root geometry is degenerate")
+        for geometry_id in members:
+            if geometry_id == root or geometry_id not in target_ids:
+                continue
+            width, height = _size(by_id[geometry_id])
+            if width <= 0 or height <= 0:
+                raise ValueError("equal-size target is degenerate")
+            _scale(
+                by_id[geometry_id],
+                root_width / width,
+                root_height / height,
+            )
+    return sorted(equal_ids)
+
+
 def _planegcs_whole_component(
     geometries: list[dict[str, Any]], component: dict[str, Any], unit_scale: float,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -256,24 +380,15 @@ def _planegcs_whole_component(
     edge_rows = list(component.get("edges") or [])
     native_edges: list[dict[str, Any]] = []
     reports: dict[str, dict[str, Any]] = {}
+    equal_size_ids = _apply_equal_size_closure(by_id, edge_rows)
     for edge in edge_rows:
         constraint = edge["constraint"]
         if str(constraint["kind"]) == "equal_size":
-            target = by_id[int(edge["target_geometry_id"])]
-            reference = by_id[int(edge["reference_geometry_id"])]
-            target_width, target_height = _size(target)
-            reference_width, reference_height = _size(reference)
-            if target_width <= 0 or target_height <= 0:
-                raise ValueError("equal-size target is degenerate")
-            _scale(
-                target,
-                reference_width / target_width,
-                reference_height / target_height,
-            )
             reports[str(edge["constraint_id"])] = {
                 "constraint_id": edge["constraint_id"],
                 "status": "builtin_fallback",
                 "reason": "native backends do not expose a generic bounding-box equal-size primitive",
+                "closure_geometry_ids": equal_size_ids,
             }
             continue
         native_edges.append(edge)
@@ -311,8 +426,24 @@ def _planegcs_whole_component(
 
     sketch = Sketch()
     entities: dict[int, _SketchEntity] = {}
+    has_center_distance = any(
+        str(edge["constraint"]["kind"]) == "center_distance"
+        for edge in native_edges
+    )
+    seed_epsilon = 1e-4
     for geometry_id in component.get("geometry_ids") or []:
         geometry_id = int(geometry_id)
+        center_seed = None
+        if geometry_id in center_free and has_center_distance:
+            # A deterministic, sub-tolerance seed displacement avoids the
+            # singular Jacobian of exactly collinear distance graphs.  It is
+            # not a constraint and never changes residual acceptance.
+            angle = (geometry_id * 2.399963229728653) % (2.0 * math.pi)
+            cx, cy = _center(by_id[geometry_id])
+            center_seed = (
+                cx + seed_epsilon * math.cos(angle),
+                cy + seed_epsilon * math.sin(angle),
+            )
         entities[geometry_id] = _add_entity(
             sketch,
             by_id[geometry_id],
@@ -321,6 +452,7 @@ def _planegcs_whole_component(
             direction_free=geometry_id in direction_free,
             radius_required=geometry_id in radius_required,
             radius_free=geometry_id in radius_free,
+            center_seed=center_seed,
         )
 
     for edge in native_edges:
@@ -332,16 +464,15 @@ def _planegcs_whole_component(
             sketch.coincident(target.center_id, reference.center_id)
         elif kind == "center_distance":
             distance = float(constraint.get("distance", 0.0)) * float(unit_scale)
-            tx, ty = target.old_center
-            rx, ry = reference.old_center
-            angle = math.atan2(ty - ry, tx - rx) if math.hypot(tx - rx, ty - ry) > 1e-12 else 0.0
+            # Distance is the user contract.  The initial centre bearing is a
+            # deterministic seed used by the solver, not an extra hard
+            # constraint: a hard p2p_angle would remove a real rotational
+            # degree of freedom and turn legal non-collinear solutions into
+            # conflicts.  Residual acceptance below still checks every
+            # declared distance independently.
             sketch.p2p_distance(
                 reference.center_id, target.center_id, sketch.add_fixed_param(distance),
             )
-            # The CAD constraint preserves the current centre-to-centre bearing;
-            # without this the solver is free to rotate an underconstrained
-            # distance around the reference.
-            sketch.set_p2p_angle(reference.center_id, target.center_id, angle)
         elif kind in {"parallel", "perpendicular"}:
             if target.line_id is None or reference.line_id is None:
                 raise ValueError("parallel/perpendicular requires a direction-bearing entity")

@@ -1,0 +1,3362 @@
+{
+  "backend": "planegcs",
+  "backend_root": "C:\\Users\\29924\\Codes\\worktrees\\cad-b4-constraint-graph\\backend",
+  "cases": {
+    "center_distance_circles": {
+      "baseline_geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 10000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "apart",
+            "kind": "center_distance",
+            "metric": "distance_delta_mm",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "apart",
+              "degrees_of_freedom": 1,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 3000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    },
+    "center_distance_ellipse": {
+      "baseline_geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "end_angle": 360.0,
+          "id": 1,
+          "layer_id": 1,
+          "major_axis": {
+            "x": 4000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "ratio": 0.5,
+          "start_angle": 0.0,
+          "type": "ellipse"
+        },
+        {
+          "center": {
+            "x": 10000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "apart",
+            "kind": "center_distance",
+            "metric": "distance_delta_mm",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "apart",
+              "degrees_of_freedom": 1,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "end_angle": 360.0,
+          "id": 1,
+          "layer_id": 1,
+          "major_axis": {
+            "x": 4000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "ratio": 0.5,
+          "start_angle": 0.0,
+          "type": "ellipse"
+        },
+        {
+          "center": {
+            "x": 3000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    },
+    "center_distance_exact_line": {
+      "baseline_geometries": [
+        {
+          "closed": false,
+          "exact_composite": {
+            "assembly_id": null,
+            "authority": "exact_subgeometry",
+            "closed": false,
+            "connection_tolerance_mm": 0.001,
+            "geometry_id": "composite:path",
+            "junctions": [],
+            "logical_object_id": "PATH",
+            "output_ref": "PATH",
+            "preview": {
+              "authoritative": false,
+              "derived_from": "exact_segments",
+              "representation": "polyline",
+              "samples_per_curve": 32,
+              "vertex_count": 2
+            },
+            "schema": "cad.exact-composite.v1",
+            "segment_count": 1,
+            "segments": [
+              {
+                "end": {
+                  "x": 1000.0,
+                  "y": 0.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 0,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "path",
+                "start": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "z": 0.0
+                }
+              }
+            ],
+            "source_step_id": "path",
+            "tangent_tolerance_deg": 1.0,
+            "units": "mm"
+          },
+          "geometry_id": "composite:path",
+          "id": 1,
+          "layer_id": 1,
+          "precision": "exact_subgeometry",
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 1000.0,
+              "y": 0.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "end": {
+            "x": 6000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 5000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "apart",
+            "kind": "center_distance",
+            "metric": "distance_delta_mm",
+            "reference_ref": "REF",
+            "residual": 0.0,
+            "target_ref": "PATH",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "apart",
+              "degrees_of_freedom": 1,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "closed": false,
+          "exact_composite": {
+            "assembly_id": null,
+            "authority": "exact_subgeometry",
+            "closed": false,
+            "connection_tolerance_mm": 0.001,
+            "geometry_id": "composite:path",
+            "junctions": [],
+            "logical_object_id": "PATH",
+            "output_ref": "PATH",
+            "preview": {
+              "authoritative": false,
+              "derived_from": "exact_segments",
+              "representation": "polyline",
+              "samples_per_curve": 32,
+              "vertex_count": 2
+            },
+            "schema": "cad.exact-composite.v1",
+            "segment_count": 1,
+            "segments": [
+              {
+                "end": {
+                  "x": 5990.0,
+                  "y": 0.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 0,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "path",
+                "start": {
+                  "x": 4990.0,
+                  "y": 0.0,
+                  "z": 0.0
+                }
+              }
+            ],
+            "source_step_id": "path",
+            "tangent_tolerance_deg": 1.0,
+            "units": "mm"
+          },
+          "geometry_id": "composite:path",
+          "id": 1,
+          "layer_id": 1,
+          "precision": "exact_subgeometry",
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 4990.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 5990.0,
+              "y": 0.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "end": {
+            "x": 6000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 5000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "PATH": [
+          1
+        ],
+        "REF": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        1
+      ]
+    },
+    "center_distance_fixed_reference": {
+      "baseline_geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 10000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 100000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 3,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "apart",
+            "kind": "center_distance",
+            "metric": "distance_delta_mm",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "apart",
+              "degrees_of_freedom": 1,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 3000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 100000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 3,
+          "layer_id": 1,
+          "radius": 1000.0,
+          "type": "circle"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ],
+        "C": [
+          3
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    },
+    "concentric_circles": {
+      "baseline_geometries": [
+        {
+          "center": {
+            "x": 4000.0,
+            "y": 6000.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "radius": 2000.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": -1000.0,
+            "y": 3000.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 500.0,
+          "type": "circle"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "same-center",
+            "kind": "concentric",
+            "metric": "distance_mm",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "same-center",
+              "degrees_of_freedom": 0,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "center": {
+            "x": 4000.0,
+            "y": 6000.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "radius": 2000.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 4000.0,
+            "y": 6000.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 500.0,
+          "type": "circle"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    },
+    "equal_radius_arcs": {
+      "baseline_geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "clockwise": false,
+          "end_angle": 90.0,
+          "id": 1,
+          "layer_id": 1,
+          "radius": 2000.0,
+          "start_angle": 0.0,
+          "type": "arc"
+        },
+        {
+          "center": {
+            "x": 10000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "clockwise": false,
+          "end_angle": 90.0,
+          "id": 2,
+          "layer_id": 1,
+          "radius": 5000.0,
+          "start_angle": 0.0,
+          "type": "arc"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "same-radius",
+            "kind": "equal_radius",
+            "metric": "radius_delta_mm",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "same-radius",
+              "degrees_of_freedom": 0,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "clockwise": false,
+          "end_angle": 90.0,
+          "id": 1,
+          "layer_id": 1,
+          "radius": 2000.0,
+          "start_angle": 0.0,
+          "type": "arc"
+        },
+        {
+          "center": {
+            "x": 10000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "clockwise": false,
+          "end_angle": 90.0,
+          "id": 2,
+          "layer_id": 1,
+          "radius": 2000.0,
+          "start_angle": 0.0,
+          "type": "arc"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    },
+    "equal_radius_circles": {
+      "baseline_geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "radius": 2000.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 10000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 5000.0,
+          "type": "circle"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "same-radius",
+            "kind": "equal_radius",
+            "metric": "radius_delta_mm",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "same-radius",
+              "degrees_of_freedom": 0,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "radius": 2000.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 10000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 2000.0,
+          "type": "circle"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    },
+    "equal_size_exact_line_shape": {
+      "baseline_geometries": [
+        {
+          "closed": false,
+          "exact_composite": {
+            "assembly_id": null,
+            "authority": "exact_subgeometry",
+            "closed": false,
+            "connection_tolerance_mm": 0.001,
+            "geometry_id": "composite:path",
+            "junctions": [
+              {
+                "c1": false,
+                "closing_joint": false,
+                "g0": true,
+                "g1": false,
+                "gap_mm": 0.0,
+                "joint_index": 0,
+                "left_member_index": 0,
+                "position_mm": [
+                  1000.0,
+                  0.0
+                ],
+                "right_member_index": 1,
+                "tangent_angle_deg": 135.0
+              }
+            ],
+            "logical_object_id": "PATH",
+            "output_ref": "PATH",
+            "preview": {
+              "authoritative": false,
+              "derived_from": "exact_segments",
+              "representation": "polyline",
+              "samples_per_curve": 32,
+              "vertex_count": 3
+            },
+            "schema": "cad.exact-composite.v1",
+            "segment_count": 2,
+            "segments": [
+              {
+                "end": {
+                  "x": 1000.0,
+                  "y": 0.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 0,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "path",
+                "start": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "z": 0.0
+                }
+              },
+              {
+                "end": {
+                  "x": 0.0,
+                  "y": 1000.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 1,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "path",
+                "start": {
+                  "x": 1000.0,
+                  "y": 0.0,
+                  "z": 0.0
+                }
+              }
+            ],
+            "source_step_id": "path",
+            "tangent_tolerance_deg": 1.0,
+            "units": "mm"
+          },
+          "geometry_id": "composite:path",
+          "id": 1,
+          "layer_id": 1,
+          "precision": "exact_subgeometry",
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 1000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 0.0,
+              "y": 1000.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "closed": true,
+          "id": 2,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 5000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 7000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 7000.0,
+              "y": 1000.0,
+              "z": 0.0
+            },
+            {
+              "x": 5000.0,
+              "y": 1000.0,
+              "z": 0.0
+            }
+          ]
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [
+          "same-size"
+        ],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "same-size",
+            "kind": "equal_size",
+            "metric": "bounds_delta_mm",
+            "reference_ref": "REF",
+            "residual": 0.0,
+            "target_ref": "PATH",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "constraint_id": "same-size",
+              "reason": "native backends do not expose a generic bounding-box equal-size primitive",
+              "status": "builtin_fallback"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "closed": false,
+          "exact_composite": {
+            "assembly_id": null,
+            "authority": "exact_subgeometry",
+            "closed": false,
+            "connection_tolerance_mm": 0.001,
+            "geometry_id": "composite:path",
+            "junctions": [
+              {
+                "c1": false,
+                "closing_joint": false,
+                "g0": true,
+                "g1": false,
+                "gap_mm": 0.0,
+                "joint_index": 0,
+                "left_member_index": 0,
+                "position_mm": [
+                  1500.0,
+                  0.0
+                ],
+                "right_member_index": 1,
+                "tangent_angle_deg": 153.434948823
+              }
+            ],
+            "logical_object_id": "PATH",
+            "output_ref": "PATH",
+            "preview": {
+              "authoritative": false,
+              "derived_from": "exact_segments",
+              "representation": "polyline",
+              "samples_per_curve": 32,
+              "vertex_count": 3
+            },
+            "schema": "cad.exact-composite.v1",
+            "segment_count": 2,
+            "segments": [
+              {
+                "end": {
+                  "x": 1500.0,
+                  "y": 0.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 0,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "path",
+                "start": {
+                  "x": -500.0,
+                  "y": 0.0,
+                  "z": 0.0
+                }
+              },
+              {
+                "end": {
+                  "x": -500.0,
+                  "y": 1000.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 1,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "path",
+                "start": {
+                  "x": 1500.0,
+                  "y": 0.0,
+                  "z": 0.0
+                }
+              }
+            ],
+            "source_step_id": "path",
+            "tangent_tolerance_deg": 1.0,
+            "units": "mm"
+          },
+          "geometry_id": "composite:path",
+          "id": 1,
+          "layer_id": 1,
+          "precision": "exact_subgeometry",
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": -500.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 1500.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": -500.0,
+              "y": 1000.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "closed": true,
+          "id": 2,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 5000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 7000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 7000.0,
+              "y": 1000.0,
+              "z": 0.0
+            },
+            {
+              "x": 5000.0,
+              "y": 1000.0,
+              "z": 0.0
+            }
+          ]
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "PATH": [
+          1
+        ],
+        "REF": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        1
+      ]
+    },
+    "equal_size_rectangles": {
+      "baseline_geometries": [
+        {
+          "closed": true,
+          "id": 1,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 4000.0,
+              "z": 0.0
+            },
+            {
+              "x": 0.0,
+              "y": 4000.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "closed": true,
+          "id": 2,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 20000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 22000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 22000.0,
+              "y": 1000.0,
+              "z": 0.0
+            },
+            {
+              "x": 20000.0,
+              "y": 1000.0,
+              "z": 0.0
+            }
+          ]
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [
+          "same-size"
+        ],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "same-size",
+            "kind": "equal_size",
+            "metric": "bounds_delta_mm",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "constraint_id": "same-size",
+              "reason": "native backends do not expose a generic bounding-box equal-size primitive",
+              "status": "builtin_fallback"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "closed": true,
+          "id": 1,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 4000.0,
+              "z": 0.0
+            },
+            {
+              "x": 0.0,
+              "y": 4000.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "closed": true,
+          "id": 2,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 17000.0,
+              "y": -1500.0,
+              "z": 0.0
+            },
+            {
+              "x": 25000.0,
+              "y": -1500.0,
+              "z": 0.0
+            },
+            {
+              "x": 25000.0,
+              "y": 2500.0,
+              "z": 0.0
+            },
+            {
+              "x": 17000.0,
+              "y": 2500.0,
+              "z": 0.0
+            }
+          ]
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    },
+    "equal_size_rectangles_reordered": {
+      "baseline_geometries": [
+        {
+          "closed": true,
+          "id": 1,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 4000.0,
+              "z": 0.0
+            },
+            {
+              "x": 0.0,
+              "y": 4000.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "closed": true,
+          "id": 2,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 20000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 22000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 22000.0,
+              "y": 1000.0,
+              "z": 0.0
+            },
+            {
+              "x": 20000.0,
+              "y": 1000.0,
+              "z": 0.0
+            }
+          ]
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [
+          "same-size"
+        ],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "same-size",
+            "kind": "equal_size",
+            "metric": "bounds_delta_mm",
+            "reference_ref": "B",
+            "residual": 0.0,
+            "target_ref": "A",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "constraint_id": "same-size",
+              "reason": "native backends do not expose a generic bounding-box equal-size primitive",
+              "status": "builtin_fallback"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "closed": true,
+          "id": 1,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 3000.0,
+              "y": 1500.0,
+              "z": 0.0
+            },
+            {
+              "x": 5000.0,
+              "y": 1500.0,
+              "z": 0.0
+            },
+            {
+              "x": 5000.0,
+              "y": 2500.0,
+              "z": 0.0
+            },
+            {
+              "x": 3000.0,
+              "y": 2500.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "closed": true,
+          "id": 2,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 20000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 22000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 22000.0,
+              "y": 1000.0,
+              "z": 0.0
+            },
+            {
+              "x": 20000.0,
+              "y": 1000.0,
+              "z": 0.0
+            }
+          ]
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        1
+      ]
+    },
+    "equal_size_then_center_distance": {
+      "baseline_geometries": [
+        {
+          "closed": true,
+          "id": 1,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 4000.0,
+              "z": 0.0
+            },
+            {
+              "x": 0.0,
+              "y": 4000.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "closed": true,
+          "id": 2,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 20000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 22000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 22000.0,
+              "y": 1000.0,
+              "z": 0.0
+            },
+            {
+              "x": 20000.0,
+              "y": 1000.0,
+              "z": 0.0
+            }
+          ]
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [
+          "same-size"
+        ],
+        "constraint_count": 2,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "same-size",
+            "kind": "equal_size",
+            "metric": "bounds_delta_mm",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 1.0,
+            "verified": true
+          },
+          {
+            "constraint_id": "apart",
+            "kind": "center_distance",
+            "metric": "distance_delta_mm",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "constraint_id": "same-size",
+              "reason": "native backends do not expose a generic bounding-box equal-size primitive",
+              "status": "builtin_fallback"
+            },
+            {
+              "conflicting": [],
+              "constraint_id": "apart",
+              "degrees_of_freedom": 1,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "closed": true,
+          "id": 1,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 4000.0,
+              "z": 0.0
+            },
+            {
+              "x": 0.0,
+              "y": 4000.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "closed": true,
+          "id": 2,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 9914.075242906136,
+              "y": -1308.094827600683,
+              "z": 0.0
+            },
+            {
+              "x": 17914.075242906136,
+              "y": -1308.094827600683,
+              "z": 0.0
+            },
+            {
+              "x": 17914.075242906136,
+              "y": 2691.905172399317,
+              "z": 0.0
+            },
+            {
+              "x": 9914.075242906136,
+              "y": 2691.905172399317,
+              "z": 0.0
+            }
+          ]
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    },
+    "exact_arc_center_distance": {
+      "baseline_geometries": [
+        {
+          "closed": true,
+          "exact_composite": {
+            "assembly_id": null,
+            "authority": "exact_subgeometry",
+            "closed": true,
+            "connection_tolerance_mm": 0.001,
+            "geometry_id": "composite:path",
+            "junctions": [
+              {
+                "c1": false,
+                "closing_joint": false,
+                "g0": true,
+                "g1": false,
+                "gap_mm": 6.123233995736766e-14,
+                "joint_index": 0,
+                "left_member_index": 0,
+                "position_mm": [
+                  6.123233995736766e-14,
+                  1000.0
+                ],
+                "right_member_index": 1,
+                "tangent_angle_deg": 135.0
+              },
+              {
+                "c1": false,
+                "closing_joint": true,
+                "g0": true,
+                "g1": false,
+                "gap_mm": 0.0,
+                "joint_index": 1,
+                "left_member_index": 1,
+                "position_mm": [
+                  1000.0,
+                  0.0
+                ],
+                "right_member_index": 0,
+                "tangent_angle_deg": 135.0
+              }
+            ],
+            "logical_object_id": "PATH",
+            "output_ref": "PATH",
+            "preview": {
+              "authoritative": false,
+              "derived_from": "exact_segments",
+              "representation": "polyline",
+              "samples_per_curve": 32,
+              "vertex_count": 33
+            },
+            "schema": "cad.exact-composite.v1",
+            "segment_count": 2,
+            "segments": [
+              {
+                "center": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "z": 0.0
+                },
+                "clockwise": false,
+                "end_angle": 90.0,
+                "full_circle": false,
+                "kind": "arc",
+                "member_index": 0,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "radius": 1000.0,
+                "source_step_id": "path",
+                "start_angle": 0.0,
+                "sweep_deg": 90.0
+              },
+              {
+                "end": {
+                  "x": 1000.0,
+                  "y": 0.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 1,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "path",
+                "start": {
+                  "x": 0.0,
+                  "y": 1000.0,
+                  "z": 0.0
+                }
+              }
+            ],
+            "source_step_id": "path",
+            "tangent_tolerance_deg": 1.0,
+            "units": "mm"
+          },
+          "geometry_id": "composite:path",
+          "id": 1,
+          "layer_id": 1,
+          "precision": "exact_subgeometry",
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 1000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 998.7954562051724,
+              "y": 49.06767432741802,
+              "z": 0.0
+            },
+            {
+              "x": 995.1847266721969,
+              "y": 98.0171403295606,
+              "z": 0.0
+            },
+            {
+              "x": 989.176509964781,
+              "y": 146.73047445536176,
+              "z": 0.0
+            },
+            {
+              "x": 980.7852804032304,
+              "y": 195.09032201612825,
+              "z": 0.0
+            },
+            {
+              "x": 970.031253194544,
+              "y": 242.98017990326386,
+              "z": 0.0
+            },
+            {
+              "x": 956.9403357322088,
+              "y": 290.28467725446234,
+              "z": 0.0
+            },
+            {
+              "x": 941.5440651830208,
+              "y": 336.88985339222006,
+              "z": 0.0
+            },
+            {
+              "x": 923.8795325112867,
+              "y": 382.6834323650898,
+              "z": 0.0
+            },
+            {
+              "x": 903.9892931234433,
+              "y": 427.5550934302821,
+              "z": 0.0
+            },
+            {
+              "x": 881.9212643483551,
+              "y": 471.39673682599766,
+              "z": 0.0
+            },
+            {
+              "x": 857.728610000272,
+              "y": 514.1027441932217,
+              "z": 0.0
+            },
+            {
+              "x": 831.4696123025452,
+              "y": 555.5702330196021,
+              "z": 0.0
+            },
+            {
+              "x": 803.2075314806449,
+              "y": 595.6993044924334,
+              "z": 0.0
+            },
+            {
+              "x": 773.0104533627369,
+              "y": 634.3932841636455,
+              "z": 0.0
+            },
+            {
+              "x": 740.9511253549591,
+              "y": 671.5589548470184,
+              "z": 0.0
+            },
+            {
+              "x": 707.1067811865476,
+              "y": 707.1067811865476,
+              "z": 0.0
+            },
+            {
+              "x": 671.5589548470183,
+              "y": 740.9511253549591,
+              "z": 0.0
+            },
+            {
+              "x": 634.3932841636455,
+              "y": 773.0104533627368,
+              "z": 0.0
+            },
+            {
+              "x": 595.6993044924334,
+              "y": 803.2075314806449,
+              "z": 0.0
+            },
+            {
+              "x": 555.5702330196023,
+              "y": 831.4696123025452,
+              "z": 0.0
+            },
+            {
+              "x": 514.1027441932216,
+              "y": 857.7286100002722,
+              "z": 0.0
+            },
+            {
+              "x": 471.3967368259976,
+              "y": 881.9212643483551,
+              "z": 0.0
+            },
+            {
+              "x": 427.55509343028217,
+              "y": 903.9892931234433,
+              "z": 0.0
+            },
+            {
+              "x": 382.68343236508986,
+              "y": 923.8795325112867,
+              "z": 0.0
+            },
+            {
+              "x": 336.88985339222006,
+              "y": 941.5440651830208,
+              "z": 0.0
+            },
+            {
+              "x": 290.28467725446234,
+              "y": 956.940335732209,
+              "z": 0.0
+            },
+            {
+              "x": 242.98017990326397,
+              "y": 970.031253194544,
+              "z": 0.0
+            },
+            {
+              "x": 195.09032201612834,
+              "y": 980.7852804032304,
+              "z": 0.0
+            },
+            {
+              "x": 146.73047445536176,
+              "y": 989.176509964781,
+              "z": 0.0
+            },
+            {
+              "x": 98.01714032956055,
+              "y": 995.1847266721969,
+              "z": 0.0
+            },
+            {
+              "x": 49.067674327418125,
+              "y": 998.7954562051724,
+              "z": 0.0
+            },
+            {
+              "x": 6.123233995736766e-14,
+              "y": 1000.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "end": {
+            "x": 6000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 5000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "apart",
+            "kind": "center_distance",
+            "metric": "distance_delta_mm",
+            "reference_ref": "REF",
+            "residual": 0.0,
+            "target_ref": "PATH",
+            "tolerance": 1.0,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "apart",
+              "degrees_of_freedom": 1,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "closed": true,
+          "exact_composite": {
+            "assembly_id": null,
+            "authority": "exact_subgeometry",
+            "closed": true,
+            "connection_tolerance_mm": 0.001,
+            "geometry_id": "composite:path",
+            "junctions": [
+              {
+                "c1": false,
+                "closing_joint": false,
+                "g0": true,
+                "g1": false,
+                "gap_mm": 0.0,
+                "joint_index": 0,
+                "left_member_index": 0,
+                "position_mm": [
+                  5006.861062267619,
+                  507.2750137154412
+                ],
+                "right_member_index": 1,
+                "tangent_angle_deg": 135.0
+              },
+              {
+                "c1": false,
+                "closing_joint": true,
+                "g0": true,
+                "g1": false,
+                "gap_mm": 0.0,
+                "joint_index": 1,
+                "left_member_index": 1,
+                "position_mm": [
+                  6006.861062267619,
+                  -492.7249862845588
+                ],
+                "right_member_index": 0,
+                "tangent_angle_deg": 135.0
+              }
+            ],
+            "logical_object_id": "PATH",
+            "output_ref": "PATH",
+            "preview": {
+              "authoritative": false,
+              "derived_from": "exact_segments",
+              "representation": "polyline",
+              "samples_per_curve": 32,
+              "vertex_count": 33
+            },
+            "schema": "cad.exact-composite.v1",
+            "segment_count": 2,
+            "segments": [
+              {
+                "center": {
+                  "x": 5006.861062267619,
+                  "y": -492.7249862845588,
+                  "z": 0.0
+                },
+                "clockwise": false,
+                "end_angle": 90.0,
+                "full_circle": false,
+                "kind": "arc",
+                "member_index": 0,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "radius": 1000.0,
+                "source_step_id": "path",
+                "start_angle": 0.0,
+                "sweep_deg": 90.0
+              },
+              {
+                "end": {
+                  "x": 6006.861062267619,
+                  "y": -492.7249862845588,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 1,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "path",
+                "start": {
+                  "x": 5006.861062267619,
+                  "y": 507.2750137154412,
+                  "z": 0.0
+                }
+              }
+            ],
+            "source_step_id": "path",
+            "tangent_tolerance_deg": 1.0,
+            "units": "mm"
+          },
+          "geometry_id": "composite:path",
+          "id": 1,
+          "layer_id": 1,
+          "precision": "exact_subgeometry",
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 6006.861062267619,
+              "y": -492.7249862845588,
+              "z": 0.0
+            },
+            {
+              "x": 6005.6565184727915,
+              "y": -443.6573119571408,
+              "z": 0.0
+            },
+            {
+              "x": 6002.045788939816,
+              "y": -394.70784595499816,
+              "z": 0.0
+            },
+            {
+              "x": 5996.0375722324,
+              "y": -345.994511829197,
+              "z": 0.0
+            },
+            {
+              "x": 5987.646342670849,
+              "y": -297.6346642684305,
+              "z": 0.0
+            },
+            {
+              "x": 5976.8923154621625,
+              "y": -249.74480638129492,
+              "z": 0.0
+            },
+            {
+              "x": 5963.801397999828,
+              "y": -202.44030903009644,
+              "z": 0.0
+            },
+            {
+              "x": 5948.40512745064,
+              "y": -155.83513289233872,
+              "z": 0.0
+            },
+            {
+              "x": 5930.740594778906,
+              "y": -110.04155391946898,
+              "z": 0.0
+            },
+            {
+              "x": 5910.850355391062,
+              "y": -65.16989285427667,
+              "z": 0.0
+            },
+            {
+              "x": 5888.782326615974,
+              "y": -21.328249458561118,
+              "z": 0.0
+            },
+            {
+              "x": 5864.589672267891,
+              "y": 21.377757908662943,
+              "z": 0.0
+            },
+            {
+              "x": 5838.330674570164,
+              "y": 62.84524673504336,
+              "z": 0.0
+            },
+            {
+              "x": 5810.068593748264,
+              "y": 102.9743182078746,
+              "z": 0.0
+            },
+            {
+              "x": 5779.871515630356,
+              "y": 141.6682978790867,
+              "z": 0.0
+            },
+            {
+              "x": 5747.812187622578,
+              "y": 178.83396856245963,
+              "z": 0.0
+            },
+            {
+              "x": 5713.9678434541665,
+              "y": 214.38179490198877,
+              "z": 0.0
+            },
+            {
+              "x": 5678.420017114637,
+              "y": 248.22613907040034,
+              "z": 0.0
+            },
+            {
+              "x": 5641.254346431264,
+              "y": 280.28546707817804,
+              "z": 0.0
+            },
+            {
+              "x": 5602.560366760052,
+              "y": 310.4825451960861,
+              "z": 0.0
+            },
+            {
+              "x": 5562.431295287221,
+              "y": 338.74462601798643,
+              "z": 0.0
+            },
+            {
+              "x": 5520.963806460841,
+              "y": 365.0036237157134,
+              "z": 0.0
+            },
+            {
+              "x": 5478.257799093616,
+              "y": 389.1962780637963,
+              "z": 0.0
+            },
+            {
+              "x": 5434.416155697901,
+              "y": 411.2643068388845,
+              "z": 0.0
+            },
+            {
+              "x": 5389.544494632709,
+              "y": 431.1545462267279,
+              "z": 0.0
+            },
+            {
+              "x": 5343.750915659839,
+              "y": 448.81907889846207,
+              "z": 0.0
+            },
+            {
+              "x": 5297.145739522081,
+              "y": 464.21534944765017,
+              "z": 0.0
+            },
+            {
+              "x": 5249.841242170883,
+              "y": 477.3062669099852,
+              "z": 0.0
+            },
+            {
+              "x": 5201.951384283747,
+              "y": 488.06029411867166,
+              "z": 0.0
+            },
+            {
+              "x": 5153.591536722981,
+              "y": 496.4515236802222,
+              "z": 0.0
+            },
+            {
+              "x": 5104.87820259718,
+              "y": 502.45974038763813,
+              "z": 0.0
+            },
+            {
+              "x": 5055.928736595037,
+              "y": 506.0704699206136,
+              "z": 0.0
+            },
+            {
+              "x": 5006.861062267619,
+              "y": 507.2750137154412,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "end": {
+            "x": 6000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 5000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "PATH": [
+          1
+        ],
+        "REF": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        1
+      ]
+    },
+    "mixed_units_center_distance": {
+      "baseline_geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "radius": 1.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 10.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 1.0,
+          "type": "circle"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "apart",
+            "kind": "center_distance",
+            "metric": "distance_delta_mm",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 0.001,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "apart",
+              "degrees_of_freedom": 1,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "radius": 1.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 42.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "radius": 1.0,
+          "type": "circle"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    },
+    "parallel_exact_line": {
+      "baseline_geometries": [
+        {
+          "closed": false,
+          "exact_composite": {
+            "assembly_id": null,
+            "authority": "exact_subgeometry",
+            "closed": false,
+            "connection_tolerance_mm": 0.001,
+            "geometry_id": "composite:path",
+            "junctions": [],
+            "logical_object_id": "PATH",
+            "output_ref": "PATH",
+            "preview": {
+              "authoritative": false,
+              "derived_from": "exact_segments",
+              "representation": "polyline",
+              "samples_per_curve": 32,
+              "vertex_count": 2
+            },
+            "schema": "cad.exact-composite.v1",
+            "segment_count": 1,
+            "segments": [
+              {
+                "end": {
+                  "x": 1000.0,
+                  "y": 0.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 0,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "path",
+                "start": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "z": 0.0
+                }
+              }
+            ],
+            "source_step_id": "path",
+            "tangent_tolerance_deg": 1.0,
+            "units": "mm"
+          },
+          "geometry_id": "composite:path",
+          "id": 1,
+          "layer_id": 1,
+          "precision": "exact_subgeometry",
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 1000.0,
+              "y": 0.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "end": {
+            "x": 6000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 5000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "parallel",
+            "kind": "parallel",
+            "metric": "angle_deg",
+            "reference_ref": "REF",
+            "residual": 0.0,
+            "target_ref": "PATH",
+            "tolerance": 0.01,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "parallel",
+              "degrees_of_freedom": 0,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "closed": false,
+          "exact_composite": {
+            "assembly_id": null,
+            "authority": "exact_subgeometry",
+            "closed": false,
+            "connection_tolerance_mm": 0.001,
+            "geometry_id": "composite:path",
+            "junctions": [],
+            "logical_object_id": "PATH",
+            "output_ref": "PATH",
+            "preview": {
+              "authoritative": false,
+              "derived_from": "exact_segments",
+              "representation": "polyline",
+              "samples_per_curve": 32,
+              "vertex_count": 2
+            },
+            "schema": "cad.exact-composite.v1",
+            "segment_count": 1,
+            "segments": [
+              {
+                "end": {
+                  "x": 1000.0,
+                  "y": 0.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 0,
+                "output_ref": "PATH",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "path",
+                "start": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "z": 0.0
+                }
+              }
+            ],
+            "source_step_id": "path",
+            "tangent_tolerance_deg": 1.0,
+            "units": "mm"
+          },
+          "geometry_id": "composite:path",
+          "id": 1,
+          "layer_id": 1,
+          "precision": "exact_subgeometry",
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 1000.0,
+              "y": 0.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "end": {
+            "x": 6000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 5000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "PATH": [
+          1
+        ],
+        "REF": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        1
+      ]
+    },
+    "parallel_lines": {
+      "baseline_geometries": [
+        {
+          "end": {
+            "x": 5000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "start": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        },
+        {
+          "end": {
+            "x": 11000.0,
+            "y": 1000.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 10000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "parallel",
+            "kind": "parallel",
+            "metric": "angle_deg",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 0.01,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "parallel",
+              "degrees_of_freedom": 0,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "end": {
+            "x": 5000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "start": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        },
+        {
+          "end": {
+            "x": 11207.106781186547,
+            "y": 500.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 9792.893218813453,
+            "y": 500.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    },
+    "parallel_polyline": {
+      "baseline_geometries": [
+        {
+          "closed": false,
+          "id": 1,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 5000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 0.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "end": {
+            "x": 30000.0,
+            "y": 10000.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 20000.0,
+            "y": 10000.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "parallel",
+            "kind": "parallel",
+            "metric": "angle_deg",
+            "reference_ref": "B",
+            "residual": 0.0,
+            "target_ref": "A",
+            "tolerance": 0.01,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "parallel",
+              "degrees_of_freedom": 0,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "closed": false,
+          "id": 1,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 5000.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 8000.0,
+              "y": 0.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "end": {
+            "x": 30000.0,
+            "y": 10000.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 20000.0,
+            "y": 10000.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        1
+      ]
+    },
+    "perpendicular_lines": {
+      "baseline_geometries": [
+        {
+          "end": {
+            "x": 5000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "start": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        },
+        {
+          "end": {
+            "x": 11000.0,
+            "y": 1000.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 10000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "constraint_solve": {
+        "backend": "planegcs",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 1,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "perpendicular",
+            "kind": "perpendicular",
+            "metric": "angle_deg",
+            "reference_ref": "A",
+            "residual": 0.0,
+            "target_ref": "B",
+            "tolerance": 0.01,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": true,
+            "executable": "C:\\Users\\29924\\Codes\\poc-envs\\opensource-312\\python.exe",
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": {
+          "backend": "planegcs",
+          "constraints": [
+            {
+              "conflicting": [],
+              "constraint_id": "perpendicular",
+              "degrees_of_freedom": 0,
+              "redundant": [],
+              "status": "success"
+            }
+          ],
+          "mode": "pairwise",
+          "schema": "cad.native-constraint-result.v1"
+        },
+        "requested_backend": "planegcs",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      },
+      "geometries": [
+        {
+          "end": {
+            "x": 5000.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "start": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        },
+        {
+          "end": {
+            "x": 10500.0,
+            "y": 1207.1067811865476,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 10500.0,
+            "y": -207.10678118654755,
+            "z": 0.0
+          },
+          "type": "line"
+        }
+      ],
+      "ok": true,
+      "symbol_table": {
+        "A": [
+          1
+        ],
+        "B": [
+          2
+        ]
+      },
+      "target_geometry_ids": [
+        2
+      ]
+    }
+  },
+  "python": "3.12.16 | packaged by Anaconda, Inc. | (main, Oct 26 2026, 20:13:05) [MSC v.1942 64 bit (AMD64)]",
+  "schema": "b4r.legacy-path-probe.v1"
+}

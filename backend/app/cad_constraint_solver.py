@@ -299,6 +299,7 @@ def _run_native_graph_solver(
         )
     components: list[dict[str, Any]] = []
     expected_constraint_ids: list[str] = []
+    expected_components: dict[str, set[str]] = {}
     for component in graph.components:
         edges = [{
             "constraint_id": edge.constraint_id,
@@ -307,6 +308,9 @@ def _run_native_graph_solver(
             "constraint": edge.constraint.model_dump(mode="json"),
         } for edge in component.edges]
         expected_constraint_ids.extend(edge["constraint_id"] for edge in edges)
+        expected_components[component.component_id] = {
+            edge["constraint_id"] for edge in edges
+        }
         components.append({
             **component.summary(),
             "edges": edges,
@@ -323,27 +327,113 @@ def _run_native_graph_solver(
         backend, payload, expected_geometry_count=len(geometries),
         executable=executable,
     )
+    if result.get("schema") != "cad.native-constraint-result.v1":
+        raise ConstraintSolveError(
+            "constraint_backend_invalid_response",
+            f"约束求解后端 {backend} 返回了错误的 schema",
+        )
+    if result.get("backend") != backend:
+        raise ConstraintSolveError(
+            "constraint_backend_invalid_response",
+            f"约束求解后端 {backend} 返回了错误的来源身份",
+        )
     if result.get("mode") != "constraint_graph":
         raise ConstraintSolveError(
             "constraint_backend_invalid_response",
             f"约束求解后端 {backend} 未按统一约束图模式返回",
         )
+
+    def invalid(detail: str) -> None:
+        raise ConstraintSolveError(
+            "constraint_backend_invalid_response",
+            f"约束求解后端 {backend} 响应协议不完整：{detail}",
+        )
+
+    output = result.get("geometries")
+    if not isinstance(output, list) or len(output) != len(geometries):
+        invalid("图元集合长度不匹配")
+    expected_geometry_ids = [int(item.get("id", -1)) for item in geometries]
+    returned_geometry_ids: list[int] = []
+    for expected, actual in zip(geometries, output):
+        if not isinstance(actual, dict):
+            invalid("图元记录不是字典")
+        try:
+            actual_id = int(actual.get("id"))
+        except (TypeError, ValueError):
+            invalid("图元缺少可解析的身份")
+        returned_geometry_ids.append(actual_id)
+        if actual_id != int(expected.get("id", -1)):
+            invalid(f"图元身份或顺序异常：{actual_id}")
+        for key in ("type", "source_step_id", "logical_object_id", "assembly_id"):
+            if key in expected and actual.get(key) != expected.get(key):
+                invalid(f"图元 {actual_id} 的 {key} 身份异常")
+        expected_exact = expected.get("exact_composite")
+        if isinstance(expected_exact, dict):
+            actual_exact = actual.get("exact_composite")
+            if (
+                not isinstance(actual_exact, dict)
+                or actual_exact.get("source_step_id")
+                != expected_exact.get("source_step_id")
+            ):
+                invalid(f"图元 {actual_id} 的精确复合来源身份异常")
+    if returned_geometry_ids != expected_geometry_ids:
+        invalid("图元集合缺失、重复或未知")
+
     reports = result.get("components")
     if not isinstance(reports, list) or len(reports) != len(graph.components):
-        raise ConstraintSolveError(
-            "constraint_backend_invalid_response",
-            f"约束求解后端 {backend} 未返回全部约束图连通分量",
-        )
-    returned_ids = [
-        str(item.get("constraint_id"))
-        for report in reports
-        for item in (report.get("constraints") or [])
-    ]
-    if sorted(returned_ids) != sorted(expected_constraint_ids):
-        raise ConstraintSolveError(
-            "constraint_backend_invalid_response",
-            f"约束求解后端 {backend} 未逐条返回统一约束图的全部约束",
-        )
+        invalid("未返回全部约束图连通分量")
+    seen_components: set[str] = set()
+    returned_constraint_ids: list[str] = []
+    for report in reports:
+        if not isinstance(report, dict):
+            invalid("分量记录不是字典")
+        component_id = report.get("component_id")
+        if not isinstance(component_id, str) or component_id not in expected_components:
+            invalid(f"未知或缺失的分量 ID：{component_id!r}")
+        if component_id in seen_components:
+            invalid(f"重复的分量 ID：{component_id}")
+        seen_components.add(component_id)
+        constraints = report.get("constraints")
+        if not isinstance(constraints, list):
+            invalid(f"分量 {component_id} 的约束记录不是列表")
+        for item in constraints:
+            if not isinstance(item, dict):
+                invalid(f"分量 {component_id} 的约束记录不是字典")
+            constraint_id = item.get("constraint_id")
+            if not isinstance(constraint_id, str):
+                invalid(f"分量 {component_id} 的约束缺少 ID")
+            if constraint_id not in expected_components[component_id]:
+                invalid(
+                    f"约束 {constraint_id} 归属到错误分量 {component_id}"
+                )
+            if constraint_id in returned_constraint_ids:
+                invalid(f"重复的约束 ID：{constraint_id}")
+            returned_constraint_ids.append(constraint_id)
+    if seen_components != set(expected_components):
+        invalid("分量集合缺失或未知")
+    if (
+        len(returned_constraint_ids) != len(expected_constraint_ids)
+        or sorted(returned_constraint_ids) != sorted(expected_constraint_ids)
+    ):
+        invalid("约束集合缺失、重复或未知")
+
+    flat_reports = result.get("constraints")
+    if not isinstance(flat_reports, list):
+        invalid("顶层约束记录不是列表")
+    flat_ids: list[str] = []
+    for item in flat_reports:
+        if not isinstance(item, dict):
+            invalid("顶层约束记录不是字典")
+        constraint_id = item.get("constraint_id")
+        if not isinstance(constraint_id, str):
+            invalid("顶层约束缺少 ID")
+        flat_ids.append(constraint_id)
+    if (
+        len(flat_ids) != len(expected_constraint_ids)
+        or len(flat_ids) != len(set(flat_ids))
+        or sorted(flat_ids) != sorted(expected_constraint_ids)
+    ):
+        invalid("顶层约束集合缺失、重复或未知")
     return result
 
 
@@ -409,6 +499,11 @@ def _invoke_native_worker(
             "constraint_backend_invalid_response",
             f"约束求解后端 {backend} 返回了无效结果：{detail or '非 JSON 输出'}",
         ) from exc
+    if not isinstance(result, dict):
+        raise ConstraintSolveError(
+            "constraint_backend_invalid_response",
+            f"约束求解后端 {backend} 返回的结果不是 JSON 对象",
+        )
     if completed.returncode != 0 or result.get("schema") != "cad.native-constraint-result.v1":
         message = str(result.get("message") or completed.stderr.strip() or "原生求解失败")
         raise ConstraintSolveError(

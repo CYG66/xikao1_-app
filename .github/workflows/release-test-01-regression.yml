@@ -309,13 +309,17 @@ jobs:
       - name: Install runtime, test and verified native dependencies
         run: |
           pip install -r requirements.txt -r requirements-dev.txt
-          pip install planegcs==0.9.6
+          pip install -r requirements-native-cad.txt
           python - <<'PY'
           import importlib.metadata
           import planegcs
-          version = importlib.metadata.version("planegcs")
-          assert version == "0.9.6", version
-          print(f"planegcs {version} imported from {planegcs.__file__}")
+          import slvs
+          planegcs_version = importlib.metadata.version("planegcs")
+          slvs_version = importlib.metadata.version("slvs")
+          assert planegcs_version == "0.9.6", planegcs_version
+          assert slvs_version == "3.2", slvs_version
+          print(f"planegcs {planegcs_version} imported from {planegcs.__file__}")
+          print(f"slvs {slvs_version} imported from {slvs.__file__}")
           PY
 
       - name: Export isolated state paths and native interpreter
@@ -351,7 +355,9 @@ jobs:
           from app.cad_constraint_solver import available_constraint_backends
           capabilities = available_constraint_backends()
           assert capabilities["planegcs"]["available"] is True, capabilities
+          assert capabilities["solvespace"]["available"] is True, capabilities
           print("planegcs backend available:", capabilities["planegcs"])
+          print("solvespace backend available:", capabilities["solvespace"])
           PY
 
       - name: Run native B4 and B4-R constraint graph tests

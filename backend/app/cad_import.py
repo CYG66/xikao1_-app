@@ -721,6 +721,78 @@ def export_dxf(payload: dict[str, Any]) -> tuple[bytes, list[str]]:
                             center, radius, spec.start_deg, spec.end_deg,
                             dxfattribs={"layer": layer})
             elif kind in {"polyline", "lwpolyline"}:
+                exact = geometry.get("exact_composite")
+                if isinstance(exact, dict) and exact.get("segments"):
+                    # Exact sub-geometry is the exported authority; the
+                    # sampled vertices are preview-only and must not be written
+                    # as a second copy of the same curve.
+                    from .exact_composite import validate_exact_composite
+                    validate_exact_composite(exact)
+                    before_members = len(modelspace)
+                    for member in exact["segments"]:
+                        member_kind = str(member.get("kind") or "")
+                        if member_kind == "line":
+                            entity = modelspace.add_line(
+                                point(member.get("start")), point(member.get("end")),
+                                dxfattribs={"layer": layer},
+                            )
+                        elif member_kind == "arc":
+                            center = point(member.get("center"))
+                            radius = float(member["radius"])
+                            spec_sweep = float(member.get("sweep_deg") or 0.0)
+                            if abs(spec_sweep) < 1e-9:
+                                raise ValueError("arc_zero_sweep: exact arc has no length")
+                            if abs(spec_sweep) >= 360.0 - 1e-7:
+                                entity = modelspace.add_circle(
+                                    center, radius, dxfattribs={"layer": layer})
+                                warnings.append(
+                                    f"复合图元 {exact.get('geometry_id', '?')} 的整周成员"
+                                    "按 DXF CIRCLE 导出，起止角不保留"
+                                )
+                            elif bool(member.get("clockwise")):
+                                start_point = (
+                                    center[0] + radius * cos(radians(float(member["start_angle"]))),
+                                    center[1] + radius * sin(radians(float(member["start_angle"]))),
+                                )
+                                end_point = (
+                                    center[0] + radius * cos(radians(float(member["end_angle"]))),
+                                    center[1] + radius * sin(radians(float(member["end_angle"]))),
+                                )
+                                bulge = tan(radians(spec_sweep) / 4.0)
+                                entity = modelspace.add_lwpolyline(
+                                    [(start_point[0], start_point[1], bulge),
+                                     (end_point[0], end_point[1], 0.0)],
+                                    format="xyb", dxfattribs={"layer": layer},
+                                )
+                            else:
+                                entity = modelspace.add_arc(
+                                    center, radius, float(member["start_angle"]),
+                                    float(member["end_angle"]), dxfattribs={"layer": layer},
+                                )
+                        elif member_kind in {"bezier", "spline"}:
+                            points = [
+                                point(value) for value in member.get("control_points", [])
+                            ]
+                            if len(points) < 2:
+                                raise ValueError("精确样条成员控制点少于 2 个")
+                            degree = int(member.get("degree", len(points) - 1))
+                            knots = member.get("knots")
+                            if member_kind == "bezier" and not knots:
+                                knots = [0.0] * (len(points)) + [1.0] * (len(points))
+                            entity = modelspace.add_open_spline(
+                                control_points=points, degree=degree,
+                                knots=knots or None, dxfattribs={"layer": layer},
+                            )
+                        else:
+                            raise ValueError(f"未知精确成员类型 {member_kind or 'unknown'}")
+                        entity.dxf.layer = layer
+                    written_members = len(modelspace) - before_members
+                    if written_members != len(exact["segments"]):
+                        raise ValueError(
+                            f"精确复合成员导出数量不一致：期望 {len(exact['segments'])}，"
+                            f"实际 {written_members}"
+                        )
+                    continue
                 vertices = [point(value) for value in geometry.get("vertices", [])]
                 if len(vertices) < 2:
                     raise ValueError("折线顶点少于 2 个")

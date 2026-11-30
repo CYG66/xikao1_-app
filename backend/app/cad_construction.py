@@ -34,6 +34,23 @@ from .logical_topology import validate_logical_object_graph
 from .tooling import CadGeometry
 from .cad_parametric import ParametricError, expression, sample_curve
 from .cad_topology_safety import analyze_composite_segments
+from .cad_curve_evaluation import (
+    CurveEvaluationError,
+    bezier_point as _certified_bezier_point,
+    bspline_point as _certified_bspline_point,
+)
+from .exact_composite import (
+    build_exact_composite,
+    clone_exact_identity,
+    exact_bounds,
+    exact_centroid,
+    exact_points,
+    measure_exact_composite,
+    refresh_exact_geometry,
+    rotate_exact,
+    scale_exact,
+    translate_exact,
+)
 
 
 MAX_CONSTRUCTION_STEPS = 100
@@ -462,8 +479,22 @@ def _expand_rotational_path(step: AddRotationalPathStep) -> AddCompositePathStep
     expanded = AddCompositePathStep.model_validate(payload)
     if step.fit_width is not None:
         sampled = _sample_composite_path(expanded)
-        xs, ys = [p.x for p in sampled], [p.y for p in sampled]
-        width, height = max(xs)-min(xs), max(ys)-min(ys)
+        # Fit against the actual exact-member extents, not the sampled preview:
+        # a Bezier's extrema usually fall between samples, so fitting the preview
+        # leaves the real geometry slightly outside the requested box.
+        probe = build_exact_composite(
+            expanded,
+            scale=1.0,
+            geometry_id="probe:rotational-fit",
+            logical_object_id="probe:rotational-fit",
+            assembly_id=None,
+            preview_vertices=[{"x": value.x, "y": value.y, "z": 0.0} for value in sampled],
+            connection_tolerance=expanded.connection_tolerance,
+            tangent_tolerance_deg=expanded.tangent_tolerance_deg,
+            preview_samples_per_curve=_effective_composite_samples(expanded),
+        )
+        measured = exact_bounds(probe)
+        width, height = measured["width_mm"], measured["height_mm"]
         if min(width, height) <= 1e-12:
             raise ConstructionPlanError("degenerate_rotational_path", "重复路径尺寸退化", step_id=step.step_id)
         for segment in payload["segments"]:
@@ -771,7 +802,9 @@ def execute_construction_plan(
                         if isinstance(step, AddTemplateStep) and key in {
                             "template_instance", "template_type", "label", "role", "path_semantic"}}
                 geometry = _GEOMETRY_ADAPTER.validate_python(
-                    {key: value for key, value in item.items() if key not in tags}).model_dump()
+                    {key: value for key, value in item.items() if key not in tags}).model_dump(
+                        exclude_none=True,
+                    )
                 if item.get("type") == "arc" and "clockwise" not in item:
                     # Legacy arcs must keep their pre-direction field shape.
                     geometry.pop("clockwise", None)
@@ -1105,16 +1138,33 @@ def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=()
             raise ConstructionPlanError("invalid_layout_target", "退化轮廓不能施加宽高约束")
         resize=item.width is not None
         preserve = item.preserve_shape
+        exact = g.get("exact_composite")
         if preserve is None:
             preserve = item.target_ref in set(shape_invariant_refs or rotational_refs)
         amplification=1.0
         if resize and preserve:
-            pivot=_outline_centroid(g["vertices"])
+            pivot=(exact_centroid(exact) if isinstance(exact, dict)
+                   else _outline_centroid(g["vertices"]))
             rotational = item.target_ref in set(rotational_refs)
             target_ratio=(item.width*scale)/(item.height*scale)
+            if isinstance(exact, dict) and rotational and item.auto_rotate:
+                raise ConstructionPlanError(
+                    "unsupported_exact_composite_transform",
+                    "精确复合曲线的自动转向适配暂不支持，未保存修改。",
+                    details={"target_ref": item.target_ref, "operation": "auto_rotate"},
+                )
             angle=(_rotation_for_aspect(g["vertices"],target_ratio,pivot)
-                   if rotational and item.auto_rotate else 0.0)
-            rotated,rw,rh=_rotated_geometry_bounds(g["vertices"],angle,pivot)
+                   if rotational and item.auto_rotate and not isinstance(exact, dict) else 0.0)
+            if isinstance(exact, dict):
+                # Rotate a copy to measure the exact member extents at the
+                # requested orientation; the original is transformed once below.
+                probe = deepcopy(exact)
+                if angle:
+                    rotate_exact(probe, math.degrees(angle), pivot)
+                measured = exact_bounds(probe)
+                rw, rh = measured["width_mm"], measured["height_mm"]
+            else:
+                rotated,rw,rh=_rotated_geometry_bounds(g["vertices"],angle,pivot)
             uniform=min(item.width*scale/rw,item.height*scale/rh)
             requested=[item.width*scale,item.height*scale]
             residual=[abs(requested[0]-rw*uniform),abs(requested[1]-rh*uniform)]
@@ -1135,9 +1185,15 @@ def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=()
                             if rotational and not item.auto_rotate else "aspect_fit"),
                     })
             amplification=uniform
-            for p,(x,y) in zip(g["vertices"],rotated):
-                p["x"]=pivot[0]+(x-pivot[0])*uniform
-                p["y"]=pivot[1]+(y-pivot[1])*uniform
+            if isinstance(exact, dict):
+                if angle:
+                    rotate_exact(exact, math.degrees(angle), pivot)
+                scale_exact(exact, uniform, uniform, pivot)
+                refresh_exact_geometry(g)
+            else:
+                for p,(x,y) in zip(g["vertices"],rotated):
+                    p["x"]=pivot[0]+(x-pivot[0])*uniform
+                    p["y"]=pivot[1]+(y-pivot[1])*uniform
             diagnostics.append({
                 "target_ref": item.target_ref,
                 "policy": "preserve_shape",
@@ -1164,6 +1220,12 @@ def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=()
                                 abs(item.height*scale-rh*uniform)],
             })
         elif resize:
+            if isinstance(exact, dict):
+                raise ConstructionPlanError(
+                    "unsupported_exact_composite_transform",
+                    "精确复合曲线不支持非等比宽高拉伸；请保持形状或改用等比例尺寸。",
+                    details={"target_ref": item.target_ref},
+                )
             amplification=max(item.width*scale/w,item.height*scale/h)
         for quality in curve_quality:
             if quality.get("output_ref") != item.target_ref:
@@ -1193,8 +1255,12 @@ def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=()
             else:
                 dx=((reference["min_x"]+reference["max_x"])/2+item.gap*scale-current_cx)
             dy=(reference["min_y"]+reference["max_y"])/2-current_cy
-            for p in g["vertices"]:
-                p["x"]+=dx;p["y"]+=dy
+            if isinstance(exact, dict):
+                translate_exact(exact, dx, dy)
+                refresh_exact_geometry(g)
+            else:
+                for p in g["vertices"]:
+                    p["x"]+=dx;p["y"]+=dy
         elif item.center is not None:
             if preserve:
                 current=_bounds([g])
@@ -1202,9 +1268,15 @@ def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=()
                 current_cy=(current["min_y"]+current["max_y"])/2
             else:
                 current_cx,current_cy=cx,cy
-            for p in g['vertices']:
-                p['x'] += item.center.x*scale-current_cx
-                p['y'] += item.center.y*scale-current_cy
+            dx = item.center.x*scale-current_cx
+            dy = item.center.y*scale-current_cy
+            if isinstance(exact, dict):
+                translate_exact(exact, dx, dy)
+                refresh_exact_geometry(g)
+            else:
+                for p in g['vertices']:
+                    p['x'] += dx
+                    p['y'] += dy
     return diagnostics
 
 
@@ -1352,10 +1424,26 @@ def _execute_step(
         }]
     if isinstance(step, AddCompositePathStep):
         vertices = _sample_composite_path(step)
+        preview = [point(value) for value in vertices]
+        logical_object_id = step.semantic.object_id or _safe_object_id(step.output_ref)
+        exact = build_exact_composite(
+            step,
+            scale=scale,
+            geometry_id=f"composite:{step.step_id}",
+            logical_object_id=logical_object_id,
+            assembly_id=step.semantic.assembly_id,
+            preview_vertices=preview,
+            connection_tolerance=step.connection_tolerance,
+            tangent_tolerance_deg=step.tangent_tolerance_deg,
+            preview_samples_per_curve=_effective_composite_samples(step),
+        )
         return [{
             **base, "type": "polyline",
-            "vertices": [point(value) for value in vertices],
+            "geometry_id": exact["geometry_id"],
+            "precision": "exact_subgeometry",
+            "vertices": preview,
             "closed": step.closed,
+            "exact_composite": exact,
         }]
     if isinstance(step, RectangularArrayStep):
         source_ids = set(refs[step.source_ref])
@@ -1366,12 +1454,26 @@ def _execute_step(
             for column in range(step.columns):
                 if row == 0 and column == 0:
                     continue
+                placement_number = row * step.columns + column + 1
                 dx = column * step.column_spacing * scale
                 dy = row * step.row_spacing * scale
                 for source in sources:
                     clone = _translate_geometry(source, dx, dy)
                     clone["id"] = cursor
                     clone["layer_id"] = step.layer_id
+                    if isinstance(clone.get("exact_composite"), dict):
+                        base_id = step.semantic.object_id or _safe_object_id(step.output_ref)
+                        geometry_id = f"{source.get('geometry_id') or 'geometry'}#array:{cursor}"
+                        clone["geometry_id"] = geometry_id
+                        clone_exact_identity(
+                            clone["exact_composite"],
+                            geometry_id=geometry_id,
+                            logical_object_id=f"{base_id}.{placement_number}",
+                            assembly_id=(
+                                f"{step.semantic.assembly_id or base_id}"
+                                f".placement.{placement_number}"
+                            ),
+                        )
                     created.append(clone)
                     cursor += 1
         return created
@@ -1956,53 +2058,21 @@ def _point_distance(left: ConstructionPoint, right: ConstructionPoint) -> float:
 def _bezier_point(
     control_points: list[ConstructionPoint], parameter: float,
 ) -> ConstructionPoint:
-    values = [(point.x, point.y) for point in control_points]
-    while len(values) > 1:
-        values = [
-            (
-                left[0] + (right[0] - left[0]) * parameter,
-                left[1] + (right[1] - left[1]) * parameter,
-            )
-            for left, right in zip(values, values[1:])
-        ]
-    return ConstructionPoint(x=values[0][0], y=values[0][1])
+    try:
+        x, y = _certified_bezier_point(control_points, parameter)
+    except CurveEvaluationError as exc:
+        raise ValueError(f"{exc.code}: {exc.message}") from exc
+    return ConstructionPoint(x=x, y=y)
 
 
 def _bspline_point(
     control_points: list[ConstructionPoint], degree: int, parameter: float,
 ) -> ConstructionPoint:
-    count = len(control_points)
-    knots = _clamped_uniform_knots(count, degree)
-    if parameter >= 1.0:
-        return control_points[-1]
-    span = degree
-    for index in range(degree, count):
-        if knots[index] <= parameter < knots[index + 1]:
-            span = index
-            break
-    values = [
-        [control_points[index].x, control_points[index].y]
-        for index in range(span - degree, span + 1)
-    ]
-    for level in range(1, degree + 1):
-        for index in range(degree, level - 1, -1):
-            knot_index = span - degree + index
-            denominator = knots[knot_index + degree - level + 1] - knots[knot_index]
-            alpha = 0.0 if abs(denominator) < 1e-12 else (
-                parameter - knots[knot_index]
-            ) / denominator
-            values[index][0] = (1.0 - alpha) * values[index - 1][0] + alpha * values[index][0]
-            values[index][1] = (1.0 - alpha) * values[index - 1][1] + alpha * values[index][1]
-    return ConstructionPoint(x=values[degree][0], y=values[degree][1])
-
-
-def _clamped_uniform_knots(control_point_count: int, degree: int) -> list[float]:
-    interior_count = control_point_count - degree - 1
-    knots = [0.0] * (degree + 1)
-    if interior_count > 0:
-        knots.extend(index / (interior_count + 1) for index in range(1, interior_count + 1))
-    knots.extend([1.0] * (degree + 1))
-    return knots
+    try:
+        x, y = _certified_bspline_point(control_points, degree, parameter)
+    except CurveEvaluationError as exc:
+        raise ValueError(f"{exc.code}: {exc.message}") from exc
+    return ConstructionPoint(x=x, y=y)
 
 
 def _translate_geometry(geometry: dict[str, Any], dx: float, dy: float) -> dict[str, Any]:
@@ -2023,6 +2093,10 @@ def _translate_geometry(geometry: dict[str, Any], dx: float, dy: float) -> dict[
         for value in result["control_points"]:
             value["x"] += dx
             value["y"] += dy
+    exact = result.get("exact_composite")
+    if isinstance(exact, dict):
+        translate_exact(exact, dx, dy)
+        refresh_exact_geometry(result)
     return result
 
 
@@ -2258,6 +2332,14 @@ def _fail_assertion(assertion: ConstructionAssertion, message: str) -> None:
 
 
 def _closed_geometry_area(geometry: dict[str, Any]) -> float:
+    exact = geometry.get("exact_composite")
+    if isinstance(exact, dict) and geometry.get("closed") is True:
+        try:
+            return abs(float(measure_exact_composite(exact)["area_mm2"]))
+        except (TypeError, ValueError) as exc:
+            raise ConstructionPlanError(
+                "invalid_exact_geometry", f"精确复合图元无法可靠测量面积：{exc}",
+            ) from exc
     kind = geometry.get("type")
     if kind == "circle":
         return math.pi * float(geometry["radius"]) ** 2
@@ -2288,6 +2370,17 @@ def _bounds(geometries: list[dict[str, Any]]) -> dict[str, float]:
         raise ConstructionPlanError("empty_target", "无法计算空目标的边界")
     points: list[tuple[float, float]] = []
     for item in geometries:
+        exact = item.get("exact_composite")
+        if isinstance(exact, dict):
+            try:
+                measured = exact_bounds(exact)
+            except (TypeError, ValueError) as exc:
+                raise ConstructionPlanError(
+                    "invalid_exact_geometry", f"精确复合图元无法可靠测量边界：{exc}",
+                ) from exc
+            points.extend(((measured["min_x"], measured["min_y"]),
+                           (measured["max_x"], measured["max_y"])))
+            continue
         kind = item.get("type")
         if kind == "line":
             points.extend(_xy(item[key]) for key in ("start", "end"))

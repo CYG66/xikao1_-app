@@ -16,6 +16,11 @@ from .arc_semantics import (
     reflect_arc_spec,
     rotate_arc_spec,
 )
+from .exact_composite import (
+    clone_exact_identity,
+    exact_bounds,
+    refresh_exact_geometry,
+)
 
 
 _ORDINALS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5}
@@ -1228,6 +1233,7 @@ def _split_shared_boundaries_for_edit(
         while next_id in used:
             next_id += 1
         clone["id"] = next_id
+        _assign_copy_identity(clone, item, next_id)
         used.add(next_id)
         created.append(next_id)
         output.append(clone)
@@ -1235,6 +1241,14 @@ def _split_shared_boundaries_for_edit(
     if not created:
         return None, None, None
     return output, selected, created
+
+
+def _exact_segments(geometry: dict[str, Any]) -> list[dict[str, Any]]:
+    exact = geometry.get("exact_composite")
+    if not isinstance(exact, dict):
+        return []
+    segments = exact.get("segments")
+    return [item for item in segments if isinstance(item, dict)] if isinstance(segments, list) else []
 
 
 def _points(geometry: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1245,6 +1259,19 @@ def _points(geometry: dict[str, Any]) -> list[dict[str, Any]]:
     for key in ("vertices", "control_points"):
         if isinstance(geometry.get(key), list):
             result.extend(item for item in geometry[key] if isinstance(item, dict))
+    result.extend(_points_from_exact(geometry))
+    return result
+
+
+def _points_from_exact(geometry: dict[str, Any]) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
+    for segment in _exact_segments(geometry):
+        for key in ("start", "end", "center"):
+            if isinstance(segment.get(key), dict):
+                result.append(segment[key])
+        for point in segment.get("control_points") or []:
+            if isinstance(point, dict):
+                result.append(point)
     return result
 
 
@@ -1252,6 +1279,12 @@ def _bounds(items: list[dict[str, Any]]) -> tuple[float, float, float, float] | 
     xs: list[float] = []
     ys: list[float] = []
     for item in items:
+        exact = item.get("exact_composite")
+        if isinstance(exact, dict):
+            measured = exact_bounds(exact)
+            xs.extend([measured["min_x"], measured["max_x"]])
+            ys.extend([measured["min_y"], measured["max_y"]])
+            continue
         # An arc's centre is not a point on its trace.  Pulling it into the
         # generic point pass would make a small first-quadrant arc report the
         # whole circle's extent (for example 0..r instead of 5..8.66 for a
@@ -1289,7 +1322,25 @@ def _bounds(items: list[dict[str, Any]]) -> tuple[float, float, float, float] | 
             )
             xs.extend([measured["min_x"], measured["max_x"]])
             ys.extend([measured["min_y"], measured["max_y"]])
-        elif item.get("type") in {"circle", "ellipse"}:
+        for segment in _exact_segments(item):
+            if segment.get("kind") != "arc":
+                continue
+            center = segment.get("center")
+            radius = segment.get("radius")
+            if not isinstance(center, dict) or not isinstance(radius, (int, float)):
+                continue
+            try:
+                spec = arc_spec_from_mapping(
+                    segment, strict=True, source="incremental.exact_bounds",
+                )
+            except (ArcSemanticsError, TypeError, ValueError):
+                continue
+            measured = arc_bounds(
+                (float(center["x"]), float(center["y"])), float(radius), spec,
+            )
+            xs.extend([measured["min_x"], measured["max_x"]])
+            ys.extend([measured["min_y"], measured["max_y"]])
+        if item.get("type") in {"circle", "ellipse"}:
             center = item.get("center")
             if not isinstance(center, dict):
                 continue
@@ -1330,6 +1381,7 @@ def _translate(items: list[dict[str, Any]], dx: float, dy: float) -> None:
         for point in _points(geometry):
             point["x"] = float(point["x"]) + dx
             point["y"] = float(point["y"]) + dy
+        refresh_exact_geometry(geometry)
 
 
 def _rotate(items: list[dict[str, Any]], degrees: float, cx: float, cy: float) -> None:
@@ -1367,6 +1419,20 @@ def _rotate(items: list[dict[str, Any]], degrees: float, cx: float, cy: float) -
                 geometry[start_key] = rotated_start
                 geometry[end_key] = rotated_end
                 break
+        for segment in _exact_segments(geometry):
+            if segment.get("kind") != "arc":
+                continue
+            spec = arc_spec_from_mapping(segment, strict=True,
+                                          source="incremental.exact_rotate")
+            rotated_start, rotated_end = rotate_arc_spec(spec, degrees)
+            segment["start_angle"] = rotated_start
+            segment["end_angle"] = rotated_end
+            refreshed = arc_spec_from_mapping(segment, strict=True,
+                                               source="incremental.exact_rotate")
+            segment["sweep_deg"] = float(refreshed.sweep_deg)
+            segment["clockwise"] = bool(refreshed.clockwise)
+            segment["full_circle"] = bool(refreshed.full_circle)
+        refresh_exact_geometry(geometry)
 
 
 def _scale(items: list[dict[str, Any]], factor: float, cx: float, cy: float) -> None:
@@ -1383,11 +1449,36 @@ def _scale(items: list[dict[str, Any]], factor: float, cx: float, cy: float) -> 
             geometry.get("radius"), (int, float)
         ):
             geometry["radius"] = round(float(geometry["radius"]) * factor, 8)
+        for segment in _exact_segments(geometry):
+            if segment.get("kind") == "arc" and isinstance(
+                segment.get("radius"), (int, float)
+            ):
+                segment["radius"] = round(float(segment["radius"]) * factor, 8)
+        refresh_exact_geometry(geometry)
         if geometry_type == "text" and isinstance(
             geometry.get("height"), (int, float)
         ):
             geometry["height"] = round(float(geometry["height"]) * factor, 8)
 
+
+
+def _assign_copy_identity(
+    copied: dict[str, Any], source: dict[str, Any], new_id: int,
+) -> None:
+    """Give an exact-bearing copy its own authority identity and source link."""
+    exact = copied.get("exact_composite")
+    if not isinstance(exact, dict):
+        return
+    base = str(source.get("geometry_id") or exact.get("geometry_id") or f"geometry:{source.get('id')}")
+    geometry_id = f"{base}#copy:{new_id}"
+    logical_base = str(exact.get("logical_object_id") or base)
+    copied["geometry_id"] = geometry_id
+    clone_exact_identity(
+        exact,
+        geometry_id=geometry_id,
+        logical_object_id=f"{logical_base}#copy:{new_id}",
+        assembly_id=exact.get("assembly_id"),
+    )
 
 
 def _geometry_signature(geometry: dict[str, Any]) -> tuple[Any, ...]:
@@ -1407,6 +1498,11 @@ def _geometry_signature(geometry: dict[str, Any]) -> tuple[Any, ...]:
                     round(float(point.get("x", 0)), 6),
                     round(float(point.get("y", 0)), 6),
                 ))
+    for point in _points_from_exact(geometry):
+        points.append((
+            round(float(point.get("x", 0)), 6),
+            round(float(point.get("y", 0)), 6),
+        ))
     points.sort()
     radius = geometry.get("radius")
     return (
@@ -1476,12 +1572,28 @@ def _mirror_transform(items: list[dict[str, Any]], axis: str, coordinate: float 
                 else:
                     geometry["clockwise"] = reflected_clockwise
                 break
-        elif geometry_type == "text":
+        for segment in _exact_segments(geometry):
+            if segment.get("kind") != "arc":
+                continue
+            spec = arc_spec_from_mapping(segment, strict=True,
+                                          source="incremental.exact_mirror")
+            reflected_start, reflected_end, reflected_clockwise = reflect_arc_spec(
+                spec, axis,
+            )
+            segment["start_angle"] = reflected_start
+            segment["end_angle"] = reflected_end
+            segment["clockwise"] = bool(reflected_clockwise)
+            refreshed = arc_spec_from_mapping(segment, strict=True,
+                                               source="incremental.exact_mirror")
+            segment["sweep_deg"] = float(refreshed.sweep_deg)
+            segment["full_circle"] = bool(refreshed.full_circle)
+        if geometry_type == "text":
             for key in ("rotation", "Rotation"):
                 if key not in geometry:
                     continue
                 angle = float(geometry[key])
                 geometry[key] = ((180.0 - angle) if axis == "vertical" else -angle) % 360.0
+        refresh_exact_geometry(geometry)
 
 
 def _line_direction(items: list[dict[str, Any]]) -> float | None:
@@ -1557,6 +1669,7 @@ def _array_rectangular_copies(
                 while str(next_id) in used_ids:
                     next_id += 1
                 copied["id"] = next_id
+                _assign_copy_identity(copied, item, next_id)
                 used_ids.add(str(next_id))
                 next_id += 1
                 copied["template_instance"] = current
@@ -1588,6 +1701,7 @@ def _array_polar_copies(
             while str(next_id) in used_ids:
                 next_id += 1
             copied["id"] = next_id
+            _assign_copy_identity(copied, item, next_id)
             used_ids.add(str(next_id))
             next_id += 1
             copied["template_instance"] = current
@@ -2444,6 +2558,7 @@ def _edit_candidate_geometries(
                 next_id += 1
             copied["id"] = next_id
             copied["_cad_source_id"] = item.get("id")
+            _assign_copy_identity(copied, item, next_id)
             used_ids.add(str(next_id))
             next_id += 1
             copied["template_instance"] = new_instance
@@ -2498,6 +2613,7 @@ def _edit_candidate_geometries(
             while str(next_id) in used_ids:
                 next_id += 1
             copied["id"] = next_id
+            _assign_copy_identity(copied, item, next_id)
             used_ids.add(str(next_id))
             next_id += 1
             copied["template_instance"] = new_instance
@@ -2545,6 +2661,7 @@ def _edit_candidate_geometries(
             while str(next_id) in used_ids:
                 next_id += 1
             copied["id"] = next_id
+            _assign_copy_identity(copied, item, next_id)
             used_ids.add(str(next_id))
             next_id += 1
             copied["template_instance"] = new_instance

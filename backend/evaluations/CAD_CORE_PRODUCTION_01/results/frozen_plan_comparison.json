@@ -1,0 +1,16 @@
+{
+  "schema": "cad.frozen-plan-comparison.v1",
+  "plan": "half-circle radius 10mm + diameter, closed",
+  "base_commit": "4fe6c3cd4f758cab82cdc891cde6bcc33108a8f5",
+  "head_commit": "6a2535fd3a97e12b3e193fbe47e486381e8c19af",
+  "base_geometry_type": "polyline",
+  "head_geometry_type": "polyline",
+  "base_vertex_count": 33,
+  "head_vertex_count": 33,
+  "max_preview_coordinate_difference": 0.0,
+  "base_has_exact_composite": false,
+  "head_has_exact_composite": true,
+  "head_precision": "exact_subgeometry",
+  "head_geometry_id": "composite:path",
+  "note": "Same frozen plan; preview vertices are bit-identical, while HEAD adds authoritative exact_subgeometry."
+}

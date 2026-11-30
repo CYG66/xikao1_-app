@@ -18,6 +18,7 @@ from typing import Any, Iterable
 
 from .cad_semantic_dispatch import heart_features
 from .arc_semantics import ArcSemanticsError, arc_bounds, arc_spec_from_mapping
+from .exact_composite import measure_exact_composite
 
 DEFAULT_TOLERANCE_MM = 0.5
 
@@ -129,7 +130,7 @@ def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
         ys = [point[1] for point in points]
         closed = geometry.get("closed") is True
         gap = math.dist(raw_points[-1], raw_points[0]) if len(raw_points) > 1 else None
-        return {
+        result = {
             "kind": "outline",
             "geometry_id": geometry.get("id"),
             # Canonical vertices are used by shape, count and topology checks.
@@ -150,6 +151,28 @@ def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
             "width_mm": max(xs) - min(xs),
             "height_mm": max(ys) - min(ys),
         }
+        exact = geometry.get("exact_composite")
+        if isinstance(exact, dict):
+            try:
+                measured = measure_exact_composite(exact)
+            except (TypeError, ValueError):
+                measured = None
+            if measured is not None:
+                result.update({
+                    "exact_geometry_id": measured["geometry_id"],
+                    "exact_logical_object_id": measured["logical_object_id"],
+                    "exact_segment_count": measured["segment_count"],
+                    "exact_segment_kinds": measured["segment_kinds"],
+                    "exact_length_mm": measured["length_mm"],
+                    "exact_signed_area_mm2": measured["signed_area_mm2"],
+                    "exact_area_mm2": measured["area_mm2"],
+                    "exact_closure_gap_mm": measured["closure_gap_mm"],
+                    "exact_junction_g0": measured["g0"],
+                    "exact_junction_g1": measured["g1"],
+                    "exact_junction_c1": measured["c1"],
+                    "measurement_source": "exact_segments",
+                })
+        return result
     return None
 
 

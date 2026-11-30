@@ -53,6 +53,11 @@ def apply_selected_operation(geometries,selected,edit):
         distance=edit.get('distance_mm');side=edit.get('offset_side')
         if not isinstance(distance,(int,float)) or distance<=0 or side not in {'inside','outside'}:
             return None,'请明确向内或向外偏移及正的距离。'
+        if any(isinstance(g.get('exact_composite'),dict) for g in selected):
+            # An exact composite cannot be resampled into a different offset
+            # curve without losing its authoritative parameters.  Reject rather
+            # than silently replacing exact members with a preview polygon.
+            return None,'精确复合曲线的等距偏移暂不支持，未保存修改。'
         amount=distance*(-1 if side=='inside' else 1);items=deepcopy(selected)
         from shapely.geometry import Polygon
         for g in items:
@@ -69,13 +74,19 @@ def apply_selected_operation(geometries,selected,edit):
     else:return None,'不支持该选区操作。'
     if sum(map(len,batches))>100:return None,'新增图元超过单次修改预算100。'
     next_id=max(g['id'] for g in geometries)+1;created=[]
+    source_by_id={g['id']:g for g in selected}
     for batch in batches:
         for g in batch:
+            source=source_by_id.get(g['id'])
             if operation == 'duplicate':
                 # Capture provenance before replacing the copied source ID.
                 # The outer executor consumes this transient marker into the
                 # existing execution_identity proof and removes it from geometry.
                 g['_cad_source_id'] = g['id']
-            g['id']=next_id;created.append(next_id);next_id+=1
+            g['id']=next_id
+            if source is not None:
+                from .incremental_cad import _assign_copy_identity
+                _assign_copy_identity(g, source, next_id)
+            created.append(next_id);next_id+=1
     edit['created_geometry_ids']=created
     return geometries+[g for batch in batches for g in batch],None

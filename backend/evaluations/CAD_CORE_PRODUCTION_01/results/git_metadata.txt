@@ -1,0 +1,68 @@
+repo=https://github.com/CYG66/xikao1_-app.git
+base=4fe6c3cd4f758cab82cdc891cde6bcc33108a8f5
+base_tree=37f123a6b1a448355b8ac8566ac8ef4d87897c45
+d1=450e5798e2c95e2a57648a4fc2b279585f911990
+d1_tree=7702dfe25f7c88421aae0c8e164f2003bd9c3e12
+b3=6a2535fd3a97e12b3e193fbe47e486381e8c19af
+b3_tree=e251b636058eac75c356c213728422ffa1fdfe3c
+close01=ee7f254e5a79e61d7ba7ac36a25bbd30edb08978
+close01_tree=7daa20272105a6d3d925c2056b34710a2e467df9
+branch=core/cad-production-migration-01
+
+[D1 numstat]
+15	42	backend/app/cad_construction.py
+176	0	backend/app/cad_curve_evaluation.py
+15	40	backend/app/cad_topology_safety.py
+22	0	backend/app/drawing_store.py
+102	0	backend/tests/test_cad_curve_evaluation_production.py
+
+[B3 numstat]
+29	2	backend/app/cad_construction.py
+24	1	backend/app/cad_geometric_predicates.py
+63	0	backend/app/cad_import.py
+362	0	backend/app/exact_composite.py
+78	2	backend/app/incremental_cad.py
+3	0	backend/app/tooling.py
+416	0	backend/tests/test_cad_exact_composite_acceptance.py
+
+[CLOSE-01 numstat]
+2	0	.github/workflows/release-test-01-regression.yml
+58	0	backend/app/cad_constraint_solver.py
+109	16	backend/app/cad_construction.py
+9	0	backend/app/cad_import.py
+12	1	backend/app/cad_selected_operations.py
+559	86	backend/app/exact_composite.py
+41	0	backend/app/incremental_cad.py
+255	6	backend/tests/test_cad_exact_composite_acceptance.py
+
+[D1 commit]
+450e5798e2c95e2a57648a4fc2b279585f911990
+cyg
+2026-11-29T23:38:38+08:00
+feat(cad): unify certified curve evaluation
+
+[B3 commit]
+6a2535fd3a97e12b3e193fbe47e486381e8c19af
+cyg
+2026-11-29T23:38:49+08:00
+feat(cad): persist exact composite subgeometry
+
+[CLOSE-01 commit]
+ee7f254e5a79e61d7ba7ac36a25bbd30edb08978
+cyg
+2026-11-30T13:30:33+08:00
+fix(cad): close exact composite geometry authority
+
+[environment]
+os=Windows 11 10.0.28000
+python=3.11.18 (conda env xikao)
+scipy=1.17.1
+numpy=2.4.6
+ezdxf=1.4.2
+pytest=9.2.0
+
+[evidence commit]
+parent=ee7f254e5a79e61d7ba7ac36a25bbd30edb08978
+subject=docs(cad): close exact geometry authority evidence
+scope=backend/evaluations/CAD_CORE_PRODUCTION_01 only
+note=exact evidence commit SHA and tree are recorded in the PR page; not self-referenced here

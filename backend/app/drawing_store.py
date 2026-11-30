@@ -9,6 +9,7 @@ from typing import Any
 
 from .config import XLINE_WS_DIR
 from .arc_semantics import ArcSemanticsError, resolve_arc
+from .cad_curve_evaluation import CurveEvaluationError, sample_bspline
 
 
 UNIT_CONVERSION_FACTOR = 1000.0
@@ -336,6 +337,27 @@ def _sample_spline(geometry: dict[str, Any]) -> list[list[float]]:
     if len(weights) != len(control_points):
         weights = [1.0] * len(control_points)
 
+    # Certified subset: non-periodic, non-rational, clamped B-spline.  Invalid
+    # knots and every other case keep the historical compatibility path below.
+    certified_weights = all(abs(weight - 1.0) <= 1e-12 for weight in weights)
+    certified_knots = (
+        not knots
+        or (
+            len(knots) == expected_knots
+            and all(left <= right for left, right in zip(knots, knots[1:]))
+        )
+    )
+    if not periodic and certified_weights and certified_knots:
+        try:
+            sampled = sample_bspline(
+                control_points, degree, CURVE_SAMPLES, knots=knots or None,
+            )
+            return _close_if_needed([[x, y] for x, y in sampled], geometry)
+        except (CurveEvaluationError, ValueError, TypeError):
+            pass
+
+    if not knots:
+        knots = _clamped_knots(len(control_points), degree)
     start, end = knots[degree], knots[-degree - 1]
     if end <= start:
         return _close_if_needed(control_points, geometry)

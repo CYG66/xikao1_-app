@@ -34,6 +34,7 @@ class CadGeometryBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: int = Field(ge=1, le=1000000)
     layer_id: int = Field(default=1, ge=1, le=1000)
+    geometry_id: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class CadLine(CadGeometryBase):
@@ -46,6 +47,8 @@ class CadPolyline(CadGeometryBase):
     type: Literal["polyline"]
     vertices: list[CadPoint] = Field(min_length=2, max_length=500)
     closed: bool = False
+    precision: Literal["preview_only", "exact_subgeometry"] | None = None
+    exact_composite: dict[str, Any] | None = None
 
 
 class CadCircle(CadGeometryBase):

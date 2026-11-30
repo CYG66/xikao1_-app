@@ -1,0 +1,25 @@
+baseline_commit=f9f3968c69cdeafcd3489ef2e1f1f78adbae1978
+baseline=9 failed, 2425 passed, 7 skipped, 62 subtests passed
+head=9c5264b32086137c8d7237938df4a6c20e7fd01f + CLOSE-01 working tree
+current=9 failed, 2452 passed, 7 skipped, 62 subtests passed
+delta_passed=+27 (new D1/B3/CLOSE-01 test functions)
+failure_set=IDENTICAL_FAILURE_SET
+new_failures=0
+
+[baseline and current failure node ids]
+tests/test_c_round8_caller_wiring.py::test_A1_single_heart_uses_backend_binding_and_heart_channel
+tests/test_c_round8_caller_wiring.py::test_A9_reconstructed_single_heart_fixture_is_not_history_replay
+tests/test_c_round9_g1_summary_guard.py::test_A1_and_A9_heart_fixtures_still_not_accepted
+tests/test_cad_construction.py::test_parametric_sampling_accounts_for_final_layout_amplification
+tests/test_cad_final_source_contract.py::test_upper_bound_not_equality_and_local_size_not_whole_size
+tests/test_cad_final_source_contract.py::test_multi_object_single_subject_size_is_not_measured_as_overall
+tests/test_cad_final_source_contract.py::test_explicit_overall_size_still_measures_all_objects
+tests/test_integration_m2m3_defaults.py::test_missing_environment_variables_default_to_off
+tests/test_integration_m2m3_defaults.py::test_flags_are_independent
+
+[environment note]
+The first CLOSE-01 full run used UTF-8 mode; the two Windows ACL tests in
+tests/test_auth_token_private_file.py failed only because localized icacls output
+was decoded as UTF-8. Re-running that file with the native GBK locale gave
+4 passed in 0.39s. The reported 9-failure run uses PYTHONUTF8=0 and
+PYTHONIOENCODING=gbk, so the ACL tests are included and pass.

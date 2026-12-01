@@ -39,13 +39,14 @@ callers = defaultdict(list)
 for f in funcs:
     for c in f["calls"]:
         callers[c].append(f"{f['module']}:{f['name']}@{f['line']}")
-selected = [f for f in funcs if f["module"].startswith("cad_") or f["module"] in {
+selected_ids = {(f["module"], f["name"], f["line"]) for f in funcs if f["module"].startswith("cad_") or f["module"] in {
     "agent_service.py", "agent_http_service.py", "incremental_cad.py", "creative_projects.py"
-}]
+}}
 out = []
-for f in selected:
+for f in funcs:
     tests_hit = sorted(t for t, s in test_src.items() if f["name"] in s)
-    out.append({**f, "production_callers": callers.get(f["name"], [])[:12],
+    out.append({**f, "audit_selected": (f["module"], f["name"], f["line"]) in selected_ids,
+                "production_callers": callers.get(f["name"], [])[:12],
                 "test_files": tests_hit[:10]})
 Path("a0_ast_inventory.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 # concise markdown for capstone functions
@@ -70,4 +71,4 @@ for f in out:
         continue
     lines.append(f"- `{f['module']}:{f['line']}` `{f['name']}({', '.join(f['args'])})` -> calls: {', '.join(f['calls'][:10])}; callers: {', '.join(f['production_callers'][:6])}; tests: {', '.join(f['test_files'][:5])}")
 Path("a0_ast_summary.md").write_text("\n".join(lines), encoding="utf-8")
-print(f"functions={len(funcs)} selected={len(selected)} summary_lines={len(lines)}")
+print(f"functions={len(funcs)} selected={len(selected_ids)} summary_lines={len(lines)}")

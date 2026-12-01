@@ -15,10 +15,12 @@ DEPLOY_NO_GO
 ```
 
 - 审计基线：`8ab7baebb855b9588b7d5d57acfe458e5f34ed50`
+- 审计分支：`scheme-a/a0-architecture-audit`
 - 未修改生产代码
 - 未调用真实大模型
 - 未切换默认路径
 - 未部署
+- A0 最终 HEAD/tree 与压缩包 SHA256 记录在 Draft PR 正文和同步清单
 
 ## 文档
 
@@ -45,7 +47,9 @@ DEPLOY_NO_GO
 |---|---|
 | `tool_registry.draft.json` | 54 个工具条目，设计草案 |
 | `route_inventory.csv` | 45 条路由处置 |
-| `a0_ast_inventory.json` | 1,219 个顶层函数清单 |
+| `ARCHIVE_MANIFEST.json` | 基线/提交、14 份文档、文件级 SHA256、计数与限制 |
+| `SHA256SUMS.txt` | 交付文件的逐文件 SHA256 |
+| `a0_ast_inventory.json` | 1,219 个顶层函数清单（其中 762 个为审计关注函数，`audit_selected=true`） |
 | `a0_ast_summary.md` | 能力函数摘要 |
 | `a0_route_probe.json` | 27 条只读路由探针 |
 
@@ -71,4 +75,5 @@ A0_PACKAGE_VALID
 - 工具注册表未接入运行时；
 - `AcceptanceReport` / `DeliveryDecision` / `DeliveryReceipt` 尚未实现；
 - 未接触独立保留集、Oracle、答案；
-- 未提交、未推送、未创建 PR。
+- A0 分支只包含文档、清单和审计脚本，不包含压缩包内的源码快照；
+- A0 已本地提交，Draft PR 待推送后创建。

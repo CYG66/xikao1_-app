@@ -64,20 +64,21 @@ def _fake_tooth_boundary(polygon, position_bound=0.2):
 
 def test_tooth_tip_angle_consumes_position_angle_margin(monkeypatch):
     polygon = _gear_polygon()
-    boundary = _fake_tooth_boundary(polygon)
+    boundary = _fake_tooth_boundary(polygon, position_bound=0.05)
     monkeypatch.setattr(
         path_acceptance, "measure_closed_boundary", lambda geometries: boundary
     )
 
-    # With a 0.2 mm position bound the remaining angular budget is below 0.01
-    # degree.  The nominal 15 degree tooth still passes only because its
-    # measured width is exactly 15 in this synthetic geometry.
+    # A 0.05 mm outline bound and the same centre bound leave less than 0.03
+    # degree for the 15 degree tooth angle.  The nominal width is exactly 15 in
+    # this synthetic geometry, so it passes only inside that reduced budget.
     result = verify_repetition_requirements(TOOTH_TEXT, [{"id": 1}])
     tip = next(check for check in result["checks"] if check["name"] == "齿顶角宽")
-    assert tip["measurements"]["tolerance_degrees"] < 0.01
-    assert tip["measurements"]["position_angle_margin_degrees"] > 0.04
+    assert tip["measurements"]["tolerance_degrees"] < 0.03
+    assert tip["measurements"]["position_angle_margin_degrees"] > 0.02
+    assert tip["measurements"]["center_error_bound_mm"] == pytest.approx(0.05)
 
-    bad = _fake_tooth_boundary(_gear_polygon(first_tip_width=15.01))
+    bad = _fake_tooth_boundary(_gear_polygon(first_tip_width=15.03), position_bound=0.05)
     monkeypatch.setattr(
         path_acceptance, "measure_closed_boundary", lambda geometries: bad
     )
@@ -92,10 +93,8 @@ def test_tooth_tip_angle_consumes_position_angle_margin(monkeypatch):
         verify_repetition_requirements(TOOTH_TEXT, [{"id": 1}])
 
 
-def test_rotation_relation_uses_angular_repetition_and_labels_hausdorff_diagnostic(
-    monkeypatch,
-):
-    boundary = _fake_tooth_boundary(_gear_polygon())
+def test_rotation_relation_uses_full_outline_continuous_hausdorff(monkeypatch):
+    boundary = _fake_tooth_boundary(_gear_polygon(), position_bound=0.05)
     monkeypatch.setattr(
         path_acceptance, "measure_closed_boundary", lambda geometries: boundary
     )
@@ -104,9 +103,11 @@ def test_rotation_relation_uses_angular_repetition_and_labels_hausdorff_diagnost
         check for check in result["checks"] if check["name"] == "齿形旋转重复关系"
     )
     measurements = rotation["measurements"]
-    assert measurements["method"] == "tooth_start_angle_repetition"
-    assert measurements["hausdorff_role"] == "diagnostic_only_not_continuous_bound"
-    assert measurements["tolerance_degrees"] < 0.01
+    assert measurements["method"] == "full_outline_continuous_hausdorff_rotation"
+    assert measurements["hausdorff_role"] == "continuous_upper_bound"
+    assert measurements["center_source"] == "outer_tip_vertex_mean"
+    assert measurements["hausdorff_upper_bound_mm"] <= measurements["remaining_budget_mm"]
+    assert measurements["period_degrees"] == pytest.approx(45.0)
 
 
 def test_endpoint_snap_error_is_part_of_closed_boundary_evidence():

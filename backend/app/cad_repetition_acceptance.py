@@ -52,12 +52,13 @@ def tooth_boundary_requirements(source):
 def _angular_error_bound_deg(radius_mm, position_bound_mm):
     """Conservative angular error for two sampled directions from the centre.
 
-    Each endpoint is within ``position_bound_mm`` of the true curve and the
-    measured centroid is also within that bound.  The vector error is therefore
-    at most ``2 * bound``; the angle between two such vectors can differ by at
-    most twice the single-direction error.  Returning 180 degrees when the
-    radius cannot absorb that error is deliberate: the caller must fail closed,
-    not clamp the remaining tolerance to zero and accept an exact coincidence.
+    ``position_bound_mm`` must include both the outline point bound and the
+    separately bounded error of the common centre.  Each endpoint is within
+    that combined bound of its true direction, so the vector error is at most
+    ``2 * bound`` and the angle between two directions can differ by at most
+    twice the single-direction error.  Returning 180 degrees when the radius
+    cannot absorb that error is deliberate: the caller must fail closed, not
+    clamp the remaining tolerance to zero and accept an exact coincidence.
     """
     radius = float(radius_mm)
     bound = float(position_bound_mm or 0.0)
@@ -157,8 +158,8 @@ def verify_repetition_requirements(source,geometries):
         checks.append({'name':name,'status':'passed','authority':'backend_measured_geometry',
                        **({'measurements':measurements} if measurements is not None else {})})
     if teeth:
-        from shapely.affinity import rotate
         from .cad_path_relation_acceptance import measure_closed_boundary
+        from .cad_geometric_predicates import _segment_set_hausdorff_bounds
         boundary=measure_closed_boundary(gs)
         if not boundary.certified:
             raise StructureContractError('齿形边界包含无法认证的曲线采样',{
@@ -176,25 +177,74 @@ def verify_repetition_requirements(source,geometries):
                 'precision':precision,'tolerance_mm':.5,
                 'limitation':'位置误差不小于径向容差，无法区分合格与不合格齿形',
                 'repair_instruction':'保留用户齿形，改用可认证的精确构造或提高采样精度；不得降低容差。'})
-        radial_tolerance=.5-position_bound
-        angular_margin=_angular_error_bound_deg(teeth['outer_radius_mm'], position_bound)
-        if angular_margin>=.05:
-            raise StructureContractError('齿形角宽的位置误差已耗尽角度容差',{
-                'authority':'backend_measured_geometry','check':'tooth_angle_precision_budget',
-                'precision':precision,'position_angle_margin_degrees':angular_margin,
-                'tolerance_degrees':.05,
-                'limitation':'齿顶角宽不能在该位置误差下认证',
-                'repair_instruction':'保留用户齿形，改用可认证的精确构造或提高采样精度；不得降低角度容差。'})
-        angle_tolerance=.05-angular_margin
+        radial_tolerance=.5-2*position_bound
+        if radial_tolerance<=0:
+            return {'status':'unverified','coverage':'explicit_repetition_relations_only',
+                'checks':checks,'unknown_requirements':[{
+                    'source_requirement_id':'repetition_tooth_boundary',
+                    'reason':'radial_precision_budget_exhausted',
+                    'position_error_bound_mm':position_bound,
+                    'tolerance_mm':.5,
+                    'limitation':'轮廓位置误差已耗尽径向与旋转重复的联合预算'}]}
         tooth_cells=list(range(len(gs)))
         checks.append({'name':'单一闭合齿形边界','status':'passed','authority':'backend_measured_geometry',
                        'precision':boundary.evidence()})
         xy=list(polygon.exterior.coords)
         if len(xy)>1 and math.dist(xy[0],xy[-1])<=.5:xy.pop()
         require(len(xy)>=3 and polygon.is_valid,'齿形边界有效')
-        # Odd repeat counts do not have a bounding-box-centred origin.
-        cx,cy=polygon.centroid.x,polygon.centroid.y
-        radii=[math.hypot(x-cx,y-cy) for x,y in xy];radius=teeth['outer_radius_mm']
+        # Prefer a shared analytic centre when the outer tips are explicitly
+        # circular arcs.  Their centre coordinates are exact user geometry and
+        # do not inherit the polygon-sampling error.
+        outer_arc_centres=[]
+        radius=teeth['outer_radius_mm']
+        for geometry in gs:
+            if geometry.get('type')!='arc':
+                continue
+            try:
+                arc_radius=float(geometry.get('radius'))
+                arc_centre=geometry.get('center') or {}
+                arc_x=float(arc_centre['x']);arc_y=float(arc_centre['y'])
+            except (KeyError,TypeError,ValueError):
+                continue
+            if abs(arc_radius-radius)<=radial_tolerance:
+                outer_arc_centres.append((arc_x,arc_y))
+        center_source=''
+        if len(outer_arc_centres)>=2:
+            cx=sum(point[0] for point in outer_arc_centres)/len(outer_arc_centres)
+            cy=sum(point[1] for point in outer_arc_centres)/len(outer_arc_centres)
+            spread=max(math.hypot(x-cx,y-cy) for x,y in outer_arc_centres)
+            if spread<=position_bound+1e-12:
+                center_source='outer_arc_centers'
+                center_error=0.0
+                center_error_basis=(
+                    'exact analytic centres of the outer-radius arcs; '
+                    f'maximum centre spread {spread:.6g} mm')
+        if not center_source:
+            # No usable analytic centre: use the mean of the measured outer-tip
+            # convex-hull vertices.  A bounding-box centre is biased for odd
+            # tooth counts.  For an accepted rotationally symmetric outline the
+            # hull vertex set is invariant under the rotation, so its mean is
+            # the common centre.  Each measured vertex is within position_bound
+            # of the true outline, therefore the mean has error at most
+            # position_bound.  This is deliberately not the polygon area
+            # centroid: a Hausdorff bound does not bound centroid error.
+            hull=list(polygon.convex_hull.exterior.coords)
+            if len(hull)>1 and math.dist(hull[0],hull[-1])<=.5:hull.pop()
+            if len(hull)<3:
+                return {'status':'unverified','coverage':'explicit_repetition_relations_only',
+                    'checks':checks,'unknown_requirements':[{
+                        'source_requirement_id':'repetition_tooth_boundary',
+                        'reason':'outer_tip_vertices_not_identifiable',
+                        'position_error_bound_mm':position_bound,
+                        'tolerance_mm':.5}]}
+            cx=sum(point[0] for point in hull)/len(hull)
+            cy=sum(point[1] for point in hull)/len(hull)
+            center_source='outer_tip_vertex_mean'
+            center_error=position_bound
+            center_error_basis=(
+                'mean of measured outer-tip convex-hull vertices; each vertex is '
+                'within position_error_bound_mm of the true outline')
+        radii=[math.hypot(x-cx,y-cy) for x,y in xy]
         require(abs(max(radii)-radius)<=radial_tolerance,'齿形外径',{'cells':tooth_cells,'actual_mm':2*max(radii),'expected_mm':2*radius,'precision_margin_mm':position_bound})
         outer=[abs(r-radius)<=radial_tolerance for r in radii]
         starts=[i for i,value in enumerate(outer) if value and not outer[i-1]]
@@ -207,12 +257,37 @@ def verify_repetition_requirements(source,geometries):
             widths.append(math.degrees(angle) if len(run)>=2 else 0)
         require(len(starts)==teeth['count'] and all(w>0 for w in widths),'有宽度齿顶的数量',
             {'cells':tooth_cells,'expected':teeth['count'],'actual':len(starts),'tip_width_degrees':widths})
+        period=360.0/teeth['count']
+        rotation_shift=2.0*math.sin(math.radians(period)/2.0)*center_error
+        rotation_budget=.5-2.0*position_bound-rotation_shift
+        if rotation_budget<=1e-12:
+            return {'status':'unverified','coverage':'explicit_repetition_relations_only',
+                'checks':checks,'unknown_requirements':[{
+                    'source_requirement_id':'repetition_tooth_boundary',
+                    'reason':'rotation_precision_budget_exhausted',
+                    'tolerance_mm':.5,
+                    'position_error_bound_mm':position_bound,
+                    'center_error_bound_mm':center_error,
+                    'center_source':center_source,
+                    'rotation_center_shift_mm':rotation_shift,
+                    'remaining_budget_mm':rotation_budget,
+                    'limitation':'采样误差与共同中心误差的联合预算不足以认证完整轮廓旋转重复关系'}]}
+        angular_margin=_angular_error_bound_deg(radius, position_bound+center_error)
+        if angular_margin>=.05:
+            raise StructureContractError('齿形角宽的位置误差已耗尽角度容差',{
+                'authority':'backend_measured_geometry','check':'tooth_angle_precision_budget',
+                'precision':precision,'position_angle_margin_degrees':angular_margin,
+                'center_error_bound_mm':center_error,'tolerance_degrees':.05,
+                'limitation':'齿顶角宽不能在该位置误差与共同中心误差下认证',
+                'repair_instruction':'保留用户齿形，改用可认证的精确构造或提高采样精度；不得降低角度容差。'})
+        angle_tolerance=.05-angular_margin
         if teeth['tip_angle_degrees'] is not None:
             require(all(abs(w-teeth['tip_angle_degrees'])<=angle_tolerance for w in widths),'齿顶角宽',
                 {'cells':tooth_cells,'actual_degrees':widths,'expected_degrees':teeth['tip_angle_degrees'],
                  'tolerance_degrees':angle_tolerance,
                  'position_angle_margin_degrees':angular_margin,
-                 'position_error_bound_mm':position_bound})
+                 'position_error_bound_mm':position_bound,
+                 'center_error_bound_mm':center_error})
         else:
             require(max(widths)-min(widths)<=2*angle_tolerance,'齿顶角宽重复一致',
                 {'cells':tooth_cells,'actual_degrees':widths,
@@ -222,20 +297,51 @@ def verify_repetition_requirements(source,geometries):
             require(abs(min(radii)-teeth['root_radius_mm'])<=radial_tolerance,'齿根圆半径',{'cells':tooth_cells,'actual_mm':min(radii),'expected_mm':teeth['root_radius_mm'],'precision_margin_mm':position_bound})
         start_angles=sorted((math.degrees(math.atan2(xy[index][1]-cy,xy[index][0]-cx))%360.0)
                             for index in starts)
-        period=360.0/teeth['count']
         spacing=[(b-a)%360.0 for a,b in zip(start_angles,start_angles[1:]+[start_angles[0]+360.0])]
         require(len(start_angles)==teeth['count'] and
                 all(abs(value-period)<=angle_tolerance for value in spacing),
-            '齿形旋转重复关系',{
+            '齿顶起始角等距（补充）',{
                 'cells':tooth_cells,'method':'tooth_start_angle_repetition',
                 'period_degrees':period,'actual_spacing_degrees':spacing,
                 'start_angles_degrees':start_angles,
                 'tolerance_degrees':angle_tolerance,
                 'position_angle_margin_degrees':angular_margin,
-                'scope':'tooth top start/end angles and widths; not a continuous Hausdorff proof',
-                'discrete_hausdorff_mm':polygon.boundary.hausdorff_distance(
-                    rotate(polygon,period,origin=(cx,cy)).boundary),
-                'hausdorff_role':'diagnostic_only_not_continuous_bound'})
+                'scope':'supplementary tip-start spacing only; the full outline rotation check is authoritative'})
+        segments=list(zip(xy,xy[1:]+[xy[0]]))
+        angle=math.radians(period);cosine,sine=math.cos(angle),math.sin(angle)
+        rotated_xy=[(cx+(x-cx)*cosine-(y-cy)*sine,
+                     cy+(x-cx)*sine+(y-cy)*cosine) for x,y in xy]
+        rotated_segments=list(zip(rotated_xy,rotated_xy[1:]+[rotated_xy[0]]))
+        bounds=_segment_set_hausdorff_bounds(segments,rotated_segments,rotation_budget)
+        measurements={
+            'cells':tooth_cells,'method':'full_outline_continuous_hausdorff_rotation',
+            'period_degrees':period,
+            'center_source':center_source,'center_mm':[cx,cy],
+            'center_error_bound_mm':center_error,
+            'center_error_basis':center_error_basis,
+            'position_error_bound_mm':position_bound,
+            'rotation_center_shift_mm':rotation_shift,
+            'tolerance_mm':.5,'remaining_budget_mm':rotation_budget,
+            'hausdorff_lower_bound_mm':bounds['lower_bound_mm'],
+            'hausdorff_upper_bound_mm':bounds['upper_bound_mm'],
+            'hausdorff_bound_method':bounds['method'],
+            'hausdorff_evaluation_count':bounds.get('evaluation_count'),
+            'hausdorff_role':'continuous_upper_bound',
+            'scope':'full closed outline compared with its period rotation about the shared centre; tip width and start spacing are supplementary checks'}
+        if bounds['upper_bound_mm'] is None and bounds['lower_bound_mm']>rotation_budget:
+            raise StructureContractError('重复结构验收失败：齿形完整轮廓旋转重复关系',{
+                'authority':'backend_measured_geometry','check':'齿形完整轮廓旋转重复关系',
+                'measurements':measurements,
+                'geometry_ids':[gs[i]['id'] for i in tooth_cells],
+                'repair_instruction':'修正齿根、齿侧或各齿局部轮廓，使整个闭合齿形按周期旋转后一致；不得只对齐齿顶起始角。'})
+        if bounds['upper_bound_mm'] is None:
+            return {'status':'unverified','coverage':'explicit_repetition_relations_only',
+                'checks':checks,'unknown_requirements':[{
+                    'source_requirement_id':'repetition_tooth_boundary',
+                    'reason':'continuous_rotation_sampling_budget_exceeded',
+                    'measurements':measurements}]}
+        require(bounds['upper_bound_mm']<=rotation_budget+1e-12,
+            '齿形旋转重复关系',measurements)
     if strips:
         from .cad_semantic_acceptance import _corners
         require(len(gs)==strips['count'],'平行条带数量',{'actual':len(gs),'expected':strips['count']})

@@ -85,7 +85,7 @@
   },
   "phase4r": {
     "task": "CAD-CORE-PRODUCTION-CLOSE-01 / PHASE-4-R",
-    "final_state": "PHASE4_REWORK_READY / PRECISION_GATE_VERIFIED / OFFLINE_VERIFIED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO",
+    "final_state": "WAIT_MASTER_RECONFIRM / PRECISION_CONSUMER_CHECK_FIXED / MODEL_FROZEN / DEPLOY_NO_GO",
     "baseline": {
       "main": "89f2e9a360f9b24d26d9d9a869f8c92e5b50d0da",
       "main_tree": "81c0b359e944c4d7a6cd890de3bc168b9069cdae",
@@ -94,18 +94,18 @@
       "branch": "core/cad-phase4-topology",
       "pull_request": "https://github.com/CYG66/xikao1_-app/pull/23"
     },
-    "final_code_head": "f5aa4a1c4658c4655bdea4e838128383397199b7",
-    "final_code_tree": "b94aec67bd3623c134f4f99563c80f29ee493329",
+    "final_code_head": "c236932525d55b95962c4b77fef4650ef2710129",
+    "final_code_tree": "d6c38dba590db028e7bcc12fb10057c790ab6ec5",
     "ci": {
-      "run": "https://github.com/CYG66/xikao1_-app/actions/runs/46555215135",
-      "run_number": 95,
-      "head": "f5aa4a1c4658c4655bdea4e838128383397199b7",
+      "run": "https://github.com/CYG66/xikao1_-app/actions/runs/46577090169",
+      "run_number": 98,
+      "head": "c236932525d55b95962c4b77fef4650ef2710129",
       "status": "success",
       "jobs": "9/9",
-      "duration": "3m 59s",
-      "cad_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46555215135/job/142328672255",
-      "native_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46555215135/job/142328672212",
-      "report_diff_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46555215135/job/142329784201"
+      "duration": "4m 15s",
+      "cad_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46577090169/job/142402740479",
+      "native_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46577090169/job/142402740625",
+      "report_diff_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46577090169/job/142403610324"
     },
     "call_chains": {
       "topology_and_feasibility": [
@@ -231,42 +231,56 @@
         "bezier chord bound does not claim length or area",
         "high resolution confirmed curve self intersection fails closed",
         "acceptance confusion matrix"
-      ]
+      ],
+      "consumer_gate_file": "backend/tests/test_cad_phase4r_consumer_gate.py",
+      "consumer_gate_count": 7,
+      "consumer_gate_result": "7 passed"
     },
     "regression": {
       "cad_gate_42_files": {
         "passed": 723,
         "skipped": 8,
         "failed": 0,
-        "duration_seconds": 171.34
+        "duration_seconds": 171.34,
+        "label": "Phase 4-R 初次交付，不含消费端测试"
       },
       "b4_native": {
         "passed": 49,
-        "duration_seconds": 52.40
+        "duration_seconds": 41.15,
+        "head": "c236932525d55b95962c4b77fef4650ef2710129"
       },
       "legacy_planegcs_solvespace": {
         "passed": 71,
         "skipped": 1,
-        "duration_seconds": 74.50
+        "duration_seconds": 64.48,
+        "head": "c236932525d55b95962c4b77fef4650ef2710129"
       },
       "d1_b3": {
         "passed": 36,
-        "duration_seconds": 64.24
+        "duration_seconds": 59.26,
+        "head": "c236932525d55b95962c4b77fef4650ef2710129"
       },
       "full_offline": {
         "failed": 9,
-        "passed": 2516,
+        "passed": 2523,
         "skipped": 36,
         "subtests_passed": 62,
-        "duration_seconds": 698.99,
-        "junit_tests": 2623,
+        "duration_seconds": 676.6,
+        "junit_tests": 2630,
         "junit_failures": 9,
         "junit_errors": 0,
         "junit_skipped": 36,
         "new_failures": 0,
         "missing_expected_failures": 0,
         "failure_set": "IDENTICAL_FAILURE_SET",
-        "environment": "Windows Python 3.11.18, PYTHONUTF8=0"
+        "environment": "Windows Python 3.11.18, PYTHONUTF8=0",
+        "evidence": "phase4r_consumer_full3.txt / .xml；baseline_fail.txt 与 final_fail.txt 差集为空"
+      },
+      "cad_gate_43_files": {
+        "passed": 730,
+        "skipped": 8,
+        "failed": 0,
+        "duration_seconds": 198.77
       }
     },
     "unsupported_exact_curve_capabilities": [
@@ -276,21 +290,78 @@
       "certified topology from 2048 segment resampling",
       "certified length or area bounds for bezier and bspline",
       "relation certification below topology_uncertainty_mm",
-      "continuous segment set hausdorff",
       "OCP activation"
     ],
     "evidence_files": [
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_cad_gate_final.txt",
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_cad_gate_final.xml",
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_b4_native_final.txt",
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_b4_native_final.xml",
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_legacy_final.txt",
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_legacy_final.xml",
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_d1b3_final.txt",
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_d1b3_final.xml",
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_full_regression_final.txt",
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_full_regression_final.xml"
-    ]
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_consumer_cad_gate_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_consumer_cad_gate_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_b4_native_49_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_b4_native_49_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_legacy_71_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_legacy_71_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_d1b3_36_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_d1b3_36_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_consumer_full3.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_consumer_full3.xml"
+    ],
+    "consumer_review": {
+      "scope": "正式生产验收消费者；先只读追踪调用链，再执行最小独立数学测试；不新增底层几何能力",
+      "checks": [
+        {
+          "item": "tooth_tip_angle_width_position_to_angle_error",
+          "finding": "齿形分支原先把角宽固定为 0.05 度，没有消费采样位置误差；旋转关系把 Shapely 离散 hausdorff_distance 当作正式通过依据；max(0.0,.5-2*bound) 在预算不足时把剩余容差压成零。",
+          "fix": "新增 _angular_error_bound_deg：两个采样方向的误差上界为 2b，角度上界为 degrees(2*asin(min(1,2b/(R-2b))))；R<=2b 返回 180 并失败。角容差为 .05-angular_margin；预算耗尽抛 tooth_boundary_precision_budget / tooth_angle_precision_budget。旋转关系改为相邻齿顶起始角按 360/count 重复认证；离散 Hausdorff 仅保留 discrete_hausdorff_mm 诊断字段并标记 diagnostic_only_not_continuous_bound。",
+          "test": "test_tooth_tip_angle_consumes_position_angle_margin；test_rotation_relation_uses_angular_repetition_and_labels_hausdorff_diagnostic"
+        },
+        {
+          "item": "closed_boundary_endpoint_snap_error",
+          "finding": "measure_closed_boundary 会把距离不超过 tolerance 的端点吸附到已有节点，但原实现不记录位移；直线/普通折线仍写 position_error_bound_mm=0.0、verification_level=exact。路径关系使用固定 .0005 m 阈值，未扣减双方误差。",
+          "fix": "记录 endpoint_snap_error_mm 与 endpoint_snap_count；position_error_bound_mm=max(采样位置界)+max(吸附位移)；topology_uncertainty_mm 同样计入吸附；有吸附时 length_error_bound_mm 与 area_error_bound_mm2 为 None，等级不得为 exact；新增 position_certified / length_certified / area_certified，certified 仅表示位置认证；position_known 防御缺失位置界。关系检查扣减双方位置/拓扑误差，预算不足直接失败。",
+          "test": "test_endpoint_snap_error_is_part_of_closed_boundary_evidence；test_path_relation_endpoint_budget_fails_closed"
+        },
+        {
+          "item": "curve_relation_both_side_error_and_scope",
+          "finding": "端点连接、外圆连接、是否超出外圆、是否经过圆心、小圆与分割线间隙使用固定阈值，没有把双方误差与适用范围带入判定。",
+          "fix": "每个关系比较使用双方 position_error_bound_mm 与 topology_uncertainty_mm；precision 输出位置界、拓扑不确定度（mm/m）并声明关系比较使用双方误差；小于 topology_uncertainty_mm 的间隙不认证；未认证曲线关系返回 unverified/unsupported，不冒充通过。",
+          "test": "test_path_relation_endpoint_budget_fails_closed；既有 path relation 套件；43 文件 CAD 门禁 730 passed"
+        },
+        {
+          "item": "certified_semantics_scope",
+          "finding": "_closed_outline_with_evidence 对精确复合轮廓写 certified=True 表示精确面积，并通过 {**evidence, **selection} 覆盖采样证据的 certified，可能被误读为所有几何、拓扑、长度、面积及语义属性均已认证；被拒绝的精确复合面积仍可能 area_certified=True。",
+          "fix": "精确复合面积只写 area_certified=True、area_error_bound_mm2=0.0、area_scope=area_only，不再写总 certified=True；最终 certified 来自采样点证据；facts.status!=accepted 时 area_certified=False、area_error_bound_mm2=None、verification_level=unsupported；普通多边形同样写 area_certified；返回 selection_scope=area_only。爱心特征要求 certified=True 且位置界非空；structure contract、semantic acceptance、requirement binding 的镜像/闭合/尺寸判定扣减位置界。",
+          "test": "test_rejected_exact_composite_area_is_not_certified；test_area_certification_does_not_override_point_certification；consumer+semantic 86 passed"
+        },
+        {
+          "item": "extreme_error_budget",
+          "finding": "max(0, tolerance-error_bound) 可能在证据不足时把剩余容差压成 0，使离散值恰好相等也被接受。",
+          "fix": "齿形、爱心、路径关系、轮廓尺寸/对称/闭合等生产判定移除该写法；预算不足走显式异常或 unverified，不接受恰好相等的离散值。",
+          "test": "test_tooth_tip_angle_consumes_position_angle_margin；test_path_relation_endpoint_budget_fails_closed"
+        }
+      ],
+      "consumer_gate_tests": {
+        "file": "backend/tests/test_cad_phase4r_consumer_gate.py",
+        "count": 7,
+        "result": "7 passed；consumer+path+repetition 32 passed；consumer+semantic 86 passed",
+        "coverage": [
+          "tooth tip angle consumes position angle margin",
+          "rotation relation uses angular repetition and labels Hausdorff diagnostic",
+          "endpoint snap error is part of closed boundary evidence",
+          "path relation endpoint budget fails closed",
+          "mirror symmetry reports a certified continuous upper bound",
+          "rejected exact composite area is not certified",
+          "area certification does not override point certification"
+        ]
+      },
+      "certified_semantics": {
+        "position": "position_certified and position_error_bound_mm",
+        "length": "length_certified and non-null length_error_bound_mm",
+        "area": "area_certified and non-null area_error_bound_mm2",
+        "topology": "topology_uncertainty_mm; below it relations are unverified",
+        "not_a_global_certificate": true,
+        "selection_scope": "area_only"
+      },
+      "result": "已确认并修复错误接受路径；未扩大底层几何研发范围；等待主控重新确认，PR 保持 Draft，未合并。"
+    }
   },
   "code_commit": "959e407d0c7e08ea7330b1ebec82ffb3dd2fa581",
   "code_tree": "df44425c1565240ba0994e53c2785467937b0097",

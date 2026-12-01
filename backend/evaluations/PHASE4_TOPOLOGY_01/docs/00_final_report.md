@@ -80,7 +80,7 @@
 | `cad_semantic_acceptance._build_linework` | 原直接读 `vertices` | 改为 `exact_linework_points`，曲线显式拒绝 |
 | `cad_semantic_dispatch._outline_points` | 原读 `vertices` | 精确复合改用 `exact_shape_points` |
 | `cad_semantic_dispatch.classify_profile` | 仍有 `poly.buffer(0)` | 保留为诊断分类，不修改图纸；不用于精确验收 |
-| `cad_geometric_predicates._segment_set_hausdorff` | 五点采样 | 本轮不迁移；Shapely 默认 Hausdorff 与连续段集不等价 |
+| `cad_geometric_predicates._segment_set_hausdorff` | 五点采样 | 保留为旧诊断函数，生产无调用；`mirror_symmetry` 改用 `_segment_set_hausdorff_bounds` 的连续上界 |
 | `cad_path_relation_acceptance.verify_path_relations` | 圆弧仍走采样路径 | 保留；现有 S 形分割线测试依赖该行为，列入残余限制 |
 | `cad_repetition_acceptance` | 仍用 `polygonize` 做面积测量 | 保留；其输入已改由精确边界点提供 |
 
@@ -253,7 +253,7 @@
 2. `verify_path_relations` 的 S 形分割线仍对圆弧使用采样路径；现有 `test_connected_s_with_independent_circles_passes_without_mutation` 依赖该行为。
 3. `assemble_closed_boundary` 的圆弧为 `bounded_arc_tessellation`，精确复合为 `bounded_exact_member_sampling`，不是精确几何验收。
 4. `cad_semantic_dispatch.classify_profile` 对无效多边形仍调用 `poly.buffer(0)`，仅用于诊断分类，不修改图纸。
-5. `cad_geometric_predicates._segment_set_hausdorff` 仍是五点采样，不是连续段集 Hausdorff；Shapely 默认 Hausdorff 也不等价，本轮未迁移。
+5. `cad_geometric_predicates._segment_set_hausdorff` 仍是五点采样函数，但生产已无调用；`mirror_symmetry` 使用 `_segment_set_hausdorff_bounds` 的均匀采样加 1-Lipschitz 余量给出连续上界，离散值只保留为诊断。
 6. `exact_composite_facts` 的拓扑容差下限为 `0.002 mm`。这是数值分辨率下限，不是降低产品 0.5 mm 验收容差；极大半径/极紧曲线仍可能 unresolved 并 fail-closed。
 7. 未引入空间索引；大图纸的候选筛选仍走现有路径，性能未做基准。
 8. 精确曲线布尔、曲线偏移、曲线面积并集仍不在本轮范围；OCP 未激活。
@@ -357,7 +357,7 @@
 消费侧：
 
 - `cad_repetition_acceptance` 齿形分支改用 `measure_closed_boundary`；`certified=False` 抛 `StructureContractError("tooth_boundary_precision")`，不再用未认证 Polygon 做正式重复性验收；
-- 径向容差从 `0.5 mm` 扣减 `position_error_bound_mm`，齿顶、齿根与旋转 Hausdorff 同样扣减；测量 Polygon 只用于面积/边界计算，原始 CAD 几何仍是身份与变换的权威；
+- 径向容差从 `0.5 mm` 扣减 `position_error_bound_mm`，齿顶角宽再扣减由位置误差传播出的角度误差，齿根半径同样扣减；旋转关系改为齿顶起始角重复认证，Shapely 离散 Hausdorff 只作诊断，测量 Polygon 只用于面积/边界计算，原始 CAD 几何仍是身份与变换的权威；
 - `agent_skills` 的 `precision.field_evidence` 与 `cad_repetition_acceptance` 的 check 均写入 `precision`；
 - `verify_path_relations` 对未认证的精确复合/圆弧直接抛 `curve_precision_unverified`，错误 details 带 `precision`，不再“测了就算通过”。
 
@@ -414,7 +414,8 @@
 ### 14.4 P4-R04：精确成员采样的语义消费
 
 - `cad_semantic_dispatch._outline_points_with_evidence`：精确复合使用 `exact_shape_points_with_evidence(max_chord_error_mm=0.05)`；`_closed_outline_with_evidence` 的面积排序使用 `exact_composite_facts.area_mm2`，不再用采样面积排序。
-- `cad_structure_contract._points_with_evidence`：精确复合认证采样并返回 `position_error_bound_mm`；普通 polyline 标 `exact`；爱心命名组件缺误差界时抛 `heart_shape_precision`，通过时返回 `shape_evidence`。
+- `cad_semantic_dispatch._closed_outline_with_evidence`：精确复合面积只写 `area_certified=True`、`area_error_bound_mm2=0.0`、`area_scope="area_only"`，不再用面积认证覆盖采样点 `certified`；普通多边形同样改为 `area_certified`；返回 `selection_scope="area_only"`。`heart_features` 仅在采样点 `certified=True` 且 `position_error_bound_mm` 非空时启用特征内缩，内缩量为 `bound / min(width,height)`。
+- `cad_structure_contract._points_with_evidence`：精确复合认证采样并返回 `position_error_bound_mm`；普通 polyline 标 `exact`；爱心命名组件缺误差界或未认证时抛 `heart_shape_precision`，通过时返回 `shape_evidence`。
 - `cad_geometric_predicates.outline_points_with_evidence`：精确复合认证采样；`measure_geometry` 用 `exact_bounds` 覆盖 `bounds` / `width_mm` / `height_mm` / `center_mm`，`precision.bounds_method=exact_member_extents`；`heart_outline_measure` 仅在 `feature_status` 以 `verified` 开头时返回 `verified`，否则 `failed` / `unverified`。
 - `cad_requirement_binding._outline_binding`：轮廓点证据未认证时 `_record_unverified` 并返回“轮廓点的测量精度无法认证，不能作为正式验收证据”；`bounds` 使用 `exact_bounds`。
 - `cad_semantic_acceptance`：单几何目标返回 `(points, outline_precision)`，`entry.outline_precision` 随语义验收结果传播。
@@ -449,13 +450,16 @@
 | semantic + repetition | `90 passed` |
 | semantic + requirement binding | `96 passed` |
 | requirement proof 系列 | `91 passed` |
-| 42 文件 CAD 门禁 | `723 passed / 8 skipped / 0 failed`（171.34s） |
-| B4 + B4-R 原生 | `49 passed`（52.40s） |
-| 旧 PlaneGCS/SolveSpace | `71 passed / 1 skipped`（74.50s） |
-| D1/B3 | `36 passed`（64.24s） |
-| 全量离线回归 | `9 failed / 2516 passed / 36 skipped / 62 subtests passed`（698.99s）；JUnit `tests=2623, failures=9, errors=0, skipped=36` |
+| 42 文件 CAD 门禁（Phase 4-R 初次交付） | `723 passed / 8 skipped / 0 failed`（171.34s） |
+| 43 文件 CAD 门禁（含 7 项消费端测试） | `730 passed / 8 skipped / 0 failed`（198.77s） |
+| 消费端定向组合（consumer + path + repetition） | `32 passed` |
+| 消费端 + semantic + requirement binding + proof | `155 passed`（第 7 项测试加入前）；consumer + semantic `86 passed`（加入后） |
+| B4 + B4-R 原生（最终代码 HEAD） | `49 passed`（41.15s） |
+| 旧 PlaneGCS/SolveSpace（最终代码 HEAD） | `71 passed / 1 skipped`（64.48s） |
+| D1/B3（最终代码 HEAD） | `36 passed`（59.26s） |
+| 全量离线回归（最终代码 HEAD） | `9 failed / 2523 passed / 36 skipped / 62 subtests passed`（676.60s） |
 
-冻结对照仍为 `9 failed / 2499 passed / 36 skipped / 62 subtests passed`；Phase 4-R 新增 17 项测试全部通过，通过数由 `2499` 增至 `2516`，失败集合与冻结的 9 项逐一相同，`new_failures=0`、`missing_expected_failures=0`。没有降低容差、削弱断言、隐藏回归或新增跳过；36 项 skip 与冻结基线一致。
+冻结对照仍为 `9 failed / 2499 passed / 36 skipped / 62 subtests passed`。Phase 4-R 初次交付新增 17 项、消费端复核新增 7 项，共 `+24 passed`，与 `2499 → 2523` 一致；失败 node id 集合与冻结的 9 项逐项比较后完全一致，`new_failures=0`、`missing_expected_failures=0`、`failure_set=IDENTICAL_FAILURE_SET`。没有降低容差、削弱断言、隐藏回归或新增跳过；36 项 skip 与冻结基线一致。证据为 `phase4r_consumer_full3.txt` / `.xml` 与 `baseline_fail.txt` / `final_fail.txt` 的差集比较。
 
 ### 14.7 当前仍不支持的精确曲线能力
 
@@ -466,10 +470,28 @@
 5. 预览曲线自交的 2048 段复核仍是采样拒绝，不是精确证明；`confirmed_curve_self_intersection_count` 明确 `acceptance=False`、`rejection=True`；
 6. 小于 `topology_uncertainty_mm` 的间隙、相切、包含关系不认证；
 7. `classify_profile` 的 `buffer(0)` 仅诊断，不修改图纸；
-8. `_segment_set_hausdorff` 仍是五点采样，不是连续段集 Hausdorff；
+8. `mirror_symmetry` 现在使用均匀采样加 1-Lipschitz 余量给出连续 Hausdorff 上界；旧的 `_segment_set_hausdorff` 五点采样函数保留但无生产调用，离散值只可作为诊断；
 9. 大图纸性能/空间索引未做基准。
 
-### 14.8 最终 HEAD、Tree、Diff 与 CI
+### 14.8 合并前五项精度消费端复核
+
+主控裁决为 `PHASE4_ARCHITECTURE_ACCEPTED / PRECISION_CONSUMER_CHECK_REQUIRED / CONDITIONAL_MERGE_AUTHORIZED / MODEL_FROZEN / DEPLOY_NO_GO`。本轮没有新增底层几何能力，只审计正式生产消费者，并修复已经确认会把“证据不足”误判为“通过”的接受路径。审计顺序是：先只读追踪生产调用链，再执行最小独立数学测试，最后才改代码。
+
+| 检查项 | 审计结论 | 最小修复 | 独立证据 |
+|---|---|---|---|
+| 1. 齿顶角宽的位置→角度传播 | 原齿形分支把角宽固定为 `.05°`，没有消费采样位置误差；旋转重复关系把 Shapely 离散 `hausdorff_distance` 当作正式通过依据，并用 `max(0.0, .5 - 2*bound)` 把预算不足压成零 | 新增 `_angular_error_bound_deg`：两个采样方向的误差上界为 `2b`，角度上界取 `2*asin(min(1, 2b/(R-2b)))`，`R<=2b` 返回 180° 并失败；齿顶角容差改为 `.05 - angular_margin`，预算耗尽抛 `tooth_boundary_precision_budget` / `tooth_angle_precision_budget`；旋转关系改为按 `360/count` 检查相邻齿顶起始角重复，Shapely 值只保留为 `discrete_hausdorff_mm` 诊断字段，标注 `hausdorff_role=diagnostic_only_not_continuous_bound` | 测试 1、2；0.2 mm 位置界下 15.01° 齿宽失败，0.5 mm 位置界因预算耗尽失败；旋转 check 的 `method=tooth_start_angle_repetition`，不再以离散 Hausdorff 作为通过条件 |
+| 2. 旋转重复 / 离散 Hausdorff | 离散 Hausdorff 不是连续集合距离的上界，不能无条件支撑正式验收；同一问题也存在于 `mirror_symmetry` 的五点采样 | 旋转关系改用角度重复认证（见第 1 项）。`_segment_set_hausdorff_bounds` 先用五点采样得到下界，若下界已超容差直接失败；否则按 `delta=2*(tolerance-lower)-1e-12` 均匀采样，利用距离函数 1-Lipschitz 性质返回 `max_sampled + delta/2` 作为连续上界；采样预算 250,000 次，超预算返回 `upper=None` / `unverified`。旧 `_segment_set_hausdorff` 保留但已无生产调用 | 测试 5：`mirror_symmetry` 返回 `uniform_sampling_with_lipschitz_margin`，`max_error_mm <= .5`；预算不足或离散值超容差均不返回 `verified` |
+| 3. 闭合边界端点吸附 | `measure_closed_boundary` 会把 `<= tolerance` 的端点吸附到已有节点，但原实现不记录位移；直线/普通折线仍写 `position_error_bound_mm=0.0`、`verification_level="exact"`；关系检查用固定 `.0005 m` 阈值，没有扣减双方误差 | 记录每个端点吸附位移，聚合 `position_error_bound_mm = max(采样位置界) + max(吸附位移)`，`topology_uncertainty_mm` 同样计入吸附；存在吸附时 `length_error_bound_mm`、`area_error_bound_mm2` 返回 `None`，`verification_level` 不得为 `exact`；新增 `position_certified`、`length_certified`、`area_certified`，`certified` 明确只表示位置认证；`position_known` 防御任一 item 缺位置界时不得 `certified=True`。`verify_path_relations` 的端点连接、外圆连接、不超出外圆、经过圆心、小圆与分割线间隙全部扣减双方位置/拓扑误差，预算不足直接失败 | 测试 3、4：0.2 mm 吸附必须进入位置界，且长度界为 `None`、等级不为 `exact`；双方各 0.6 mm 位置界时端点连接预算不足必须抛“精度预算” |
+| 4. 曲线近切触、相交、间隙、包含 | 原关系判定使用固定阈值，没有把双方误差和适用范围带入判定；只在报告里声明不确定性不足以避免错误接受 | `verify_path_relations` 的每个关系比较都使用双方 `position_error_bound_mm` 与 `topology_uncertainty_mm`；结果 `precision` 输出位置界、拓扑不确定度（mm/m）并声明“关系比较使用双方误差”；小于 `topology_uncertainty_mm` 的间隙不认证；精确曲线未认证时返回 `unverified/unsupported`，不冒充通过 | 测试 4 及既有 path relation 套件；43 文件 CAD 门禁 `730 passed`；没有把未认证曲线关系计为成功 |
+| 5. `certified=True` 的语义范围 | `_closed_outline_with_evidence` 对精确复合轮廓写 `certified=True` 表示精确面积，并通过 `{**evidence, **selection}` 覆盖采样证据的 `certified`，可能被下游误读为所有几何/拓扑/长度/面积属性均已认证；拒绝的精确复合面积仍可能写 `area_certified=True` | 精确复合面积改写 `area_certified=True`、`area_error_bound_mm2=0.0`、`area_scope="area_only"`，不再写总 `certified=True`；最终 `certified` 来自采样点证据；`facts.status != "accepted"` 时 `area_certified=False`、`area_error_bound_mm2=None`、`verification_level="unsupported"`；普通多边形同样改为 `area_certified`；返回增加 `selection_scope="area_only"`。爱心特征要求 `outline_evidence["certified"] is True` 且位置界非空；`cad_structure_contract`、`cad_semantic_acceptance`、`cad_requirement_binding` 的镜像/闭合/尺寸判定均扣减位置界，预算不足返回 `unverified` 或显式失败 | 测试 6、7：拒绝的精确复合面积必须 `area_certified=False`、长度/面积界为 `None`；面积认证不得覆盖点认证，`selection_scope="area_only"`；consumer + semantic `86 passed` |
+
+极端误差预算检查：原先 `max(0, tolerance-error_bound)` 的写法已在齿形、爱心、路径关系、轮廓尺寸/对称/闭合等生产判定中移除。预算不足以覆盖误差上界时，代码走显式异常或 `unverified`，不再把剩余容差压成 0 后接受“恰好相等”的离散值。
+
+`certified=True` 的剩余语义已按消费者拆分：位置认证看 `position_certified` / 位置界，长度认证看 `length_certified` 且长度界非空，面积认证看 `area_certified` 且面积界非空；采样点证据的 `certified` 不再被面积选择覆盖。未认证的长度、面积、拓扑关系继续返回 `None` / `unverified`，不要求本轮补齐通用精确曲线布尔、偏移或面积并集。
+
+新增 `backend/tests/test_cad_phase4r_consumer_gate.py` 共 7 tests，已加入 `.github/workflows/release-test-01-regression.yml` 的 CAD 门禁列表。测试均为独立数学规格：15.01° 齿宽在 0.2 mm 位置界下必须失败、0.5 mm 必须耗尽预算；旋转关系必须使用角度重复且 Hausdorff 仅诊断；0.2 mm 端点吸附必须计入闭合边界；双方 0.6 mm 位置界必须拒绝端点连接；镜像对称必须返回连续上界；拒绝的精确复合面积不得认证；面积认证不得覆盖点认证。
+
+### 14.9 最终 HEAD、Tree、Diff 与 CI
 
 | 项 | 值 |
 |---|---|
@@ -478,11 +500,12 @@
 | 分支 | `core/cad-phase4-topology` |
 | Phase 4 原有 HEAD | `429c554da379be4ea8b2423af553a4988145a532` |
 | Phase 4 原有 tree | `446649d6de9afe7d30cca6ef6022f925d45da9f0` |
-| Phase 4-R 代码 HEAD | `f5aa4a1c4658c4655bdea4e838128383397199b7` |
-| Phase 4-R 代码 tree | `b94aec67bd3623c134f4f99563c80f29ee493329` |
-| 生产 diff | 12 个生产/工作流文件，`+986/−144`；新增 `test_cad_phase4r_precision.py` 415 行 / 17 tests 另计 |
-| Draft PR | `https://github.com/CYG66/xikao1_-app/pull/23`（Draft/open，未合并） |
-| CI | run #95 `https://github.com/CYG66/xikao1_-app/actions/runs/46555215135`，HEAD `f5aa4a1`，`Success`，3m 59s，9/9 job 成功；`cad-acceptance-gate` `.../job/142328672255`，`native-cad-gate` `.../job/142328672212`，`report-diff` `.../job/142329784201` |
-| 最终状态 | `PHASE4_REWORK_READY / PRECISION_GATE_VERIFIED / OFFLINE_VERIFIED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO` |
+| Phase 4-R 代码 HEAD | `c236932525d55b95962c4b77fef4650ef2710129` |
+| Phase 4-R 代码 tree | `d6c38dba590db028e7bcc12fb10057c790ab6ec5` |
+| 相对原验收 HEAD 的本轮 diff | 9 个生产/工作流/测试文件，`+602/−65`；新增 `test_cad_phase4r_consumer_gate.py` 7 tests |
+| 相对固定 main 的累计生产/工作流 diff | 12 个文件，`+2,089/−184` |
+| Draft PR | `https://github.com/CYG66/xikao1_-app/pull/23`（Draft/open，未转 Ready，未合并） |
+| 代码 HEAD CI | run #98 `https://github.com/CYG66/xikao1_-app/actions/runs/46577090169`，HEAD `c236932`，`completed/success`，约 4m15s，9/9 job 成功；`cad-acceptance-gate` `.../job/142402740479`，`native-cad-gate` `.../job/142402740625`，`report-diff` `.../job/142403610324` |
+| 最终状态 | `WAIT_MASTER_RECONFIRM / PRECISION_CONSUMER_CHECK_FIXED / MODEL_FROZEN / DEPLOY_NO_GO` |
 
 保持 Draft PR，不修改 main，不合并，不启动 Phase 5，不切换默认后端，不启用默认 graph flag，不激活 OCP，不调用真实大模型，不接触独立保留集及 Oracle。

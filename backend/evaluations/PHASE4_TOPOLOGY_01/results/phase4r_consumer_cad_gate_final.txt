@@ -1,0 +1,89 @@
+============================= test session starts =============================
+platform win32 -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\29924\Codes\worktrees\cad-phase4-topology\backend
+configfile: pytest.ini
+plugins: anyio-4.16.0
+collected 738 items
+
+tests\test_cad_assertions.py .........                                   [  1%]
+tests\test_cad_stroke_acceptance.py .........                            [  2%]
+tests\test_cad_relation_acceptance.py ...................                [  5%]
+tests\test_cad_source_acceptance.py ...............................      [  9%]
+tests\test_cad_path_relation_acceptance.py ...............               [ 11%]
+tests\test_cad_projection_acceptance.py ..........                       [ 12%]
+tests\test_cad_repetition_acceptance.py ...........                      [ 14%]
+tests\test_cad_semantic_acceptance.py .................................. [ 18%]
+.............................................                            [ 24%]
+tests\test_cad_edit_gate.py ...........                                  [ 26%]
+tests\test_cad_p0_trust_boundary.py ...............                      [ 28%]
+tests\test_cad_topology_safety_b1.py ..                                  [ 28%]
+tests\test_cad_topology_safety_b11.py ..........                         [ 29%]
+tests\test_cad_topology_safety_b12.py .........                          [ 31%]
+tests\test_cad_counterfactual_guard.py ...........                       [ 32%]
+tests\test_cad_construction_commit.py ..................                 [ 35%]
+tests\test_cad_requirement_coverage_evidence.py ...................      [ 37%]
+tests\test_cad_requirement_binding.py .................                  [ 39%]
+tests\test_cad_requirement_proof.py ...........................          [ 43%]
+tests\test_cad_requirement_proof_generalization.py .............         [ 45%]
+tests\test_cad_atomic_requirement_proof.py ...............               [ 47%]
+tests\test_cad_generalization_bridge.py ........                         [ 48%]
+tests\test_cad_construction_interpreter.py ............................. [ 52%]
+..............................................................           [ 60%]
+tests\test_arc_semantics_contract.py ............                        [ 62%]
+tests\test_arc_semantics_production.py .........                         [ 63%]
+tests\test_arc_semantics_close_02.py .......................             [ 66%]
+tests\test_cad_curve_oracle_v2.py .........                              [ 68%]
+tests\test_cad_curve_evaluation_production.py ......                     [ 68%]
+tests\test_cad_exact_composite_acceptance.py .....................       [ 71%]
+tests\test_cad_b4_constraint_graph.py ........ssssssss                   [ 73%]
+tests\test_cad_p3_nonrectangular_production_repair.py .                  [ 73%]
+tests\test_cad_residual_repair.py ....................................   [ 78%]
+tests\test_cad_residual_repair_offline_scenarios.py .............        [ 80%]
+tests\test_cad_p3_live_ready_r01.py .............                        [ 82%]
+tests\test_cad_merge_gate_05.py ......                                   [ 83%]
+tests\test_cad_p3_source_facts.py .....                                  [ 83%]
+tests\test_cad_shape_invariance_layout.py ........................       [ 87%]
+tests\test_cad_phase4_topology_facts.py ...........................      [ 90%]
+tests\test_cad_phase4r_precision.py .................                    [ 93%]
+tests\test_cad_phase4r_consumer_gate.py .......                          [ 94%]
+tests\manual\test_p01_admission.py ........                              [ 95%]
+tests\test_cad_http_formal_delivery.py ....                              [ 95%]
+tests\test_cad_harness_acceptance.py .....................               [ 98%]
+tests\test_user_cad_corpus_runner.py ...........                         [100%]
+
+============================== warnings summary ===============================
+..\..\..\..\Softwares\miniconda\envs\xikao\Lib\site-packages\starlette\testclient.py:51
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\starlette\testclient.py:51: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:50: PyparsingDeprecationWarning: 'addParseAction' deprecated - use 'add_parse_action'
+    number.addParseAction(lambda t: float(t[0]))  # convert to float
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:51: PyparsingDeprecationWarning: 'addParseAction' deprecated - use 'add_parse_action'
+    string_ = quotedString.addParseAction(lambda t: t[0][1:-1])  # remove quotes
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:57: PyparsingDeprecationWarning: 'oneOf' deprecated - use 'one_of'
+    Relation = oneOf(["==", "!=", "<", "<=", ">", ">=", "?", "!?"])
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:63: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    ).setResultsName("EntityQuery")
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:65: PyparsingDeprecationWarning: 'infixNotation' deprecated - use 'infix_notation'
+    InfixBoolQuery = infixNotation(
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:72: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    ).setResultsName("AttribQuery")
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:74: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    AttribQueryOptions = Literal("i").setResultsName("AttribQueryOptions")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: C:\Users\29924\Codes\worktrees\cad-phase4-topology\backend\evaluations\PHASE4_TOPOLOGY_01\results\phase4r_consumer_cad_gate_final.xml -
+=========== 730 passed, 8 skipped, 8 warnings in 198.77s (0:03:18) ============

@@ -478,11 +478,11 @@
 | 分支 | `core/cad-phase4-topology` |
 | Phase 4 原有 HEAD | `429c554da379be4ea8b2423af553a4988145a532` |
 | Phase 4 原有 tree | `446649d6de9afe7d30cca6ef6022f925d45da9f0` |
-| Phase 4-R 最终 HEAD | FINAL_HEAD_PLACEHOLDER |
-| Phase 4-R 最终 tree | FINAL_TREE_PLACEHOLDER |
+| Phase 4-R 代码 HEAD | `f5aa4a1c4658c4655bdea4e838128383397199b7` |
+| Phase 4-R 代码 tree | `b94aec67bd3623c134f4f99563c80f29ee493329` |
 | 生产 diff | 12 个生产/工作流文件，`+986/−144`；新增 `test_cad_phase4r_precision.py` 415 行 / 17 tests 另计 |
 | Draft PR | `https://github.com/CYG66/xikao1_-app/pull/23`（Draft/open，未合并） |
-| CI | CI_PLACEHOLDER |
+| CI | run #95 `https://github.com/CYG66/xikao1_-app/actions/runs/46555215135`，HEAD `f5aa4a1`，`Success`，3m 59s，9/9 job 成功；`cad-acceptance-gate` `.../job/142328672255`，`native-cad-gate` `.../job/142328672212`，`report-diff` `.../job/142329784201` |
 | 最终状态 | `PHASE4_REWORK_READY / PRECISION_GATE_VERIFIED / OFFLINE_VERIFIED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO` |
 
 保持 Draft PR，不修改 main，不合并，不启动 Phase 5，不切换默认后端，不启用默认 graph flag，不激活 OCP，不调用真实大模型，不接触独立保留集及 Oracle。

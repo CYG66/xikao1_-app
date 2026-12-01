@@ -94,6 +94,19 @@
       "branch": "core/cad-phase4-topology",
       "pull_request": "https://github.com/CYG66/xikao1_-app/pull/23"
     },
+    "final_code_head": "f5aa4a1c4658c4655bdea4e838128383397199b7",
+    "final_code_tree": "b94aec67bd3623c134f4f99563c80f29ee493329",
+    "ci": {
+      "run": "https://github.com/CYG66/xikao1_-app/actions/runs/46555215135",
+      "run_number": 95,
+      "head": "f5aa4a1c4658c4655bdea4e838128383397199b7",
+      "status": "success",
+      "jobs": "9/9",
+      "duration": "3m 59s",
+      "cad_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46555215135/job/142328672255",
+      "native_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46555215135/job/142328672212",
+      "report_diff_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46555215135/job/142329784201"
+    },
     "call_chains": {
       "topology_and_feasibility": [
         "agent_skills.analyze_geometry_topology",

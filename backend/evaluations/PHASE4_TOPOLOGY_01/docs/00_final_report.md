@@ -619,3 +619,22 @@ E=2b
 
 没有修复、跳过、降低容差或削弱冻结失败断言；完整旋转语义和原 0.5 mm 容差保持不变。最终提交、CI、合并与 main 验证记录见 14.12。
 
+### 14.12 最终提交与合并前 CI
+
+| 项 | 值 |
+|---|---|
+| 正式 main（未修改） | `89f2e9a360f9b24d26d9d9a869f8c92e5b50d0da`，tree `81c0b359e944c4d7a6cd890de3bc168b9069cdae` |
+| 最终代码与测试 HEAD | `ea6482aa72f4c7a07d295b09ec41a3050c252d8d` |
+| 最终代码与测试 tree | `ae555a9243acabe9b8d0cb99b024ed8cae9acfd4` |
+| 相对上一轮候选的 diff | 18 files，`+483/−261`；生产代码 1 file，测试 2 files，报告/证据 15 files；无临时脚本进入提交 |
+| CI run | `https://github.com/CYG66/xikao1_-app/actions/runs/46610106632`，HEAD `ea6482a`，`completed/success`，9/9 job 成功 |
+| CAD 门禁 job | `142513092562` |
+| 原生门禁 job | `142513092465` |
+| 离线回归 job | `142513092432` |
+| 报告 diff job | `142514268900` |
+| 合并方式 | 正常 merge commit；禁止 squash、rebase、force push、直接修改 main |
+| 合并前核对 | base 仍为 `89f2e9a`；候选 HEAD/tree/CI 与本节一致；无新增错误接受或明显回归 |
+| 合并后关闭状态 | `PHASE4_INTEGRATED / TOPOLOGY_PRECISION_CLOSED_WITH_LIMITS / MODEL_FROZEN / DEPLOY_NO_GO` |
+
+本节文档提交只更新报告与证据，不改变生产代码 tree；该 docs-only 提交的 CI 结果与合并后 main 验证记录写入同步清单第 74 节。
+

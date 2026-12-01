@@ -9,8 +9,8 @@
   },
   "a0": {
     "branch": "scheme-a/a0-architecture-audit",
-    "described_commit": "1cbffac5b07def2f1bc6d7e55e655f9e5f825ca3",
-    "described_tree": "5cd6da77c50187e4fa3f1846160c06ab304cdafc",
+    "described_commit": "ad579c212749f05a541ea2e5ff1b03e4afcf321a",
+    "described_tree": "12f5cf5241fb13571f942ccc57a05cc3d7e709b2",
     "final_commit_note": "The final A0 commit adds this manifest; its SHA/tree are recorded in the Draft PR body and sync list."
   },
   "production_diff": {
@@ -115,6 +115,11 @@
       "bytes": 93440
     },
     {
+      "path": "backend/evaluations/SCHEME_A_A0_ARCHITECTURE/VALIDATION_RESULT.txt",
+      "sha256": "2c5f17e56a8e9c19fd78e3458a797a440696de8299179af3f6a0cd4ac87045f4",
+      "bytes": 512
+    },
+    {
       "path": "backend/evaluations/SCHEME_A_A0_ARCHITECTURE/docs/00_final_report.md",
       "sha256": "a801ff3791e5b73f64749f1e438c0218993f06f866ab89752f57ed7261679420",
       "bytes": 19154
@@ -191,8 +196,8 @@
     },
     {
       "path": "a0_build_archive_manifest.py",
-      "sha256": "b7b4e039e602c3a2d34e371b85a86628f4e6d742f70bb530871c4a63f7578718",
-      "bytes": 5057
+      "sha256": "0911ce3139c057820238bd0f8ce18a966162a12ac416e691f3332972a9e5d6e4",
+      "bytes": 5129
     },
     {
       "path": "a0_build_route_inventory.py",
@@ -243,8 +248,8 @@
     "filename": "方案A_A0_架构迁移审计包_20261201.zip",
     "sha256": null,
     "sha256_note": "Final archive hash is recorded in the delivery sidecar, PR body and sync list after the archive is built.",
-    "contains_source_snapshot": true,
-    "source_snapshot_scope": "backend/app read-only snapshot for line-level verification; not committed to the A0 branch."
+    "contains_source_snapshot": false,
+    "source_reference": "A0 branch commit in https://github.com/CYG66/xikao1_-app; checkout the Draft PR head to run implementation-level validation."
   },
   "limits": [
     "No production tests or remote CI were run for A0.",

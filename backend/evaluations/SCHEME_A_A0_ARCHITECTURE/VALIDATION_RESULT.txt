@@ -1,0 +1,23 @@
+A0 package validation result
+===========================
+
+Command:
+  python a0_validate_package.py
+
+Output:
+  docs=14 tools=54
+  A0_PACKAGE_VALID
+
+Manifest hash check:
+  manifest_files 27
+  bad []
+
+Environment:
+  Python 3.11.18 (xikao)
+  Windows local worktree
+  mode=local; no model API keys; no model call
+
+Scope:
+  Documentation presence, registry fields/uniqueness/schema/permissions/
+  implementation mapping, 45 routes, 27 route probes, overclaim scan.
+  This is not a production test or remote CI result.

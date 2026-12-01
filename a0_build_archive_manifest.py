@@ -45,6 +45,7 @@ def main() -> None:
         PACKAGE / "README.md",
         PACKAGE / "route_inventory.csv",
         PACKAGE / "tool_registry.draft.json",
+        PACKAGE / "VALIDATION_RESULT.txt",
         *docs,
     ]
     tracked += sorted(ROOT.glob("a0_*.py")) + sorted(ROOT.glob("a0_*.json")) + sorted(ROOT.glob("a0_*.md"))
@@ -97,8 +98,8 @@ def main() -> None:
             "filename": "方案A_A0_架构迁移审计包_20261201.zip",
             "sha256": None,
             "sha256_note": "Final archive hash is recorded in the delivery sidecar, PR body and sync list after the archive is built.",
-            "contains_source_snapshot": True,
-            "source_snapshot_scope": "backend/app read-only snapshot for line-level verification; not committed to the A0 branch.",
+            "contains_source_snapshot": False,
+            "source_reference": "A0 branch commit in https://github.com/CYG66/xikao1_-app; checkout the Draft PR head to run implementation-level validation.",
         },
         "limits": [
             "No production tests or remote CI were run for A0.",

@@ -503,9 +503,10 @@
 | Phase 4-R 代码 HEAD | `c236932525d55b95962c4b77fef4650ef2710129` |
 | Phase 4-R 代码 tree | `d6c38dba590db028e7bcc12fb10057c790ab6ec5` |
 | 相对原验收 HEAD 的本轮 diff | 9 个生产/工作流/测试文件，`+602/−65`；新增 `test_cad_phase4r_consumer_gate.py` 7 tests |
-| 相对固定 main 的累计生产/工作流 diff | 12 个文件，`+2,089/−184` |
+| 相对固定 main 的累计生产/工作流 diff | 12 个文件，`+2,090/−184` |
 | Draft PR | `https://github.com/CYG66/xikao1_-app/pull/23`（Draft/open，未转 Ready，未合并） |
 | 代码 HEAD CI | run #98 `https://github.com/CYG66/xikao1_-app/actions/runs/46577090169`，HEAD `c236932`，`completed/success`，约 4m15s，9/9 job 成功；`cad-acceptance-gate` `.../job/142402740479`，`native-cad-gate` `.../job/142402740625`，`report-diff` `.../job/142403610324` |
 | 最终状态 | `WAIT_MASTER_RECONFIRM / PRECISION_CONSUMER_CHECK_FIXED / MODEL_FROZEN / DEPLOY_NO_GO` |
 
 保持 Draft PR，不修改 main，不合并，不启动 Phase 5，不切换默认后端，不启用默认 graph flag，不激活 OCP，不调用真实大模型，不接触独立保留集及 Oracle。
+

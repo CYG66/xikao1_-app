@@ -170,22 +170,46 @@ def active_geometries(geometries: Iterable[dict[str, Any]]) -> list[dict[str, An
             and g.get("role") not in INACTIVE_ROLES]
 
 
-def _outline_points(g: dict[str, Any]) -> list[tuple[float, float]]:
+def _outline_points_with_evidence(
+    g: dict[str, Any],
+) -> tuple[list[tuple[float, float]], dict[str, Any]]:
+    """Return outline points and whether they are exact or sampled.
+
+    This helper feeds classification, candidate ranking and feature bands.
+    It is not a formal dimension verifier; callers must carry the evidence
+    forward instead of promoting a successful classification to a pass.
+    """
     if g.get("type") == "line":
         start, end = g.get("start"), g.get("end")
         if start and end:
-            return [(float(start["x"]), float(start["y"])),
-                    (float(end["x"]), float(end["y"]))]
-        return []
+            return (
+                [(float(start["x"]), float(start["y"])),
+                 (float(end["x"]), float(end["y"]))],
+                {"method": "exact_endpoints", "verification_level": "exact",
+                 "certified": True, "position_error_bound_mm": 0.0,
+                 "acceptance_scope": "exact_vertices"},
+            )
+        return [], {"method": "invalid_line", "verification_level": "unsupported",
+                    "certified": False, "position_error_bound_mm": None,
+                    "acceptance_scope": "none"}
     if g.get("type") == "polyline":
-        from .cad_topology_facts import exact_shape_points, has_exact_composite
-        pts = exact_shape_points(g) if has_exact_composite(g) else [
-            (float(p["x"]), float(p["y"])) for p in g.get("vertices", [])
-        ]
+        from .cad_topology_facts import exact_shape_points_with_evidence, has_exact_composite
+        if has_exact_composite(g):
+            pts, evidence = exact_shape_points_with_evidence(
+                g, max_chord_error_mm=0.05
+            )
+        else:
+            pts, evidence = exact_shape_points_with_evidence(g)
         if len(pts) > 1 and g.get("closed") and math.dist(pts[0], pts[-1]) < 1e-6:
             pts.pop()
-        return pts
-    return []
+        return pts, evidence
+    return [], {"method": "unsupported_geometry_type", "verification_level": "unsupported",
+                "certified": False, "position_error_bound_mm": None,
+                "acceptance_scope": "none"}
+
+
+def _outline_points(g: dict[str, Any]) -> list[tuple[float, float]]:
+    return _outline_points_with_evidence(g)[0]
 
 
 def _line_string(g: dict[str, Any]) -> LineString | None:
@@ -540,21 +564,56 @@ def bind_targets(geometries: list[dict[str, Any]],
 # Profile classification (star negative gate + heart shape support)
 # ---------------------------------------------------------------------------
 
-def _closed_outline(geoms: list[dict[str, Any]]) -> list[tuple[float, float]]:
-    """Pick the largest closed outline among the target's geometries."""
-    candidates: list[tuple[list[tuple[float, float]], float]] = []
+def _closed_outline_with_evidence(
+    geoms: list[dict[str, Any]],
+) -> tuple[list[tuple[float, float]], dict[str, Any]]:
+    """Pick the largest closed outline and retain how its area was obtained."""
+    from .cad_topology_facts import exact_composite_facts, has_exact_composite
+    candidates: list[tuple[list[tuple[float, float]], float, dict[str, Any]]] = []
     for g in geoms:
         if g.get("type") != "polyline" or not g.get("closed"):
             continue
-        pts = _outline_points(g)
-        if len(pts) >= 3:
+        pts, evidence = _outline_points_with_evidence(g)
+        if len(pts) < 3:
+            continue
+        if has_exact_composite(g):
+            facts = exact_composite_facts(g)
+            area = float(facts.get("area_mm2") or 0.0) if facts.get("status") == "accepted" else 0.0
+            selection = {
+                "method": "exact_composite_area",
+                "verification_level": "exact_area",
+                "certified": True,
+                "area_error_bound_mm2": 0.0,
+            }
+        else:
             poly = Polygon(pts)
             area = poly.area if poly.is_valid else 0.0
-            candidates.append((pts, area))
+            selection = {
+                "method": "exact_vertices_polygon_area" if poly.is_valid else "invalid_polygon_zero_area",
+                "verification_level": "exact" if poly.is_valid else "unsupported",
+                "certified": bool(poly.is_valid),
+                "area_error_bound_mm2": 0.0,
+            }
+        candidates.append((pts, area, {**evidence, **selection}))
     if not candidates:
-        return []
+        return [], {
+            "method": "no_closed_polyline",
+            "verification_level": "unsupported",
+            "certified": False,
+            "acceptance_scope": "classification_only",
+        }
     candidates.sort(key=lambda item: item[1], reverse=True)
-    return candidates[0][0]
+    return candidates[0][0], {
+        **candidates[0][2],
+        "selection": "largest_closed_outline_by_area",
+        "is_acceptance_evidence": False,
+        "acceptance_scope": "classification_only",
+    }
+
+
+def _closed_outline(geoms: list[dict[str, Any]]) -> list[tuple[float, float]]:
+    """Pick the largest closed outline among the target's geometries."""
+    return _closed_outline_with_evidence(geoms)[0]
 
 
 def _cross_sign(pts: list[tuple[float, float]]) -> list[int]:
@@ -599,13 +658,16 @@ def classify_profile(geoms: list[dict[str, Any]]) -> dict[str, Any]:
     >0.90, large rotational residual.  At least two agreeing votes decide the
     profile; otherwise the outline is ``other``.
     """
-    pts = _closed_outline(geoms)
+    pts, outline_evidence = _closed_outline_with_evidence(geoms)
     if len(pts) < 3:
-        return {"profile": "degenerate", "votes": {}, "measurements": {}}
+        return {"profile": "degenerate", "votes": {}, "measurements": {},
+                "precision": {**outline_evidence, "is_acceptance_evidence": False}}
 
     poly = Polygon(pts)
+    repair = None
     if not poly.is_valid:
         poly = poly.buffer(0)
+        repair = "buffer_0_diagnostic_only"
     hull = poly.convex_hull
     hull_ratio = (poly.area / hull.area) if hull.area > 1e-9 else 1.0
 
@@ -648,7 +710,18 @@ def classify_profile(geoms: list[dict[str, Any]]) -> dict[str, Any]:
         "fivefold_rotation_residual": round(fold_residual, 4),
         "centroid_mm": [round(cx, 3), round(cy, 3)],
     }
-    return {"profile": profile, "votes": votes, "measurements": measurements}
+    return {
+        "profile": profile,
+        "votes": votes,
+        "measurements": measurements,
+        "precision": {
+            **outline_evidence,
+            "validity_repair": repair,
+            "is_acceptance_evidence": False,
+            "purpose": "intent_routing_and_candidate_ranking_only",
+            "acceptance_scope": "classification_only",
+        },
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -656,33 +729,80 @@ def classify_profile(geoms: list[dict[str, Any]]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 def heart_features(geoms: list[dict[str, Any]]) -> dict[str, Any]:
-    """Measure the four inherited heart features against the object's own bounds."""
-    pts = _closed_outline(geoms)
+    """Measure the four inherited heart features against the object's own bounds.
+
+    The measurement uses exact vertices when available.  For exact composite
+    members it uses a certified chord-height bound and applies that bound as
+    an inward margin to every feature band.  A feature is only ``verified``
+    when the sample point is inside the eroded band; otherwise the result is
+    ``unverified``, never silently promoted to a pass.
+    """
+    pts, outline_evidence = _closed_outline_with_evidence(geoms)
     if not pts:
-        return {"features": {}, "normalization": None, "points": []}
+        return {"features": {}, "normalization": None, "points": [],
+                "precision": {**outline_evidence, "is_acceptance_evidence": False}}
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     width, height = max(xs) - min(xs), max(ys) - min(ys)
     if width <= 0 or height <= 0:
-        return {"features": {}, "normalization": "degenerate_bounds", "points": pts}
+        return {"features": {}, "normalization": "degenerate_bounds", "points": pts,
+                "precision": {**outline_evidence, "is_acceptance_evidence": False}}
     normalized = [((x - min(xs)) / width, (y - min(ys)) / height) for x, y in pts]
     rules = HEART_FEATURE_RULES
+    position_bound = outline_evidence.get("position_error_bound_mm")
+    if position_bound is None:
+        margin = 1.0
+        robust = False
+    else:
+        margin = float(position_bound) / height
+        robust = True
+
+    def inside(value: float, low: float, high: float) -> bool:
+        return low + margin < value < high - margin
+
     features = {
-        "center_notch": any(abs(x - 0.5) < rules["center_notch"]["x_band"]
-                             and rules["center_notch"]["y_low"] < y < rules["center_notch"]["y_high"]
-                             for x, y in normalized),
-        "left_upper_lobe": any(x < rules["left_upper_lobe"]["x_max"]
-                               and y > rules["left_upper_lobe"]["y_min"] for x, y in normalized),
-        "right_upper_lobe": any(x > rules["right_upper_lobe"]["x_min"]
-                                and y > rules["right_upper_lobe"]["y_min"] for x, y in normalized),
-        "lower_tip": any(abs(x - 0.5) < rules["lower_tip"]["x_band"]
-                         and y < rules["lower_tip"]["y_max"] for x, y in normalized),
+        "center_notch": any(
+            abs(x - 0.5) < rules["center_notch"]["x_band"] - margin
+            and inside(y, rules["center_notch"]["y_low"], rules["center_notch"]["y_high"])
+            for x, y in normalized
+        ),
+        "left_upper_lobe": any(
+            x < rules["left_upper_lobe"]["x_max"] - margin
+            and y > rules["left_upper_lobe"]["y_min"] + margin
+            for x, y in normalized
+        ),
+        "right_upper_lobe": any(
+            x > rules["right_upper_lobe"]["x_min"] + margin
+            and y > rules["right_upper_lobe"]["y_min"] + margin
+            for x, y in normalized
+        ),
+        "lower_tip": any(
+            abs(x - 0.5) < rules["lower_tip"]["x_band"] - margin
+            and y < rules["lower_tip"]["y_max"] - margin
+            for x, y in normalized
+        ),
     }
+    all_true = all(features.values())
+    if all_true and robust:
+        feature_status = "verified_exact" if not margin else "verified_bounded"
+    elif all_true:
+        feature_status = "unverified"
+    else:
+        feature_status = "failed" if robust else "unverified"
     return {
         "features": features,
+        "feature_status": feature_status,
         "normalization": "x/y normalized independently to this object's bounds [0,1]",
         "points": normalized,
         "bounds_mm": {"min_x": min(xs), "max_x": max(xs), "min_y": min(ys), "max_y": max(ys)},
+        "precision": {
+            **outline_evidence,
+            "normalized_position_margin": margin,
+            "feature_bands_robust": robust,
+            "is_acceptance_evidence": feature_status.startswith("verified"),
+            "acceptance_scope": "bounded_feature_bands" if robust else "unverified_features",
+            "scope": "point samples with inward margin equal to the certified position bound; no proof of length or area",
+        },
     }
 
 

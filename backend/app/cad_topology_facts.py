@@ -404,16 +404,67 @@ def exact_shape_points(
     display ``vertices`` field.  Straight polylines return their exact
     vertices.  Other geometry types are not shape-classified by this helper.
     """
+    points, _ = exact_shape_points_with_evidence(
+        geometry, samples_per_curve=samples_per_curve
+    )
+    return points
+
+
+def exact_shape_points_with_evidence(
+    geometry: Any,
+    *,
+    samples_per_curve: int = 64,
+    max_chord_error_mm: float | None = None,
+) -> tuple[list[tuple[float, float]], dict[str, Any]]:
+    """Return exact-source points plus the measurement authority.
+
+    ``max_chord_error_mm`` selects the certified adaptive sampler.  Without
+    it the historical fixed-count preview sampler is used and is explicitly
+    marked as an unproven sampled measurement.
+    """
     if has_exact_composite(geometry):
+        if max_chord_error_mm is not None:
+            from .exact_composite import sample_exact_composite_certified
+            records, evidence = sample_exact_composite_certified(
+                geometry["exact_composite"], max_chord_error_mm
+            )
+            return [(float(p["x"]), float(p["y"])) for p in records], {
+                **evidence,
+                "verification_level": "bounded_measurement" if evidence["certified"] else "unverified",
+                "acceptance_scope": "position_only",
+            }
         from .exact_composite import sample_exact_composite
-        return [
-            (float(point["x"]), float(point["y"]))
-            for point in sample_exact_composite(
-                geometry["exact_composite"], samples_per_curve)
-        ]
+        records = sample_exact_composite(
+            geometry["exact_composite"], samples_per_curve
+        )
+        return [(float(p["x"]), float(p["y"])) for p in records], {
+            "method": "fixed_parameter_sampling",
+            "source": "exact_members",
+            "samples_per_curve": min(500, max(2, int(samples_per_curve))),
+            "certified": False,
+            "position_error_bound_mm": None,
+            "length_error_bound_mm": None,
+            "area_error_bound_mm2": None,
+            "verification_level": "sampled_diagnostic",
+            "acceptance_scope": "classification_only",
+        }
     if isinstance(geometry, dict) and str(geometry.get("type") or "").lower() == "polyline":
-        return exact_linework_points(geometry, context="exact_shape_points")
-    return []
+        return exact_linework_points(geometry, context="exact_shape_points"), {
+            "method": "exact_vertices",
+            "source": "exact_vertices",
+            "certified": True,
+            "position_error_bound_mm": 0.0,
+            "length_error_bound_mm": 0.0,
+            "area_error_bound_mm2": 0.0,
+            "verification_level": "exact",
+            "acceptance_scope": "exact_vertices",
+        }
+    return [], {
+        "method": "unsupported_geometry_type",
+        "certified": False,
+        "verification_level": "unsupported",
+        "acceptance_scope": "none",
+    }
 
 
 def exact_geometry_signature(geometry: Any) -> tuple[Any, ...]:

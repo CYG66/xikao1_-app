@@ -1,0 +1,46 @@
+........................................................................ [  9%]
+........................................................................ [ 19%]
+........................................................................ [ 29%]
+........................................................................ [ 39%]
+........................................................................ [ 49%]
+........................................................................ [ 59%]
+........................................................................ [ 68%]
+.................................ssssssss............................... [ 78%]
+........................................................................ [ 88%]
+........................................................................ [ 98%]
+...........                                                              [100%]
+============================== warnings summary ===============================
+..\..\..\..\Softwares\miniconda\envs\xikao\Lib\site-packages\starlette\testclient.py:51
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\starlette\testclient.py:51: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:50: PyparsingDeprecationWarning: 'addParseAction' deprecated - use 'add_parse_action'
+    number.addParseAction(lambda t: float(t[0]))  # convert to float
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:51: PyparsingDeprecationWarning: 'addParseAction' deprecated - use 'add_parse_action'
+    string_ = quotedString.addParseAction(lambda t: t[0][1:-1])  # remove quotes
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:57: PyparsingDeprecationWarning: 'oneOf' deprecated - use 'one_of'
+    Relation = oneOf(["==", "!=", "<", "<=", ">", ">=", "?", "!?"])
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:63: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    ).setResultsName("EntityQuery")
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:65: PyparsingDeprecationWarning: 'infixNotation' deprecated - use 'infix_notation'
+    InfixBoolQuery = infixNotation(
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:72: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    ).setResultsName("AttribQuery")
+
+tests/test_arc_semantics_production.py::test_dxf_positive_and_negative_bulge_import_keep_signed_direction
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:74: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    AttribQueryOptions = Literal("i").setResultsName("AttribQueryOptions")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+723 passed, 8 skipped, 8 warnings in 171.34s (0:02:51)

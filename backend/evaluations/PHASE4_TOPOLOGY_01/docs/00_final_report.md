@@ -3,7 +3,7 @@
 任务编号：`CAD-CORE-PRODUCTION-CLOSE-01 / PHASE-4`  
 研发分支：`core/cad-phase4-topology`  
 固定基线：`89f2e9a360f9b24d26d9d9a869f8c92e5b50d0da`，tree `81c0b359e944c4d7a6cd890de3bc168b9069cdae`  
-报告状态：`PHASE4_CODE_READY / TOPOLOGY_OFFLINE_VERIFIED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO`
+报告状态：`PHASE4_REWORK_READY / PRECISION_GATE_VERIFIED / OFFLINE_VERIFIED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO`
 
 本轮只做离线源码审计、最小生产迁移、独立数学测试和回归，不调用真实大模型，不运行 live/replay/worker，不激活 OCP worker，不修改 main，不合并 PR。
 
@@ -42,7 +42,7 @@
 | Gate | 结论 | 证据 |
 |---|---|---|
 | 4.1 直线多边形结果与现有实现一致 | 关闭 | 矩形、凹多边形、共线拆分、相离/接触/交叉/重叠/包含均有独立期望值；原 CAD 门禁 `706 passed / 8 skipped` |
-| 4.2 圆弧不使用多边形近似作为精确判断依据 | 条件关闭 | 精确复合与圆弧接触走 `exact_composite_facts` → `analyze_composite_segments`；`exact_polygon_facts` 对 arc/circle 直接拒绝；`assemble_closed_boundary` 的圆弧结果显式标记 `bounded_arc_tessellation`，精确复合标记 `bounded_exact_member_sampling`，只作有界容差测量，不宣称精确几何验收（残余限制见 9.1） |
+| 4.2 圆弧不使用多边形近似作为精确判断依据 | 关闭（P4-R 收口） | 精确复合与圆弧接触走 `exact_composite_facts` → `analyze_composite_segments`；`exact_polygon_facts` 对 arc/circle 直接拒绝；`assemble_closed_boundary` 的圆弧/精确复合改用带解析或二阶导上界的认证采样，明确标记 `bounded_measurement`，并扣减位置/长度/面积/拓扑不确定度；见第 14 节 |
 | 4.3 图结构存在环不被误判为冲突 | 关闭 | 约束图四节点闭环仍为一个连通分量；几何闭环 `_is_closed_loop` 仍识别为闭环；`NETWORKX_NOT_REQUIRED` |
 
 ## 2. 前置审计与真实生产调用链
@@ -303,3 +303,186 @@
 ## 13. 最终声明
 
 本轮完成 Phase 4 的最小生产迁移与离线验证。未直接修改 main，未自行合并 PR，未开启默认约束图 flag，未切换默认求解器，未调用真实大模型，未新增按题目定制的专用生成器。等待主控复核。
+
+## 14. Phase 4-R 精度验收收口（P4-R01～P4-R04）
+
+本节是 Phase 4 的增量收口，不扩大底层研发范围。前文第 2、5、6、7、9 节描述的是 Phase 4 当时的实现与证据；凡与本节精度等级冲突之处，以本节为准。
+
+### 14.1 P4-R01：精度声明与正式验收一致性
+
+#### 14.1.1 真实生产调用链
+
+从任务书点名的函数出发，沿真实调用者追踪，结果如下。
+
+| 生产者 / 门禁 | 真实调用者 | 是否影响正式交付 | 证据类型与影响 |
+|---|---|---|---|
+| `analyze_geometry_topology` | `agent_skills.check_drawing_feasibility` ← `cad_construction.execute_construction_plan`（`:920`） | 是 | `ok=False` 直接抛 `drawing_infeasible`；`ok=True` 只是“未发现阻塞证据”的拒绝门，不是曲线拓扑证书 |
+| `analyze_geometry_topology` | `agent_skills.inspect_drawing` / `validate_drawing` | 是 | 读图检查与工具返回；`errors`、`warnings`、`precision` 一并进入结果 |
+| `check_drawing_feasibility` | `cad_construction.execute_construction_plan`、`cad_construction_interpreter`、HTTP / Agent CAD 出口 | 是 | 正式构造与候选交付门禁；长度、边界、拓扑均在此汇总 |
+| `validate_explicit_composition` | `cad_construction_interpreter`、`cad_requirement_ledger` | 是 | 结构契约门禁；失败抛 `StructureContractError`，需求账本记录未验证 |
+| `assemble_closed_boundary` | `cad_repetition_acceptance`、旧兼容调用者 | 是（齿形重复性） | Phase 4 只返回 `polygons[0]`，证据不传播；P4-R 新增 `measure_closed_boundary` 作为证据路径 |
+| `verify_path_relations` | `cad_construction_interpreter` 路径关系校验 | 是 | 未认证曲线关系直接抛 `curve_precision_unverified` |
+| `classify_profile` | 语义分派、意图路由、候选排序 | 否（不是数学验收） | 返回 `precision.is_acceptance_evidence=False`；`buffer(0)` 仅诊断修复 |
+| `measure_geometry` | 语义验收、尺寸/形状测量 | 是 | 精确复合尺寸改用 `exact_bounds`，不再由 64 段预览决定 |
+| `outline_points_with_evidence` | `cad_requirement_binding._outline_binding`、`cad_semantic_acceptance` | 是 | 轮廓点未认证时 `_record_unverified`，不冒充通过 |
+
+#### 14.1.2 审计发现与实际影响
+
+1. `curve_preview_is_acceptance_evidence=False` 在原实现中只是声明。`self_intersection_count` 包含预览自交，但 `path_self_intersection_count` 把非复合曲线排除，`ok` 只消费后者。实际影响不是“预览导致误拒”，而是**真实闭合样条自交被 `ok=True` 错误接受**；冻结基线之外新增的 `test_spline_diagnostics_preserve_points_and_do_not_override_explicit_degree` 失败即由该错误接受触发。
+2. `check_drawing_feasibility` 的 `printing_length` 与 `calculate_geometry_bounds` 曾读取显示预览；本轮分别改为 `measure_exact_composite` 与 `cad_construction.construction_geometry_bounds`，精确复合尺寸不再受预览影响。
+3. `assemble_closed_boundary` 成功路径只返回 `polygons[0]`，`verification` 只在失败 details；`cad_repetition_acceptance` 只拿到 Polygon，无法知道误差等级。该问题在 14.2 修复。
+4. `sample_exact_composite` 的 `samples_per_curve=512` 被 `max(2, min(500, ...))` 钳制为 500，返回 501 点 / 500 段；固定 500 段对大半径圆弧的弦高约 `0.3046 mm`，不满足本轮 `0.05 mm` 的测量目标，不能标记为 certified 或 bounded。
+5. `exact_shape_points` 默认 64 段、`cad_semantic_dispatch._outline_points` 与 `cad_structure_contract._points` 曾把该采样轮廓直接用于精确复合分类/结构判断；`classify_profile` 的 `poly.buffer(0)` 仍可间接影响分类结果。该问题在 14.4 修复。
+
+#### 14.1.3 四级验收区分
+
+| 等级 | 含义 | 典型来源 | 能否作为正式验收证据 |
+|---|---|---|---|
+| `exact` / `exact_vertices` | 精确成员或精确顶点，误差为 0 | 直线端点、普通 polyline 顶点、精确复合的成员参数与 `exact_bounds` | 是，限其声明范围 |
+| `bounded_measurement` | 有明确上界的测量，误差界随结果一起传播 | 圆弧解析弦高、Bezier/B-spline 二阶导弦高界、认证精确成员采样 | 是，但只能支持误差界覆盖的结论；近切触小于 `topology_uncertainty_mm` 时不认证 |
+| `sampled_diagnostic` | 固定参数采样，无误差上界 | 64 段显示预览、`sample_exact_composite(512)` 兼容路径 | 否，只用于诊断、意图路由、候选排序 |
+| `unsupported` / `unverified` | 类型不支持或证据不足 | 自由曲线进入直线多边形、认证预算失败、缺误差界 | 否；用户要求该属性时必须 fail-closed，未要求时不得新增无理由拒绝 |
+
+`precision.field_evidence` 对每个拓扑字段给出 `exact` / `sampled` / `fail_closed` 以及 `acceptance` 布尔值；`precision.ok_semantics` 明确 `ok=True` 是“未发现阻塞证据”的拒绝门，不是对未证明曲线拓扑的证书。
+
+### 14.2 P4-R02：成功路径的精度证据传播
+
+`cad_path_relation_acceptance` 新增：
+
+- `ClosedBoundaryMeasurement`：携带 `polygon`、`verification`、`precision`、`geometry_ids`、`tolerance_mm`、`certified`、`verification_level` 与 `evidence()`；
+- `measure_closed_boundary(geometries, tolerance_mm=0.5)`：成功路径返回完整测量证据；
+- `assemble_closed_boundary`：保留原签名并只返回 `.polygon`，避免破坏旧调用者；
+- `_boundary_points_mm_with_evidence`：返回点与证据；`_boundary_points_mm` 仅作旧标签兼容包装（`arc_chord_tessellation` → `bounded_arc_tessellation`，`certified_exact_member_sampling` → `bounded_exact_member_sampling`）。
+
+消费侧：
+
+- `cad_repetition_acceptance` 齿形分支改用 `measure_closed_boundary`；`certified=False` 抛 `StructureContractError("tooth_boundary_precision")`，不再用未认证 Polygon 做正式重复性验收；
+- 径向容差从 `0.5 mm` 扣减 `position_error_bound_mm`，齿顶、齿根与旋转 Hausdorff 同样扣减；测量 Polygon 只用于面积/边界计算，原始 CAD 几何仍是身份与变换的权威；
+- `agent_skills` 的 `precision.field_evidence` 与 `cad_repetition_acceptance` 的 check 均写入 `precision`；
+- `verify_path_relations` 对未认证的精确复合/圆弧直接抛 `curve_precision_unverified`，错误 details 带 `precision`，不再“测了就算通过”。
+
+对直线、圆弧、精确复合与无法认证的曲线分别验证成功、失败与证据不足路径：直线返回 `exact_vertices`；圆弧与精确复合返回 `bounded_measurement`；认证预算失败或类型不支持返回 `unsupported` / `unverified` 并按调用场景 fail-closed；显示预览永不进入 `certified=True`。
+
+### 14.3 P4-R03：固定采样与有界误差
+
+#### 14.3.1 固定采样的真实行为
+
+`sample_exact_composite` 仍是预览兼容 API：
+
+- `samples_per_curve` 被钳制到 `[2, 500]`；调用 512 实际为 500 段；
+- 无按几何参数或验收容差推导的误差上界；
+- 因此 `exact_shape_points_with_evidence` 在不传 `max_chord_error_mm` 时把它标为 `fixed_parameter_sampling`、`certified=False`、`verification_level=sampled_diagnostic`、`acceptance_scope=classification_only`；
+- 该路径不得作为精确拓扑的单独验收证据。
+
+#### 14.3.2 认证采样的误差界
+
+新增 `CERTIFIED_SAMPLE_PIECE_CAP=20000`、`SamplingBudgetExceeded`、`sample_exact_segment_certified`、`sample_exact_composite_certified`。
+
+- 直线：端点精确，位置/长度/面积误差均为 0。
+- 圆弧：设半径 \(R\)、扫角 \(\Delta\)、分段数 \(n\)，弦高上界
+  \[
+  h \le R\left(1-\cos\frac{\Delta}{2n}\right),
+  \]
+  长度误差上界
+  \[
+  e_L \le \frac{R\Delta^3}{24n^2},
+  \]
+  面积误差上界
+  \[
+  e_A \le \frac{R^2\Delta^3}{12n^2}.
+  \]
+- Bezier：用二阶差分上界 \(M=n(n-1)\max|\Delta^2P|\)，弦高 \(h\le M/(8n^2)\)；长度与面积误差返回 `None`，不伪造上界。
+- B-spline：用 `derivative(2).c` 控制点范数乘参数跨度平方作为二阶导上界，弦高同样用 \(M/(8n^2)\)；长度与面积误差返回 `None`。
+- 分段数超过 20000 抛 `SamplingBudgetExceeded`，不得静默降级。
+- 证据字段包含 `certified`、`exact_length`、`exact_area`、`chord_height_bound_mm`、`length_error_bound_mm`、`area_error_bound_mm2`、`topology_uncertainty_mm`、`scope`。
+
+数值稳定性收口：原实现用 `acos(1 - h/R)` 求圆弧弦步长，当 `h/R` 小于约 `1e-16` 时 `1 - h/R` 舍入为 1，步长变为 0 并触发除零，而不是按预算失败关闭。现改为等价恒等式 `step = 4·asin(√(h/(2R)))`，认证采样在步长下溢时抛 `SamplingBudgetExceeded`，闭合边界剖分在同类下溢时抛 `TopologyPrecisionError`，两者都不再可能静默生成错误段数。新增 `test_certified_sampling_budget_is_explicit` 以 `R=1e9 mm`、`tol=1e-9 mm` 锁定“超预算显式失败”而非崩溃或降级。
+
+明确区分：弦高或位置误差、长度误差、面积误差、相交/包含关系的不确定性分别报告。弦高界不能证明长度或面积结论；对 Bezier/B-spline 没有长度/面积上界时，对应字段为 `None`，不能读取为 0。
+
+#### 14.3.3 实测结果
+
+| 场景 | 结果 |
+|---|---|
+| `R=1e9 mm`、`sweep=1°`、`tol=0.05 mm`，认证采样 | 873 段；弦高上界 `0.04996159042036652 mm`；长度误差上界 `0.00029066475481883574 mm`；面积误差上界 `581329.5096376716 mm²`；`certified=True` |
+| 同一圆弧走 `sample_exact_composite(512)` | 501 点 / 500 段；按 500 段计算弦高约 `0.3046 mm`，无认证上界 |
+| 同一圆弧走 `sample_exact_composite_certified` | 874 点 / 873 段；`members[0].piece_count=873` |
+| 单位圆精确复合（两条 180° 弧） | 认证采样 316 点；位置误差 `0.04941877859143684 mm`；长度误差 `0.10350330035350844 mm`；精确面积 `3141592.653589793 mm²` |
+| 圆 `R=1000 mm` 的 `measure_closed_boundary` | 315 段；位置误差 `0.04973304405697654 mm`；长度误差 `0.10416150728243828 mm`；面积误差 `208.32301456487656 mm²`；`certified=True`，`verification_level=bounded_measurement` |
+| 两圆半径 1000 mm、圆心距 2000.01 mm（间隙 0.01 mm） | 单边界位置误差约 `0.0497 mm` > 间隙；关系不可认证 |
+
+### 14.4 P4-R04：精确成员采样的语义消费
+
+- `cad_semantic_dispatch._outline_points_with_evidence`：精确复合使用 `exact_shape_points_with_evidence(max_chord_error_mm=0.05)`；`_closed_outline_with_evidence` 的面积排序使用 `exact_composite_facts.area_mm2`，不再用采样面积排序。
+- `cad_structure_contract._points_with_evidence`：精确复合认证采样并返回 `position_error_bound_mm`；普通 polyline 标 `exact`；爱心命名组件缺误差界时抛 `heart_shape_precision`，通过时返回 `shape_evidence`。
+- `cad_geometric_predicates.outline_points_with_evidence`：精确复合认证采样；`measure_geometry` 用 `exact_bounds` 覆盖 `bounds` / `width_mm` / `height_mm` / `center_mm`，`precision.bounds_method=exact_member_extents`；`heart_outline_measure` 仅在 `feature_status` 以 `verified` 开头时返回 `verified`，否则 `failed` / `unverified`。
+- `cad_requirement_binding._outline_binding`：轮廓点证据未认证时 `_record_unverified` 并返回“轮廓点的测量精度无法认证，不能作为正式验收证据”；`bounds` 使用 `exact_bounds`。
+- `cad_semantic_acceptance`：单几何目标返回 `(points, outline_precision)`，`entry.outline_precision` 随语义验收结果传播。
+- `classify_profile`：`precision.is_acceptance_evidence=False`、`purpose=intent_routing_and_candidate_ranking_only`、`validity_repair=buffer_0_diagnostic_only`；保留启发式分类能力，但分类成功不再被读作用户尺寸/形状要求已验证。
+- `cad_structure_contract._frame` 仍用采样点识别矩形，但其结果只用于框架/方向候选；精确复合的正式尺寸改由 `exact_bounds` 决定，采样不进入尺寸验收。
+
+### 14.5 新增独立测试
+
+`backend/tests/test_cad_phase4r_precision.py`：17 tests，使用独立数学规格，不读取正式保留集与 Oracle。覆盖：
+
+1. 大半径固定采样误差增大，认证采样给出解析上界；
+2. 小间隙/近切触不可认证；
+3. 弦高满足但长度/面积误差仍需单独报告；
+4. 精确成员正确、预览数据错误；
+5. 预览正确、精确成员自交；
+6. 曲线拓扑不可认证时不产生虚假已验证证据；
+7. 用户未要求拓扑属性时不新增无意义拒绝；
+8. 正确圆、圆弧、精确复合不非预期回退；
+9. 真实文生 CAD 生产入口与正式交付门禁；
+10. 文修 CAD 非目标对象保护与来源身份保持；
+11. 极端容差触发采样预算时显式失败，不除零、不静默降级；
+12. Bezier 只证明弦高/位置上界，长度与面积误差保持 `None`。
+
+另有一个显式混淆矩阵测试，统计正确接受、正确拒绝、错误接受、误拒与能力限制；拒绝不被自动计为成功。新增的 `test_high_resolution_confirmed_curve_self_intersection_fails_closed` 锁定“64 段仅诊断、2048 段复核确认后才拒绝”的行为，避免以采样诊断一票否决所有曲线，也避免真实自交被放行。
+
+### 14.6 回归结果
+
+| 套件 | 结果 |
+|---|---|
+| Phase 4-R 新测试 | `17 passed`（2.18s） |
+| Phase 4 原 27 项 + path relation + repetition + 新 17 项 | `70 passed`（3.01s） |
+| semantic + repetition | `90 passed` |
+| semantic + requirement binding | `96 passed` |
+| requirement proof 系列 | `91 passed` |
+| 42 文件 CAD 门禁 | `723 passed / 8 skipped / 0 failed`（171.34s） |
+| B4 + B4-R 原生 | `49 passed`（52.40s） |
+| 旧 PlaneGCS/SolveSpace | `71 passed / 1 skipped`（74.50s） |
+| D1/B3 | `36 passed`（64.24s） |
+| 全量离线回归 | `9 failed / 2516 passed / 36 skipped / 62 subtests passed`（698.99s）；JUnit `tests=2623, failures=9, errors=0, skipped=36` |
+
+冻结对照仍为 `9 failed / 2499 passed / 36 skipped / 62 subtests passed`；Phase 4-R 新增 17 项测试全部通过，通过数由 `2499` 增至 `2516`，失败集合与冻结的 9 项逐一相同，`new_failures=0`、`missing_expected_failures=0`。没有降低容差、削弱断言、隐藏回归或新增跳过；36 项 skip 与冻结基线一致。
+
+### 14.7 当前仍不支持的精确曲线能力
+
+1. 未实现通用精确曲线布尔、曲线偏移、曲线面积并集；
+2. OCP 未激活，D1/B3 仍是精确曲线成员的权威来源；
+3. Bezier/B-spline 只有弦高/位置上界，没有经过证明的长度/面积上界，对应字段返回 `None`；
+4. 认证采样受 `CERTIFIED_SAMPLE_PIECE_CAP=20000` 限制，超预算抛 `SamplingBudgetExceeded`，不静默降级；
+5. 预览曲线自交的 2048 段复核仍是采样拒绝，不是精确证明；`confirmed_curve_self_intersection_count` 明确 `acceptance=False`、`rejection=True`；
+6. 小于 `topology_uncertainty_mm` 的间隙、相切、包含关系不认证；
+7. `classify_profile` 的 `buffer(0)` 仅诊断，不修改图纸；
+8. `_segment_set_hausdorff` 仍是五点采样，不是连续段集 Hausdorff；
+9. 大图纸性能/空间索引未做基准。
+
+### 14.8 最终 HEAD、Tree、Diff 与 CI
+
+| 项 | 值 |
+|---|---|
+| 固定 main | `89f2e9a360f9b24d26d9d9a869f8c92e5b50d0da` |
+| 固定 main tree | `81c0b359e944c4d7a6cd890de3bc168b9069cdae` |
+| 分支 | `core/cad-phase4-topology` |
+| Phase 4 原有 HEAD | `429c554da379be4ea8b2423af553a4988145a532` |
+| Phase 4 原有 tree | `446649d6de9afe7d30cca6ef6022f925d45da9f0` |
+| Phase 4-R 最终 HEAD | FINAL_HEAD_PLACEHOLDER |
+| Phase 4-R 最终 tree | FINAL_TREE_PLACEHOLDER |
+| 生产 diff | 12 个生产/工作流文件，`+986/−144`；新增 `test_cad_phase4r_precision.py` 415 行 / 17 tests 另计 |
+| Draft PR | `https://github.com/CYG66/xikao1_-app/pull/23`（Draft/open，未合并） |
+| CI | CI_PLACEHOLDER |
+| 最终状态 | `PHASE4_REWORK_READY / PRECISION_GATE_VERIFIED / OFFLINE_VERIFIED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO` |
+
+保持 Draft PR，不修改 main，不合并，不启动 Phase 5，不切换默认后端，不启用默认 graph flag，不激活 OCP，不调用真实大模型，不接触独立保留集及 Oracle。

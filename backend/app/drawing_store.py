@@ -81,7 +81,9 @@ def preview_paths(payload: dict[str, Any]) -> list[list[list[float]]]:
     return paths
 
 
-def geometry_preview_paths(payload: dict[str, Any]) -> list[dict[str, Any]]:
+def geometry_preview_paths(
+    payload: dict[str, Any], *, samples_per_curve: int | None = None,
+) -> list[dict[str, Any]]:
     """Build drawing preview paths while preserving stable geometry identity."""
     paths: list[dict[str, Any]] = []
     geometries = payload.get("lines", [])
@@ -94,7 +96,7 @@ def geometry_preview_paths(payload: dict[str, Any]) -> list[dict[str, Any]]:
             or geometry.get("role") in {"reference", "annotation", "ignored"}
         ):
             continue
-        points = _geometry_points(geometry)
+        points = _geometry_points(geometry, samples_per_curve=samples_per_curve)
         if len(points) < 2:
             continue
         item: dict[str, Any] = {
@@ -169,7 +171,9 @@ def build_path_preview_contract(
     }
 
 
-def _geometry_points(geometry: dict[str, Any]) -> list[list[float]]:
+def _geometry_points(
+    geometry: dict[str, Any], *, samples_per_curve: int | None = None,
+) -> list[list[float]]:
     geometry_type = str(geometry.get("type", "line")).lower()
     if geometry_type == "line":
         return _valid_points([geometry.get("start"), geometry.get("end")])
@@ -185,7 +189,7 @@ def _geometry_points(geometry: dict[str, Any]) -> list[list[float]]:
     if geometry_type == "ellipse":
         return _sample_ellipse(geometry)
     if geometry_type == "spline":
-        return _sample_spline(geometry)
+        return _sample_spline(geometry, samples_per_curve=samples_per_curve)
     if geometry_type == "text":
         return _sample_text_bounds(geometry)
     return []
@@ -305,7 +309,10 @@ def _sample_ellipse(geometry: dict[str, Any]) -> list[list[float]]:
     return result
 
 
-def _sample_spline(geometry: dict[str, Any]) -> list[list[float]]:
+def _sample_spline(
+    geometry: dict[str, Any], *, samples_per_curve: int | None = None,
+) -> list[list[float]]:
+    sample_count = max(2, int(samples_per_curve or CURVE_SAMPLES))
     vertices = _valid_points(
         geometry.get("vertices")
         or geometry.get("fit_points")
@@ -350,7 +357,7 @@ def _sample_spline(geometry: dict[str, Any]) -> list[list[float]]:
     if not periodic and certified_weights and certified_knots:
         try:
             sampled = sample_bspline(
-                control_points, degree, CURVE_SAMPLES, knots=knots or None,
+                control_points, degree, sample_count, knots=knots or None,
             )
             return _close_if_needed([[x, y] for x, y in sampled], geometry)
         except (CurveEvaluationError, ValueError, TypeError):
@@ -362,10 +369,10 @@ def _sample_spline(geometry: dict[str, Any]) -> list[list[float]]:
     if end <= start:
         return _close_if_needed(control_points, geometry)
     points = []
-    for sample in range(CURVE_SAMPLES + 1):
-        parameter = start + (end - start) * sample / CURVE_SAMPLES
-        if periodic and sample==CURVE_SAMPLES:parameter=start
-        basis = _basis_values(parameter, degree, knots, len(control_points), sample == CURVE_SAMPLES and not periodic)
+    for sample in range(sample_count + 1):
+        parameter = start + (end - start) * sample / sample_count
+        if periodic and sample==sample_count:parameter=start
+        basis = _basis_values(parameter, degree, knots, len(control_points), sample == sample_count and not periodic)
         denominator = sum(value * weight for value, weight in zip(basis, weights))
         if abs(denominator) < 1e-12:
             continue

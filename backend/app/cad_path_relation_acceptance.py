@@ -1,35 +1,76 @@
 """Measure source-requested path relations; never synthesize or repair CAD."""
+from dataclasses import dataclass
 import math
 import re
 
 from .cad_structure_contract import StructureContractError
 
 
-def _boundary_points_mm(geometry, tolerance_mm):
-    """Boundary points with an explicit precision class.
+@dataclass(frozen=True)
+class ClosedBoundaryMeasurement:
+    """A measured boundary plus the authority behind every vertex."""
 
-    Straight vertices are exact.  A circle/arc is tessellated with a certified
-    chord-height bound so that the caller's tolerance is never exceeded; this
-    is reported as a bounded tolerance result, not as exact curve geometry.
-    An exact composite is sampled from its exact members (never from display
-    ``vertices``) and is likewise reported as bounded sampling for product
-    connectivity, not as exact curve acceptance.  Free curves are rejected.
+    polygon: object
+    verification: tuple[str, ...]
+    precision: dict
+    geometry_ids: tuple
+    tolerance_mm: float
+    certified: bool
+    verification_level: str
+
+    def evidence(self) -> dict:
+        return {
+            **self.precision,
+            "verification": list(self.verification),
+            "geometry_ids": list(self.geometry_ids),
+            "tolerance_mm": self.tolerance_mm,
+            "certified": self.certified,
+            "verification_level": self.verification_level,
+        }
+
+
+def _boundary_points_mm_with_evidence(geometry, tolerance_mm):
+    """Boundary points plus the evidence for how they were obtained.
+
+    Straight vertices are exact.  A circle/arc is tessellated with a proven
+    chord-height bound.  An exact composite is sampled adaptively from its
+    exact members with a proven chord-height bound.  The returned mapping
+    distinguishes position error, length error, area error and the clearance
+    below which a topological relation is not certified.
     """
     from .arc_semantics import arc_spec_from_mapping
     from .cad_topology_facts import (
         TopologyPrecisionError,
         exact_linework_points,
-        exact_shape_points,
+        exact_shape_points_with_evidence,
         has_exact_composite,
     )
     kind = str(geometry.get("type") or "").lower()
     if kind in {"line", "polyline"}:
         if has_exact_composite(geometry):
-            return (
-                exact_shape_points(geometry, samples_per_curve=512),
-                "bounded_exact_member_sampling",
-            )
-        return exact_linework_points(geometry, context="assemble_closed_boundary"), "exact_vertices"
+            try:
+                points, evidence = exact_shape_points_with_evidence(
+                    geometry, max_chord_error_mm=max(1e-9, min(tolerance_mm / 4.0, 0.05))
+                )
+            except Exception as exc:
+                raise TopologyPrecisionError(
+                    "certified_exact_member_sampling_failed",
+                    f"精确复合成员无法在给定容差内生成有界采样：{exc}",
+                    geometry_id=geometry.get("id"), geometry_type=kind,
+                ) from exc
+            return points, evidence
+        return exact_linework_points(geometry, context="assemble_closed_boundary"), {
+            "method": "exact_vertices",
+            "source": "exact_vertices",
+            "certified": True,
+            "position_error_bound_mm": 0.0,
+            "length_error_bound_mm": 0.0,
+            "area_error_bound_mm2": 0.0,
+            "topology_uncertainty_mm": 0.0,
+            "verification_level": "exact",
+            "exact_length": True,
+            "exact_area": True,
+        }
     if kind not in {"arc", "circle"}:
         raise TopologyPrecisionError(
             "exact_curve_not_linework", f"{kind} 不能转换为边界折线",
@@ -49,9 +90,10 @@ def _boundary_points_mm(geometry, tolerance_mm):
             "invalid_curve_parameters", "圆/圆弧半径必须为正的有限值",
             geometry_id=geometry.get("id"),
         )
-    sagitta = max(1e-9, min(tolerance_mm / 4.0, 0.05))
+    max_sagitta = max(1e-9, min(tolerance_mm / 4.0, 0.05))
     if kind == "circle":
         sweep = 2.0 * math.pi
+        sweep_deg = 360.0
         sample = None
     else:
         try:
@@ -65,11 +107,21 @@ def _boundary_points_mm(geometry, tolerance_mm):
                 geometry_id=geometry.get("id"),
             ) from exc
         sweep = abs(sample.sweep_rad)
-    if radius <= sagitta:
+        sweep_deg = abs(float(sample.sweep_deg))
+    if radius <= max_sagitta:
         count = 8
     else:
-        step = 2.0 * math.acos(max(-1.0, 1.0 - sagitta / radius))
-        count = max(8, int(math.ceil(sweep / max(step, 1e-12))))
+        ratio = max_sagitta / radius
+        # Same stable identity as the certified member sampler:
+        # acos(1 - x) -> 2*asin(sqrt(x/2)) avoids catastrophic cancellation.
+        step = 4.0 * math.asin(min(1.0, math.sqrt(ratio / 2.0)))
+        if step <= 0.0:
+            raise TopologyPrecisionError(
+                "bounded_tessellation_step_underflow",
+                "圆弧弦高步长下溢，无法给出有界结果",
+                geometry_id=geometry.get("id"),
+            )
+        count = max(8, int(math.ceil(sweep / step)))
     if count > 4096:
         raise TopologyPrecisionError(
             "bounded_tessellation_budget_exceeded",
@@ -85,21 +137,41 @@ def _boundary_points_mm(geometry, tolerance_mm):
         points.append(points[0])
     else:
         points = sample.sample_points((cx, cy), radius, count=count, include_end=True)
-    return points, "bounded_arc_tessellation"
+    sagitta = radius * (1.0 - math.cos(math.radians(sweep_deg) / (2.0 * count)))
+    return points, {
+        "method": "arc_chord_tessellation",
+        "source": "exact_curve_parameters",
+        "certified": sagitta <= max_sagitta + 1e-12,
+        "piece_count": count,
+        "requested_chord_height_mm": max_sagitta,
+        "chord_height_bound_mm": sagitta,
+        "position_error_bound_mm": sagitta,
+        "length_error_bound_mm": radius * math.radians(sweep_deg) ** 3 / (24.0 * count * count),
+        "area_error_bound_mm2": radius ** 2 * math.radians(sweep_deg) ** 3 / (12.0 * count * count),
+        "topology_uncertainty_mm": sagitta,
+        "verification_level": "bounded_measurement",
+        "exact_length": False,
+        "exact_area": False,
+    }
 
 
-def assemble_closed_boundary(geometries, tolerance_mm=.5):
-    """Inspect an existing boundary, independent of primitive segmentation.
+def _boundary_points_mm(geometry, tolerance_mm):
+    """Backward-compatible label view of :func:`_boundary_points_mm_with_evidence`."""
+    points, evidence = _boundary_points_mm_with_evidence(geometry, tolerance_mm)
+    method = str(evidence.get("method") or "unknown")
+    if method == "arc_chord_tessellation":
+        method = "bounded_arc_tessellation"
+    elif method == "certified_exact_member_sampling":
+        method = "bounded_exact_member_sampling"
+    return points, method
 
-    Endpoints may share their measured tolerance; no missing edges are added.
-    Return a polygon for measurement only, never replacement CAD geometry.
-    Straight vertices are exact; circular arcs use a certified chord-height
-    bound and are reported as a bounded tolerance result.
-    """
+
+def measure_closed_boundary(geometries, tolerance_mm=.5):
+    """Measure an existing boundary and retain its precision evidence."""
     from .cad_topology_facts import TopologyPrecisionError
     from shapely.geometry import LineString
     from shapely.ops import polygonize, unary_union
-    nodes=[];degrees=[];lines=[];verification=set()
+    nodes=[];degrees=[];lines=[];verification=[]; precision_items=[]
     def node(point):
         index=next((i for i,p in enumerate(nodes) if math.dist(p,point)<=tolerance_mm),None)
         if index is None:index=len(nodes);nodes.append(point);degrees.append(0)
@@ -107,8 +179,9 @@ def assemble_closed_boundary(geometries, tolerance_mm=.5):
         return nodes[index]
     for g in geometries:
         try:
-            raw,precision=_boundary_points_mm(g,tolerance_mm)
-            verification.add(precision)
+            raw,evidence=_boundary_points_mm_with_evidence(g,tolerance_mm)
+            verification.append(str(evidence.get("method") or "unknown"))
+            precision_items.append(evidence)
             points=[(p[0],p[1]) for p in raw]
         except TopologyPrecisionError as exc:
             raise StructureContractError('图元不是可精确判定的直线闭合边界',{
@@ -126,10 +199,46 @@ def assemble_closed_boundary(geometries, tolerance_mm=.5):
         raise StructureContractError('图元未组成唯一、无重复边的闭合边界',{
             'geometry_ids':[g['id'] for g in geometries],
             'endpoint_degrees':degrees,'closed_region_count':len(polygons),
-            'verification':sorted(verification),
+            'verification':sorted(set(verification)),
             'requires_structural_replan':True,
             'repair_instruction':'保持用户部件和尺寸，将现有线段/圆弧首尾连接成唯一边界；不得用重复边、补画整圆或丢弃不相连片段绕过检查。'})
-    return polygons[0]
+    certified = bool(precision_items) and all(bool(item.get("certified")) for item in precision_items)
+    level = (
+        "exact" if certified and all(item.get("verification_level") == "exact" for item in precision_items)
+        else "bounded_measurement" if certified
+        else "sampled_measurement"
+    )
+    aggregate = {
+        "schema": "cad.boundary-measurement.v1",
+        "position_error_bound_mm": max((item.get("position_error_bound_mm") or 0.0) for item in precision_items),
+        "length_error_bound_mm": (
+            sum(item.get("length_error_bound_mm") or 0.0 for item in precision_items)
+            if all(item.get("length_error_bound_mm") is not None for item in precision_items)
+            else None
+        ),
+        "area_error_bound_mm2": (
+            sum(item.get("area_error_bound_mm2") or 0.0 for item in precision_items)
+            if all(item.get("area_error_bound_mm2") is not None for item in precision_items)
+            else None
+        ),
+        "topology_uncertainty_mm": max((item.get("topology_uncertainty_mm") or 0.0) for item in precision_items),
+        "scope": "position; length/area only where reported; relations closer than topology_uncertainty_mm are not certified",
+        "items": precision_items,
+    }
+    return ClosedBoundaryMeasurement(
+        polygon=polygons[0],
+        verification=tuple(sorted(set(verification))),
+        precision=aggregate,
+        geometry_ids=tuple(g.get("id") for g in geometries),
+        tolerance_mm=float(tolerance_mm),
+        certified=certified,
+        verification_level=level,
+    )
+
+
+def assemble_closed_boundary(geometries, tolerance_mm=.5):
+    """Compatibility wrapper; production callers use the measurement object."""
+    return measure_closed_boundary(geometries, tolerance_mm).polygon
 
 
 def path_relation_requirements(text):
@@ -144,7 +253,7 @@ def verify_path_relations(text, geometries):
         return arms
     if not path_relation_requirements(text):
         return {'status':'not_checked','coverage':'partial','checks':[]}
-    from .drawing_store import _geometry_points
+    from .cad_topology_facts import TopologyPrecisionError
     from shapely.geometry import LineString, Point
     from .cad_source_acceptance import source_texts
     source='\n'.join(source_texts(text))
@@ -153,10 +262,22 @@ def verify_path_relations(text, geometries):
             and g.get('selected') is not False]
     paths=[]
     ids=[]
+    precision_evidence=[]
     for g in active:
         if g['type'] in {'circle','text'} or g.get('closed'):
             continue
-        points=_geometry_points(g)
+        try:
+            raw,evidence=_boundary_points_mm_with_evidence(g,.5)
+        except TopologyPrecisionError as exc:
+            raise StructureContractError('S形分割路径包含无法认证的曲线图元',{
+                'geometry_id':g.get('id'),'precision_error':exc.code,
+                'verification':'exact_curve_members_required'}) from exc
+        if not evidence.get('certified'):
+            raise StructureContractError('S形分割路径的曲线采样缺少可证明的误差界',{
+                'geometry_id':g.get('id'),'precision':evidence,
+                'verification':'curve_precision_unverified'})
+        points=[(p[0]/1000.0,p[1]/1000.0) for p in raw]
+        precision_evidence.append({'geometry_id':g.get('id'), **evidence})
         if len(points)>1 and math.dist(points[0],points[-1])>.0005:
             paths.append(points)
             ids.append(g['id'])
@@ -232,7 +353,13 @@ def verify_path_relations(text, geometries):
                 'geometry_ids':circle_ids,'measurements':measured,'authority':'backend_measured_geometry'})
     return {'status':'partial','coverage':'explicit_open_s_path_relations_only',
         'checks':[{'name':'continuous_open_s_path','status':'passed','authority':'backend_measured_geometry',
-                   'geometry_ids':ids,'tolerance_mm':.5}]+pair_checks}
+                   'geometry_ids':ids,'tolerance_mm':.5,
+                   'precision':{'schema':'cad.path-precision.v1',
+                                'items':precision_evidence,
+                                'verification_level':(
+                                    'exact' if all(i.get('verification_level')=='exact' for i in precision_evidence)
+                                    else 'bounded_measurement'),
+                                'scope':'curve position bound; length/area only where reported; topological clearance below item topology_uncertainty_mm is not certified'}}]+pair_checks}
 
 
 def perpendicular_arm_requirements(text):

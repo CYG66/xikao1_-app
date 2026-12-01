@@ -592,6 +592,7 @@ def validate_explicit_composition(contract, geometries):
     if contract["kind"]=="named_components":
         from .cad_construction import construction_geometry_bounds, RadialPatternAssertion, _run_assertions
         bounds=[construction_geometry_bounds([g]) for g in geometries]
+        shape_evidence=[]
         for b in bounds:
             if any(key in dimensions and abs(actual-dimensions[key]*1000)>.5 for key,actual in (
                 ("width_m",b["max_x"]-b["min_x"]),("height_m",b["max_y"]-b["min_y"]))):
@@ -616,14 +617,23 @@ def validate_explicit_composition(contract, geometries):
                     except ValueError as exc:
                         raise StructureContractError("指定位置的五角星形状不符合五角结构") from exc
                 elif "爱心" in name or "心形" in name:
-                    points=_points(g)
+                    points, point_evidence = _points_with_evidence(g)
+                    if point_evidence.get("position_error_bound_mm") is None:
+                        raise StructureContractError(
+                            "爱心轮廓缺少可证明的采样误差界，不能作为形状验收证据",
+                            {'authority':'backend_measured_geometry',
+                             'check':'heart_shape_precision',
+                             'component':name,'geometry_id':g.get('id'),
+                             'precision':point_evidence,
+                             'repair_instruction':'改用直线/精确复合可认证构造，不得降低形状判定阈值。'})
                     w,h=b["max_x"]-b["min_x"],b["max_y"]-b["min_y"]
                     normalized=[((x-b["min_x"])/w,(y-b["min_y"])/h) for x,y in points]
+                    margin=float(point_evidence.get("position_error_bound_mm") or 0.0)/h if h else 1.0
                     features={
-                        'center_notch':any(abs(x-.5)<.03 and .5<y<.98 for x,y in normalized),
-                        'left_upper_lobe':any(x<.45 and y>.98 for x,y in normalized),
-                        'right_upper_lobe':any(x>.55 and y>.98 for x,y in normalized),
-                        'lower_tip':any(abs(x-.5)<.1 and y<.01 for x,y in normalized),
+                        'center_notch':any(abs(x-.5)<.03-margin and .5+margin<y<.98-margin for x,y in normalized),
+                        'left_upper_lobe':any(x<.45-margin and y>.98+margin for x,y in normalized),
+                        'right_upper_lobe':any(x>.55+margin and y>.98+margin for x,y in normalized),
+                        'lower_tip':any(abs(x-.5)<.1-margin and y<.01-margin for x,y in normalized),
                     }
                     if not all(features.values()):
                         raise StructureContractError(
@@ -632,19 +642,28 @@ def validate_explicit_composition(contract, geometries):
                              'check':'heart_bilateral_lobes_notch_and_lower_tip',
                              'component':name,'geometry_id':g.get('id'),
                              'measured_features':features,
+                             'precision':point_evidence,
                              'required_features':{
                                  'center_notch':'上方中心内凹且低于左右峰值',
                                  'left_upper_lobe':'中心左侧独立上凸峰',
                                  'right_upper_lobe':'中心右侧独立上凸峰',
                                  'lower_tip':'下方中心尖点'},
                              'repair_scope':'仅修正失败部件的轮廓；保留其他已通过部件、尺寸和布局'} )
+                    shape_evidence.append({
+                        'component':name,
+                        'geometry_id':g.get('id'),
+                        'check':'heart_bilateral_lobes_notch_and_lower_tip',
+                        'precision':point_evidence,
+                        'normalized_margin':margin,
+                    })
             if contract["gap_m"] is not None:
                 for (_,a),(_,b) in zip(ordered,ordered[1:]):
                     actual=(b["min_x"]+b["max_x"]-a["min_x"]-a["max_x"])/2 if contract["gap_reference"]=="center" else b["min_x"]-a["max_x"]
                     if abs(actual-contract["gap_m"]*1000)>.5:
                         raise StructureContractError("组成间距不符合用户要求（未注明中心距时按边缘净距校验）")
         _validate_geometric_relationships(contract, geometries)
-        return {"status":"passed","component_names":contract["names"],"gap_reference":contract["gap_reference"],"observed_counts":observed}
+        return {"status":"passed","component_names":contract["names"],"gap_reference":contract["gap_reference"],"observed_counts":observed,
+                "shape_evidence":shape_evidence}
     if contract.get("dimension_scope")=="overall":
         from .cad_construction import construction_geometry_bounds
         overall=construction_geometry_bounds(geometries)
@@ -741,17 +760,34 @@ def _validate_geometric_relationships(contract, geometries):
                 raise StructureContractError("分支或重复组成数量不符合要求")
 
 
-def _points(g):
+def _points_with_evidence(g):
     if g.get("type") != "polyline" or not g.get("closed"):
-        return []
-    from .cad_topology_facts import exact_shape_points, has_exact_composite
+        return [], {
+            "method": "not_a_closed_polyline",
+            "verification_level": "unsupported",
+            "certified": False,
+        }
+    from .cad_topology_facts import exact_shape_points_with_evidence, has_exact_composite
     if has_exact_composite(g):
-        points = exact_shape_points(g)
+        points, evidence = exact_shape_points_with_evidence(
+            g, max_chord_error_mm=0.05
+        )
     else:
         points = [(p["x"], p["y"]) for p in g.get("vertices", [])]
+        evidence = {
+            "method": "exact_vertices",
+            "verification_level": "exact",
+            "certified": True,
+            "position_error_bound_mm": 0.0,
+            "acceptance_scope": "exact_vertices",
+        }
     if len(points)>1 and math.dist(points[0], points[-1]) < 1e-6:
         points.pop()
-    return points
+    return points, evidence
+
+
+def _points(g):
+    return _points_with_evidence(g)[0]
 
 
 def _corners(points):

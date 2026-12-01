@@ -1973,17 +1973,35 @@ def clarify_requirements(prompt: str) -> dict[str, Any]:
 def calculate_geometry_bounds(geometries: list[dict[str, Any]]) -> dict[str, Any]:
     """Calculate executable drawing bounds in millimetres.
 
-    Work-area limits are optional deployment configuration.  When absent we
-    report the bounds without inventing a machine limit.
+    Bounds come from the exact geometry source: exact composite members,
+    analytic circle/arc/ellipse extrema and straight vertices.  Display
+    preview samples are not used, so a malformed preview cannot create a
+    workspace-limit rejection or hide a real overrun.
     """
-    paths = preview_paths({"lines": geometries})
-    points = [point for path in paths for point in path if len(point) >= 2]
-    if not points:
+    from .cad_construction import ConstructionPlanError, construction_geometry_bounds
+    active = [
+        geometry for geometry in geometries
+        if isinstance(geometry, dict)
+        and geometry.get("selected") is not False
+        and geometry.get("role") not in {"reference", "annotation", "ignored"}
+    ]
+    if not active:
         return {"ok": False, "bounds": None, "errors": ["没有可计算边界的有效几何"]}
-    min_x = min(float(point[0]) * 1000 for point in points)
-    max_x = max(float(point[0]) * 1000 for point in points)
-    min_y = min(float(point[1]) * 1000 for point in points)
-    max_y = max(float(point[1]) * 1000 for point in points)
+    try:
+        raw = construction_geometry_bounds(active)
+    except (ConstructionPlanError, KeyError, TypeError, ValueError) as exc:
+        return {
+            "ok": False,
+            "bounds": None,
+            "errors": [f"没有可计算边界的有效几何：{exc}"],
+            "precision": {
+                "method": "exact_geometry_bounds",
+                "acceptance": True,
+                "source": "exact_composite_and_analytic_curve_bounds",
+            },
+        }
+    min_x, max_x = raw["min_x"], raw["max_x"]
+    min_y, max_y = raw["min_y"], raw["max_y"]
     bounds = {
         "min_x_mm": round(min_x, 3),
         "max_x_mm": round(max_x, 3),
@@ -2014,7 +2032,18 @@ def calculate_geometry_bounds(geometries: list[dict[str, Any]]) -> dict[str, Any
                     errors.append(f"图纸 X 范围超出工作范围 [{min_x_mm:g}, {max_x_mm:g}] mm")
                 if bounds["min_y_mm"] < min_y_mm or bounds["max_y_mm"] > max_y_mm:
                     errors.append(f"图纸 Y 范围超出工作范围 [{min_y_mm:g}, {max_y_mm:g}] mm")
-    return {"ok": not errors, "bounds": bounds, "errors": errors, "warnings": warnings}
+    return {
+        "ok": not errors,
+        "bounds": bounds,
+        "errors": errors,
+        "warnings": warnings,
+        "precision": {
+            "method": "exact_geometry_bounds",
+            "acceptance": True,
+            "source": "exact_composite_and_analytic_curve_bounds",
+            "display_preview_used": False,
+        },
+    }
 
 
 def validate_template_layout(
@@ -2171,12 +2200,15 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
     authorized_exact_composite_contacts = 0
     unresolved_exact_composite: list[Any] = []
     exact_signatures: dict[int, tuple[Any, ...]] = {}
+    path_kind: dict[int, str] = {}
+    unsupported_path_indices: set[int] = set()
     for index, item in enumerate(preview_items):
         geometry = by_id.get(item.get("geometry_id"))
         if not isinstance(geometry, dict) or not is_active(geometry):
             continue
         if has_exact_composite(geometry):
             exact_composite_ids.add(geometry.get("id"))
+            path_kind[index] = "exact_composite"
             facts = exact_composite_facts(geometry)
             contacts = facts.get("blocking_contacts") or []
             exact_composite_contacts += len(contacts)
@@ -2188,17 +2220,22 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
                 exact_signatures[index] = exact_geometry_signature(geometry)
             except (TypeError, ValueError):
                 unsupported_ids.add(geometry.get("id"))
+                unsupported_path_indices.add(index)
         elif is_exact_linework(geometry):
+            path_kind[index] = "exact_linework"
             try:
                 exact_signatures[index] = exact_geometry_signature(geometry)
             except (TypeError, ValueError):
                 unsupported_ids.add(geometry.get("id"))
+                unsupported_path_indices.add(index)
         else:
             preview_curve_ids.add(geometry.get("id"))
+            path_kind[index] = "preview_curve"
             try:
                 exact_signatures[index] = exact_geometry_signature(geometry)
             except (TypeError, ValueError):
                 unsupported_ids.add(geometry.get("id"))
+                unsupported_path_indices.add(index)
 
     segments: list[tuple[tuple[float, float], tuple[float, float], int, int]] = []
     endpoints: list[tuple[float, float]] = []
@@ -2248,7 +2285,42 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
                     stack.append(neighbour)
 
     intersection_keys: set[tuple[float, float]] = set()
+    sampled_curve_intersection_keys: set[tuple[float, float]] = set()
+    confirmed_curve_intersection_keys: set[tuple[float, float]] = set()
     cross_path_intersection_keys: set[tuple[float, float]] = set()
+    high_resolution_curve_self: dict[int, bool] = {}
+
+    def _confirmed_curve_self(intersection_key, preview_index):
+        """Re-sample a preview-only curve before treating its crossing as real.
+
+        The 64-segment display preview is diagnostic.  A curved path that
+        still crosses itself at 2048 segments is failed closed as a sampled
+        rejection, but this result is never labelled exact acceptance
+        evidence.
+        """
+        if preview_index not in high_resolution_curve_self:
+            geometry = by_id.get(preview_items[preview_index].get("geometry_id"))
+            confirmed = False
+            if isinstance(geometry, dict):
+                from .drawing_store import geometry_preview_paths
+                dense = geometry_preview_paths(
+                    {"lines": [geometry]}, samples_per_curve=2048
+                )
+                if dense:
+                    points = [
+                        (float(point[0]) * 1000, float(point[1]) * 1000)
+                        for point in dense[0].get("points") or []
+                    ]
+                    from shapely.geometry import LineString
+                    if len(points) > 2:
+                        line = LineString(points)
+                        confirmed = not line.is_simple
+            high_resolution_curve_self[preview_index] = confirmed
+        if high_resolution_curve_self[preview_index]:
+            confirmed_curve_intersection_keys.add(intersection_key)
+        else:
+            sampled_curve_intersection_keys.add(intersection_key)
+
     for left_index, left in enumerate(segments):
         for right in segments[left_index + 1:]:
             if left[2] == right[2] and abs(left[3] - right[3]) <= 1:
@@ -2264,9 +2336,12 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
                         # Exact composite self-contact is adjudicated by
                         # exact_composite_facts; its display tessellation must
                         # not add a second, approximate self verdict.
-                        if left[2] in exact_composite_path_indices:
+                        if path_kind.get(left[2]) == "exact_composite":
                             continue
-                        intersection_keys.add(key)
+                        if path_kind.get(left[2]) == "preview_curve":
+                            _confirmed_curve_self(key, left[2])
+                        else:
+                            intersection_keys.add(key)
                     else:
                         # Different CAD entities may intentionally cross (for
                         # example a court centre line through a centre circle).
@@ -2282,8 +2357,13 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
     # unauthorized exact-composite self-contacts are blocking here.  The
     # construction/structure gate owns the explicit-allowance decision, and a
     # feasibility pass must not silently re-adjudicate an authorized one.
-    self_intersections = len(intersection_keys | cross_path_intersection_keys) + exact_composite_contacts
+    self_intersections = (
+        len(intersection_keys | sampled_curve_intersection_keys
+            | confirmed_curve_intersection_keys | cross_path_intersection_keys)
+        + exact_composite_contacts
+    )
     duplicate_geometry_count = 0
+    unsupported_duplicate_count = 0
     signatures: set[tuple[Any, ...]] = set()
     for path_index, path in enumerate(paths):
         canonical = exact_signatures.get(path_index)
@@ -2301,6 +2381,11 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
                     for seq in (ring, tuple(reversed(ring)))
                     for i, point in enumerate(seq) if point == smallest
                 )
+        if path_index in unsupported_path_indices:
+            # A preview-derived duplicate cannot prove that two unsupported
+            # curve entities are actually identical.
+            unsupported_duplicate_count += 1
+            continue
         if canonical in signatures:
             duplicate_geometry_count += 1
         signatures.add(canonical)
@@ -2317,15 +2402,36 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
         warnings.append(
             f"检测到 {len(cross_path_intersection_keys)} 处不同图元相交；请确认喷墨顺序"
         )
+    if sampled_curve_intersection_keys:
+        warnings.append(
+            f"显示预览在非复合曲线上检测到 {len(sampled_curve_intersection_keys)} 处疑似自交；"
+            "高分辨率复核未确认，仅为采样诊断，未作为正式拒绝依据"
+        )
+    if confirmed_curve_intersection_keys:
+        warnings.append(
+            f"非复合曲线路径在 2048 段高分辨率复核后仍有 "
+            f"{len(confirmed_curve_intersection_keys)} 处自交；按采样拒绝处理，"
+            "不宣称精确曲线已认证"
+        )
     if duplicate_geometry_count:
         warnings.append(f"检测到 {duplicate_geometry_count} 条重复几何")
+    if unsupported_duplicate_count:
+        warnings.append(
+            f"{unsupported_duplicate_count} 个不支持精确身份签名的图元未参与重复判定"
+        )
     if unresolved_exact_composite:
         warnings.append("部分精确复合路径的拓扑接触无法判定，不能视为通过")
     precision = {
+        "schema": "cad.topology-precision.v1",
         "authority": "mixed" if preview_curve_ids else "exact_vertices",
+        "acceptance_authority": "exact_vertices_and_exact_composite_only",
         "linework_geometry_count": sum(
             1 for g in geometries if isinstance(g, dict) and is_active(g) and is_exact_linework(g)
         ),
+        "exact_linework_geometry_ids": [
+            g.get("id") for g in geometries
+            if isinstance(g, dict) and is_active(g) and is_exact_linework(g)
+        ],
         "exact_composite_geometry_ids": sorted(exact_composite_ids, key=str),
         "preview_curve_geometry_ids": sorted(preview_curve_ids, key=str),
         "unsupported_geometry_ids": sorted(unsupported_ids, key=str),
@@ -2334,15 +2440,59 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
         "blocking_exact_composite_contact_count": blocking_exact_composite_contacts,
         "unresolved_exact_composite_ids": sorted(unresolved_exact_composite, key=str),
         "curve_preview_is_acceptance_evidence": False,
+        "ok_semantics": (
+            "no blocking evidence found; this is a rejection gate, not a "
+            "certificate that unproved preview-curve topology is correct"
+        ),
+        "field_evidence": {
+            "path_self_intersection_count": {
+                "level": "exact_linework_and_exact_composite",
+                "acceptance": True,
+            },
+            "confirmed_curve_self_intersection_count": {
+                "level": "high_resolution_sampled_curve_rejection",
+                "acceptance": False,
+                "rejection": True,
+                "resolution_pieces": 2048,
+            },
+            "duplicate_geometry_count": {
+                "level": "exact_signature",
+                "acceptance": True,
+                "unsupported_preview_excluded": True,
+            },
+            "unresolved_exact_composite_ids": {
+                "level": "fail_closed",
+                "acceptance": True,
+            },
+            "self_intersection_count": {
+                "level": "mixed_including_sampled_diagnostic",
+                "acceptance": False,
+            },
+            "cross_path_intersection_count": {
+                "level": "sampled_or_exact_diagnostic",
+                "acceptance": False,
+            },
+            "preview_curve_self_intersection_count": {
+                "level": "sampled_diagnostic_only",
+                "acceptance": False,
+            },
+            "open_chain_count": {
+                "level": "sampled_endpoint_diagnostic",
+                "acceptance": False,
+            },
+        },
     }
     return {
         "ok": (
             path_self_intersections == 0
+            and not confirmed_curve_intersection_keys
             and duplicate_geometry_count == 0
             and not unresolved_exact_composite
         ),
         "errors": list(dict.fromkeys(
             ([f"检测到 {path_self_intersections} 处同一路径自相交"] if path_self_intersections else [])
+            + ([f"检测到 {len(confirmed_curve_intersection_keys)} 处曲线路径自交"
+                "（仅采样复核，非精确认证）"] if confirmed_curve_intersection_keys else [])
             + ([f"检测到 {duplicate_geometry_count} 条重复几何"] if duplicate_geometry_count else [])
             + ([f"检测到 {len(unresolved_exact_composite)} 条精确复合路径拓扑未判定"]
                if unresolved_exact_composite else [])
@@ -2352,8 +2502,11 @@ def analyze_geometry_topology(geometries: list[dict[str, Any]], tolerance_mm: fl
         "closed_loop_count": closed_loop_count,
         "self_intersection_count": self_intersections,
         "path_self_intersection_count": path_self_intersections,
+        "preview_curve_self_intersection_count": len(sampled_curve_intersection_keys),
+        "confirmed_curve_self_intersection_count": len(confirmed_curve_intersection_keys),
         "cross_path_intersection_count": len(cross_path_intersection_keys),
         "duplicate_geometry_count": duplicate_geometry_count,
+        "unsupported_duplicate_diagnostic_count": unsupported_duplicate_count,
         "disconnected_component_count": components,
         "endpoint_count": len(endpoints),
         "precision": precision,
@@ -2390,12 +2543,27 @@ def check_drawing_feasibility(geometries: list[dict[str, Any]]) -> dict[str, Any
     if len(ids) != len(set(ids)):
         errors.append("几何 ID 重复")
     valid_paths = preview_paths({"lines": geometries})
-    if not valid_paths:
+    active_geometries = [
+        geometry for geometry in geometries
+        if isinstance(geometry, dict)
+        and geometry.get("selected") is not False
+        and geometry.get("role") not in {"reference", "annotation", "ignored"}
+    ]
+    if not valid_paths and not active_geometries:
         errors.append("没有可规划的有效几何")
 
     total_length = 0.0
     for geometry in geometries:
-        length = segment_length_m(geometry)
+        from .cad_topology_facts import has_exact_composite
+        if has_exact_composite(geometry):
+            from .exact_composite import measure_exact_composite
+            try:
+                measured = measure_exact_composite(geometry["exact_composite"])
+                length = float(measured["length_mm"]) / 1000.0
+            except (TypeError, ValueError, KeyError):
+                length = None
+        else:
+            length = segment_length_m(geometry)
         if length is None or not math.isfinite(length) or length <= 0:
             errors.append(f"几何 {geometry.get('id', '?')} 长度无效")
             continue
@@ -2408,7 +2576,7 @@ def check_drawing_feasibility(geometries: list[dict[str, Any]]) -> dict[str, Any
                 warnings.append(
                     f"几何 {geometry.get('id', '?')} 半径小于半轮距，规划后需重点检查转向"
                 )
-        if geometry.get("type") == "polyline":
+        if geometry.get("type") == "polyline" and not has_exact_composite(geometry):
             vertices = geometry.get("vertices") or []
             if len(vertices) >= 2 and any(vertices[index] == vertices[index - 1] for index in range(1, len(vertices))):
                 warnings.append(f"几何 {geometry.get('id', '?')} 存在重复顶点")

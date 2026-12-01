@@ -137,18 +137,29 @@ def verify_repetition_requirements(source,geometries):
         checks.append({'name':name,'status':'passed','authority':'backend_measured_geometry'})
     if teeth:
         from shapely.affinity import rotate
-        from .cad_path_relation_acceptance import assemble_closed_boundary
-        polygon=assemble_closed_boundary(gs)
+        from .cad_path_relation_acceptance import measure_closed_boundary
+        boundary=measure_closed_boundary(gs)
+        if not boundary.certified:
+            raise StructureContractError('齿形边界包含无法认证的曲线采样',{
+                'authority':'backend_measured_geometry',
+                'check':'tooth_boundary_precision',
+                'precision':boundary.evidence(),
+                'limitation':'曲线采样没有可证明的位置误差界，不能作为齿形尺寸验收证据',
+                'repair_instruction':'保留用户齿形，改用可认证的圆弧/精确复合构造或等待精确曲线验收能力；不得降低容差。'})
+        polygon=boundary.polygon
+        position_bound=float(boundary.evidence().get('position_error_bound_mm') or 0.0)
+        radial_tolerance=max(0.0, .5-position_bound)
         tooth_cells=list(range(len(gs)))
-        checks.append({'name':'单一闭合齿形边界','status':'passed','authority':'backend_measured_geometry'})
+        checks.append({'name':'单一闭合齿形边界','status':'passed','authority':'backend_measured_geometry',
+                       'precision':boundary.evidence()})
         xy=list(polygon.exterior.coords)
         if len(xy)>1 and math.dist(xy[0],xy[-1])<=.5:xy.pop()
         require(len(xy)>=3 and polygon.is_valid,'齿形边界有效')
         # Odd repeat counts do not have a bounding-box-centred origin.
         cx,cy=polygon.centroid.x,polygon.centroid.y
         radii=[math.hypot(x-cx,y-cy) for x,y in xy];radius=teeth['outer_radius_mm']
-        require(abs(max(radii)-radius)<=.5,'齿形外径',{'cells':tooth_cells,'actual_mm':2*max(radii),'expected_mm':2*radius})
-        outer=[abs(r-radius)<=.5 for r in radii]
+        require(abs(max(radii)-radius)<=radial_tolerance,'齿形外径',{'cells':tooth_cells,'actual_mm':2*max(radii),'expected_mm':2*radius,'precision_margin_mm':position_bound})
+        outer=[abs(r-radius)<=radial_tolerance for r in radii]
         starts=[i for i,value in enumerate(outer) if value and not outer[i-1]]
         widths=[]
         for start in starts:
@@ -162,9 +173,9 @@ def verify_repetition_requirements(source,geometries):
         if teeth['tip_angle_degrees'] is not None:
             require(all(abs(w-teeth['tip_angle_degrees'])<=.05 for w in widths),'齿顶角宽',{'cells':tooth_cells,'actual_degrees':widths,'expected_degrees':teeth['tip_angle_degrees']})
         if teeth['root_radius_mm'] is not None:
-            require(abs(min(radii)-teeth['root_radius_mm'])<=.5,'齿根圆半径',{'cells':tooth_cells,'actual_mm':min(radii),'expected_mm':teeth['root_radius_mm']})
+            require(abs(min(radii)-teeth['root_radius_mm'])<=radial_tolerance,'齿根圆半径',{'cells':tooth_cells,'actual_mm':min(radii),'expected_mm':teeth['root_radius_mm'],'precision_margin_mm':position_bound})
         error=polygon.boundary.hausdorff_distance(rotate(polygon,360/teeth['count'],origin=(cx,cy)).boundary)
-        require(error<=.5,'齿形旋转重复关系',{'cells':tooth_cells,'hausdorff_error_mm':error})
+        require(error<=max(0.0,.5-2*position_bound),'齿形旋转重复关系',{'cells':tooth_cells,'hausdorff_error_mm':error,'precision_margin_mm':2*position_bound})
     if strips:
         from .cad_semantic_acceptance import _corners
         require(len(gs)==strips['count'],'平行条带数量',{'actual':len(gs),'expected':strips['count']})

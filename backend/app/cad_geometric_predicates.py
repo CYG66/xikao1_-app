@@ -37,6 +37,47 @@ def _point(item: Any) -> tuple[float, float] | None:
     return (x, y) if x is not None and y is not None else None
 
 
+def outline_points_with_evidence(
+    geometry: dict[str, Any], *, keep_terminal_duplicate: bool = False,
+) -> tuple[list[tuple[float, float]], dict[str, Any]]:
+    """Return outline points together with their measurement authority.
+
+    A display polyline has exact vertices.  An exact composite outline must be
+    sampled from its exact members, and in that case the bound is computed from
+    the member geometry rather than from a fixed vertex count.
+    """
+    if not isinstance(geometry, dict) or geometry.get("type") != "polyline":
+        return [], {
+            "method": "not_a_polyline",
+            "certified": False,
+            "verification_level": "unsupported",
+            "acceptance_scope": "none",
+        }
+    from .cad_topology_facts import exact_shape_points_with_evidence, has_exact_composite
+    if has_exact_composite(geometry):
+        points, evidence = exact_shape_points_with_evidence(
+            geometry, max_chord_error_mm=min(DEFAULT_TOLERANCE_MM / 4.0, 0.05)
+        )
+    else:
+        vertices = geometry.get("vertices") or []
+        points = [point for item in vertices if (point := _point(item)) is not None]
+        evidence = {
+            "method": "exact_vertices",
+            "source": "exact_vertices",
+            "certified": True,
+            "verification_level": "exact",
+            "position_error_bound_mm": 0.0,
+            "length_error_bound_mm": 0.0,
+            "area_error_bound_mm2": 0.0,
+            "topology_uncertainty_mm": 0.0,
+            "acceptance_scope": "exact_vertices",
+        }
+    if (not keep_terminal_duplicate and len(points) > 1
+            and points[0] == points[-1]):
+        points = points[:-1]
+    return points, evidence
+
+
 def outline_points(
     geometry: dict[str, Any], *, keep_terminal_duplicate: bool = False,
 ) -> list[tuple[float, float]]:
@@ -47,14 +88,9 @@ def outline_points(
     curve looks like it ends one sampling interval short and its implicit
     closing edge is misread as a straight chord.
     """
-    if not isinstance(geometry, dict) or geometry.get("type") != "polyline":
-        return []
-    vertices = geometry.get("vertices") or []
-    points = [point for item in vertices if (point := _point(item)) is not None]
-    if (not keep_terminal_duplicate and len(points) > 1
-            and points[0] == points[-1]):
-        points = points[:-1]
-    return points
+    return outline_points_with_evidence(
+        geometry, keep_terminal_duplicate=keep_terminal_duplicate
+    )[0]
 
 
 def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
@@ -123,13 +159,36 @@ def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
                 "max_x": max(start[0], end[0]), "max_y": max(start[1], end[1]),
             },
         }
-    raw_points = outline_points(geometry, keep_terminal_duplicate=True)
-    points = outline_points(geometry)
+    raw_points, point_evidence = outline_points_with_evidence(
+        geometry, keep_terminal_duplicate=True
+    )
+    points, _ = outline_points_with_evidence(geometry)
     if kind == "polyline" and len(points) >= 2:
         xs = [point[0] for point in points]
         ys = [point[1] for point in points]
         closed = geometry.get("closed") is True
         gap = math.dist(raw_points[-1], raw_points[0]) if len(raw_points) > 1 else None
+        bounds = {
+            "min_x": min(xs), "min_y": min(ys),
+            "max_x": max(xs), "max_y": max(ys),
+        }
+        precise_bounds = point_evidence
+        exact = geometry.get("exact_composite")
+        if isinstance(exact, dict):
+            from .exact_composite import exact_bounds
+            try:
+                exact_box = exact_bounds(exact)
+            except (TypeError, ValueError):
+                exact_box = None
+            if exact_box is not None:
+                bounds = {
+                    "min_x": exact_box["min_x"], "min_y": exact_box["min_y"],
+                    "max_x": exact_box["max_x"], "max_y": exact_box["max_y"],
+                }
+                precise_bounds = {
+                    **point_evidence,
+                    "bounds_method": "exact_member_extents",
+                }
         result = {
             "kind": "outline",
             "geometry_id": geometry.get("id"),
@@ -142,14 +201,12 @@ def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
             "recorded_vertex_count": len(raw_points),
             "closed": closed,
             "endpoint_gap_mm": gap,
-            "bounds": {
-                "min_x": min(xs), "min_y": min(ys),
-                "max_x": max(xs), "max_y": max(ys),
-            },
-            "center_mm": [(min(xs) + max(xs)) / 2.0,
-                          (min(ys) + max(ys)) / 2.0],
-            "width_mm": max(xs) - min(xs),
-            "height_mm": max(ys) - min(ys),
+            "bounds": bounds,
+            "center_mm": [(bounds["min_x"] + bounds["max_x"]) / 2.0,
+                          (bounds["min_y"] + bounds["max_y"]) / 2.0],
+            "width_mm": bounds["max_x"] - bounds["min_x"],
+            "height_mm": bounds["max_y"] - bounds["min_y"],
+            "precision": precise_bounds,
         }
         exact = geometry.get("exact_composite")
         if isinstance(exact, dict):
@@ -430,6 +487,8 @@ def heart_cusp_points(geometry: dict[str, Any]) -> list[tuple[float, float]]:
     features = measured.get("features") or {}
     if not features or not all(features.values()):
         return []
+    if not str(measured.get("feature_status") or "").startswith("verified"):
+        return []
     points = measured.get("points") or []
     bounds = measured.get("bounds_mm") or {}
     if not points or not bounds:
@@ -473,11 +532,17 @@ def heart_outline_measure(geometry: dict[str, Any]) -> dict[str, Any]:
     """Reuse the existing four-feature heart measurement on one outline."""
     measured = heart_features([geometry])
     features = measured.get("features") or {}
+    feature_status = measured.get("feature_status") or "unverified"
+    verified = bool(features) and all(features.values()) and feature_status.startswith("verified")
     return {
-        "status": "verified" if features and all(features.values()) else "failed",
+        "status": "verified" if verified else (
+            "failed" if feature_status == "failed" else "unverified"
+        ),
+        "verification_level": feature_status,
         "geometry_id": geometry.get("id"),
         "features": features,
         "normalization": measured.get("normalization"),
+        "precision": measured.get("precision"),
     }
 
 

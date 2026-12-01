@@ -83,6 +83,202 @@
     "count": 27,
     "result": "passed"
   },
+  "phase4r": {
+    "task": "CAD-CORE-PRODUCTION-CLOSE-01 / PHASE-4-R",
+    "final_state": "PHASE4_REWORK_READY / PRECISION_GATE_VERIFIED / OFFLINE_VERIFIED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO",
+    "baseline": {
+      "main": "89f2e9a360f9b24d26d9d9a869f8c92e5b50d0da",
+      "main_tree": "81c0b359e944c4d7a6cd890de3bc168b9069cdae",
+      "phase4_head": "429c554da379be4ea8b2423af553a4988145a532",
+      "phase4_tree": "446649d6de9afe7d30cca6ef6022f925d45da9f0",
+      "branch": "core/cad-phase4-topology",
+      "pull_request": "https://github.com/CYG66/xikao1_-app/pull/23"
+    },
+    "call_chains": {
+      "topology_and_feasibility": [
+        "agent_skills.analyze_geometry_topology",
+        "agent_skills.check_drawing_feasibility",
+        "agent_skills.calculate_geometry_bounds",
+        "cad_structure_contract.validate_explicit_composition"
+      ],
+      "closed_boundary": [
+        "cad_path_relation_acceptance.assemble_closed_boundary",
+        "cad_path_relation_acceptance.measure_closed_boundary",
+        "cad_repetition_acceptance",
+        "cad_requirement_binding"
+      ],
+      "sampling": [
+        "exact_composite.sample_exact_composite",
+        "exact_composite.sample_exact_segment_certified",
+        "exact_composite.sample_exact_composite_certified",
+        "cad_topology_facts.exact_shape_points",
+        "cad_topology_facts.exact_shape_points_with_evidence"
+      ],
+      "semantic_consumption": [
+        "cad_semantic_dispatch._outline_points_with_evidence",
+        "cad_structure_contract._points_with_evidence",
+        "cad_geometric_predicates.outline_points_with_evidence",
+        "cad_requirement_binding._outline_binding",
+        "cad_semantic_acceptance",
+        "cad_semantic_dispatch.classify_profile"
+      ]
+    },
+    "precision_contract": {
+      "schema": "cad.topology-precision.v1",
+      "curve_preview_is_acceptance_evidence": false,
+      "ok_semantics": "no blocking evidence found; this is a rejection gate, not a certificate that unproved preview-curve topology is correct",
+      "levels": [
+        "exact_or_certified",
+        "bounded_measurement",
+        "sampled_diagnostic",
+        "unverified_or_unsupported"
+      ],
+      "path_self_intersection_count_scope": "exact_linework_and_unauthorized_exact_composite_contacts",
+      "confirmed_curve_self_intersection_count": {
+        "source": "high_resolution_resample_of_preview_curve",
+        "resolution_pieces": 2048,
+        "acceptance": false,
+        "rejection": true
+      },
+      "classification": {
+        "is_acceptance_evidence": false,
+        "purpose": "intent_routing_and_candidate_ranking_only",
+        "validity_repair": "buffer_0_diagnostic_only"
+      }
+    },
+    "boundary_measurement": {
+      "schema": "cad.boundary-measurement.v1",
+      "legacy_api": "assemble_closed_boundary still returns Polygon only",
+      "evidence_api": "measure_closed_boundary returns polygon plus verification and precision",
+      "example": {
+        "radius_mm": 1000.0,
+        "piece_count": 315,
+        "position_error_bound_mm": 0.04973304405697654,
+        "length_error_bound_mm": 0.10416150728243828,
+        "area_error_bound_mm2": 208.32301456487656,
+        "verification_level": "bounded_measurement",
+        "certified": true
+      }
+    },
+    "error_bounds": {
+      "line": {
+        "position_bound_mm": 0.0,
+        "length_bound_mm": 0.0,
+        "area_bound_mm2": 0.0
+      },
+      "arc": {
+        "chord_height": "R * (1 - cos(sweep / (2n)))",
+        "length": "R * sweep^3 / (24 * n^2)",
+        "area": "R^2 * sweep^3 / (12 * n^2)"
+      },
+      "bezier": {
+        "second_derivative_bound": "n * (n - 1) * max(abs(second_difference))",
+        "chord_height": "M / (8 * n^2)",
+        "length_error": null,
+        "area_error": null
+      },
+      "bspline": {
+        "second_derivative_bound": "max(norm(derivative(2).c)) * parameter_span^2",
+        "chord_height": "M / (8 * n^2)",
+        "length_error": null,
+        "area_error": null
+      },
+      "certified_piece_cap": 20000,
+      "topology_uncertainty_is_separate": true,
+      "chord_bound_does_not_prove_length_area_or_topology": true
+    },
+    "numeric_stability_fix": {
+      "defect": "acos(1 - h/R) underflowed to zero for extreme radius/tolerance ratios",
+      "fix": "step = 4 * asin(sqrt(h / (2R))); explicit SamplingBudgetExceeded or TopologyPrecisionError on underflow",
+      "affected": [
+        "exact_composite.sample_exact_segment_certified",
+        "cad_path_relation_acceptance._arc_tessellation"
+      ]
+    },
+    "tests": {
+      "file": "backend/tests/test_cad_phase4r_precision.py",
+      "count": 17,
+      "result": "17 passed",
+      "targeted_phase4_and_4r": "70 passed",
+      "coverage": [
+        "large radius fixed sampling has no certified bound",
+        "near tangent boundaries are not relation certified",
+        "chord height does not certify length or area",
+        "exact member correct while preview corrupt",
+        "preview correct while exact member crossing",
+        "uncertified curve never claims verified topology",
+        "unrequested topology does not reject a valid curve",
+        "circle arc and exact composite keep bounded measurement",
+        "production feasibility entry uses exact evidence",
+        "legacy polygon plus measurement evidence",
+        "formal outline measurement uses exact bounds",
+        "profile classification is not acceptance evidence",
+        "non target identity survives edit",
+        "sampling budget fails explicitly",
+        "bezier chord bound does not claim length or area",
+        "high resolution confirmed curve self intersection fails closed",
+        "acceptance confusion matrix"
+      ]
+    },
+    "regression": {
+      "cad_gate_42_files": {
+        "passed": 723,
+        "skipped": 8,
+        "failed": 0,
+        "duration_seconds": 171.34
+      },
+      "b4_native": {
+        "passed": 49,
+        "duration_seconds": 52.40
+      },
+      "legacy_planegcs_solvespace": {
+        "passed": 71,
+        "skipped": 1,
+        "duration_seconds": 74.50
+      },
+      "d1_b3": {
+        "passed": 36,
+        "duration_seconds": 64.24
+      },
+      "full_offline": {
+        "failed": 9,
+        "passed": 2516,
+        "skipped": 36,
+        "subtests_passed": 62,
+        "duration_seconds": 698.99,
+        "junit_tests": 2623,
+        "junit_failures": 9,
+        "junit_errors": 0,
+        "junit_skipped": 36,
+        "new_failures": 0,
+        "missing_expected_failures": 0,
+        "failure_set": "IDENTICAL_FAILURE_SET",
+        "environment": "Windows Python 3.11.18, PYTHONUTF8=0"
+      }
+    },
+    "unsupported_exact_curve_capabilities": [
+      "general exact curve boolean",
+      "curve offset",
+      "curve area union",
+      "certified topology from 2048 segment resampling",
+      "certified length or area bounds for bezier and bspline",
+      "relation certification below topology_uncertainty_mm",
+      "continuous segment set hausdorff",
+      "OCP activation"
+    ],
+    "evidence_files": [
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_cad_gate_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_cad_gate_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_b4_native_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_b4_native_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_legacy_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_legacy_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_d1b3_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_d1b3_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_full_regression_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_full_regression_final.xml"
+    ]
+  },
   "code_commit": "959e407d0c7e08ea7330b1ebec82ffb3dd2fa581",
   "code_tree": "df44425c1565240ba0994e53c2785467937b0097",
   "pull_request": "https://github.com/CYG66/xikao1_-app/pull/23",

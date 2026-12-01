@@ -10,7 +10,7 @@ from .cad_geometric_predicates import (
     closure_measure,
     heart_cusp_points,
     mirror_symmetry,
-    outline_points,
+    outline_points_with_evidence,
 )
 from .cad_structure_contract import StructureContractError
 from .cad_semantic_dispatch import (
@@ -409,11 +409,13 @@ def _verify_heart_channel(geometries,requirements,logical_objects=None,topology=
         profile=classify_profile(target['geometries'])
         measured=heart_features(target['geometries'])
         points=[]
+        outline_precision=None
         if len(target['geometries'])==1:
-            points=outline_points(target['geometries'][0])
+            points,outline_precision=outline_points_with_evidence(target['geometries'][0])
         entry={'target_ref':target['target_ref'],'profile':profile['profile'],
                'profile_measurements':profile['measurements'],'profile_votes':profile['votes'],
-               'heart_features':measured['features'],'normalization':measured.get('normalization')}
+               'heart_features':measured['features'],'normalization':measured.get('normalization'),
+               'outline_precision':outline_precision}
         evaluated.append(entry)
         if profile['profile']=='star':
             star_entries.append(entry)

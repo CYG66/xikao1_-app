@@ -22,7 +22,7 @@ from .cad_geometric_predicates import (
     heart_outline_measure,
     measure_geometry,
     mirror_symmetry,
-    outline_points,
+    outline_points_with_evidence,
     rectangle_measure,
 )
 
@@ -632,8 +632,17 @@ def _bind_outline_clause(
         _record_unverified(clause, "轮廓对象缺少可追溯的构造步骤")
         return
     geometry = selected[0]
-    points = outline_points(geometry, keep_terminal_duplicate=True)
-    canonical_points = outline_points(geometry)
+    points, point_evidence = outline_points_with_evidence(
+        geometry, keep_terminal_duplicate=True
+    )
+    canonical_points, _ = outline_points_with_evidence(geometry)
+    if not point_evidence.get("certified"):
+        _record_unverified(
+            clause,
+            "轮廓点的测量精度无法认证，不能作为正式验收证据",
+            {"precision": point_evidence},
+        )
+        return
     if len(canonical_points) < 3:
         _record_unverified(clause, "轮廓顶点不足，无法测量整体属性")
         return
@@ -659,6 +668,21 @@ def _bind_outline_clause(
         "min_y": min(point[1] for point in points),
         "max_y": max(point[1] for point in points),
     }
+    if isinstance(geometry.get("exact_composite"), dict):
+        from .exact_composite import exact_bounds
+        try:
+            exact_box = exact_bounds(geometry["exact_composite"])
+        except (TypeError, ValueError):
+            exact_box = None
+        if exact_box is not None:
+            bounds = {
+                "min_x": exact_box["min_x"], "max_x": exact_box["max_x"],
+                "min_y": exact_box["min_y"], "max_y": exact_box["max_y"],
+            }
+            point_evidence = {
+                **point_evidence,
+                "bounds_method": "exact_member_extents",
+            }
     center_x = (bounds["min_x"] + bounds["max_x"]) / 2.0
 
     heart_verified = False
@@ -733,6 +757,7 @@ def _bind_outline_clause(
         "height_mm": height_mm,
         "center_mm": [center_x, (bounds["min_y"] + bounds["max_y"]) / 2.0],
         "checks": checks,
+        "precision": point_evidence,
     }
     for fact in facts:
         field = str(fact.get("field") or "").lower()

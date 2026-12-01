@@ -491,22 +491,84 @@
 
 新增 `backend/tests/test_cad_phase4r_consumer_gate.py` 共 7 tests，已加入 `.github/workflows/release-test-01-regression.yml` 的 CAD 门禁列表。测试均为独立数学规格：15.01° 齿宽在 0.2 mm 位置界下必须失败、0.5 mm 必须耗尽预算；旋转关系必须使用角度重复且 Hausdorff 仅诊断；0.2 mm 端点吸附必须计入闭合边界；双方 0.6 mm 位置界必须拒绝端点连接；镜像对称必须返回连续上界；拒绝的精确复合面积不得认证；面积认证不得覆盖点认证。
 
-### 14.9 最终 HEAD、Tree、Diff 与 CI
+> 14.8 第 1、2 项中“以齿顶起始角间隔作为旋转重复关系”的结论已被 14.9 取代。该角度条件仍保留为补充检查，但不再决定完整齿形是否具有旋转重复性。
+
+### 14.9 旋转重复语义与共同中心收口
+
+主控裁决为 `PRECISION_CONSUMER_REVIEW_PARTIAL_PASS / ROTATIONAL_SEMANTICS_REGRESSION_RISK / MERGE_HOLD / MODEL_FROZEN / DEPLOY_NO_GO`。14.8 的大部分消费端修复被接受；本轮只收口两项：完整轮廓旋转重复关系被缩减为齿顶起始角间隔，以及测量质心误差被未证明地当作不超过位置误差。未重开底层几何研发，未新增第二套距离算法，未激活 OCP，未改变默认求解器或 graph flag。
+
+**独立数学反例（8 齿，真实生产入口）**
+
+几何为外径 2000 mm、齿根圆 1500 mm、每齿齿顶角宽 15°、齿顶起始角间隔 45°，相邻齿根半径交替 750 mm / 870 mm；闭合、中心对称、无自交。修复前后均通过 `verify_repetition_requirements` 生产入口，不 mock 验收结论。
+
+| 阶段 | 结果 | 关键测量 |
+|---|---|---|
+| 修复前 | `ACCEPTED partial`，旋转 check `status=passed` | `method=tooth_start_angle_repetition`；8 个起始角间隔均为 45°；离散 Shapely Hausdorff `120.04431497083407 mm` 仅诊断 |
+| 修复后 | `REJECTED`，抛 `重复结构验收失败：齿形完整轮廓旋转重复关系` | `method=full_outline_continuous_hausdorff_rotation`；连续下界 `120.04431497083404 mm`；剩余预算 `0.4107575002243955 mm`；`hausdorff_bound_method=sampled_lower_exceeds_tolerance` |
+
+修复前的结果证明：齿顶起始角等距是必要条件但不充分；该反例的局部齿根相差 120 mm，却因所有齿顶起始角都等距而被接受。
+
+**最小修复**
+
+1. 齿形分支仍先由 `measure_closed_boundary` 取得认证 Polygon 和位置误差界，再执行外径、齿顶宽、齿根圆和数量检查。
+2. 完整闭合外环拆成 segment 集合，绕共同中心按 `360/齿数` 旋转，直接调用现有 `_segment_set_hausdorff_bounds` 做双向连续 Hausdorff 上界比较；没有新增第二套重复距离算法。采样间距、1-Lipschitz 余量和 250,000 次采样上限沿用现有实现。
+3. 齿顶起始角等距改名为“齿顶起始角等距（补充）”，只作为独立补充检查；完整轮廓旋转 check 名称为“齿形旋转重复关系”，方法标记为 `full_outline_continuous_hausdorff_rotation`，不再输出离散 Hausdorff 作为通过条件。
+4. 预算不足时返回整体 `status=unverified` 与 `unknown_requirements`，不标记完整要求 `passed`；连续下界已超预算时抛明确失败；连续上界无法在采样预算内取得时同样返回 `unverified`。
+
+**共同中心与误差预算**
+
+- 若外径处存在至少两个同心圆弧，使用这些圆弧的解析圆心均值作为共同中心，`center_source=outer_arc_centers`。这些坐标是用户几何的精确解析值，不继承多边形采样误差；圆心离散度超过位置界时不采用。
+- 没有可用解析圆心时，使用测量外轮廓凸包顶点的均值，`center_source=outer_tip_vertex_mean`，`center_error_bound_mm` 取轮廓位置界。凸包顶点避免奇数齿时包围盒中心偏移；不再使用 `polygon.centroid`，因为 Hausdorff 误差界不能直接作为质心误差界。
+- `_angular_error_bound_deg` 的假设已改为“输入界同时包含轮廓点误差和共同中心误差”，不再声称质心误差不超过位置误差。齿顶角传播使用 `position_bound + center_error`。
+- 径向容差为 `0.5 - 2 * position_bound`；旋转预算为
+  \[
+  B_{rot}=0.5-2b-2\sin(\pi/n)\,e_c
+  \]
+  其中 \(b\) 为轮廓位置界，\(e_c\) 为共同中心误差界，\(n\) 为齿数。`2b` 覆盖测量轮廓与旋转后轮廓两侧的位置误差，`2 sin(π/n) e_c` 覆盖绕测量中心旋转相对真实中心的位移；`_segment_set_hausdorff_bounds` 内部的采样间距与 `delta/2` 余量从 \(B_{rot}\) 中支出。\(B_{rot}\le 0\) 时返回 `unverified`，不降低现有 0.5 mm 容差。
+
+**最小测试矩阵**
+
+新增 `backend/tests/test_cad_phase4r_rotational_semantics.py` 共 6 tests，并更新消费端门禁中 2 项旧断言。
+
+| 用例 | 几何 | 断言 |
+|---|---|---|
+| A | 8 齿、齿根均为 750 mm 的精确闭合折线轮廓 | 完整轮廓旋转正确接受，连续下界小于 0.01 mm，上界不超过剩余预算 |
+| B | 主控指定反例：齿顶等角、齿根交替 750/870 mm | 正确拒绝；中心来源为解析圆弧圆心，中心误差 0；下界 120.044 mm 超过剩余预算 |
+| C | 齿顶与最小齿根均相同，仅一侧齿根区域增加 900 mm 径向凸点 | 正确拒绝，且拒绝原因为完整轮廓旋转关系 |
+| D | 精确折线轮廓配 0.05 mm 有界测量证据 | 正确接受；位置界与中心误差界均进入预算，连续上界不超过剩余预算 |
+| E | 同一轮廓配 0.2 mm 位置界 | 返回 `status=unverified`、`rotation_precision_budget_exhausted`，不抛错误接受，也不存在 `passed` 的完整旋转 check |
+| F | 原有合法齿形、镜像对称与重复结构 | `test_cad_repetition_acceptance.py`、`test_cad_phase4r_consumer_gate.py`、`test_cad_phase4r_rotational_semantics.py` 共 25 passed；全量回归无新增失败 |
+
+**回归与门禁**
+
+| 项 | 结果 |
+|---|---|
+| 44 文件 CAD 门禁（新增 6 tests） | `736 passed / 8 skipped / 0 failed`，211.83s，JUnit `tests=744` |
+| B4 + B4-R 原生 | `49 passed`，43.11s |
+| 旧 PlaneGCS/SolveSpace（graph off） | `71 passed / 1 skipped`，69.39s |
+| D1/B3 精确曲线 | `36 passed`，60.02s |
+| 全量离线回归 | `9 failed / 2529 passed / 36 skipped / 62 subtests passed`，700.49s，JUnit `tests=2638` |
+| 冻结失败集合 | 9 项 node id 与 `baseline_fail.txt` 逐项完全一致，`new_failures=0`，`missing_expected_failures=0` |
+
+全量通过数由冻结基线 `2523` 增至 `2529`，与新增 6 项旋转语义测试一致；没有修复、跳过、降低容差或削弱冻结失败断言。
+
+### 14.10 本轮最终 HEAD、Tree、Diff 与 CI
 
 | 项 | 值 |
 |---|---|
 | 固定 main | `89f2e9a360f9b24d26d9d9a869f8c92e5b50d0da` |
 | 固定 main tree | `81c0b359e944c4d7a6cd890de3bc168b9069cdae` |
-| 分支 | `core/cad-phase4-topology` |
-| Phase 4 原有 HEAD | `429c554da379be4ea8b2423af553a4988145a532` |
-| Phase 4 原有 tree | `446649d6de9afe7d30cca6ef6022f925d45da9f0` |
-| Phase 4-R 代码 HEAD | `c236932525d55b95962c4b77fef4650ef2710129` |
-| Phase 4-R 代码 tree | `d6c38dba590db028e7bcc12fb10057c790ab6ec5` |
-| 相对原验收 HEAD 的本轮 diff | 9 个生产/工作流/测试文件，`+602/−65`；新增 `test_cad_phase4r_consumer_gate.py` 7 tests |
-| 相对固定 main 的累计生产/工作流 diff | 12 个文件，`+2,090/−184` |
-| Draft PR | `https://github.com/CYG66/xikao1_-app/pull/23`（Draft/open，未转 Ready，未合并） |
-| 代码 HEAD CI | run #98 `https://github.com/CYG66/xikao1_-app/actions/runs/46577090169`，HEAD `c236932`，`completed/success`，约 4m15s，9/9 job 成功；`cad-acceptance-gate` `.../job/142402740479`，`native-cad-gate` `.../job/142402740625`，`report-diff` `.../job/142403610324` |
-| 最终状态 | `WAIT_MASTER_RECONFIRM / PRECISION_CONSUMER_CHECK_FIXED / MODEL_FROZEN / DEPLOY_NO_GO` |
+| 上一轮候选 HEAD | `17264148c8b07e11d6790c602abebce4832a6863` |
+| 上一轮候选 tree | `65517572ff79c235bbfd50397dcacf6337af5c8d` |
+| 本轮代码 HEAD | `08e75de15b5e1d7282c5ed28e2919a1690e761fd` |
+| 本轮代码 tree | `9fda65bc3d0c84503fce189e606c11299d876c7a` |
+| 相对上一轮候选的最小 diff | 17 个文件，`+1,496/−41`；生产代码 1 个文件 `+133/−27`，测试 2 个文件 `+191/−14`，工作流 `+1`，证据 14 个文件；无临时脚本进入提交 |
+| 本轮 CI | run #101 `https://github.com/CYG66/xikao1_-app/actions/runs/46591660047`，HEAD `08e75de`，`completed/success`，约 4m04s，9/9 job 成功 |
+| CAD 门禁 job | `https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142450932638` |
+| 原生门禁 job | `https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142450932646` |
+| 离线回归 job | `https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142450932649` |
+| 报告 diff job | `https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142452181531` |
+| 最终状态 | `ROTATIONAL_SEMANTICS_RESTORED / PRECISION_CONSUMER_VERIFIED / WAIT_MASTER_FINAL_APPROVAL / MODEL_FROZEN / DEPLOY_NO_GO` |
 
-保持 Draft PR，不修改 main，不合并，不启动 Phase 5，不切换默认后端，不启用默认 graph flag，不激活 OCP，不调用真实大模型，不接触独立保留集及 Oracle。
+保持 Draft PR #23，不转 Ready，不合并，不修改 main，不启动 Phase 5，不切换默认后端，不启用默认 graph flag，不激活 OCP，不调用真实大模型，不接触独立保留集及 Oracle。
 

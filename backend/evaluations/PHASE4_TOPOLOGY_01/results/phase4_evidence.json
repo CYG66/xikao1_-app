@@ -85,7 +85,7 @@
   },
   "phase4r": {
     "task": "CAD-CORE-PRODUCTION-CLOSE-01 / PHASE-4-R",
-    "final_state": "WAIT_MASTER_RECONFIRM / PRECISION_CONSUMER_CHECK_FIXED / MODEL_FROZEN / DEPLOY_NO_GO",
+    "final_state": "ROTATIONAL_SEMANTICS_RESTORED / PRECISION_CONSUMER_VERIFIED / WAIT_MASTER_FINAL_APPROVAL / MODEL_FROZEN / DEPLOY_NO_GO",
     "baseline": {
       "main": "89f2e9a360f9b24d26d9d9a869f8c92e5b50d0da",
       "main_tree": "81c0b359e944c4d7a6cd890de3bc168b9069cdae",
@@ -94,18 +94,19 @@
       "branch": "core/cad-phase4-topology",
       "pull_request": "https://github.com/CYG66/xikao1_-app/pull/23"
     },
-    "final_code_head": "c236932525d55b95962c4b77fef4650ef2710129",
-    "final_code_tree": "d6c38dba590db028e7bcc12fb10057c790ab6ec5",
+    "final_code_head": "08e75de15b5e1d7282c5ed28e2919a1690e761fd",
+    "final_code_tree": "9fda65bc3d0c84503fce189e606c11299d876c7a",
     "ci": {
-      "run": "https://github.com/CYG66/xikao1_-app/actions/runs/46577090169",
-      "run_number": 98,
-      "head": "c236932525d55b95962c4b77fef4650ef2710129",
+      "run": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047",
+      "run_number": 101,
+      "head": "08e75de15b5e1d7282c5ed28e2919a1690e761fd",
       "status": "success",
       "jobs": "9/9",
-      "duration": "4m 15s",
-      "cad_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46577090169/job/142402740479",
-      "native_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46577090169/job/142402740625",
-      "report_diff_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46577090169/job/142403610324"
+      "duration": "4m 04s",
+      "cad_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142450932638",
+      "native_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142450932646",
+      "offline_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142450932649",
+      "report_diff_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142452181531"
     },
     "call_chains": {
       "topology_and_feasibility": [
@@ -234,7 +235,11 @@
       ],
       "consumer_gate_file": "backend/tests/test_cad_phase4r_consumer_gate.py",
       "consumer_gate_count": 7,
-      "consumer_gate_result": "7 passed"
+      "consumer_gate_result": "7 passed",
+      "rotational_semantics_file": "backend/tests/test_cad_phase4r_rotational_semantics.py",
+      "rotational_semantics_count": 6,
+      "rotational_semantics_result": "6 passed",
+      "targeted_phase4_4r_final": "25 passed in 15.68s"
     },
     "regression": {
       "cad_gate_42_files": {
@@ -302,7 +307,20 @@
       "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_d1b3_36_final.txt",
       "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_d1b3_36_final.xml",
       "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_consumer_full3.txt",
-      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_consumer_full3.xml"
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_consumer_full3.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_cad_gate_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_cad_gate_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_full_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_full_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_b4_native_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_b4_native_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_legacy_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_legacy_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_d1b3_final.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_d1b3_final.xml",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_baseline_fail.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_final_fail.txt",
+      "backend/evaluations/PHASE4_TOPOLOGY_01/results/phase4r_rot_counterexample_before_after.txt"
     ],
     "consumer_review": {
       "scope": "正式生产验收消费者；先只读追踪调用链，再执行最小独立数学测试；不新增底层几何能力",
@@ -311,7 +329,8 @@
           "item": "tooth_tip_angle_width_position_to_angle_error",
           "finding": "齿形分支原先把角宽固定为 0.05 度，没有消费采样位置误差；旋转关系把 Shapely 离散 hausdorff_distance 当作正式通过依据；max(0.0,.5-2*bound) 在预算不足时把剩余容差压成零。",
           "fix": "新增 _angular_error_bound_deg：两个采样方向的误差上界为 2b，角度上界为 degrees(2*asin(min(1,2b/(R-2b))))；R<=2b 返回 180 并失败。角容差为 .05-angular_margin；预算耗尽抛 tooth_boundary_precision_budget / tooth_angle_precision_budget。旋转关系改为相邻齿顶起始角按 360/count 重复认证；离散 Hausdorff 仅保留 discrete_hausdorff_mm 诊断字段并标记 diagnostic_only_not_continuous_bound。",
-          "test": "test_tooth_tip_angle_consumes_position_angle_margin；test_rotation_relation_uses_angular_repetition_and_labels_hausdorff_diagnostic"
+          "test": "test_tooth_tip_angle_consumes_position_angle_margin；test_rotation_relation_uses_angular_repetition_and_labels_hausdorff_diagnostic",
+          "superseded_rotation_fix": "Historical only. The rotation relation now uses the full-outline continuous Hausdorff comparison; see rotational_semantics."
         },
         {
           "item": "closed_boundary_endpoint_snap_error",
@@ -344,7 +363,7 @@
         "result": "7 passed；consumer+path+repetition 32 passed；consumer+semantic 86 passed",
         "coverage": [
           "tooth tip angle consumes position angle margin",
-          "rotation relation uses angular repetition and labels Hausdorff diagnostic",
+          "rotation relation uses angular repetition and labels Hausdorff diagnostic (historical; the current assertion requires the full-outline continuous method)",
           "endpoint snap error is part of closed boundary evidence",
           "path relation endpoint budget fails closed",
           "mirror symmetry reports a certified continuous upper bound",
@@ -360,19 +379,151 @@
         "not_a_global_certificate": true,
         "selection_scope": "area_only"
       },
-      "result": "已确认并修复错误接受路径；未扩大底层几何研发范围；等待主控重新确认，PR 保持 Draft，未合并。"
+      "result": "已确认并修复错误接受路径；未扩大底层几何研发范围；等待主控重新确认，PR 保持 Draft，未合并。",
+      "superseded_note": "The rotational-repetition part of this previous review is superseded by phase4r.rotational_semantics. Equal tip-start spacing is now only a supplementary check; the full closed outline is compared against its period rotation."
+    },
+    "rotational_semantics": {
+      "defect": "The tooth branch accepted equal tip-start spacing as proof of full rotational repetition. Equal tip-start angles are necessary but not sufficient: the full closed outline may still differ under the period rotation.",
+      "counterexample": {
+        "geometry": {
+          "teeth": 8,
+          "outer_diameter_mm": 2000,
+          "root_circle_diameter_mm": 1500,
+          "tip_arc_width_deg": 15,
+          "tip_start_spacing_deg": 45,
+          "alternating_root_radius_mm": [
+            750,
+            870
+          ],
+          "closed": true,
+          "centrally_symmetric": true,
+          "self_intersections": 0
+        },
+        "before": {
+          "result": "ACCEPTED partial",
+          "rotation_status": "passed",
+          "method": "tooth_start_angle_repetition",
+          "discrete_hausdorff_mm": 120.04431497083407,
+          "role": "diagnostic_only_not_continuous_bound"
+        },
+        "after": {
+          "result": "REJECTED",
+          "exception": "重复结构验收失败：齿形完整轮廓旋转重复关系",
+          "method": "full_outline_continuous_hausdorff_rotation",
+          "hausdorff_lower_bound_mm": 120.04431497083404,
+          "hausdorff_upper_bound_mm": null,
+          "hausdorff_bound_method": "sampled_lower_exceeds_tolerance",
+          "remaining_budget_mm": 0.4107575002243955,
+          "center_source": "outer_arc_centers",
+          "center_error_bound_mm": 0.0,
+          "position_error_bound_mm": 0.04462124988780225
+        }
+      },
+      "fix": {
+        "outline_compare": "The complete closed outline is split into segments and compared with its period rotation using the existing _segment_set_hausdorff_bounds bidirectional continuous Hausdorff upper-bound helper. No second repetition-distance algorithm was added.",
+        "tip_start_angles": "Equal tip-start spacing is retained only as an independent supplementary check named 齿顶起始角等距（补充）; it no longer decides the full relation.",
+        "budget": "radial_tolerance = 0.5 - 2 * position_bound; rotation_budget = 0.5 - 2 * position_bound - 2 * sin(pi / teeth) * center_error; the helper's uniform sampling spacing and delta/2 Lipschitz margin are paid from rotation_budget.",
+        "insufficient_budget": "Returns status=unverified with a rotation_precision_budget_exhausted or continuous_rotation_sampling_budget_exceeded unknown requirement; it never marks the full relation passed."
+      },
+      "center_authority": {
+        "preferred": {
+          "source": "outer_arc_centers",
+          "basis": "At least two outer-radius arcs with analytic centres whose maximum spread is within position_bound; their mean is an exact analytic centre, so center_error_bound_mm is zero."
+        },
+        "fallback": {
+          "source": "outer_tip_vertex_mean",
+          "basis": "Mean of the measured outer-tip convex-hull vertices; every vertex is within position_error_bound_mm of the true outline, so the mean error is bounded by position_bound. The area centroid is not used.",
+          "center_error_bound_mm": "position_bound"
+        },
+        "angular_bound": "_angular_error_bound_deg now receives position_bound + center_error; it no longer assumes the measured centroid error is bounded by the position error."
+      },
+      "tests": {
+        "file": "backend/tests/test_cad_phase4r_rotational_semantics.py",
+        "count": 6,
+        "result": "6 passed",
+        "matrix": {
+          "A": "exact full-outline rotation accepted with lower bound < 0.01 mm",
+          "B": "alternating-root counterexample rejected with lower bound 120.044 mm",
+          "C": "same tips and minimum root but different tooth flank rejected",
+          "D": "0.05 mm bounded measurement accepted with both bounds in budget",
+          "E": "0.2 mm bound returns unverified, never passed",
+          "F": "existing legal teeth, mirror symmetry and repetition structures do not regress"
+        },
+        "targeted_25_passed": "25 passed in 15.68s",
+        "consumer_gate_update": "Two old assertions now use position_bound=0.05 and 15.03 deg, and assert the full-outline continuous method instead of the diagnostic Hausdorff field."
+      },
+      "regression": {
+        "cad_gate_44_files": {
+          "passed": 736,
+          "skipped": 8,
+          "failed": 0,
+          "duration_seconds": 211.83,
+          "junit_tests": 744,
+          "evidence": "phase4r_rot_cad_gate_final.txt / .xml"
+        },
+        "b4_native": {
+          "passed": 49,
+          "duration_seconds": 43.11,
+          "head": "08e75de15b5e1d7282c5ed28e2919a1690e761fd"
+        },
+        "legacy_planegcs_solvespace": {
+          "passed": 71,
+          "skipped": 1,
+          "duration_seconds": 69.39,
+          "head": "08e75de15b5e1d7282c5ed28e2919a1690e761fd",
+          "note": "XLINE_CONSTRAINT_GRAPH off; graph on has the documented PlaneGCS-only limitation"
+        },
+        "d1_b3": {
+          "passed": 36,
+          "duration_seconds": 60.02,
+          "head": "08e75de15b5e1d7282c5ed28e2919a1690e761fd"
+        },
+        "full_offline": {
+          "failed": 9,
+          "passed": 2529,
+          "skipped": 36,
+          "subtests_passed": 62,
+          "duration_seconds": 700.49,
+          "junit_tests": 2638,
+          "junit_failures": 9,
+          "junit_errors": 0,
+          "junit_skipped": 36,
+          "new_failures": 0,
+          "missing_expected_failures": 0,
+          "failure_set": "IDENTICAL_FAILURE_SET",
+          "environment": "Windows Python 3.11.18, PYTHONUTF8=0",
+          "evidence": "phase4r_rot_full_final.txt / .xml; 9 node ids identical to baseline",
+          "passed_delta_vs_frozen_baseline": 6
+        }
+      },
+      "verdict": "FULL_OUTLINE_ROTATIONAL_REPETITION_RESTORED_AND_CENTER_BOUNDED",
+      "ci": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047",
+      "minimal_diff": {
+        "commits": "17264148c8b07e11d6790c602abebce4832a6863..08e75de15b5e1d7282c5ed28e2919a1690e761fd",
+        "files": 17,
+        "insertions": 1496,
+        "deletions": 41,
+        "production_file": "backend/app/cad_repetition_acceptance.py",
+        "production_insertions": 133,
+        "production_deletions": 27
+      }
     }
   },
   "code_commit": "959e407d0c7e08ea7330b1ebec82ffb3dd2fa581",
   "code_tree": "df44425c1565240ba0994e53c2785467937b0097",
   "pull_request": "https://github.com/CYG66/xikao1_-app/pull/23",
   "ci": {
-    "run": "https://github.com/CYG66/xikao1_-app/actions/runs/46460350583",
+    "run": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047",
+    "run_number": 101,
+    "head": "08e75de15b5e1d7282c5ed28e2919a1690e761fd",
     "status": "success",
     "jobs": "9/9",
-    "duration": "4m 18s",
-    "cad_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46460350583/job/141994874203",
-    "native_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46460350583/job/141994874072",
-    "report_diff_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46460350583/job/141996898249"
-  }
+    "duration": "4m 04s",
+    "cad_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142450932638",
+    "native_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142450932646",
+    "offline_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142450932649",
+    "report_diff_job": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047/job/142452181531"
+  },
+  "final_code_head": "08e75de15b5e1d7282c5ed28e2919a1690e761fd",
+  "final_code_tree": "9fda65bc3d0c84503fce189e606c11299d876c7a"
 }

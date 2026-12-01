@@ -515,44 +515,67 @@
 3. 齿顶起始角等距改名为“齿顶起始角等距（补充）”，只作为独立补充检查；完整轮廓旋转 check 名称为“齿形旋转重复关系”，方法标记为 `full_outline_continuous_hausdorff_rotation`，不再输出离散 Hausdorff 作为通过条件。
 4. 预算不足时返回整体 `status=unverified` 与 `unknown_requirements`，不标记完整要求 `passed`；连续下界已超预算时抛明确失败；连续上界无法在采样预算内取得时同样返回 `unverified`。
 
-**共同中心与误差预算**
+**共同中心的权威分级**
 
-- 若外径处存在至少两个同心圆弧，使用这些圆弧的解析圆心均值作为共同中心，`center_source=outer_arc_centers`。这些坐标是用户几何的精确解析值，不继承多边形采样误差；圆心离散度超过位置界时不采用。
-- 没有可用解析圆心时，使用测量外轮廓凸包顶点的均值，`center_source=outer_tip_vertex_mean`，`center_error_bound_mm` 取轮廓位置界。凸包顶点避免奇数齿时包围盒中心偏移；不再使用 `polygon.centroid`，因为 Hausdorff 误差界不能直接作为质心误差界。
-- `_angular_error_bound_deg` 的假设已改为“输入界同时包含轮廓点误差和共同中心误差”，不再声称质心误差不超过位置误差。齿顶角传播使用 `position_bound + center_error`。
-- 径向容差为 `0.5 - 2 * position_bound`；旋转预算为
-  \[
-  B_{rot}=0.5-2b-2\sin(\pi/n)\,e_c
-  \]
-  其中 \(b\) 为轮廓位置界，\(e_c\) 为共同中心误差界，\(n\) 为齿数。`2b` 覆盖测量轮廓与旋转后轮廓两侧的位置误差，`2 sin(π/n) e_c` 覆盖绕测量中心旋转相对真实中心的位移；`_segment_set_hausdorff_bounds` 内部的采样间距与 `delta/2` 余量从 \(B_{rot}\) 中支出。\(B_{rot}\le 0\) 时返回 `unverified`，不降低现有 0.5 mm 容差。
+主控明确两点：轮廓位置误差上界不能直接推出凸包顶点均值误差上界；解析圆弧中心存在非零离散度时，也不能无条件声明它们具有完全相同的精确中心。因此 `tooth_boundary_requirements` 只解析“齿轮中心 / 齿形中心 / 共同中心 (x,y)”，不把普通“圆心 (x,y)”当作齿形中心，并按证据等级输出：
+
+| 等级 | `center_source` | `center_status` | `center_error_bound_mm` | 语义 |
+|---|---|---|---|---|
+| 用户显式指定 | `user_specified_center` | `user_specified` | `0.0` | 用户给出的中心，作为精确约束 |
+| 已证明的解析共同中心 | `outer_arc_centers_exact` | `proven_analytic_common_center` | `0.0` | 至少两个外径圆弧，圆心离散度 \(s\le10^{-9}\) mm |
+| 测量候选中心（圆弧均值） | `outer_arc_centers_mean_candidate` | `candidate_measured_center` | `None` | 圆弧中心存在非零离散度，只作为待验证候选 |
+| 测量候选中心（凸包顶点均值） | `outer_tip_vertex_mean_candidate` | `candidate_measured_center` | `None` | 无可用解析圆弧；不声明其偏离真实中心的误差界 |
+
+候选中心只作为当前旋转假设的精确参考点，用于认证完整轮廓绕该点的旋转关系及相关径向尺寸；报告和测量字段均不得把它写成已证明的理论中心。候选中心偏离理论中心的误差不进入距离传播，距离传播量取
+\[
+E=2b
+\]
+其中 \(b\) 为轮廓位置界，覆盖测量轮廓与旋转后轮廓两侧的位置误差。中心不额外进入 \(E\)，也不冒充真实理论中心。径向容差保持 \(0.5-2b\)，旋转预算为 \(B_{rot}=0.5-E\)；\(B_{rot}<0\) 时在径向检查阶段返回 `radial_precision_budget_exhausted`。
+
+**三态距离判定**
+
+设真实容差 \(\varepsilon=0.5\) mm、合并传播量 \(E\)、连续距离下界 \(L\)、上界 \(U\)：
+
+- \(U+E\le\varepsilon\)：`verified`；
+- \(L-E>\varepsilon\)：`failed`；
+- 其他情形：`unverified`。
+
+`hausdorff_upper_bound_mm=None` 不再自动抛失败。只有 \(L-E>\varepsilon\) 才抛“齿形完整轮廓旋转重复关系”；上界不可得时返回 `unverified`，并按原因区分 `continuous_rotation_sampling_budget_exceeded` 与 `continuous_rotation_distance_unresolved`。测量字段新增 `center_status`、`propagation_error_mm`、`distance_epsilon_mm`、`three_state_verdict`、`three_state_rule`，保留 `center_error_bound_mm`、`remaining_budget_mm`、`hausdorff_lower_bound_mm`、`hausdorff_upper_bound_mm`、`hausdorff_bound_method`、`evaluation_count`。
+
+齿顶角宽是补充检查，不取代完整轮廓。其角度余量按 \(2b\) 保守计算，并在测量中标记 `angular_margin_basis=outline_position_bound_plus_candidate_center_uncertainty`；这只是保守误差配额，不表示候选中心具有该误差界。角度容差仍为 \(0.05^\circ-\text{margin}\)，没有放宽原容差，15.03° 错误齿宽仍被拒绝。
 
 **最小测试矩阵**
 
-新增 `backend/tests/test_cad_phase4r_rotational_semantics.py` 共 6 tests，并更新消费端门禁中 2 项旧断言。
+`backend/tests/test_cad_phase4r_rotational_semantics.py` 扩展为 9 tests，并同步消费端门禁中 2 项旧断言。
 
 | 用例 | 几何 | 断言 |
 |---|---|---|
-| A | 8 齿、齿根均为 750 mm 的精确闭合折线轮廓 | 完整轮廓旋转正确接受，连续下界小于 0.01 mm，上界不超过剩余预算 |
-| B | 主控指定反例：齿顶等角、齿根交替 750/870 mm | 正确拒绝；中心来源为解析圆弧圆心，中心误差 0；下界 120.044 mm 超过剩余预算 |
-| C | 齿顶与最小齿根均相同，仅一侧齿根区域增加 900 mm 径向凸点 | 正确拒绝，且拒绝原因为完整轮廓旋转关系 |
-| D | 精确折线轮廓配 0.05 mm 有界测量证据 | 正确接受；位置界与中心误差界均进入预算，连续上界不超过剩余预算 |
-| E | 同一轮廓配 0.2 mm 位置界 | 返回 `status=unverified`、`rotation_precision_budget_exhausted`，不抛错误接受，也不存在 `passed` 的完整旋转 check |
-| F | 原有合法齿形、镜像对称与重复结构 | `test_cad_repetition_acceptance.py`、`test_cad_phase4r_consumer_gate.py`、`test_cad_phase4r_rotational_semantics.py` 共 25 passed；全量回归无新增失败 |
+| A | 8 齿、齿根均为 750 mm 的精确闭合折线轮廓 | 完整轮廓旋转 `verified`，连续下界小于 0.01 mm，上界加传播量不超过容差 |
+| B | 主控反例：齿顶等角、齿根交替 750/870 mm | `failed`；连续下界 120.044 mm，\(L-E>\varepsilon\) |
+| C | 齿顶与最小齿根均相同，仅一侧齿根增加 900 mm 径向凸点 | `failed`，拒绝原因为完整轮廓旋转关系 |
+| D | 精确折线轮廓配 0.05 mm 有界测量证据 | `verified`；候选中心不冒充理论中心，`center_error_bound_mm=None` |
+| E | 同一轮廓配 0.26 mm 位置界 | `unverified`、`radial_precision_budget_exhausted`，不产生错误接受 |
+| F | 原有合法齿形镜像对称 | 镜像对称仍 `verified`，无回退 |
+| G | 0.52 mm 齿侧偏差 + 0.1 mm 传播 | 落入 \(L-E\le\varepsilon<U+E\) 的中间带，返回 `unverified`、`continuous_rotation_distance_unresolved`，不判 `failed` |
+| H | 用户显式写“齿轮中心 (0,0)” | `center_source=user_specified_center`、`center_status=user_specified`、误差界 0 |
+| I | 外径圆弧中心存在 ±0.02 mm 非零离散度 | 只标 `outer_arc_centers_mean_candidate` / `candidate_measured_center`，不声称精确共同中心 |
 
 **回归与门禁**
 
 | 项 | 结果 |
 |---|---|
-| 44 文件 CAD 门禁（新增 6 tests） | `736 passed / 8 skipped / 0 failed`，211.83s，JUnit `tests=744` |
-| B4 + B4-R 原生 | `49 passed`，43.11s |
-| 旧 PlaneGCS/SolveSpace（graph off） | `71 passed / 1 skipped`，69.39s |
-| D1/B3 精确曲线 | `36 passed`，60.02s |
-| 全量离线回归 | `9 failed / 2529 passed / 36 skipped / 62 subtests passed`，700.49s，JUnit `tests=2638` |
-| 冻结失败集合 | 9 项 node id 与 `baseline_fail.txt` 逐项完全一致，`new_failures=0`，`missing_expected_failures=0` |
+| 定向组合（解释器 1 + 重复验收 + 消费端 7 + 旋转 9） | `28 passed / 0 failed`，19.50s |
+| 旋转语义单套件 | `9 passed`，5.85s |
+| 44 文件 CAD 门禁（新增 9 tests） | `739 passed / 8 skipped / 0 failed`，223.80s |
+| B4 + B4-R 原生 | `49 passed`，43.88s |
+| 旧 PlaneGCS/SolveSpace（graph off，原生二进制可用） | `71 passed / 1 skipped`，71.55s |
+| D1/B3 精确曲线 | `36 passed`，64.60s |
+| 全量离线回归 | 见 14.11 |
+| 冻结失败集合 | 9 项 node id 与基线逐项一致，`new_failures=0`，`missing_expected_failures=0` |
 
-全量通过数由冻结基线 `2523` 增至 `2529`，与新增 6 项旋转语义测试一致；没有修复、跳过、降低容差或削弱冻结失败断言。
+没有修复、跳过、降低容差或削弱冻结失败断言。完整旋转语义、原 0.5 mm 容差和 9 齿反例拒绝行为均未退化。
 
-### 14.10 本轮最终 HEAD、Tree、Diff 与 CI
+### 14.10 上一轮（08e75de）最终 HEAD、Tree、Diff 与 CI
 
 | 项 | 值 |
 |---|---|
@@ -571,4 +594,28 @@
 | 最终状态 | `ROTATIONAL_SEMANTICS_RESTORED / PRECISION_CONSUMER_VERIFIED / WAIT_MASTER_FINAL_APPROVAL / MODEL_FROZEN / DEPLOY_NO_GO` |
 
 保持 Draft PR #23，不转 Ready，不合并，不修改 main，不启动 Phase 5，不切换默认后端，不启用默认 graph flag，不激活 OCP，不调用真实大模型，不接触独立保留集及 Oracle。
+
+### 14.11 证据口径最终收口（Phase 4 冻结前）
+
+主控裁决为 `ROTATIONAL_SEMANTICS_ACCEPTED / PHASE4_CONDITIONAL_FINAL_APPROVAL / CORE_E2E_OFFLINE_NEXT / MODEL_FROZEN / DEPLOY_NO_GO`。本轮不再启动新的底层研发，只收口共同中心权威分级和三态距离判定。
+
+**共同中心**：删除“轮廓位置误差上界可推出凸包顶点均值误差上界”的论证；候选中心不再声明 `center_error_bound_mm`。用户显式中心、已证明解析共同中心、测量候选中心三类的字段值和语义见 14.9 表格。候选中心直接作为旋转假设的参考点，旋转传播量固定为 \(E=2b\)，不把候选中心偏离理论中心的误差混入 \(E\)，也不把它写成理论中心。
+
+**三态距离**：`U+E<=ε` 为 `verified`，`L-E>ε` 为 `failed`，其余为 `unverified`。`hausdorff_upper_bound_mm=None` 不再自动失败；只有下界扣减传播量后仍超容差才抛完整轮廓旋转失败。8 齿交替齿根反例仍被拒绝；0.52 mm 齿侧偏差加 0.1 mm 传播落入中间带，返回 `unverified` 而非 `failed`。
+
+**测试与门禁**：
+
+| 项 | 结果 |
+|---|---|
+| 定向组合 | `28 passed / 0 failed`，19.50s |
+| 旋转语义 A–I | `9 passed`，5.85s |
+| 44 文件 CAD 门禁 | `739 passed / 8 skipped / 0 failed`，223.80s，JUnit tests=747 |
+| B4 + B4-R 原生 | `49 passed`，43.88s |
+| 旧 PlaneGCS/SolveSpace（graph off） | `71 passed / 1 skipped`，71.55s |
+| D1/B3 精确曲线 | `36 passed`，64.60s |
+| 全量离线回归 | `9 failed / 2532 passed / 36 skipped / 62 subtests passed`，751.32s，JUnit tests=2639 |
+| 冻结失败集合 | 9 项 node id 与 `phase4r_rot_baseline_fail.txt` `Compare-Object` 无差异，`IDENTICAL_FAILURE_SET`，`new_failures=0`、`missing_expected_failures=0` |
+| 通过数变化 | 由冻结 `2529` 增至 `2532`，与旋转测试由 6 项增至 9 项一致 |
+
+没有修复、跳过、降低容差或削弱冻结失败断言；完整旋转语义和原 0.5 mm 容差保持不变。最终提交、CI、合并与 main 验证记录见 14.12。
 

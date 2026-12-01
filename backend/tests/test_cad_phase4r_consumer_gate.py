@@ -69,14 +69,15 @@ def test_tooth_tip_angle_consumes_position_angle_margin(monkeypatch):
         path_acceptance, "measure_closed_boundary", lambda geometries: boundary
     )
 
-    # A 0.05 mm outline bound and the same centre bound leave less than 0.03
-    # degree for the 15 degree tooth angle.  The nominal width is exactly 15 in
-    # this synthetic geometry, so it passes only inside that reduced budget.
+    # A 0.05 mm outline bound, plus the conservative uncertainty allowance for
+    # the candidate centre, leaves less than 0.03 degree for the 15 degree
+    # tooth angle.  The centre is still reported as a candidate, never as a
+    # proven theoretical centre.
     result = verify_repetition_requirements(TOOTH_TEXT, [{"id": 1}])
     tip = next(check for check in result["checks"] if check["name"] == "齿顶角宽")
     assert tip["measurements"]["tolerance_degrees"] < 0.03
     assert tip["measurements"]["position_angle_margin_degrees"] > 0.02
-    assert tip["measurements"]["center_error_bound_mm"] == pytest.approx(0.05)
+    assert tip["measurements"]["center_error_bound_mm"] is None
 
     bad = _fake_tooth_boundary(_gear_polygon(first_tip_width=15.03), position_bound=0.05)
     monkeypatch.setattr(
@@ -105,8 +106,14 @@ def test_rotation_relation_uses_full_outline_continuous_hausdorff(monkeypatch):
     measurements = rotation["measurements"]
     assert measurements["method"] == "full_outline_continuous_hausdorff_rotation"
     assert measurements["hausdorff_role"] == "continuous_upper_bound"
-    assert measurements["center_source"] == "outer_tip_vertex_mean"
-    assert measurements["hausdorff_upper_bound_mm"] <= measurements["remaining_budget_mm"]
+    assert measurements["center_source"] == "outer_tip_vertex_mean_candidate"
+    assert measurements["center_status"] == "candidate_measured_center"
+    assert measurements["center_error_bound_mm"] is None
+    assert measurements["three_state_verdict"] == "verified"
+    assert (
+        measurements["hausdorff_upper_bound_mm"] + measurements["propagation_error_mm"]
+        <= measurements["distance_epsilon_mm"]
+    )
     assert measurements["period_degrees"] == pytest.approx(45.0)
 
 

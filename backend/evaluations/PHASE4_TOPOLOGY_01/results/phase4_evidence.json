@@ -414,77 +414,103 @@
           "hausdorff_upper_bound_mm": null,
           "hausdorff_bound_method": "sampled_lower_exceeds_tolerance",
           "remaining_budget_mm": 0.4107575002243955,
-          "center_source": "outer_arc_centers",
+          "center_source": "outer_arc_centers_exact",
+          "center_status": "proven_analytic_common_center",
           "center_error_bound_mm": 0.0,
-          "position_error_bound_mm": 0.04462124988780225
+          "position_error_bound_mm": 0.04462124988780225,
+          "propagation_error_mm": 0.0892424997756045,
+          "distance_epsilon_mm": 0.5,
+          "three_state_verdict": "failed",
+          "three_state_rule": "L - E > epsilon"
         }
       },
       "fix": {
         "outline_compare": "The complete closed outline is split into segments and compared with its period rotation using the existing _segment_set_hausdorff_bounds bidirectional continuous Hausdorff upper-bound helper. No second repetition-distance algorithm was added.",
         "tip_start_angles": "Equal tip-start spacing is retained only as an independent supplementary check named 齿顶起始角等距（补充）; it no longer decides the full relation.",
-        "budget": "radial_tolerance = 0.5 - 2 * position_bound; rotation_budget = 0.5 - 2 * position_bound - 2 * sin(pi / teeth) * center_error; the helper's uniform sampling spacing and delta/2 Lipschitz margin are paid from rotation_budget.",
-        "insufficient_budget": "Returns status=unverified with a rotation_precision_budget_exhausted or continuous_rotation_sampling_budget_exceeded unknown requirement; it never marks the full relation passed."
+        "budget": "radial_tolerance = 0.5 - 2 * position_bound; propagation_error = 2 * position_bound; rotation_budget = 0.5 - propagation_error. The candidate centre is the exact reference point of this rotation hypothesis; its deviation from a theoretical centre is not added to the propagation term. The helper's uniform sampling spacing and delta/2 Lipschitz margin are paid from rotation_budget.",
+        "three_state_rule": "verified iff U + E <= 0.5; failed iff L - E > 0.5; otherwise unverified. A missing upper bound no longer implies failure.",
+        "insufficient_budget": "Returns status=unverified with radial_precision_budget_exhausted, continuous_rotation_sampling_budget_exceeded or continuous_rotation_distance_unresolved; it never marks the full relation passed and never treats an exhausted certification budget as a real geometry error.",
+        "angular_margin": "Tip-angle margin uses 2 * position_bound as a conservative allowance, tagged angular_margin_basis=outline_position_bound_plus_candidate_center_uncertainty. This allowance does not assert a centre error bound; the original 0.05 deg tolerance is not loosened."
       },
       "center_authority": {
-        "preferred": {
-          "source": "outer_arc_centers",
-          "basis": "At least two outer-radius arcs with analytic centres whose maximum spread is within position_bound; their mean is an exact analytic centre, so center_error_bound_mm is zero."
+        "user_specified": {
+          "source": "user_specified_center",
+          "status": "user_specified",
+          "center_error_bound_mm": 0.0,
+          "basis": "Only 齿轮中心(x,y), 齿形中心(x,y) or 共同中心(x,y) is parsed as the tooth centre. A generic 圆心(x,y) is not treated as the tooth centre."
         },
-        "fallback": {
-          "source": "outer_tip_vertex_mean",
-          "basis": "Mean of the measured outer-tip convex-hull vertices; every vertex is within position_error_bound_mm of the true outline, so the mean error is bounded by position_bound. The area centroid is not used.",
-          "center_error_bound_mm": "position_bound"
+        "proven_analytic": {
+          "source": "outer_arc_centers_exact",
+          "status": "proven_analytic_common_center",
+          "center_error_bound_mm": 0.0,
+          "basis": "At least two outer-radius analytic arc centres whose maximum spread is <= 1e-9 mm."
         },
-        "angular_bound": "_angular_error_bound_deg now receives position_bound + center_error; it no longer assumes the measured centroid error is bounded by the position error."
+        "candidate_arc_mean": {
+          "source": "outer_arc_centers_mean_candidate",
+          "status": "candidate_measured_center",
+          "center_error_bound_mm": null,
+          "basis": "Analytic arc centres exist but have non-zero spread. Their mean is only a measured candidate; it is never claimed to be the exact common centre."
+        },
+        "candidate_hull_mean": {
+          "source": "outer_tip_vertex_mean_candidate",
+          "status": "candidate_measured_center",
+          "center_error_bound_mm": null,
+          "basis": "No usable analytic arc centre. The mean of measured outer-tip convex-hull vertices is only a candidate. The outline position bound does not imply a bound on this mean; no centre error bound is declared. The area centroid is not used."
+        },
+        "angular_bound": "The candidate centre is used directly as the rotation reference. _angular_error_bound_deg receives 2 * position_bound for the supplementary tip-angle check; no centre error bound is inferred."
       },
       "tests": {
         "file": "backend/tests/test_cad_phase4r_rotational_semantics.py",
-        "count": 6,
-        "result": "6 passed",
+        "count": 9,
+        "result": "9 passed",
         "matrix": {
-          "A": "exact full-outline rotation accepted with lower bound < 0.01 mm",
-          "B": "alternating-root counterexample rejected with lower bound 120.044 mm",
-          "C": "same tips and minimum root but different tooth flank rejected",
-          "D": "0.05 mm bounded measurement accepted with both bounds in budget",
-          "E": "0.2 mm bound returns unverified, never passed",
-          "F": "existing legal teeth, mirror symmetry and repetition structures do not regress"
+          "A": "exact full-outline rotation verified with lower bound < 0.01 mm and U + E <= epsilon",
+          "B": "alternating-root counterexample failed with lower bound 120.044 mm (L - E > epsilon)",
+          "C": "same tips and minimum root but different tooth flank failed",
+          "D": "0.05 mm bounded measurement verified; candidate centre does not claim a theoretical centre",
+          "E": "0.26 mm bound returns unverified with radial_precision_budget_exhausted, never accepted",
+          "F": "existing legal teeth and mirror symmetry still verified",
+          "G": "0.52 mm flank deviation plus 0.1 mm propagation lands in the middle band and returns unverified with continuous_rotation_distance_unresolved, not failed",
+          "H": "explicit 齿轮中心(0,0) is user_specified_center with centre error bound 0",
+          "I": "outer-arc centre spread of +/-0.02 mm is only outer_arc_centers_mean_candidate / candidate_measured_center"
         },
-        "targeted_25_passed": "25 passed in 15.68s",
-        "consumer_gate_update": "Two old assertions now use position_bound=0.05 and 15.03 deg, and assert the full-outline continuous method instead of the diagnostic Hausdorff field."
+        "targeted_28_passed": "28 passed in 19.50s",
+        "rotational_suite": "9 passed in 5.85s",
+        "consumer_gate_update": "Two old assertions were synchronized: the tip-angle check now asserts the conservative 2b margin and center_error_bound_mm=None, and the rotation check expects outer_tip_vertex_mean_candidate plus the three-state fields."
       },
       "regression": {
         "cad_gate_44_files": {
-          "passed": 736,
+          "passed": 739,
           "skipped": 8,
           "failed": 0,
-          "duration_seconds": 211.83,
-          "junit_tests": 744,
+          "duration_seconds": 223.8,
+          "junit_tests": 747,
           "evidence": "phase4r_rot_cad_gate_final.txt / .xml"
         },
         "b4_native": {
           "passed": 49,
-          "duration_seconds": 43.11,
+          "duration_seconds": 43.88,
           "head": "08e75de15b5e1d7282c5ed28e2919a1690e761fd"
         },
         "legacy_planegcs_solvespace": {
           "passed": 71,
           "skipped": 1,
-          "duration_seconds": 69.39,
+          "duration_seconds": 71.55,
           "head": "08e75de15b5e1d7282c5ed28e2919a1690e761fd",
-          "note": "XLINE_CONSTRAINT_GRAPH off; graph on has the documented PlaneGCS-only limitation"
+          "note": "XLINE_CONSTRAINT_GRAPH=off with native binaries available; graph on has the documented PlaneGCS-only limitation"
         },
         "d1_b3": {
           "passed": 36,
-          "duration_seconds": 60.02,
+          "duration_seconds": 64.6,
           "head": "08e75de15b5e1d7282c5ed28e2919a1690e761fd"
         },
         "full_offline": {
           "failed": 9,
-          "passed": 2529,
+          "passed": 2532,
           "skipped": 36,
           "subtests_passed": 62,
-          "duration_seconds": 700.49,
-          "junit_tests": 2638,
+          "duration_seconds": 751.32,
+          "junit_tests": 2639,
           "junit_failures": 9,
           "junit_errors": 0,
           "junit_skipped": 36,
@@ -493,10 +519,10 @@
           "failure_set": "IDENTICAL_FAILURE_SET",
           "environment": "Windows Python 3.11.18, PYTHONUTF8=0",
           "evidence": "phase4r_rot_full_final.txt / .xml; 9 node ids identical to baseline",
-          "passed_delta_vs_frozen_baseline": 6
+          "passed_delta_vs_frozen_baseline": 3
         }
       },
-      "verdict": "FULL_OUTLINE_ROTATIONAL_REPETITION_RESTORED_AND_CENTER_BOUNDED",
+      "verdict": "FULL_OUTLINE_ROTATIONAL_REPETITION_RESTORED_WITH_THREE_STATE_DISTANCE_AND_CENTER_AUTHORITY",
       "ci": "https://github.com/CYG66/xikao1_-app/actions/runs/46591660047",
       "minimal_diff": {
         "commits": "17264148c8b07e11d6790c602abebce4832a6863..08e75de15b5e1d7282c5ed28e2919a1690e761fd",

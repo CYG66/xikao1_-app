@@ -1,0 +1,991 @@
+{
+  "schema": "scheme-a.a1-evidence.v1",
+  "generated_at": "2026-12-01T15:05:02.108721+00:00",
+  "baseline_main_sha": "8ab7baebb855b9588b7d5d57acfe458e5f34ed50",
+  "a1_head": "8ab7baebb855b9588b7d5d57acfe458e5f34ed50",
+  "a1_tree": "e492c16422f5426ebc78cbc28bd39fdbe457acd8",
+  "branch": "scheme-a/a1-foundation-contracts-01",
+  "zero_model": {
+    "model_calls": 0,
+    "network_calls": 0,
+    "model_keys_present": [],
+    "note": "local store, local construction/edit, deterministic measurement"
+  },
+  "authority": {
+    "base_scene_version": "workspace-draft",
+    "base_scene_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "create_scene": {
+      "schema_version": "cad.scene-context.v1",
+      "project_id": "b62bb092-f6f0-4708-9e82-e78c790b2f08",
+      "version_id": "cand:f953c44bb7434ebc92492301",
+      "candidate_id": "cand:f953c44bb7434ebc92492301",
+      "native_version_id": "a669cc10-e304-4fc0-8c70-f05ccd62fd6e",
+      "scene_revision": "90c8a98097f5f04f13685776",
+      "geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
+      "logical_object_ids": [
+        "obj_circle_1"
+      ],
+      "native_geometry_ids": [
+        1
+      ],
+      "source_mapping": {
+        "status": "unknown",
+        "reason": "no_source_mapping_in_version"
+      },
+      "selected_object_ids": [],
+      "active_constraints": [],
+      "effective_requirements": {
+        "project": {},
+        "version": {},
+        "acceptance_status": "passed"
+      },
+      "coordinate_system": {
+        "name": "drawing_xy",
+        "origin": "drawing_origin",
+        "x_axis": "right",
+        "y_axis": "up",
+        "z_axis": "out_of_plane"
+      },
+      "units": "mm",
+      "candidate_state": "accepted",
+      "authority_chain": [
+        {
+          "level": "raw_geometry",
+          "authority": "native_geometry",
+          "ids": [
+            1
+          ],
+          "note": "unique authority for coordinates; previews are derived"
+        },
+        {
+          "level": "logical_object",
+          "authority": "logical_object",
+          "ids": [
+            "obj_circle_1"
+          ],
+          "note": "identity/grouping layer; references, not a second geometry store"
+        },
+        {
+          "level": "exact_member",
+          "authority": "source_mapping",
+          "ids": [],
+          "note": "version-bound symbol mapping; empty when unbound"
+        },
+        {
+          "level": "derived_preview",
+          "authority": "preview_only",
+          "ids": [],
+          "note": "never accepted as measurement or authority"
+        }
+      ],
+      "objects": [
+        {
+          "object_id": "1",
+          "object_type": "geometry",
+          "geometry_type": "circle",
+          "native_geometry_ids": [
+            1
+          ],
+          "logical_object_id": "obj_circle_1",
+          "authority": "native_geometry",
+          "metadata": {
+            "layer_id": 1
+          }
+        },
+        {
+          "object_id": "obj_circle_1",
+          "object_type": "logical_object",
+          "geometry_type": "circle",
+          "native_geometry_ids": [
+            1
+          ],
+          "logical_object_id": "obj_circle_1",
+          "authority": "logical_object",
+          "metadata": {
+            "label": "圆",
+            "bounds": {
+              "min_x": -25.0,
+              "min_y": -25.0,
+              "max_x": 25.0,
+              "max_y": 25.0
+            },
+            "parent_object_id": null
+          }
+        }
+      ]
+    },
+    "edit_scene": {
+      "schema_version": "cad.scene-context.v1",
+      "project_id": "b62bb092-f6f0-4708-9e82-e78c790b2f08",
+      "version_id": "cand:685adc421d2e4f29a17d8612",
+      "candidate_id": "cand:685adc421d2e4f29a17d8612",
+      "native_version_id": "4b71bfd8-fe99-4d32-8525-eddd8b6f4b93",
+      "scene_revision": "1425d1b9406c9c147c3c0cb4",
+      "geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
+      "logical_object_ids": [
+        "obj_circle_1"
+      ],
+      "native_geometry_ids": [
+        1
+      ],
+      "source_mapping": {
+        "status": "unknown",
+        "reason": "no_source_mapping_in_version"
+      },
+      "selected_object_ids": [],
+      "active_constraints": [],
+      "effective_requirements": {
+        "project": {},
+        "version": {},
+        "acceptance_status": "passed"
+      },
+      "coordinate_system": {
+        "name": "drawing_xy",
+        "origin": "drawing_origin",
+        "x_axis": "right",
+        "y_axis": "up",
+        "z_axis": "out_of_plane"
+      },
+      "units": "mm",
+      "candidate_state": "accepted",
+      "authority_chain": [
+        {
+          "level": "raw_geometry",
+          "authority": "native_geometry",
+          "ids": [
+            1
+          ],
+          "note": "unique authority for coordinates; previews are derived"
+        },
+        {
+          "level": "logical_object",
+          "authority": "logical_object",
+          "ids": [
+            "obj_circle_1"
+          ],
+          "note": "identity/grouping layer; references, not a second geometry store"
+        },
+        {
+          "level": "exact_member",
+          "authority": "source_mapping",
+          "ids": [],
+          "note": "version-bound symbol mapping; empty when unbound"
+        },
+        {
+          "level": "derived_preview",
+          "authority": "preview_only",
+          "ids": [],
+          "note": "never accepted as measurement or authority"
+        }
+      ],
+      "objects": [
+        {
+          "object_id": "1",
+          "object_type": "geometry",
+          "geometry_type": "circle",
+          "native_geometry_ids": [
+            1
+          ],
+          "logical_object_id": "obj_circle_1",
+          "authority": "native_geometry",
+          "metadata": {
+            "layer_id": 1
+          }
+        },
+        {
+          "object_id": "obj_circle_1",
+          "object_type": "logical_object",
+          "geometry_type": "circle",
+          "native_geometry_ids": [
+            1
+          ],
+          "logical_object_id": "obj_circle_1",
+          "authority": "logical_object",
+          "metadata": {
+            "label": "圆",
+            "bounds": {
+              "min_x": -25.0,
+              "min_y": -25.0,
+              "max_x": 25.0,
+              "max_y": 25.0
+            },
+            "parent_object_id": null
+          }
+        }
+      ]
+    }
+  },
+  "create": {
+    "task_id": "task:create-circle",
+    "task_status": "committed",
+    "subtasks": [
+      {
+        "id": "create",
+        "kind": "create",
+        "state": "done"
+      },
+      {
+        "id": "measure",
+        "kind": "measure",
+        "state": "done"
+      }
+    ],
+    "tool_results": [
+      {
+        "tool_id": "construct.circle",
+        "status": "ok",
+        "error_code": null,
+        "scene_version": "cand:f953c44bb7434ebc92492301",
+        "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "evidence_scene_version": "cand:f953c44bb7434ebc92492301",
+        "evidence_geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
+        "evidence_object_ids": [
+          "1"
+        ],
+        "result_keys": [
+          "geometries",
+          "geometry_ids",
+          "logical_objects",
+          "scene_version"
+        ]
+      },
+      {
+        "tool_id": "measure.radius",
+        "status": "ok",
+        "error_code": null,
+        "scene_version": "cand:f953c44bb7434ebc92492301",
+        "geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
+        "evidence_scene_version": "cand:f953c44bb7434ebc92492301",
+        "evidence_geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
+        "evidence_object_ids": [
+          "1"
+        ],
+        "result_keys": [
+          "diameter_mm",
+          "measurement",
+          "radius_mm"
+        ]
+      }
+    ],
+    "candidate": {
+      "candidate_id": "cand:f953c44bb7434ebc92492301",
+      "base_version_id": null,
+      "base_geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "scene_version": "cand:f953c44bb7434ebc92492301",
+      "geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
+      "geometry_ids": [
+        1
+      ],
+      "logical_object_ids": [
+        "obj_circle_1"
+      ]
+    },
+    "acceptance": {
+      "plan_id": "ap:a7983f0c00c641f39396",
+      "status": "verified",
+      "scene_version": "cand:f953c44bb7434ebc92492301",
+      "obligations": [
+        {
+          "requirement_id": "req:radius",
+          "property": "radius_mm",
+          "status": "verified",
+          "expected": 25.0,
+          "actual": 25.0,
+          "tolerance_mm": 0.5,
+          "evidence_ids": [
+            "ev:e69a0e80058f6e3eb189bba77bc35b4f"
+          ]
+        }
+      ]
+    },
+    "commit": {
+      "status": "ok",
+      "error_code": null,
+      "variant_id": "a669cc10-e304-4fc0-8c70-f05ccd62fd6e",
+      "write_receipt": {
+        "created": true,
+        "reused_existing": false,
+        "before_variant_count": 0,
+        "after_variant_count": 1,
+        "superseded_variant_ids": [],
+        "superseded_count": 0,
+        "variant_id": "a669cc10-e304-4fc0-8c70-f05ccd62fd6e",
+        "project_id": "b62bb092-f6f0-4708-9e82-e78c790b2f08",
+        "authority": "creative_project_store.add_variant_with_receipt"
+      },
+      "evidence_id": "ev:b92a6b753f21d55c76c0dbe225d8f5ca",
+      "evidence_geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586"
+    }
+  },
+  "edit": {
+    "task_id": "task:edit-circle",
+    "task_status": "committed",
+    "subtasks": [
+      {
+        "id": "edit",
+        "kind": "edit",
+        "state": "done"
+      },
+      {
+        "id": "measure",
+        "kind": "measure",
+        "state": "done"
+      }
+    ],
+    "tool_results": [
+      {
+        "tool_id": "edit.translate",
+        "status": "ok",
+        "error_code": null,
+        "scene_version": "cand:685adc421d2e4f29a17d8612",
+        "geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
+        "evidence_scene_version": "cand:685adc421d2e4f29a17d8612",
+        "evidence_geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
+        "evidence_object_ids": [
+          "1"
+        ],
+        "result_keys": [
+          "geometries",
+          "scene_version"
+        ]
+      },
+      {
+        "tool_id": "measure.radius",
+        "status": "ok",
+        "error_code": null,
+        "scene_version": "cand:685adc421d2e4f29a17d8612",
+        "geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
+        "evidence_scene_version": "cand:685adc421d2e4f29a17d8612",
+        "evidence_geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
+        "evidence_object_ids": [
+          "1"
+        ],
+        "result_keys": [
+          "diameter_mm",
+          "measurement",
+          "radius_mm"
+        ]
+      }
+    ],
+    "candidate": {
+      "candidate_id": "cand:685adc421d2e4f29a17d8612",
+      "base_version_id": "a669cc10-e304-4fc0-8c70-f05ccd62fd6e",
+      "base_geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
+      "scene_version": "cand:685adc421d2e4f29a17d8612",
+      "geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
+      "geometry_ids": [
+        1
+      ],
+      "logical_object_ids": [
+        "obj_circle_1"
+      ]
+    },
+    "acceptance": {
+      "plan_id": "ap:f403d36bfeb8427dada8",
+      "status": "verified",
+      "scene_version": "cand:685adc421d2e4f29a17d8612",
+      "obligations": [
+        {
+          "requirement_id": "req:radius",
+          "property": "radius_mm",
+          "status": "verified",
+          "expected": 25.0,
+          "actual": 25.0,
+          "tolerance_mm": 0.5,
+          "evidence_ids": [
+            "ev:ace924976a794bd7d2b4b0968f87926e"
+          ]
+        }
+      ]
+    },
+    "commit": {
+      "status": "ok",
+      "error_code": null,
+      "variant_id": "4b71bfd8-fe99-4d32-8525-eddd8b6f4b93",
+      "write_receipt": {
+        "created": true,
+        "reused_existing": false,
+        "before_variant_count": 1,
+        "after_variant_count": 2,
+        "superseded_variant_ids": [],
+        "superseded_count": 0,
+        "variant_id": "4b71bfd8-fe99-4d32-8525-eddd8b6f4b93",
+        "project_id": "b62bb092-f6f0-4708-9e82-e78c790b2f08",
+        "authority": "creative_project_store.add_variant_with_receipt"
+      },
+      "evidence_id": "ev:f89ffd52402d5b5ce707da54cd2016cb",
+      "evidence_geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606"
+    }
+  },
+  "persistence": {
+    "variant_count": 2,
+    "variant_ids": [
+      "a669cc10-e304-4fc0-8c70-f05ccd62fd6e",
+      "4b71bfd8-fe99-4d32-8525-eddd8b6f4b93"
+    ],
+    "second_parent_version_id": "a669cc10-e304-4fc0-8c70-f05ccd62fd6e"
+  },
+  "permission_checks": {
+    "generator_transaction": "PERMISSION_DENIED",
+    "verifier_construct": "PERMISSION_DENIED",
+    "device_scene_read": "ROLE_SCOPE_MISMATCH",
+    "trim_capability": "TOOL_UNSUPPORTED"
+  },
+  "tool_registry": [
+    {
+      "tool_id": "constraint.capabilities",
+      "title": "查询约束求解能力",
+      "capability": "report existing native constraint kinds and backends",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "constraint"
+      ],
+      "precision": {},
+      "side_effects": "none",
+      "permission_scope": [
+        "cad.constraint.read"
+      ],
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {},
+      "error_codes": [],
+      "status": "available",
+      "unsupported_reason": null
+    },
+    {
+      "tool_id": "construct.circle",
+      "title": "创建原生圆",
+      "capability": "execute the existing add_circle construction primitive",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "center": {
+            "type": "object"
+          },
+          "radius_mm": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "center",
+          "radius_mm"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "circle"
+      ],
+      "precision": {
+        "units": "mm",
+        "construction_join_tolerance_mm": 1e-06
+      },
+      "side_effects": "workspace_only",
+      "permission_scope": [
+        "cad.construct"
+      ],
+      "allowed_roles": [
+        "generator"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {
+        "max_steps": 20,
+        "max_output_objects": 20
+      },
+      "error_codes": [
+        "INVALID_GEOMETRY",
+        "CONSTRUCTION_FAILED"
+      ],
+      "status": "available",
+      "unsupported_reason": null
+    },
+    {
+      "tool_id": "construct.line",
+      "title": "创建原生直线",
+      "capability": "execute the existing add_line construction primitive",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "object"
+          },
+          "end": {
+            "type": "object"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "line"
+      ],
+      "precision": {
+        "units": "mm",
+        "construction_join_tolerance_mm": 1e-06
+      },
+      "side_effects": "workspace_only",
+      "permission_scope": [
+        "cad.construct"
+      ],
+      "allowed_roles": [
+        "generator"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {
+        "max_steps": 20,
+        "max_output_objects": 20
+      },
+      "error_codes": [
+        "INVALID_GEOMETRY",
+        "CONSTRUCTION_FAILED"
+      ],
+      "status": "available",
+      "unsupported_reason": null
+    },
+    {
+      "tool_id": "edit.translate",
+      "title": "平移已有对象",
+      "capability": "execute the existing translate edit on selected geometry ids",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "geometry_ids": {
+            "type": "array"
+          },
+          "dx_mm": {
+            "type": "number"
+          },
+          "dy_mm": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "dx_mm",
+          "dy_mm"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "line",
+        "circle",
+        "arc",
+        "polyline",
+        "rectangle"
+      ],
+      "precision": {
+        "units": "mm"
+      },
+      "side_effects": "workspace_only",
+      "permission_scope": [
+        "cad.edit"
+      ],
+      "allowed_roles": [
+        "generator"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {
+        "max_output_objects": 500
+      },
+      "error_codes": [
+        "TARGET_NOT_FOUND",
+        "EDIT_FAILED"
+      ],
+      "status": "available",
+      "unsupported_reason": null
+    },
+    {
+      "tool_id": "edit.trim",
+      "title": "裁剪线段",
+      "capability": "trim geometry to a boundary",
+      "input_schema": {
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "line",
+        "polyline"
+      ],
+      "precision": {},
+      "side_effects": "workspace_only",
+      "permission_scope": [
+        "cad.edit"
+      ],
+      "allowed_roles": [],
+      "timeout_ms": 5000,
+      "resource_budget": {},
+      "error_codes": [
+        "TOOL_UNSUPPORTED"
+      ],
+      "status": "unsupported",
+      "unsupported_reason": "A1 does not implement trim; the legacy editor has no trim primitive"
+    },
+    {
+      "tool_id": "measure.distance",
+      "title": "测量对象间距离",
+      "capability": "measure minimum 2D distance between two objects",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object_a": {
+            "type": "string"
+          },
+          "object_b": {
+            "type": "string"
+          },
+          "tolerance_mm": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "object_a",
+          "object_b"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "line",
+        "circle",
+        "arc",
+        "polyline",
+        "rectangle"
+      ],
+      "precision": {
+        "units": "mm",
+        "method": "shapely_outline_distance"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "cad.measure"
+      ],
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {},
+      "error_codes": [
+        "OBJECT_NOT_FOUND",
+        "NO_DISTANCE_MEASUREMENT"
+      ],
+      "status": "available",
+      "unsupported_reason": null
+    },
+    {
+      "tool_id": "measure.length",
+      "title": "测量长度",
+      "capability": "measure a real line or outline length from current geometry",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object_id": {
+            "type": "string"
+          },
+          "tolerance_mm": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "object_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "line",
+        "polyline",
+        "rectangle",
+        "arc"
+      ],
+      "precision": {
+        "units": "mm",
+        "default_tolerance_mm": 0.5
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "cad.measure"
+      ],
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {},
+      "error_codes": [
+        "OBJECT_NOT_FOUND",
+        "NO_LENGTH_MEASUREMENT"
+      ],
+      "status": "available",
+      "unsupported_reason": null
+    },
+    {
+      "tool_id": "measure.radius",
+      "title": "测量圆半径",
+      "capability": "measure a real circle radius from current geometry",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object_id": {
+            "type": "string"
+          },
+          "tolerance_mm": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "object_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "circle"
+      ],
+      "precision": {
+        "units": "mm",
+        "default_tolerance_mm": 0.5
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "cad.measure"
+      ],
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {},
+      "error_codes": [
+        "OBJECT_NOT_FOUND",
+        "NOT_A_CIRCLE"
+      ],
+      "status": "available",
+      "unsupported_reason": null
+    },
+    {
+      "tool_id": "scene.get",
+      "title": "读取当前场景",
+      "capability": "read a versioned scene context",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "version_id": {
+            "type": "string"
+          },
+          "selected_object_ids": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "project",
+        "version",
+        "geometry",
+        "logical_object"
+      ],
+      "precision": {
+        "units": "mm"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "cad.scene.read"
+      ],
+      "allowed_roles": [
+        "generator",
+        "verifier",
+        "transaction"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {},
+      "error_codes": [
+        "PROJECT_NOT_FOUND",
+        "VERSION_NOT_FOUND",
+        "INVALID_PARAMS"
+      ],
+      "status": "available",
+      "unsupported_reason": null
+    },
+    {
+      "tool_id": "scene.get_object",
+      "title": "按身份查询对象",
+      "capability": "resolve geometry or logical object identity in one version",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "object_type": {
+            "type": "string"
+          },
+          "version_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "object_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "geometry",
+        "logical_object"
+      ],
+      "precision": {},
+      "side_effects": "none",
+      "permission_scope": [
+        "cad.scene.read"
+      ],
+      "allowed_roles": [
+        "generator",
+        "verifier",
+        "transaction"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {},
+      "error_codes": [
+        "OBJECT_NOT_FOUND",
+        "INVALID_PARAMS"
+      ],
+      "status": "available",
+      "unsupported_reason": null
+    },
+    {
+      "tool_id": "transaction.persist_candidate",
+      "title": "保存已验收候选",
+      "capability": "write an accepted or reviewable candidate through the existing commit boundary",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "candidate": {
+            "type": "object"
+          },
+          "acceptance_summary": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "candidate",
+          "acceptance_summary"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "candidate",
+        "project"
+      ],
+      "precision": {
+        "units": "mm"
+      },
+      "side_effects": "project_store_write",
+      "permission_scope": [
+        "cad.transaction.write"
+      ],
+      "allowed_roles": [
+        "transaction"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {
+        "max_output_objects": 500
+      },
+      "error_codes": [
+        "NOT_ACCEPTED",
+        "COMMIT_REJECTED"
+      ],
+      "status": "available",
+      "unsupported_reason": null
+    },
+    {
+      "tool_id": "version.diff",
+      "title": "比较版本几何差异",
+      "capability": "compare geometry ids and hashes across two versions",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "left_version_id": {
+            "type": "string"
+          },
+          "right_version_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "left_version_id",
+          "right_version_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "applicable_object_types": [
+        "version"
+      ],
+      "precision": {},
+      "side_effects": "none",
+      "permission_scope": [
+        "cad.version.read"
+      ],
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "timeout_ms": 5000,
+      "resource_budget": {},
+      "error_codes": [
+        "VERSION_NOT_FOUND"
+      ],
+      "status": "available",
+      "unsupported_reason": null
+    }
+  ]
+}

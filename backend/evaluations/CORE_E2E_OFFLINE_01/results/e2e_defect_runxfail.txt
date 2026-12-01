@@ -1,0 +1,39 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+_________ test_invalid_compound_plan_hits_persistence_boundary_defect _________
+
+tmp_path = WindowsPath('C:/Users/29924/AppData/Local/Temp/pytest-of-29924/pytest-1256/test_invalid_compound_plan_hit0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000002545B7B4690>
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason=(
+            "Production defect: has_compound_primitives clears clarification, but "
+            "the persistence branch still calls _persist_clarification_requirements"
+            " with None before the explicit-failure guard."
+        ),
+    )
+    def test_invalid_compound_plan_hits_persistence_boundary_defect(tmp_path, monkeypatch) -> None:
+        source = "�½�����Բ���ţ�ֱ����Ϊ20���ף�Բ�ķֱ���(0,0)��(50,0)�����굥λΪ����"
+        harness = _Harness(tmp_path, monkeypatch)
+        plan = _circle_plan(0.01, (0.0, 0.0), 0.02, steps=2)
+        plan["assertions"][0]["width"] = 0.05
+        frozen = harness.freeze(source, plan)
+        assert frozen["status"] == "invalid", frozen
+        body = harness.chat(source, "core-e2e-invalid-compound")
+        assert body["ok"] is False
+>       assert body.get("error_code") == "candidate_generation_failed"
+E       AssertionError: assert None == 'candidate_generation_failed'
+E        +  where None = <built-in method get of dict object at 0x000002543B15F600>('error_code')
+E        +    where <built-in method get of dict object at 0x000002543B15F600> = {'ok': False, 'configured': True, 'message': 'AI ������ʱ�����ã����Ժ����ԡ�', 'usage': {'input_tokens': 0, 'output_tokens': 0, 'total_tokens': 0}, ...}.get
+
+tests\test_core_e2e_offline_01.py:214: AssertionError
+============================== warnings summary ===============================
+tests/test_core_e2e_offline_01.py::test_invalid_compound_plan_hits_persistence_boundary_defect
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\starlette\testclient.py:51: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_core_e2e_offline_01.py::test_invalid_compound_plan_hits_persistence_boundary_defect
+1 failed, 1 warning in 9.86s

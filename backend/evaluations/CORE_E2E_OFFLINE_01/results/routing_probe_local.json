@@ -1,0 +1,99 @@
+[
+  {
+    "message": "新建一个直径20毫米的圆，圆心在(0,0)，坐标单位为毫米",
+    "local_resolve_intent": {
+      "schema_version": "1.1",
+      "name": "conversation",
+      "tool_family": "conversation",
+      "mode": "advanced",
+      "confidence": 0.6,
+      "operation": "query",
+      "stage": "conversation",
+      "next_step": "回答用户问题",
+      "api_required": true,
+      "safety_confirmation_required": false,
+      "context_requirements": [
+        "online"
+      ],
+      "requested_data_domains": [
+        "localization"
+      ],
+      "decision_source": "rules_fallback",
+      "review_required": true,
+      "review": {
+        "attempted": false,
+        "reason": "本地模式或未配置时保持更保守的规则结果"
+      }
+    }
+  },
+  {
+    "message": "请画一个直径20毫米的圆，圆心在(0,0)，坐标单位为毫米",
+    "local_resolve_intent": {
+      "schema_version": "1.1",
+      "name": "drawing_design",
+      "tool_family": "cad",
+      "mode": "advanced",
+      "confidence": 0.6,
+      "operation": "create",
+      "stage": "requirements",
+      "next_step": "澄清图形、尺寸和曲线约束后生成 CAD 候选",
+      "api_required": true,
+      "safety_confirmation_required": false,
+      "context_requirements": [
+        "online"
+      ],
+      "requested_data_domains": [
+        "localization"
+      ],
+      "decision_source": "deterministic_generic_cad_creation",
+      "review_required": false,
+      "clarification_required": false
+    }
+  },
+  {
+    "message": "把选中的图形向右移动2毫米",
+    "local_resolve_intent": {
+      "schema_version": "1.1",
+      "name": "drawing_design",
+      "tool_family": "cad",
+      "mode": "advanced",
+      "confidence": 0.9,
+      "operation": "modify",
+      "stage": "requirements",
+      "next_step": "提取图形、尺寸和约束，只追问一个最关键的缺失参数",
+      "api_required": true,
+      "safety_confirmation_required": false,
+      "context_requirements": [
+        "mission_stage"
+      ],
+      "requested_data_domains": [],
+      "decision_source": "incremental_cad_edit",
+      "review_required": false,
+      "clarification_required": false,
+      "edit_intent": {
+        "schema": "cad.edit-intent.v1",
+        "source_text": "把选中的图形向右移动2毫米",
+        "target": {
+          "scope": "unresolved",
+          "instance_ids": [],
+          "geometry_ids": [],
+          "object_ids": [],
+          "selector": {}
+        },
+        "operation": "translate",
+        "parameters": {
+          "coordinate_frame": "drawing",
+          "dx_mm": 2.0,
+          "dy_mm": 0.0
+        },
+        "assumptions": [],
+        "constraints": [],
+        "missing_parameters": [
+          "target"
+        ],
+        "auto_decisions": [],
+        "confidence": 0.88
+      }
+    }
+  }
+]

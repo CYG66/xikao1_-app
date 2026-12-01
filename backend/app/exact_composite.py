@@ -376,6 +376,9 @@ def build_exact_composite(
         "output_ref": step.output_ref,
         "closed": bool(step.closed),
         "units": "mm",
+        "allow_self_intersection": bool(
+            getattr(step, "allow_self_intersection", False)
+        ),
         "connection_tolerance_mm": tolerance,
         "tangent_tolerance_deg": float(tangent_tolerance_deg),
         "segments": segments,
@@ -715,6 +718,235 @@ def sample_exact_composite(
     if len(result) < 2:
         raise ValueError("exact composite preview has fewer than two points")
     return result
+
+
+# ---------------------------------------------------------------------------
+# Certified, tolerance-driven member sampling
+# ---------------------------------------------------------------------------
+
+CERTIFIED_SAMPLE_PIECE_CAP = 20000
+
+
+class SamplingBudgetExceeded(ValueError):
+    """A requested chord-height bound cannot be met inside the piece budget."""
+
+
+def _second_derivative_bound(segment: dict[str, Any]) -> float:
+    """Upper bound of ``|C''(t)|`` for the normalized member parameter.
+
+    The bound is in millimetres and is derived from the exact member data:
+
+    * line: zero;
+    * arc: ``R * sweep_rad^2`` (curvature times speed squared);
+    * Bezier: ``n (n-1) max |Delta^2 P_i|`` (convex-hull property);
+    * clamped B-spline: maximum norm of the second-derivative control points,
+      multiplied by the parameter span squared.
+    """
+    kind = segment["kind"]
+    if kind == "line":
+        return 0.0
+    if kind == "arc":
+        sweep = math.radians(abs(float(segment["sweep_deg"])))
+        return float(segment["radius"]) * sweep * sweep
+    if kind == "bezier":
+        points = [
+            (float(point["x"]), float(point["y"]))
+            for point in segment["control_points"]
+        ]
+        degree = len(points) - 1
+        if degree < 2:
+            return 0.0
+        second = []
+        for index in range(degree - 1):
+            ax = points[index + 1][0] - points[index][0]
+            ay = points[index + 1][1] - points[index][1]
+            bx = points[index + 2][0] - points[index + 1][0]
+            by = points[index + 2][1] - points[index + 1][1]
+            second.append(math.hypot(bx - ax, by - ay))
+        return degree * (degree - 1) * max(second, default=0.0)
+    if kind == "spline":
+        curve = _spline_curve(segment)
+        degree = int(segment["degree"])
+        start, end = _spline_parameters(segment)
+        span = end - start
+        if degree < 2:
+            return 0.0
+        second = curve.derivative(2)
+        return max(
+            (math.hypot(float(point[0]), float(point[1])) for point in second.c),
+            default=0.0,
+        ) * span * span
+    raise ValueError(f"unsupported exact segment kind: {kind}")
+
+
+def _arc_length_error_bound(radius: float, sweep_deg: float, pieces: int) -> float:
+    """Exact upper bound for ``arc length - chord polyline length``.
+
+    Per piece ``e = R (phi - 2 sin(phi/2))`` with ``phi = sweep / pieces``.
+    The identity ``x - sin x <= x^3 / 6`` gives the conservative closed form
+    ``R * sweep^3 / (24 * pieces^2)``.
+    """
+    sweep = math.radians(abs(float(sweep_deg)))
+    return float(radius) * sweep ** 3 / (24.0 * pieces * pieces)
+
+
+def _arc_area_error_bound(radius: float, sweep_deg: float, pieces: int) -> float:
+    """Exact upper bound for the area between an arc and its chords.
+
+    Per piece the circular-segment area is ``R^2/2 (phi - sin phi)``; using
+    ``x - sin x <= x^3/6`` gives ``R^2 * sweep^3 / (12 * pieces^2)``.
+    """
+    sweep = math.radians(abs(float(sweep_deg)))
+    return float(radius) ** 2 * sweep ** 3 / (12.0 * pieces * pieces)
+
+
+def sample_exact_segment_certified(
+    segment: dict[str, Any], max_chord_error_mm: float,
+) -> tuple[list[dict[str, float]], dict[str, Any]]:
+    """Sample one exact member with a proven chord-height upper bound.
+
+    The returned points are derived from exact member evaluation.  The bound
+    is a position bound (Hausdorff distance between the member and the
+    polyline), not a proof that length, area or every topological predicate is
+    exact.  Those claims are reported separately in the evidence mapping.
+    """
+    if not math.isfinite(max_chord_error_mm) or max_chord_error_mm <= 0.0:
+        raise ValueError("max_chord_error_mm must be positive and finite")
+    kind = segment["kind"]
+    if kind == "line":
+        points = sample_exact_segment(segment, 1)
+        return points, {
+            "kind": "line",
+            "method": "exact_endpoints",
+            "piece_count": 1,
+            "chord_height_bound_mm": 0.0,
+            "position_error_bound_mm": 0.0,
+            "length_error_bound_mm": 0.0,
+            "area_error_bound_mm2": 0.0,
+            "certified": True,
+            "exact_length": True,
+            "exact_area": True,
+        }
+    if kind == "arc":
+        radius = float(segment["radius"])
+        sweep_deg = abs(float(segment["sweep_deg"]))
+        if sweep_deg <= 0.0:
+            raise ValueError("arc sweep must be non-zero")
+        if max_chord_error_mm >= radius:
+            pieces = 2
+        else:
+            ratio = max_chord_error_mm / radius
+            # acos(1 - x) loses all significant digits for tiny x.  The
+            # equivalent 2*asin(sqrt(x/2)) keeps the step positive and finite
+            # down to the smallest representable positive ratio.
+            step = 4.0 * math.asin(min(1.0, math.sqrt(ratio / 2.0)))
+            if step <= 0.0:
+                raise SamplingBudgetExceeded(
+                    f"arc chord step underflowed for {max_chord_error_mm} mm"
+                )
+            pieces = max(2, math.ceil(math.radians(sweep_deg) / step))
+        if pieces > CERTIFIED_SAMPLE_PIECE_CAP:
+            raise SamplingBudgetExceeded(
+                f"arc requires {pieces} pieces for {max_chord_error_mm} mm; "
+                f"cap={CERTIFIED_SAMPLE_PIECE_CAP}"
+            )
+        points = sample_exact_segment(segment, pieces)
+        actual = radius * (1.0 - math.cos(math.radians(sweep_deg) / (2.0 * pieces)))
+        return points, {
+            "kind": "arc",
+            "method": "analytical_arc_chords",
+            "piece_count": pieces,
+            "chord_height_bound_mm": actual,
+            "position_error_bound_mm": actual,
+            "length_error_bound_mm": _arc_length_error_bound(radius, sweep_deg, pieces),
+            "area_error_bound_mm2": _arc_area_error_bound(radius, sweep_deg, pieces),
+            "certified": actual <= max_chord_error_mm + 1e-12,
+            "exact_length": False,
+            "exact_area": False,
+        }
+    if kind in {"bezier", "spline"}:
+        bound = _second_derivative_bound(segment)
+        if bound <= 1e-15:
+            pieces = 2
+            actual = 0.0
+        else:
+            pieces = max(2, math.ceil(math.sqrt(bound / (8.0 * max_chord_error_mm))))
+            actual = bound / (8.0 * pieces * pieces)
+        if pieces > CERTIFIED_SAMPLE_PIECE_CAP:
+            raise SamplingBudgetExceeded(
+                f"{kind} requires {pieces} pieces for {max_chord_error_mm} mm; "
+                f"cap={CERTIFIED_SAMPLE_PIECE_CAP}"
+            )
+        points = sample_exact_segment(segment, pieces)
+        return points, {
+            "kind": kind,
+            "method": "second_derivative_chord_bound",
+            "piece_count": pieces,
+            "chord_height_bound_mm": actual,
+            "position_error_bound_mm": actual,
+            "length_error_bound_mm": None,
+            "area_error_bound_mm2": None,
+            "certified": actual <= max_chord_error_mm + 1e-12,
+            "exact_length": False,
+            "exact_area": False,
+        }
+    raise ValueError(f"unsupported exact segment kind: {kind}")
+
+
+def sample_exact_composite_certified(
+    exact: dict[str, Any], max_chord_error_mm: float,
+) -> tuple[list[dict[str, float]], dict[str, Any]]:
+    """Sample every exact member with a shared chord-height upper bound."""
+    validate_exact_composite(exact)
+    tolerance = float(exact.get("connection_tolerance_mm") or 1e-9)
+    result: list[dict[str, float]] = []
+    members: list[dict[str, Any]] = []
+    for segment in exact["segments"]:
+        values, evidence = sample_exact_segment_certified(segment, max_chord_error_mm)
+        members.append(evidence)
+        if result and values:
+            values = values[1:]
+        result.extend(values)
+    if bool(exact.get("closed")) and len(result) > 1:
+        if math.dist(
+            (result[0]["x"], result[0]["y"]), (result[-1]["x"], result[-1]["y"])
+        ) <= max(tolerance, 1e-9):
+            result.pop()
+    if len(result) < 2:
+        raise ValueError("exact composite certified sample has fewer than two points")
+    length_bounds = [item["length_error_bound_mm"] for item in members]
+    area_bounds = [item["area_error_bound_mm2"] for item in members]
+    aggregate = {
+        "method": "certified_exact_member_sampling",
+        "source": "exact_members",
+        "samples_per_curve": None,
+        "requested_chord_height_mm": max_chord_error_mm,
+        "chord_height_bound_mm": max(
+            item["chord_height_bound_mm"] for item in members
+        ),
+        "position_error_bound_mm": max(
+            item["position_error_bound_mm"] for item in members
+        ),
+        "length_error_bound_mm": (
+            sum(length_bounds) if all(value is not None for value in length_bounds) else None
+        ),
+        "area_error_bound_mm2": (
+            sum(area_bounds) if all(value is not None for value in area_bounds) else None
+        ),
+        "topology_uncertainty_mm": max(
+            item["position_error_bound_mm"] for item in members
+        ),
+        "certified": all(item["certified"] for item in members),
+        "exact_length": all(item["exact_length"] for item in members),
+        "exact_area": all(item["exact_area"] for item in members),
+        "members": members,
+        "scope": (
+            "position bound between each exact member and its chords; "
+            "length/area exact only where exact_length/exact_area are true; "
+            "topological relations closer than topology_uncertainty_mm are not certified"
+        ),
+    }
+    return result, aggregate
 
 
 def refresh_exact_composite(

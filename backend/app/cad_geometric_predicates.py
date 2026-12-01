@@ -37,6 +37,47 @@ def _point(item: Any) -> tuple[float, float] | None:
     return (x, y) if x is not None and y is not None else None
 
 
+def outline_points_with_evidence(
+    geometry: dict[str, Any], *, keep_terminal_duplicate: bool = False,
+) -> tuple[list[tuple[float, float]], dict[str, Any]]:
+    """Return outline points together with their measurement authority.
+
+    A display polyline has exact vertices.  An exact composite outline must be
+    sampled from its exact members, and in that case the bound is computed from
+    the member geometry rather than from a fixed vertex count.
+    """
+    if not isinstance(geometry, dict) or geometry.get("type") != "polyline":
+        return [], {
+            "method": "not_a_polyline",
+            "certified": False,
+            "verification_level": "unsupported",
+            "acceptance_scope": "none",
+        }
+    from .cad_topology_facts import exact_shape_points_with_evidence, has_exact_composite
+    if has_exact_composite(geometry):
+        points, evidence = exact_shape_points_with_evidence(
+            geometry, max_chord_error_mm=min(DEFAULT_TOLERANCE_MM / 4.0, 0.05)
+        )
+    else:
+        vertices = geometry.get("vertices") or []
+        points = [point for item in vertices if (point := _point(item)) is not None]
+        evidence = {
+            "method": "exact_vertices",
+            "source": "exact_vertices",
+            "certified": True,
+            "verification_level": "exact",
+            "position_error_bound_mm": 0.0,
+            "length_error_bound_mm": 0.0,
+            "area_error_bound_mm2": 0.0,
+            "topology_uncertainty_mm": 0.0,
+            "acceptance_scope": "exact_vertices",
+        }
+    if (not keep_terminal_duplicate and len(points) > 1
+            and points[0] == points[-1]):
+        points = points[:-1]
+    return points, evidence
+
+
 def outline_points(
     geometry: dict[str, Any], *, keep_terminal_duplicate: bool = False,
 ) -> list[tuple[float, float]]:
@@ -47,14 +88,9 @@ def outline_points(
     curve looks like it ends one sampling interval short and its implicit
     closing edge is misread as a straight chord.
     """
-    if not isinstance(geometry, dict) or geometry.get("type") != "polyline":
-        return []
-    vertices = geometry.get("vertices") or []
-    points = [point for item in vertices if (point := _point(item)) is not None]
-    if (not keep_terminal_duplicate and len(points) > 1
-            and points[0] == points[-1]):
-        points = points[:-1]
-    return points
+    return outline_points_with_evidence(
+        geometry, keep_terminal_duplicate=keep_terminal_duplicate
+    )[0]
 
 
 def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
@@ -123,13 +159,36 @@ def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
                 "max_x": max(start[0], end[0]), "max_y": max(start[1], end[1]),
             },
         }
-    raw_points = outline_points(geometry, keep_terminal_duplicate=True)
-    points = outline_points(geometry)
+    raw_points, point_evidence = outline_points_with_evidence(
+        geometry, keep_terminal_duplicate=True
+    )
+    points, _ = outline_points_with_evidence(geometry)
     if kind == "polyline" and len(points) >= 2:
         xs = [point[0] for point in points]
         ys = [point[1] for point in points]
         closed = geometry.get("closed") is True
         gap = math.dist(raw_points[-1], raw_points[0]) if len(raw_points) > 1 else None
+        bounds = {
+            "min_x": min(xs), "min_y": min(ys),
+            "max_x": max(xs), "max_y": max(ys),
+        }
+        precise_bounds = point_evidence
+        exact = geometry.get("exact_composite")
+        if isinstance(exact, dict):
+            from .exact_composite import exact_bounds
+            try:
+                exact_box = exact_bounds(exact)
+            except (TypeError, ValueError):
+                exact_box = None
+            if exact_box is not None:
+                bounds = {
+                    "min_x": exact_box["min_x"], "min_y": exact_box["min_y"],
+                    "max_x": exact_box["max_x"], "max_y": exact_box["max_y"],
+                }
+                precise_bounds = {
+                    **point_evidence,
+                    "bounds_method": "exact_member_extents",
+                }
         result = {
             "kind": "outline",
             "geometry_id": geometry.get("id"),
@@ -142,14 +201,12 @@ def measure_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
             "recorded_vertex_count": len(raw_points),
             "closed": closed,
             "endpoint_gap_mm": gap,
-            "bounds": {
-                "min_x": min(xs), "min_y": min(ys),
-                "max_x": max(xs), "max_y": max(ys),
-            },
-            "center_mm": [(min(xs) + max(xs)) / 2.0,
-                          (min(ys) + max(ys)) / 2.0],
-            "width_mm": max(xs) - min(xs),
-            "height_mm": max(ys) - min(ys),
+            "bounds": bounds,
+            "center_mm": [(bounds["min_x"] + bounds["max_x"]) / 2.0,
+                          (bounds["min_y"] + bounds["max_y"]) / 2.0],
+            "width_mm": bounds["max_x"] - bounds["min_x"],
+            "height_mm": bounds["max_y"] - bounds["min_y"],
+            "precision": precise_bounds,
         }
         exact = geometry.get("exact_composite")
         if isinstance(exact, dict):
@@ -245,6 +302,79 @@ def _segment_set_hausdorff(first: list[tuple], second: list[tuple]) -> float:
     return max(farthest(first, second), farthest(second, first))
 
 
+def _segment_set_hausdorff_bounds(first: list[tuple], second: list[tuple],
+                                 tolerance_mm: float) -> dict[str, Any]:
+    """Certified upper bound for a segment-set Hausdorff distance.
+
+    Every source segment is sampled with spacing at most ``delta``.  Distance to
+    the target segment union is 1-Lipschitz, so the true maximum exceeds the
+    sampled maximum by at most ``delta / 2``.  The spacing is chosen from the
+    remaining tolerance after the sampled lower bound, which keeps the proof
+    inside the requested tolerance instead of treating a five-point sample as
+    a continuous upper bound.  If the required sampling exceeds the fixed
+    budget, the result is explicitly unverified; no partial sample is promoted.
+    """
+    if not first or not second:
+        return {"lower_bound_mm": 0.0, "upper_bound_mm": None,
+                "method": "empty_segment_set", "verified": False}
+
+    def farthest(source: list[tuple], target: list[tuple], fractions) -> float:
+        maximum = 0.0
+        for start, end in source:
+            for fraction in fractions:
+                point = (start[0] + fraction * (end[0] - start[0]),
+                         start[1] + fraction * (end[1] - start[1]))
+                maximum = max(maximum, min(
+                    _point_segment_distance(point, t_start, t_end)
+                    for t_start, t_end in target
+                ))
+        return maximum
+
+    fractions = (0.0, 0.25, 0.5, 0.75, 1.0)
+    lower = max(farthest(first, second, fractions),
+                farthest(second, first, fractions))
+    tolerance = max(0.0, float(tolerance_mm))
+    if lower > tolerance:
+        return {"lower_bound_mm": lower, "upper_bound_mm": None,
+                "method": "sampled_lower_exceeds_tolerance", "verified": False}
+    delta = max(1e-12, 2.0 * (tolerance - lower) - 1e-12)
+    evaluation_cap = 250_000
+
+    def upper(source: list[tuple], target: list[tuple]) -> tuple[float | None, int]:
+        maximum = 0.0
+        evaluations = 0
+        for start, end in source:
+            length = math.dist(start, end)
+            pieces = max(1, int(math.ceil(length / delta)))
+            if evaluations + pieces + 1 > evaluation_cap:
+                return None, evaluations
+            for index in range(pieces + 1):
+                fraction = index / pieces
+                point = (start[0] + fraction * (end[0] - start[0]),
+                         start[1] + fraction * (end[1] - start[1]))
+                maximum = max(maximum, min(
+                    _point_segment_distance(point, t_start, t_end)
+                    for t_start, t_end in target
+                ))
+            evaluations += pieces + 1
+        return maximum + delta / 2.0, evaluations
+
+    first_upper, first_count = upper(first, second)
+    second_upper, second_count = upper(second, first)
+    if first_upper is None or second_upper is None:
+        return {"lower_bound_mm": lower, "upper_bound_mm": None,
+                "method": "sampling_budget_exceeded", "verified": False,
+                "evaluation_count": first_count + second_count}
+    return {
+        "lower_bound_mm": lower,
+        "upper_bound_mm": max(first_upper, second_upper),
+        "method": "uniform_sampling_with_lipschitz_margin",
+        "sampling_spacing_mm": delta,
+        "evaluation_count": first_count + second_count,
+        "verified": True,
+    }
+
+
 def mirror_symmetry(points: Iterable[tuple[float, float]], axis_x_mm: float,
                     tolerance_mm: float = DEFAULT_TOLERANCE_MM,
                     *, axis_source: str = "caller_supplied",
@@ -276,15 +406,28 @@ def mirror_symmetry(points: Iterable[tuple[float, float]], axis_x_mm: float,
             for start, end in original_segments)
         for x, y in points
     ]
-    maximum = _segment_set_hausdorff(original_segments, mirrored_segments)
+    bounds = _segment_set_hausdorff_bounds(
+        original_segments, mirrored_segments, tolerance_mm
+    )
+    maximum = bounds["upper_bound_mm"]
+    if maximum is None and bounds["lower_bound_mm"] > tolerance_mm:
+        status = "failed"
+    elif maximum is None:
+        status = "unverified"
+    else:
+        status = "verified" if maximum <= tolerance_mm + 1e-12 else "failed"
     return {
-        "status": "verified" if maximum <= tolerance_mm else "failed",
+        "status": status,
         "axis_x_mm": axis_x_mm,
         "axis_source": axis_source,
         "point_count": len(points),
         "closed": closed,
         "segment_count": len(original_segments),
         "max_error_mm": maximum,
+        "hausdorff_lower_bound_mm": bounds["lower_bound_mm"],
+        "hausdorff_upper_bound_mm": maximum,
+        "hausdorff_bound_method": bounds["method"],
+        "hausdorff_evaluation_count": bounds.get("evaluation_count"),
         "max_vertex_to_segment_error_mm": max(vertex_errors, default=None),
         "mean_vertex_error_mm": (sum(vertex_errors) / len(vertex_errors)
                                 if vertex_errors else None),
@@ -430,6 +573,8 @@ def heart_cusp_points(geometry: dict[str, Any]) -> list[tuple[float, float]]:
     features = measured.get("features") or {}
     if not features or not all(features.values()):
         return []
+    if not str(measured.get("feature_status") or "").startswith("verified"):
+        return []
     points = measured.get("points") or []
     bounds = measured.get("bounds_mm") or {}
     if not points or not bounds:
@@ -473,11 +618,17 @@ def heart_outline_measure(geometry: dict[str, Any]) -> dict[str, Any]:
     """Reuse the existing four-feature heart measurement on one outline."""
     measured = heart_features([geometry])
     features = measured.get("features") or {}
+    feature_status = measured.get("feature_status") or "unverified"
+    verified = bool(features) and all(features.values()) and feature_status.startswith("verified")
     return {
-        "status": "verified" if features and all(features.values()) else "failed",
+        "status": "verified" if verified else (
+            "failed" if feature_status == "failed" else "unverified"
+        ),
+        "verification_level": feature_status,
         "geometry_id": geometry.get("id"),
         "features": features,
         "normalization": measured.get("normalization"),
+        "precision": measured.get("precision"),
     }
 
 

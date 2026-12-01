@@ -1,0 +1,44 @@
+Phase 4-R rotational-semantics counterexample
+==============================================
+
+Geometry (8 teeth, exact arcs/lines, closed, non-self-intersecting):
+- outer diameter 2000 mm (outer radius 1000 mm)
+- root-circle diameter 1500 mm (nominal root radius 750 mm)
+- each tip arc width 15 degrees
+- tip-start spacing 45 degrees
+- root radius alternates 750 mm / 870 mm between adjacent teeth
+- every outer tip arc is centred at (0, 0)
+
+BEFORE the Phase 4-R rotational-semantics close-out
+---------------------------------------------------
+Production entry: verify_repetition_requirements(source, geometries)
+Result: ACCEPTED partial
+Rotation check: status=passed
+Rotation method: tooth_start_angle_repetition
+Actual tip-start spacing: 45 degrees for all eight intervals
+Discrete Shapely Hausdorff: 120.04431497083407 mm, labelled diagnostic_only_not_continuous_bound
+
+This proves the old condition was necessary but not sufficient: equal tip-start
+angles accepted a contour whose local root radii alternate by 120 mm.
+
+AFTER the close-out
+-------------------
+Production entry: verify_repetition_requirements(source, geometries)
+Result: REJECTED
+Exception: StructureContractError("重复结构验收失败：齿形完整轮廓旋转重复关系")
+Rotation method: full_outline_continuous_hausdorff_rotation
+Continuous Hausdorff lower bound: 120.04431497083404 mm
+Upper bound: not claimed (sampled_lower_exceeds_tolerance)
+Propagation error (2 * position bound): 0.0892424997756045 mm
+Distance epsilon: 0.5 mm
+Three-state verdict: failed (L - E > epsilon)
+Remaining rotational budget: 0.4107575002243955 mm
+Center source: outer_arc_centers_exact
+Center status: proven_analytic_common_center
+Center error bound: 0.0 mm (exact analytic outer-arc centres, spread 0 mm)
+Position error bound: 0.04462124988780225 mm
+Tip-width and tip-start checks remain supplementary; they no longer decide the
+full rotational relation. A candidate measured centre with no declared error
+bound is never relabelled as a proven theoretical centre.
+
+Command was run through the real production entry without mocking the verdict.

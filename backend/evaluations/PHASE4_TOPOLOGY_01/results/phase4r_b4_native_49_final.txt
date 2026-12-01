@@ -1,0 +1,13 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\29924\Codes\worktrees\cad-phase4-topology\backend
+configfile: pytest.ini
+plugins: anyio-4.16.0
+collected 49 items
+
+tests\test_cad_b4_constraint_graph.py ................                   [ 32%]
+tests\test_cad_b4r_constraint_semantics.py ............................. [ 91%]
+....                                                                     [100%]
+
+- generated xml file: C:\Users\29924\Codes\worktrees\cad-phase4-topology\backend\evaluations\PHASE4_TOPOLOGY_01\results\phase4r_b4_native_49_final.xml -
+============================= 49 passed in 41.15s =============================

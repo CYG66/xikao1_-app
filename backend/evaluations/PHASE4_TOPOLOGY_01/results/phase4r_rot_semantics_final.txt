@@ -1,0 +1,15 @@
+============================= test session starts =============================
+collecting ... collected 9 items
+
+tests/test_cad_phase4r_rotational_semantics.py::test_a_full_outline_rotation_accepts_true_gear PASSED [ 11%]
+tests/test_cad_phase4r_rotational_semantics.py::test_b_alternating_root_radii_are_rejected PASSED [ 22%]
+tests/test_cad_phase4r_rotational_semantics.py::test_c_different_side_profile_is_rejected PASSED [ 33%]
+tests/test_cad_phase4r_rotational_semantics.py::test_d_bounded_measurement_is_accepted_with_candidate_centre PASSED [ 44%]
+tests/test_cad_phase4r_rotational_semantics.py::test_e_outline_error_exhausts_joint_budget_without_false_failure PASSED [ 55%]
+tests/test_cad_phase4r_rotational_semantics.py::test_f_existing_mirror_symmetry_still_verified PASSED [ 66%]
+tests/test_cad_phase4r_rotational_semantics.py::test_g_distance_band_is_unverified_not_failed PASSED [ 77%]
+tests/test_cad_phase4r_rotational_semantics.py::test_h_user_specified_centre_is_not_relabelled_as_measured PASSED [ 88%]
+tests/test_cad_phase4r_rotational_semantics.py::test_i_nonzero_arc_centre_spread_is_only_a_candidate PASSED [100%]
+
+- generated xml file: C:\Users\29924\Codes\worktrees\cad-phase4-topology\backend\evaluations\PHASE4_TOPOLOGY_01\results\phase4r_rot_semantics_final.xml -
+============================== 9 passed in 5.85s ==============================

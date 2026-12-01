@@ -1,0 +1,548 @@
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+................................................................................................................................ [ 13%]
+........................................................................ [ 16%]
+..................................................FF.................... [ 18%]
+.F...................................................sssssssssssssssssss [ 21%]
+ssssssssss......................................................ss.ss... [ 24%]
+..F..................................................................... [ 27%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+........................................................................ [ 35%]
+...............F....FF.................................................. [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 63%]
+..................................................................... [ 66%]
+........................................................................ [ 69%]
+................................................................... [ 71%]
+................................................................... [ 74%]
+........................................................................ [ 77%]
+........................................................................ [ 79%]
+......................................FF.......................... [ 82%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+..................................................................................ss..s................................. [ 95%]
+..................................................................... [ 98%]
+...............................................                          [100%]
+================================== FAILURES ===================================
+_________ test_A1_single_heart_uses_backend_binding_and_heart_channel _________
+
+    def test_A1_single_heart_uses_backend_binding_and_heart_channel():
+        result = _exec([_step("h", "heart", "����", _heart(4000))])
+        proof = _verify_semantic_requirements_bound(HEART_TEXT, result)
+        assert proof["binding"]["binding_trust"] == "trusted"
+        assert proof["binding"]["model_declared_object_id_trusted"] is False
+>       assert proof["status"] == "partial"
+E       AssertionError: assert 'passed' == 'partial'
+E         
+E         - partial
+E         + passed
+
+tests\test_c_round8_caller_wiring.py:81: AssertionError
+______ test_A9_reconstructed_single_heart_fixture_is_not_history_replay _______
+
+    def test_A9_reconstructed_single_heart_fixture_is_not_history_replay():
+        # Reconstructed fixture (built locally in this module), explicitly not a
+        # historical replay record. Single heart must still take the heart channel.
+        result = _exec([_step("h", "heart", "����", _heart(2000))])
+>       proof = _verify_semantic_requirements_bound(HEART_RECON_TEXT, result)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_c_round8_caller_wiring.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\cad_construction_interpreter.py:661: in _verify_semantic_requirements_bound
+    proof = dict(verify_semantic_requirements(original_requirement, geometries, **kwargs))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+app\cad_semantic_acceptance.py:656: in verify_semantic_requirements
+    report = _verify_semantic_requirements_raw(source,geometries,logical_objects,topology)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+app\cad_semantic_acceptance.py:345: in _verify_semantic_requirements_raw
+    return _verify_heart_channel(geometries,requirements,logical_objects,topology)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+geometries = [{'id': 1, 'layer_id': 1, 'type': 'polyline', 'vertices': [{'x': 400.0, 'y': 1800.0, 'z': 0.0}, {'x': 1000.0, 'y': 124...x': 1900.0, 'y': 1000.0, 'z': 0.0}, {'x': 1500.0, 'y': 400.0, 'z': 0.0}, {'x': 1000.0, 'y': 0.0, 'z': 0.0}, ...], ...}]
+requirements = [{'kind': 'heart_outline_features', 'instruction': '���ı����ǵ�һ�պ���������������������͹�ꡢ�м䰼�ڡ��ײ������㣻�������ߵ������᷽��Ҫ���ָ����ˣ���������Բ���������߻����µߵ�������������ߴ��������������Լ�󶨡�', 'require_mirror_symmetry': True, 'require_smooth_closure': True, ...}]
+logical_objects = [{'object_id': 'heart', 'object_type': 'drawing_part', 'label': '����', 'geometry_refs': [1], ...}]
+topology = {'schema_version': 'cad.topology.v1', 'shared_geometries': [], 'relations': []}
+
+    def _verify_heart_channel(geometries,requirements,logical_objects=None,topology=None):
+        """Per-object heart acceptance.
+    
+        The heart requirement is bound to one backend-resolved target object;
+        feature measurement only reads that object's own outline.  A star
+        profile is rejected by the negative gate and never counted as a heart
+        pass.  Objects without a matching semantic checker are recorded
+        ``not_checked`` / ``unresolved`` rather than fabricated into a pass.
+        """
+        binding=validate_target_binding(geometries,logical_objects,topology)
+        if binding["status"]=="unresolved":
+            return {'status':'unresolved','coverage':'target_unresolved','requirements':requirements,
+                    'checks':[],'review_required':True,'reason':'invalid_target_binding',
+                    'binding_validation':{
+                        'binding_source':binding['binding_source'],
+                        'errors':binding['errors'],'warnings':binding['warnings'],
+                        'unowned_geometry_ids':binding['unowned_geometry_ids'],
+                        'excluded_geometry_ids':binding['excluded_geometry_ids'],
+                        'excluded_geometries':binding['excluded_geometries']}}
+        targets=binding["targets"]
+        heart_requirement=next((item for item in requirements
+                                if item.get('kind')=='heart_outline_features'),{})
+        require_symmetry=bool(heart_requirement.get('require_mirror_symmetry'))
+        require_closure=bool(heart_requirement.get('require_smooth_closure'))
+        require_smooth=bool(heart_requirement.get('require_smooth_outline'))
+        binding_meta={'binding_source':binding['binding_source'],
+            'binding_auxiliary':binding['auxiliary'],
+            'unowned_geometry_ids':binding['unowned_geometry_ids'],
+            'excluded_geometry_ids':binding['excluded_geometry_ids'],
+            'excluded_geometries':binding['excluded_geometries'],
+            'binding_warnings':binding['warnings']}
+        if not targets:
+            return {'status':'unresolved','coverage':'target_unresolved','requirements':requirements,
+                    'checks':[],'review_required':True,'reason':'target_unresolved_no_active_geometry',
+                    **binding_meta}
+        evaluated=[];heart_candidates=[];star_entries=[]
+        for target in targets:
+            profile=classify_profile(target['geometries'])
+            measured=heart_features(target['geometries'])
+            points=[]
+            outline_precision=None
+            if len(target['geometries'])==1:
+                points,outline_precision=outline_points_with_evidence(target['geometries'][0])
+            entry={'target_ref':target['target_ref'],'profile':profile['profile'],
+                   'profile_measurements':profile['measurements'],'profile_votes':profile['votes'],
+                   'heart_features':measured['features'],'normalization':measured.get('normalization'),
+                   'outline_precision':outline_precision}
+            evaluated.append(entry)
+            if profile['profile']=='star':
+                star_entries.append(entry)
+                continue
+            if measured['features'] and all(measured['features'].values()):
+                heart_candidates.append((target,entry,measured,points))
+        if len(heart_candidates)==1:
+            target,entry,measured,points=heart_candidates[0]
+            checks=[{'name':'heart_bilateral_lobes_notch_and_lower_tip','status':'passed',
+                   'authority':'backend_measured_geometry',
+                   'geometry_ids':target['target_ref']['geometry_ids'],
+                   'target_ref':target['target_ref'],'measurements':measured['features']}]
+            symmetry=None
+            heart_precision=measured.get('precision') or {}
+            heart_bound=heart_precision.get('position_error_bound_mm')
+            if heart_precision.get('certified') is not True or heart_bound is None:
+                raise StructureContractError('��������ȱ������֤��λ�����磬�������նԳƻ�պ�',{
+                    'authority':'backend_measured_geometry','check':'heart_outline_precision',
+                    'target_ref':target['target_ref'],'precision':heart_precision,
+                    'repair_instruction':'���ÿ���֤�ľ�ȷ���Σ����ð�δ��֤����������ȷ������'})
+            heart_bound=float(heart_bound)
+            if require_symmetry:
+                if points:
+                    xs=[point[0] for point in points]
+                    axis_x=(min(xs)+max(xs))/2.0
+                    symmetry_tolerance=10.0-heart_bound
+                    if symmetry_tolerance<=0:
+                        raise StructureContractError('���ľ���Գ��ݲ��ѱ�λ�����ľ�',{
+                            'authority':'backend_measured_geometry','check':'heart_mirror_symmetry_precision',
+                            'target_ref':target['target_ref'],'position_error_bound_mm':heart_bound,
+                            'tolerance_mm':10.0})
+                    symmetry=mirror_symmetry(
+                        points, axis_x, tolerance_mm=symmetry_tolerance,
+                        axis_source="source:heart_left_right_measured_center",
+                        closed=(target['geometries'][0].get('closed') is True
+                                if target.get('geometries') else False),
+                    )
+                    symmetry['position_error_bound_mm']=heart_bound
+                    symmetry['effective_tolerance_mm']=symmetry_tolerance
+                else:
+                    symmetry={'status':'unverified','reason':'outline_points_unavailable'}
+                checks.append({'name':'heart_mirror_symmetry','status':'passed' if symmetry.get('status')=='verified' else 'failed',
+                               'authority':'backend_measured_geometry','measurements':symmetry})
+                if symmetry.get('status')!='verified':
+                    raise StructureContractError('��������δͨ�����Ҿ���ԳƲ���',{
+                        'authority':'backend_measured_geometry','check':'heart_mirror_symmetry',
+                        'target_ref':target['target_ref'],'measurements':symmetry,
+                        'repair_instruction':'��ʵ�����Ҿ�������������������ý�ɾ���Գ�Ҫ���ſ���ֵ��'})
+            closure=None
+            if require_closure:
+                closure_geometry=target['geometries'][0] if len(target['geometries'])==1 else None
+                if closure_geometry is not None and points:
+                    closure_tolerance=0.5-heart_bound
+                    if closure_tolerance<=0:
+                        raise StructureContractError('���ıպ��ݲ��ѱ�λ�����ľ�',{
+                            'authority':'backend_measured_geometry','check':'heart_smooth_closure_precision',
+                            'target_ref':target['target_ref'],'position_error_bound_mm':heart_bound,
+                            'tolerance_mm':0.5})
+                    closure=closure_measure(points,closed=closure_geometry.get('closed') is True,
+                                            tolerance_mm=closure_tolerance,smooth_angle_tolerance_deg=5.0,
+                                            require_smooth=require_smooth,
+                                            allowed_cusp_source='heart_features',
+                                            allowed_cusp_limit=2,
+                                            allowed_cusp_points=heart_cusp_points(closure_geometry))
+                    closure['position_error_bound_mm']=heart_bound
+                    closure['effective_tolerance_mm']=closure_tolerance
+                else:
+                    closure={'status':'unverified','reason':'outline_points_unavailable'}
+                checks.append({'name':'heart_smooth_closure','status':'passed' if closure.get('status')=='verified' else 'failed',
+                               'authority':'backend_measured_geometry','measurements':closure})
+                if closure.get('status')!='verified':
+>                   raise StructureContractError('��������δͨ��ʵ�ʱպ�/ƽ�����Ӳ���',{
+                        'authority':'backend_measured_geometry','check':'heart_smooth_closure',
+                        'target_ref':target['target_ref'],'measurements':closure,
+                        'repair_instruction':'������β�˵��϶���Ԥ�ڼ�ǣ�����ֻ��closed������'})
+E                   app.cad_structure_contract.StructureContractError: ��������δͨ��ʵ�ʱպ�/ƽ�����Ӳ���
+
+app\cad_semantic_acceptance.py:490: StructureContractError
+______________ test_A1_and_A9_heart_fixtures_still_not_accepted _______________
+
+    def test_A1_and_A9_heart_fixtures_still_not_accepted():
+        for text, scale in ((HEART_TEXT, 4000), (HEART_RECON_TEXT, 2000)):
+            result = _exec([_step("h", "heart", "����", _heart(scale))])
+            proof = _verify_semantic_requirements_bound(text, result)
+            summary = _summary({"coverage": "partial", "unknown_requirements": [],
+                                "semantic_acceptance": proof, "checks": []}, source=text)
+            assert summary["review_required"] is True
+>           assert summary["semantic_requirement_state"] == "unverified_or_partial"
+E           AssertionError: assert 'fully_verified' == 'unverified_or_partial'
+E             
+E             - unverified_or_partial
+E             + fully_verified
+
+tests\test_c_round9_g1_summary_guard.py:231: AssertionError
+______ test_parametric_sampling_accounts_for_final_layout_amplification _______
+
+    def test_parametric_sampling_accounts_for_final_layout_amplification():
+        from app.cad_construction import execute_construction_plan
+        plan={'units':'m','steps':[{'op':'add_parametric_curve','step_id':'curve','output_ref':'curve',
+            'semantic':{'label':'������������'},'x_expression':'2*cos(t)','y_expression':'sin(t)',
+            't_start':'0','t_end':'2*pi','closed':True,'max_sampling_error':.001}],
+            'free_outline_layout':[{'target_ref':'curve','width':5,'height':5}]}
+>       result=execute_construction_plan(plan)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_cad_construction.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\cad_construction.py:861: in execute_construction_plan
+    layout_diagnostics = _apply_free_outline_layout(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+layout = [FreeOutlineLayout(target_ref='curve', width=5.0, height=5.0, right_of_ref=None, gap=0, gap_reference='edge', center=None, preserve_shape=None, auto_rotate=True)]
+geometries = [{'id': 1, 'layer_id': 1, 'type': 'polyline', 'vertices': [{'x': 2000.0, 'y': 0.0, 'z': 0.0}, {'x': 1999.3976373924086...3694533443938, 'y': 98.0171403295606, 'z': 0.0}, {'x': 1984.95906919742, 'y': 122.4106751992162, 'z': 0.0}, ...], ...}]
+refs = {'curve': [1]}, scale = 1000.0
+curve_quality = [{'step_id': 'curve', 'kind': 'parametric', 'output_ref': 'curve', 'max_sampling_error': 0.001, ...}]
+rotational_refs = set(), shape_invariant_refs = {'curve'}
+
+    def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=(), rotational_refs=(), shape_invariant_refs=None):
+        by_id = {g["id"]:g for g in geometries}
+        diagnostics = []
+        def target(ref):
+            selected = [by_id[i] for i in refs.get(ref, [])]
+            if len(selected) != 1 or selected[0].get("type") != "polyline" or not selected[0].get("closed"):
+                raise ConstructionPlanError("invalid_layout_target", "�����������ֱ����Ψһ�պ϶����")
+            return selected[0]
+        for item in layout:
+            g = target(item.target_ref)
+            b = _bounds([g])
+            w,h=b["max_x"]-b["min_x"],b["max_y"]-b["min_y"]
+            bx,by=(b["min_x"]+b["max_x"])/2,(b["min_y"]+b["max_y"])/2
+            if min(w,h)<=1e-9:
+                raise ConstructionPlanError("invalid_layout_target", "�˻���������ʩ�ӿ���Լ��")
+            resize=item.width is not None
+            preserve = item.preserve_shape
+            exact = g.get("exact_composite")
+            if preserve is None:
+                preserve = item.target_ref in set(shape_invariant_refs or rotational_refs)
+            amplification=1.0
+            if resize and preserve:
+                pivot=(exact_centroid(exact) if isinstance(exact, dict)
+                       else _outline_centroid(g["vertices"]))
+                rotational = item.target_ref in set(rotational_refs)
+                target_ratio=(item.width*scale)/(item.height*scale)
+                if isinstance(exact, dict) and rotational and item.auto_rotate:
+                    raise ConstructionPlanError(
+                        "unsupported_exact_composite_transform",
+                        "��ȷ�������ߵ��Զ�ת�������ݲ�֧�֣�δ�����޸ġ�",
+                        details={"target_ref": item.target_ref, "operation": "auto_rotate"},
+                    )
+                angle=(_rotation_for_aspect(g["vertices"],target_ratio,pivot)
+                       if rotational and item.auto_rotate and not isinstance(exact, dict) else 0.0)
+                if isinstance(exact, dict):
+                    # Rotate a copy to measure the exact member extents at the
+                    # requested orientation; the original is transformed once below.
+                    probe = deepcopy(exact)
+                    if angle:
+                        rotate_exact(probe, math.degrees(angle), pivot)
+                    measured = exact_bounds(probe)
+                    rw, rh = measured["width_mm"], measured["height_mm"]
+                else:
+                    rotated,rw,rh=_rotated_geometry_bounds(g["vertices"],angle,pivot)
+                uniform=min(item.width*scale/rw,item.height*scale/rh)
+                requested=[item.width*scale,item.height*scale]
+                residual=[abs(requested[0]-rw*uniform),abs(requested[1]-rh*uniform)]
+                tolerance=max(1e-9,1e-9*max(requested))
+                if max(residual)>tolerance:
+>                   raise ConstructionPlanError(
+                        "shape_constraint_conflict",
+                        "������״�������޷�ͬʱ��������Ŀ��ߣ�������ߴ�������������ߡ�",
+                        details={
+                            "target_ref": item.target_ref,
+                            "requested_mm": requested,
+                            "achievable_mm": [rw*uniform,rh*uniform],
+                            "residual_mm": residual,
+                            "shape_center": [pivot[0],pivot[1]],
+                            "rotation_deg": math.degrees(angle),
+                            "rotation_policy": (
+                                "source_orientation_fixed"
+                                if rotational and not item.auto_rotate else "aspect_fit"),
+                        })
+E                   app.cad_construction.ConstructionPlanError: ������״�������޷�ͬʱ��������Ŀ��ߣ�������ߴ�������������ߡ�
+
+app\cad_construction.py:1173: ConstructionPlanError
+_________ test_upper_bound_not_equality_and_local_size_not_whole_size _________
+
+    def test_upper_bound_not_equality_and_local_size_not_whole_size():
+        assert verify_final_source_contract('��һ�����Σ�������5��',[rectangle()])['checks']
+>       result=verify_final_source_contract('���������Σ���߾��ο�1�ף��ұ߾��ο�2��',[rectangle()])
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_cad_final_source_contract.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+text = '���������Σ���߾��ο�1�ף��ұ߾��ο�2��'
+geometries = [{'id': 1, 'type': 'polyline', 'closed': True, 'vertices': [{'x': 0, 'y': 0}, {'x': 4000, 'y': 0}, {'x': 4000, 'y': 3000}, {'x': 0, 'y': 3000}]}]
+logical_objects = None
+
+    def verify_final_source_contract(text,geometries,logical_objects=None):
+        """Read-only final measurement of unambiguously scoped user facts."""
+        from .cad_requirement_contract import requirement_contract
+        from .cad_construction import construction_geometry_bounds
+        sources=source_texts(text)
+        contract=requirement_contract([{'source_id':f'user:{i}','text':s} for i,s in enumerate(sources)])
+        gs=[g for g in geometries if g.get('selected') is not False and g.get('role') not in {'annotation','reference','ignored'}]
+        checks=[];unknown=[];failures=[]
+        if not gs:return {'status':'not_checked','coverage':'partial','checks':[]}
+        bounds=construction_geometry_bounds(gs)
+        def measure(field,actual,expected,operator,source_id,evidence,ids=None):
+            delta=max(abs(a-b) for a,b in zip(actual,expected)) if isinstance(actual,list) else actual-expected
+            passed=(abs(delta)<=.5 if operator=='eq' else delta<=.5 if operator=='lte' else delta>=-.5)
+            check={'field':field,'actual_mm':actual,'expected_mm':expected,'operator':operator,
+                   'tolerance_mm':.5,'source_requirement_id':source_id,'source_evidence':evidence,
+                   'status':'passed' if passed else 'failed','geometry_ids':ids if ids is not None else [g['id'] for g in gs]}
+            checks.append(check)
+            if not passed:failures.append(check)
+        for fact in contract['facts']:
+            pending_local = fact['binding']=='local_subject_pending'
+            if fact['status']!='effective' and not pending_local:continue
+            selected=gs
+            if pending_local:
+                local=str(fact.get('local_subject') or '')
+                matches=[obj for obj in logical_objects or []
+                         if local and local in str(obj.get('label') or '')]
+                if len(matches)!=1:
+                    unknown.append({'source_requirement_id':fact['fact_id'],
+                                    'reason':'�ֲ���������δΨһ��'})
+                    continue
+                refs=_object_geometry_refs(matches[0])
+                selected=[g for g in gs if g['id'] in refs]
+                if not refs or len(selected)!=len(refs):
+                    unknown.append({'source_requirement_id':fact['fact_id'],
+                                    'reason':'�ֲ����󼸺����ò�����'})
+                    continue
+            elif (len(contract['subjects'])==1 and fact['binding']=='single_subject'
+                    and scalar_fact_scope_needs_object_binding(fact,logical_objects)):
+                unknown.append({'source_requirement_id':fact['fact_id'],
+                                'reason':'�����ߴ緶Χ����ȷ��δ�ѵ�һ��Լ���嵱������'})
+                continue
+            elif len(contract['subjects'])!=1 or fact['binding']!='single_subject':
+                matches=[obj for obj in logical_objects or [] if obj.get('label')==fact['subject']]
+                refs=_object_geometry_refs(matches[0]) if len(matches)==1 else None
+                if len(matches)!=1 or not refs:
+                    unknown.append({'source_requirement_id':fact['fact_id'],'reason':'����Χ��δΨһ��'});continue
+                selected=[g for g in gs if g['id'] in refs]
+                if len(selected)!=len(refs):
+                    unknown.append({'source_requirement_id':fact['fact_id'],'reason':'�߼��������ò�����'});continue
+            local_bounds=construction_geometry_bounds(selected)
+            field=fact['field'];actual=None
+            if field in {'width','height'}:
+                axis='x' if field=='width' else 'y'
+                actual=local_bounds['max_'+axis]-local_bounds['min_'+axis]
+            elif len(selected)==1 and selected[0].get('type')=='circle' and field in {'radius','diameter'}:
+                actual=selected[0]['radius']*(2 if field=='diameter' else 1)
+            if actual is not None:measure(field,actual,fact['value_mm'],fact['operator'],fact['fact_id'],fact['evidence'],[g['id'] for g in selected])
+            else:unknown.append({'source_requirement_id':fact['fact_id'],'reason':'��ǰ��������֧�ִ�Ҫ��'})
+        # Generic source object counts.  Only closed primitive nouns are counted
+        # directly; assembly nouns (e.g. ̫��ͼ) and sampled feature counts are not
+        # silently converted into entity counts.
+        count_words={'һ':1,'��':2,'��':2,'��':3,'��':4,'��':5,'��':6,'��':7,'��':8,'��':9,'ʮ':10}
+        for source_index,source in enumerate(sources):
+            for match in re.finditer(
+                    r'(һ|��|��|��|��|��|��|��|��|��|ʮ|\d+)\s*��?\s*(?:�Գ�)?\s*((?:��|С|��|��)?Բ|����|������|��Բ|�߶�|Բ��)',
+                    source):
+                raw=match[1]
+                expected=int(raw) if raw.isdigit() else count_words[raw]
+                if expected < 2:
+                    # "һ��" is normally a Chinese determiner, not a declared
+                    # multiplicity; it cannot create an object-count failure.
+                    continue
+                noun=match[2]
+                qualified=noun in {'СԲ','��Բ','��Բ','��Բ'}
+                if qualified:
+                    matches=[obj for obj in logical_objects or []
+                             if noun in str(obj.get('label') or '')]
+                else:
+                    type_name={'Բ':'circle','Բ��':'arc','��Բ':'ellipse',
+                               '����':'polyline','������':'polyline','�߶�':'line'}.get(noun)
+                    matches=[]
+                    for obj in logical_objects or []:
+                        refs=_object_geometry_refs(obj) or []
+                        types=[g.get('type') for g in gs if g['id'] in refs]
+                        if type_name and types and all(t==type_name for t in types):
+                            matches.append(obj)
+                if qualified and not matches:
+                    # Qualified nouns require declared object labels; a generic
+                    # "����" label must not be turned into a false count failure.
+                    unknown.append({'source_requirement_id':f'user:{source_index}:count:{match.start()}',
+                                    'reason':'�޶���������δ�������߼������ǩ��'})
+                    continue
+                check={'field':'object_count','actual_mm':None,'expected_mm':None,
+                       'operator':'eq','tolerance_mm':0,
+                       'source_requirement_id':f'user:{source_index}:count:{match.start()}',
+                       'source_evidence':match[0],
+                       'status':'failed' if len(matches)!=expected else 'passed',
+                       'object_noun':noun,'expected_count':expected,
+                       'actual_count':len(matches),
+                       'geometry_ids':sorted({gid for obj in matches
+                                              for gid in (_object_geometry_refs(obj) or [])})}
+                checks.append(check)
+                if check['status']=='failed':
+                    failures.append(check)
+        # Coordinates are not inferred from assumptions, control points or a
+        # multi-object layout. Later explicit source centers supersede earlier ones.
+        if len(contract['subjects'])==1:
+            center=None
+            for i,source in enumerate(sources):
+                if re.search('���Ƶ�|����|�˵�',source):continue
+                matches=list(re.finditer(r'(?:��������|���ĵ�|����)(?:λ��|��|Ϊ|��)?\s*'+P,source))
+                units=re.findall(r'���굥λ(?:Ϊ|��)?\s*(����|����|��|mm|cm|m)',source,re.I)
+                if not units:units=re.findall(N+r'\s*(����|����|��|mm|cm|m)(?![a-zA-Z])',source,re.I)
+                if matches and len(set(u.lower() for u in units))==1:
+                    match=matches[-1];factor={'��':1000,'m':1000,'����':10,'cm':10,'����':1,'mm':1}[units[-1].lower()]
+                    center=([float(match[1])*factor,float(match[2])*factor],f'user:{i}:center',match[0])
+            if center:
+                actual=[(bounds['min_x']+bounds['max_x'])/2,(bounds['min_y']+bounds['max_y'])/2]
+                measure('center',actual,center[0],'eq',center[1],center[2])
+        if failures:
+>           raise StructureContractError('���ռ��β�������ȷ��Դ����',{
+                'authority':'backend_measured_geometry','geometry_ids':sorted({i for f in failures for i in f['geometry_ids']}),
+                'failures':failures,'local_repair_possible':True,
+                'repair_instruction':'ֻ����ʧ��Դ����󶨵Ķ���Ͳ���������ɾ��ԴҪ���ı�δ��Ӱ�����'})
+E           app.cad_structure_contract.StructureContractError: ���ռ��β�������ȷ��Դ����
+
+app\cad_source_acceptance.py:224: StructureContractError
+______ test_multi_object_single_subject_size_is_not_measured_as_overall _______
+
+    def test_multi_object_single_subject_size_is_not_measured_as_overall():
+        objects=[{'object_id':'rect-1','label':'����','geometry_refs':[1]},
+                 {'object_id':'rect-2','label':'����','geometry_refs':[2]}]
+        result=verify_final_source_contract('���������β��ţ���2�׸�2��',_two_rectangles(),objects)
+>       assert result['status']=='unverified' and not result['checks']
+E       AssertionError: assert ('partial' == 'unverified'
+E         
+E         - unverified
+E         + partial)
+
+tests\test_cad_final_source_contract.py:92: AssertionError
+____________ test_explicit_overall_size_still_measures_all_objects ____________
+
+    def test_explicit_overall_size_still_measures_all_objects():
+        objects=[{'object_id':'rect-1','label':'����','geometry_refs':[1]},
+                 {'object_id':'rect-2','label':'����','geometry_refs':[2]}]
+        result=verify_final_source_contract(
+            '���������β��ţ������5�ף������2��',_two_rectangles(),objects)
+>       assert len(result['checks'])==2
+E       AssertionError: assert 3 == 2
+E        +  where 3 = len([{'field': 'width', 'actual_mm': 5000.0, 'expected_mm': 5000.0, 'operator': 'eq', ...}, {'field': 'height', 'actual_mm...00.0, 'operator': 'eq', ...}, {'field': 'object_count', 'actual_mm': None, 'expected_mm': None, 'operator': 'eq', ...}])
+
+tests\test_cad_final_source_contract.py:103: AssertionError
+______________ test_missing_environment_variables_default_to_off ______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000002688339CBD0>
+
+    def test_missing_environment_variables_default_to_off(monkeypatch):
+        flags = _read_flags(monkeypatch, m2=None, m3=None)
+>       assert flags == {"m2": False, "m3": False}
+E       AssertionError: assert {'m2': False, 'm3': True} == {'m2': False, 'm3': False}
+E         
+E         Omitting 1 identical items, use -vv to show
+E         Differing items:
+E         {'m3': True} != {'m3': False}
+E         Use -v to get more diff
+
+tests\test_integration_m2m3_defaults.py:64: AssertionError
+_________________________ test_flags_are_independent __________________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000268F780F090>
+
+    def test_flags_are_independent(monkeypatch):
+        flags = _read_flags(monkeypatch, m2="on", m3=None)
+>       assert flags == {"m2": True, "m3": False}
+E       AssertionError: assert {'m2': True, 'm3': True} == {'m2': True, 'm3': False}
+E         
+E         Omitting 1 identical items, use -vv to show
+E         Differing items:
+E         {'m3': True} != {'m3': False}
+E         Use -v to get more diff
+
+tests\test_integration_m2m3_defaults.py:69: AssertionError
+============================== warnings summary ===============================
+..\..\..\..\Softwares\miniconda\envs\xikao\Lib\site-packages\starlette\testclient.py:51
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\starlette\testclient.py:51: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+..\..\..\..\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:50
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:50: PyparsingDeprecationWarning: 'addParseAction' deprecated - use 'add_parse_action'
+    number.addParseAction(lambda t: float(t[0]))  # convert to float
+
+..\..\..\..\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:51
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:51: PyparsingDeprecationWarning: 'addParseAction' deprecated - use 'add_parse_action'
+    string_ = quotedString.addParseAction(lambda t: t[0][1:-1])  # remove quotes
+
+..\..\..\..\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:57
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:57: PyparsingDeprecationWarning: 'oneOf' deprecated - use 'one_of'
+    Relation = oneOf(["==", "!=", "<", "<=", ">", ">=", "?", "!?"])
+
+..\..\..\..\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:63
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:63: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    ).setResultsName("EntityQuery")
+
+..\..\..\..\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:65
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:65: PyparsingDeprecationWarning: 'infixNotation' deprecated - use 'infix_notation'
+    InfixBoolQuery = infixNotation(
+
+..\..\..\..\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:72
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:72: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    ).setResultsName("AttribQuery")
+
+..\..\..\..\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:74
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:74: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    AttribQueryOptions = Literal("i").setResultsName("AttribQueryOptions")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_c_round8_caller_wiring.py::test_A1_single_heart_uses_backend_binding_and_heart_channel
+FAILED tests/test_c_round8_caller_wiring.py::test_A9_reconstructed_single_heart_fixture_is_not_history_replay
+FAILED tests/test_c_round9_g1_summary_guard.py::test_A1_and_A9_heart_fixtures_still_not_accepted
+FAILED tests/test_cad_construction.py::test_parametric_sampling_accounts_for_final_layout_amplification
+FAILED tests/test_cad_final_source_contract.py::test_upper_bound_not_equality_and_local_size_not_whole_size
+FAILED tests/test_cad_final_source_contract.py::test_multi_object_single_subject_size_is_not_measured_as_overall
+FAILED tests/test_cad_final_source_contract.py::test_explicit_overall_size_still_measures_all_objects
+FAILED tests/test_integration_m2m3_defaults.py::test_missing_environment_variables_default_to_off
+FAILED tests/test_integration_m2m3_defaults.py::test_flags_are_independent - ...
+9 failed, 2532 passed, 36 skipped, 8 warnings, 62 subtests passed in 751.32s (0:12:31)

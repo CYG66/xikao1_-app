@@ -10,7 +10,7 @@ from .cad_geometric_predicates import (
     closure_measure,
     heart_cusp_points,
     mirror_symmetry,
-    outline_points,
+    outline_points_with_evidence,
 )
 from .cad_structure_contract import StructureContractError
 from .cad_semantic_dispatch import (
@@ -351,9 +351,15 @@ def _verify_semantic_requirements_raw(source,geometries,logical_objects=None,top
 def _build_linework(gs):
     from shapely.geometry import LineString,Polygon
     from shapely.ops import unary_union
+    from .cad_topology_facts import TopologyPrecisionError, exact_linework_points
     lines=[];polys=[]
     for g in gs:
-        pts=[(g[k]['x'],g[k]['y']) for k in ('start','end')] if g['type']=='line' else [(p['x'],p['y']) for p in g['vertices']]
+        try:
+            pts=exact_linework_points(g,context="_build_linework")
+        except TopologyPrecisionError as exc:
+            raise StructureContractError('语义形状验收只接受可精确判定的直线轮廓',{
+                'geometry_id':g.get('id'),'precision_error':exc.code,
+                'verification':'exact_curve_members_required'}) from exc
         if g.get('closed') and pts[0]!=pts[-1]:pts.append(pts[0])
         lines.append(LineString(pts))
         if g.get('closed') and len(pts)>=4:
@@ -403,11 +409,13 @@ def _verify_heart_channel(geometries,requirements,logical_objects=None,topology=
         profile=classify_profile(target['geometries'])
         measured=heart_features(target['geometries'])
         points=[]
+        outline_precision=None
         if len(target['geometries'])==1:
-            points=outline_points(target['geometries'][0])
+            points,outline_precision=outline_points_with_evidence(target['geometries'][0])
         entry={'target_ref':target['target_ref'],'profile':profile['profile'],
                'profile_measurements':profile['measurements'],'profile_votes':profile['votes'],
-               'heart_features':measured['features'],'normalization':measured.get('normalization')}
+               'heart_features':measured['features'],'normalization':measured.get('normalization'),
+               'outline_precision':outline_precision}
         evaluated.append(entry)
         if profile['profile']=='star':
             star_entries.append(entry)
@@ -421,16 +429,32 @@ def _verify_heart_channel(geometries,requirements,logical_objects=None,topology=
                'geometry_ids':target['target_ref']['geometry_ids'],
                'target_ref':target['target_ref'],'measurements':measured['features']}]
         symmetry=None
+        heart_precision=measured.get('precision') or {}
+        heart_bound=heart_precision.get('position_error_bound_mm')
+        if heart_precision.get('certified') is not True or heart_bound is None:
+            raise StructureContractError('爱心轮廓缺少已认证的位置误差界，不能验收对称或闭合',{
+                'authority':'backend_measured_geometry','check':'heart_outline_precision',
+                'target_ref':target['target_ref'],'precision':heart_precision,
+                'repair_instruction':'改用可认证的精确几何；不得把未认证采样当作精确轮廓。'})
+        heart_bound=float(heart_bound)
         if require_symmetry:
             if points:
                 xs=[point[0] for point in points]
                 axis_x=(min(xs)+max(xs))/2.0
+                symmetry_tolerance=10.0-heart_bound
+                if symmetry_tolerance<=0:
+                    raise StructureContractError('爱心镜像对称容差已被位置误差耗尽',{
+                        'authority':'backend_measured_geometry','check':'heart_mirror_symmetry_precision',
+                        'target_ref':target['target_ref'],'position_error_bound_mm':heart_bound,
+                        'tolerance_mm':10.0})
                 symmetry=mirror_symmetry(
-                    points, axis_x, tolerance_mm=10.0,
+                    points, axis_x, tolerance_mm=symmetry_tolerance,
                     axis_source="source:heart_left_right_measured_center",
                     closed=(target['geometries'][0].get('closed') is True
                             if target.get('geometries') else False),
                 )
+                symmetry['position_error_bound_mm']=heart_bound
+                symmetry['effective_tolerance_mm']=symmetry_tolerance
             else:
                 symmetry={'status':'unverified','reason':'outline_points_unavailable'}
             checks.append({'name':'heart_mirror_symmetry','status':'passed' if symmetry.get('status')=='verified' else 'failed',
@@ -444,12 +468,20 @@ def _verify_heart_channel(geometries,requirements,logical_objects=None,topology=
         if require_closure:
             closure_geometry=target['geometries'][0] if len(target['geometries'])==1 else None
             if closure_geometry is not None and points:
+                closure_tolerance=0.5-heart_bound
+                if closure_tolerance<=0:
+                    raise StructureContractError('爱心闭合容差已被位置误差耗尽',{
+                        'authority':'backend_measured_geometry','check':'heart_smooth_closure_precision',
+                        'target_ref':target['target_ref'],'position_error_bound_mm':heart_bound,
+                        'tolerance_mm':0.5})
                 closure=closure_measure(points,closed=closure_geometry.get('closed') is True,
-                                        tolerance_mm=0.5,smooth_angle_tolerance_deg=5.0,
+                                        tolerance_mm=closure_tolerance,smooth_angle_tolerance_deg=5.0,
                                         require_smooth=require_smooth,
                                         allowed_cusp_source='heart_features',
                                         allowed_cusp_limit=2,
                                         allowed_cusp_points=heart_cusp_points(closure_geometry))
+                closure['position_error_bound_mm']=heart_bound
+                closure['effective_tolerance_mm']=closure_tolerance
             else:
                 closure={'status':'unverified','reason':'outline_points_unavailable'}
             checks.append({'name':'heart_smooth_closure','status':'passed' if closure.get('status')=='verified' else 'failed',

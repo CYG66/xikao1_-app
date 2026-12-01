@@ -1,0 +1,596 @@
+[
+  {
+    "case_id": "new_dimension_circle",
+    "message": "新建一个直径20毫米的圆，圆心在(0,0)，坐标单位为毫米",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": "rules_fallback",
+      "confidence": 0.6,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": true
+    },
+    "review": {
+      "attempted": false,
+      "reason": "本地模式或未配置时保持更保守的规则结果"
+    }
+  },
+  {
+    "case_id": "draw_dimension_circle",
+    "message": "请画一个直径20毫米的圆，圆心在(0,0)，坐标单位为毫米",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "deterministic_generic_cad_creation",
+      "confidence": 0.6,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "rectangle_multi",
+    "message": "画一个宽80米高50米的矩形，四角各有一个半径2米的圆",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "deterministic_generic_cad_creation",
+      "confidence": 0.9,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "heart_outline",
+    "message": "绘画一个爱心轮廓，宽度5米，高度5米",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "deterministic_generic_cad_creation",
+      "confidence": 0.6,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "spiral_text",
+    "message": "生成一条线，从原点出发旋转三圈，半径逐渐增大",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": "rules_fallback",
+      "confidence": 0.6,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": true
+    },
+    "review": {
+      "attempted": false,
+      "reason": "本地模式或未配置时保持更保守的规则结果"
+    }
+  },
+  {
+    "case_id": "radial_circles",
+    "message": "以原点为中心，画8个半径5毫米的圆，均匀分布",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": "rules_fallback",
+      "confidence": 0.6,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": true
+    },
+    "review": {
+      "attempted": false,
+      "reason": "本地模式或未配置时保持更保守的规则结果"
+    }
+  },
+  {
+    "case_id": "selected_translate",
+    "message": "把选中的图形向右移动2毫米",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": "incremental_cad_edit",
+      "confidence": 0.9,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "chain_rotate_copy",
+    "message": "把刚才的矩形旋转30度，然后复制到右边",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": "rules_fallback",
+      "confidence": 0.9,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": true
+    },
+    "review": {
+      "attempted": false,
+      "reason": "本地模式或未配置时保持更保守的规则结果"
+    }
+  },
+  {
+    "case_id": "tangent_add",
+    "message": "在现有蓝图上增加一个与左边圆相切的圆",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": "incremental_cad_edit",
+      "confidence": 0.6,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "mirror_edit",
+    "message": "修改这个图形，让它和另一个图形关于中线对称",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": "rules_fallback",
+      "confidence": 0.9,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": true
+    },
+    "review": {
+      "attempted": false,
+      "reason": "本地模式或未配置时保持更保守的规则结果"
+    }
+  },
+  {
+    "case_id": "geometry_then_robot",
+    "message": "画一个直径3米的圆，画完后让小车沿着轮廓走一圈",
+    "rules": {
+      "name": "motion_control",
+      "operation": "execute",
+      "decision_source": null,
+      "confidence": 0.95,
+      "tool_family": "motion"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "deterministic_generic_cad_creation",
+      "confidence": 0.95,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "robot_circle",
+    "message": "让小车走一个直径3米的圆",
+    "rules": {
+      "name": "motion_control",
+      "operation": "execute",
+      "decision_source": null,
+      "confidence": 0.92,
+      "tool_family": "motion"
+    },
+    "resolved": {
+      "name": "motion_control",
+      "operation": "execute",
+      "decision_source": "rules",
+      "confidence": 0.92,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "parking_add",
+    "message": "画一个停车位，长5米宽2.5米，再在旁边加一个同样的",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "deterministic_generic_cad_creation",
+      "confidence": 0.9,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "query_export",
+    "message": "查询当前图纸的版本并导出DXF",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "export",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "export",
+      "decision_source": "rules",
+      "confidence": 0.9,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "basketball_scale",
+    "message": "把篮球场整体放大1.2倍",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": "incremental_cad_edit",
+      "confidence": 0.9,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "delete_second",
+    "message": "删除第2个图形",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": "incremental_cad_edit",
+      "confidence": 0.9,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "center_radius",
+    "message": "把中心圆半径改成1.8米",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "modify",
+      "decision_source": "incremental_cad_edit",
+      "confidence": 0.9,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "gear_special",
+    "message": "生成一个齿轮，8个齿，齿根圆直径20毫米",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": "rules_fallback",
+      "confidence": 0.6,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": true
+    },
+    "review": {
+      "attempted": false,
+      "reason": "本地模式或未配置时保持更保守的规则结果"
+    }
+  },
+  {
+    "case_id": "stair_special",
+    "message": "画一个楼梯，宽1.2米，10级",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "deterministic_generic_cad_creation",
+      "confidence": 0.6,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "heart_lightbox",
+    "message": "设计一个心形灯箱，宽2米高2米",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "deterministic_generic_cad_creation",
+      "confidence": 0.9,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "free_curve",
+    "message": "不用模板，随便画个闭合曲线，最大宽5米",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": "rules_fallback",
+      "confidence": 0.6,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": true
+    },
+    "review": {
+      "attempted": false,
+      "reason": "本地模式或未配置时保持更保守的规则结果"
+    }
+  },
+  {
+    "case_id": "add_without_new",
+    "message": "在图上加一个圆，但不要新建图纸",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "rules",
+      "confidence": 0.9,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "regenerate_history",
+    "message": "重新生成刚才那个图，尺寸不变",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": "rules_fallback",
+      "confidence": 0.6,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": true
+    },
+    "review": {
+      "attempted": false,
+      "reason": "本地模式或未配置时保持更保守的规则结果"
+    }
+  },
+  {
+    "case_id": "trim_unsupported",
+    "message": "把选中的线段裁剪掉超出外框的部分",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "rules",
+      "confidence": 0.9,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "compound_no_clarify",
+    "message": "画两个并排的圆，直径都是20毫米，宽度改成100毫米",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "deterministic_generic_cad_creation",
+      "confidence": 0.6,
+      "clarification_required": false,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "move_phrase",
+    "message": "把图形挪一下，往左一点",
+    "rules": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": null,
+      "confidence": 0.9,
+      "tool_family": "cad"
+    },
+    "resolved": {
+      "name": "drawing_design",
+      "operation": "create",
+      "decision_source": "rules",
+      "confidence": 0.9,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": false
+    },
+    "review": null
+  },
+  {
+    "case_id": "vague_shape",
+    "message": "画个好看的东西",
+    "rules": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": null,
+      "confidence": 0.6,
+      "tool_family": "conversation"
+    },
+    "resolved": {
+      "name": "conversation",
+      "operation": "query",
+      "decision_source": "rules_fallback",
+      "confidence": 0.6,
+      "clarification_required": null,
+      "clarification_question": null,
+      "review_required": true
+    },
+    "review": {
+      "attempted": false,
+      "reason": "本地模式或未配置时保持更保守的规则结果"
+    }
+  }
+]

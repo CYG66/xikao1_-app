@@ -1,0 +1,3725 @@
+{
+  "schema": "cad.tool-registry.draft.v1",
+  "status": "DESIGN_ONLY_NOT_WIRED",
+  "baseline": "8ab7baebb855b9588b7d5d57acfe458e5f34ed50",
+  "generated_by": "A0-ARCHITECTURE-TRANSITION-AUDIT",
+  "notes": [
+    "Every entry maps to a real function in main, but no runtime registry or schema validation exists yet.",
+    "agent_access is a design proposal, not an enforced permission.",
+    "Construct/edit primitives are plan steps in the current implementation; their standalone tool form is design-only.",
+    "No tool may modify an accepted variant except transaction.commit, which appends a new candidate."
+  ],
+  "tools": [
+    {
+      "tool_id": "scene.get_project",
+      "capability": "scene.query",
+      "implementation": {
+        "module": "backend/app/creative_projects.py",
+        "function": "CreativeProjectStore.get",
+        "line": 199
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project_id"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "object"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.scene.read",
+        "verifier.scene.read",
+        "gate.scene.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "scene.list_projects",
+      "capability": "scene.query",
+      "implementation": {
+        "module": "backend/app/creative_projects.py",
+        "function": "CreativeProjectStore.list",
+        "line": 204
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "boolean"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.scene.read",
+        "verifier.scene.read",
+        "gate.scene.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "scene.get_variant",
+      "capability": "scene.query",
+      "implementation": {
+        "module": "backend/app/creative_projects.py",
+        "function": "CreativeProjectStore.get",
+        "line": 199
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "variant_id"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "variant_id": {
+            "type": "string"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "object"
+          },
+          "variant": {
+            "type": "object"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.scene.read",
+        "verifier.scene.read",
+        "gate.scene.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier",
+        "gate"
+      ],
+      "notes": "版本选择由调用方在 CreativeProjectStore.get 返回值上按 variant_id 过滤，没有独立 get_variant 函数。"
+    },
+    {
+      "tool_id": "scene.validate_selection",
+      "capability": "scene.query",
+      "implementation": {
+        "module": "backend/app/agent_http_service.py",
+        "function": "_prepare_agent_chat_context",
+        "line": 1107
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project_id"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "variant_id": {
+            "type": "string"
+          },
+          "geometry_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "object_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "binding": {
+            "type": "object"
+          },
+          "error_code": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.scene.read",
+        "verifier.scene.read",
+        "gate.scene.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "design_only",
+      "agent_access": [
+        "generator",
+        "verifier",
+        "gate"
+      ],
+      "notes": "当前没有独立选区校验函数；设计为从 _prepare_agent_chat_context 的绑定块抽取只读校验器。"
+    },
+    {
+      "tool_id": "scene.resolve_target",
+      "capability": "scene.query",
+      "implementation": {
+        "module": "backend/app/cad_target_resolver.py",
+        "function": "resolve_cad_target",
+        "line": 488
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "target_spec",
+          "geometries"
+        ],
+        "properties": {
+          "target_spec": {
+            "type": "object"
+          },
+          "geometries": {
+            "type": "array"
+          },
+          "previous_contract": {
+            "type": "object"
+          },
+          "drawing_selection": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "resolved",
+              "clarification_required"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "geometry_ids": {
+            "type": "array"
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.scene.read",
+        "verifier.scene.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "scene.get_object_inventory",
+      "capability": "scene.query",
+      "implementation": {
+        "module": "backend/app/cad_atomic_requirement_proof.py",
+        "function": "build_inventory",
+        "line": 422
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "logical_objects": {
+            "type": "array"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.scene.read",
+        "verifier.scene.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "scene.get_requirement_ledger",
+      "capability": "scene.query",
+      "implementation": {
+        "module": "backend/app/cad_requirement_ledger.py",
+        "function": "project_requirement_ledger",
+        "line": 8
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "original"
+        ],
+        "properties": {
+          "original": {
+            "type": "string"
+          },
+          "followups": {
+            "type": "array"
+          },
+          "missing": {
+            "type": "array"
+          },
+          "previous": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array"
+          },
+          "requirements": {
+            "type": "array"
+          },
+          "revision_sha256": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.scene.read",
+        "verifier.scene.read",
+        "gate.scene.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "scene.get_generation_context",
+      "capability": "scene.query",
+      "implementation": {
+        "module": "backend/app/cad_project_candidates.py",
+        "function": "candidate_generation_context",
+        "line": 547
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project_id"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "variant_id": {
+            "type": "string"
+          },
+          "selection": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.scene.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "construct.line",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddLineStep",
+        "line": 153
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "start": {
+            "type": "object"
+          },
+          "end": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.polyline",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddPolylineStep",
+        "line": 159
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "vertices",
+          "closed"
+        ],
+        "properties": {
+          "vertices": {
+            "type": "array"
+          },
+          "closed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "polyline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.rectangle",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddRectangleStep",
+        "line": 165
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "origin",
+          "width_mm",
+          "height_mm"
+        ],
+        "properties": {
+          "origin": {
+            "type": "object"
+          },
+          "width_mm": {
+            "type": "number"
+          },
+          "height_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.centered_rectangle",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddCenteredRectangleStep",
+        "line": 173
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "center",
+          "width_mm",
+          "height_mm"
+        ],
+        "properties": {
+          "center": {
+            "type": "object"
+          },
+          "width_mm": {
+            "type": "number"
+          },
+          "height_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.circle",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddCircleStep",
+        "line": 181
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "center",
+          "radius_mm"
+        ],
+        "properties": {
+          "center": {
+            "type": "object"
+          },
+          "radius_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "circle"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.arc",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddArcStep",
+        "line": 187
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "center",
+          "radius_mm",
+          "start_angle_deg",
+          "end_angle_deg",
+          "clockwise"
+        ],
+        "properties": {
+          "center": {
+            "type": "object"
+          },
+          "radius_mm": {
+            "type": "number"
+          },
+          "start_angle_deg": {
+            "type": "number"
+          },
+          "end_angle_deg": {
+            "type": "number"
+          },
+          "clockwise": {
+            "type": "boolean"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "arc"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.ellipse",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddEllipseStep",
+        "line": 214
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "center",
+          "major_axis",
+          "ratio"
+        ],
+        "properties": {
+          "center": {
+            "type": "object"
+          },
+          "major_axis": {
+            "type": "object"
+          },
+          "ratio": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "ellipse"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.bezier",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddBezierStep",
+        "line": 230
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "control_points"
+        ],
+        "properties": {
+          "control_points": {
+            "type": "array"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "polyline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.spline",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddSplineStep",
+        "line": 241
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "degree",
+          "control_points",
+          "closed",
+          "periodic"
+        ],
+        "properties": {
+          "degree": {
+            "type": "integer"
+          },
+          "control_points": {
+            "type": "array"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "periodic": {
+            "type": "boolean"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "spline",
+        "polyline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.composite_path",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddCompositePathStep",
+        "line": 328
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "segments",
+          "connection_tolerance",
+          "tangent_tolerance_deg"
+        ],
+        "properties": {
+          "segments": {
+            "type": "array"
+          },
+          "connection_tolerance": {
+            "type": "number"
+          },
+          "tangent_tolerance_deg": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "polyline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.rotational_path",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddRotationalPathStep",
+        "line": 370
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "segments",
+          "count",
+          "period_deg"
+        ],
+        "properties": {
+          "segments": {
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "period_deg": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "arc",
+        "line"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.parametric_curve",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddParametricCurveStep",
+        "line": 517
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "expression",
+          "parameters"
+        ],
+        "properties": {
+          "expression": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "polyline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.array",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "RectangularArrayStep",
+        "line": 527
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "target_ref",
+          "rows",
+          "cols",
+          "spacing_mm"
+        ],
+        "properties": {
+          "target_ref": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "cols": {
+            "type": "integer"
+          },
+          "spacing_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "circle",
+        "arc",
+        "polyline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.template",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "AddTemplateStep",
+        "line": 561
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "template",
+          "width_mm",
+          "height_mm",
+          "quantity",
+          "placement"
+        ],
+        "properties": {
+          "template": {
+            "enum": [
+              "parking",
+              "parking_lot",
+              "basketball",
+              "badminton"
+            ]
+          },
+          "width_mm": {
+            "type": "number"
+          },
+          "height_mm": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "placement": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object"
+          },
+          "output_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.plan"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_step_type_not_standalone",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Compiled into execute_construction_plan; not a standalone runtime tool yet."
+    },
+    {
+      "tool_id": "construct.execute_plan",
+      "capability": "geometry.construct",
+      "implementation": {
+        "module": "backend/app/cad_construction.py",
+        "function": "execute_construction_plan",
+        "line": 696
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "plan"
+        ],
+        "properties": {
+          "plan": {
+            "type": "object",
+            "description": "cad.construction-plan.v1"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "logical_objects": {
+            "type": "array"
+          },
+          "topology": {
+            "type": "object"
+          },
+          "curve_quality": {
+            "type": "array"
+          },
+          "assertions": {
+            "type": "object"
+          },
+          "constraint_solve": {
+            "type": "object"
+          },
+          "feasibility": {
+            "type": "object"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline",
+        "text"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 200
+      },
+      "timeout_ms": 15000,
+      "failure_codes": [
+        "invalid_plan",
+        "step_failed",
+        "assertion_failed",
+        "constraint_solve_failed",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Authoritative construction executor; returns no partial geometry on failure."
+    },
+    {
+      "tool_id": "edit.translate",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "dx_mm": {
+            "type": "number"
+          },
+          "dy_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.rotate",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "angle_deg": {
+            "type": "number"
+          },
+          "center": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.scale",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "factor": {
+            "type": "number"
+          },
+          "center": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.resize",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "width_mm": {
+            "type": "number"
+          },
+          "height_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.duplicate",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "offset_mm": {
+            "type": "object"
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.mirror",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "axis": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.offset",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "distance_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.array",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "cols": {
+            "type": "integer"
+          },
+          "spacing_mm": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.delete",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.retain",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.align",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "_edit_candidate_geometries",
+        "line": 2157
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "reference": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse",
+        "spline"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_target",
+        "unsupported_operation",
+        "geometry_conflict",
+        "no_change"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": "Design-level per-op facade; wrapper compiles tool_id+target+params into the `edit` dict consumed by _edit_candidate_geometries(source, edit)."
+    },
+    {
+      "tool_id": "edit.chain",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/cad_edit_chain.py",
+        "function": "replay_cad_edit_chain",
+        "line": 68
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "chain"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "chain": {
+            "type": "array"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "evidence": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 300
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_step",
+        "preflight_failed",
+        "no_partial_result"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "edit.plan",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/cad_edit_plan.py",
+        "function": "build_cad_edit_plan",
+        "line": 68
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "command",
+          "source"
+        ],
+        "properties": {
+          "command": {
+            "type": "object"
+          },
+          "source": {
+            "type": "array"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "object"
+          },
+          "verification": {
+            "type": "object"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "edit.verify_plan",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/cad_edit_plan.py",
+        "function": "verify_cad_edit_plan",
+        "line": 304
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "plan",
+          "source"
+        ],
+        "properties": {
+          "plan": {
+            "type": "object"
+          },
+          "source": {
+            "type": "array"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.trial",
+        "gate.evidence.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "edit.preview",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/cad_edit_preview.py",
+        "function": "build_cad_edit_preview",
+        "line": 44
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "command"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "array"
+          },
+          "command": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "preview": {
+            "type": "object"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "edit.validate_preview",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/cad_edit_preview.py",
+        "function": "validate_cad_edit_preview",
+        "line": 107
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "preview",
+          "source",
+          "target",
+          "command"
+        ],
+        "properties": {
+          "preview": {
+            "type": "object"
+          },
+          "source": {
+            "type": "array"
+          },
+          "target": {
+            "type": "array"
+          },
+          "command": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "gate.evidence.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "edit.apply",
+      "capability": "geometry.edit",
+      "implementation": {
+        "module": "backend/app/incremental_cad.py",
+        "function": "edit_candidate_geometries",
+        "line": 2114
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "edit"
+        ],
+        "properties": {
+          "source": {
+            "type": "array"
+          },
+          "edit": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.geometry.trial"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "constraint.solve",
+      "capability": "constraint.solve",
+      "implementation": {
+        "module": "backend/app/cad_constraint_solver.py",
+        "function": "solve_geometric_constraints",
+        "line": 125
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "geometries",
+          "symbol_table",
+          "constraints",
+          "unit_scale"
+        ],
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "symbol_table": {
+            "type": "object"
+          },
+          "constraints": {
+            "type": "array"
+          },
+          "unit_scale": {
+            "type": "number"
+          },
+          "backend": {
+            "enum": [
+              "auto",
+              "builtin",
+              "solvespace",
+              "planegcs"
+            ]
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "geometries": {
+            "type": "array"
+          },
+          "report": {
+            "type": "object"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "isolated_copy",
+      "permission_scope": [
+        "generator.constraint.solve"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 500
+      },
+      "timeout_ms": 20000,
+      "failure_codes": [
+        "constraint_backend_unavailable",
+        "constraint_solve_failed",
+        "constraint_graph_backend_unsupported"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "constraint.graph",
+      "capability": "constraint.solve",
+      "implementation": {
+        "module": "backend/app/cad_constraint_graph.py",
+        "function": "build_constraint_graph",
+        "line": 80
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "geometry_ids",
+          "edges"
+        ],
+        "properties": {
+          "geometry_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "edges": {
+            "type": "array"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "components": {
+            "type": "array"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.constraint.solve",
+        "verifier.evidence.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "constraint.backends",
+      "capability": "constraint.solve",
+      "implementation": {
+        "module": "backend/app/cad_constraint_solver.py",
+        "function": "available_constraint_backends",
+        "line": 101
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.scene.read",
+        "verifier.scene.read",
+        "gate.scene.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "measure.geometry",
+      "capability": "measure",
+      "implementation": {
+        "module": "backend/app/cad_geometric_predicates.py",
+        "function": "measure_geometry",
+        "line": 96
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "geometry"
+        ],
+        "properties": {
+          "geometry": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "bounds": {
+            "type": "object"
+          },
+          "radius_mm": {
+            "type": "number"
+          },
+          "length_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.5,
+        "tolerance_source": "backend_default"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.measure.trial",
+        "verifier.measure.official",
+        "gate.measure.official"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "measure.rectangle",
+      "capability": "measure",
+      "implementation": {
+        "module": "backend/app/cad_geometric_predicates.py",
+        "function": "rectangle_measure",
+        "line": 236
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "geometry"
+        ],
+        "properties": {
+          "geometry": {
+            "type": "object"
+          },
+          "tolerance_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "width_mm": {
+            "type": "number"
+          },
+          "height_mm": {
+            "type": "number"
+          },
+          "axis_aligned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "supported_geometry_types": [
+        "polyline",
+        "line"
+      ],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.5,
+        "tolerance_source": "backend_default"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.measure.trial",
+        "verifier.measure.official",
+        "gate.measure.official"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "measure.symmetry",
+      "capability": "measure",
+      "implementation": {
+        "module": "backend/app/cad_geometric_predicates.py",
+        "function": "mirror_symmetry",
+        "line": 378
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "original",
+          "mirrored",
+          "axis"
+        ],
+        "properties": {
+          "original": {
+            "type": "array"
+          },
+          "mirrored": {
+            "type": "array"
+          },
+          "axis": {
+            "type": "object"
+          },
+          "tolerance_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          },
+          "lower_bound_mm": {
+            "type": "number"
+          },
+          "upper_bound_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.5,
+        "tolerance_source": "backend_default"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.measure.trial",
+        "verifier.measure.official",
+        "gate.measure.official"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "measure.closure",
+      "capability": "measure",
+      "implementation": {
+        "module": "backend/app/cad_geometric_predicates.py",
+        "function": "closure_measure",
+        "line": 439
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "outline"
+        ],
+        "properties": {
+          "outline": {
+            "type": "array"
+          },
+          "tolerance_mm": {
+            "type": "number"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array"
+          },
+          "corners": {
+            "type": "array"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.5,
+        "tolerance_source": "backend_default"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "generator.measure.trial",
+        "verifier.measure.official",
+        "gate.measure.official"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "generator",
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "measure.path_relations",
+      "capability": "measure",
+      "implementation": {
+        "module": "backend/app/cad_path_relation_acceptance.py",
+        "function": "verify_path_relations",
+        "line": 281
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "text",
+          "geometries"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "geometries": {
+            "type": "array"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.5,
+        "tolerance_source": "backend_default"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "verifier.measure.official",
+        "gate.measure.official"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "measure.repetition",
+      "capability": "measure",
+      "implementation": {
+        "module": "backend/app/cad_repetition_acceptance.py",
+        "function": "verify_repetition_requirements",
+        "line": 109
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "text",
+          "geometries"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "geometries": {
+            "type": "array"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.5,
+        "tolerance_source": "backend_default"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "verifier.measure.official",
+        "gate.measure.official"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "measure.requirement_coverage",
+      "capability": "measure",
+      "implementation": {
+        "module": "backend/app/cad_source_acceptance.py",
+        "function": "build_requirement_coverage_evidence",
+        "line": 1257
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "text",
+          "source_acceptance"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "source_acceptance": {
+            "type": "object"
+          },
+          "geometries": {
+            "type": "array"
+          },
+          "logical_objects": {
+            "type": "array"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "complete",
+              "partial"
+            ]
+          },
+          "clauses": {
+            "type": "array"
+          },
+          "blocking_requirements": {
+            "type": "array"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.5,
+        "tolerance_source": "backend_default"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "verifier.measure.official",
+        "gate.measure.official"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "transaction.persist_candidate",
+      "capability": "transaction",
+      "implementation": {
+        "module": "backend/app/cad_candidate_orchestrator.py",
+        "function": "persist_candidate_variant",
+        "line": 27
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "name",
+          "geometries",
+          "rationale",
+          "assessment"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "geometries": {
+            "type": "array"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "assessment": {
+            "type": "object"
+          },
+          "acceptance_summary": {
+            "type": "object"
+          },
+          "construction_record": {
+            "type": "object"
+          },
+          "logical_objects": {
+            "type": "array"
+          },
+          "topology": {
+            "type": "object"
+          },
+          "stored_preview": {
+            "type": "array"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "variant": {
+            "type": "object"
+          },
+          "write_receipt": {
+            "type": "object"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "writes_project",
+      "permission_scope": [
+        "gate.transaction.write"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 100
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "project_not_found",
+        "project_state_invalid",
+        "validation_failed",
+        "duplicate_identity"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "transaction.commit",
+      "capability": "transaction",
+      "implementation": {
+        "module": "backend/app/cad_construction_commit.py",
+        "function": "commit_construction_interpretation",
+        "line": 78
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source_text",
+          "interpretation"
+        ],
+        "properties": {
+          "source_text": {
+            "type": "string"
+          },
+          "interpretation": {
+            "type": "object"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "candidate_metadata": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string"
+          },
+          "project": {
+            "type": "object"
+          },
+          "variants": {
+            "type": "array"
+          },
+          "recommended_variant": {
+            "type": "object"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "writes_project",
+      "permission_scope": [
+        "gate.transaction.commit"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 500
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "no_verified_candidate",
+        "project_not_found",
+        "project_not_ready",
+        "write_failed",
+        "readback_mismatch"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "transaction.bind_acceptance_receipt",
+      "capability": "transaction",
+      "implementation": {
+        "module": "backend/app/creative_projects.py",
+        "function": "CreativeProjectStore.update_variant_acceptance_with_receipt",
+        "line": 363
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "variant_id",
+          "acceptance_summary"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "variant_id": {
+            "type": "string"
+          },
+          "acceptance_summary": {
+            "type": "object"
+          },
+          "construction_record": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "boolean"
+          },
+          "variant": {
+            "type": "object"
+          },
+          "receipt": {
+            "type": "object"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "writes_project",
+      "permission_scope": [
+        "gate.transaction.write"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "gate"
+      ],
+      "notes": ""
+    },
+    {
+      "tool_id": "transaction.verify_revision",
+      "capability": "transaction",
+      "implementation": {
+        "module": "backend/app/cad_revision.py",
+        "function": "verify_cad_revision_state",
+        "line": 86
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project",
+          "variant"
+        ],
+        "properties": {
+          "project": {
+            "type": "object"
+          },
+          "variant": {
+            "type": "object"
+          },
+          "expected": {
+            "type": "object"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array"
+          }
+        }
+      },
+      "supported_geometry_types": [],
+      "precision_contract": {
+        "length_unit": "mm",
+        "angle_unit": "deg",
+        "tolerance_mm": 0.0,
+        "tolerance_source": "construction_exact"
+      },
+      "side_effects": "none",
+      "permission_scope": [
+        "gate.evidence.read",
+        "verifier.evidence.read"
+      ],
+      "cost_budget": {
+        "model_requests": 0,
+        "wall_time_ms": 50
+      },
+      "timeout_ms": 5000,
+      "failure_codes": [
+        "invalid_input",
+        "not_found",
+        "internal_error"
+      ],
+      "production_status": "existing_production",
+      "agent_access": [
+        "verifier",
+        "gate"
+      ],
+      "notes": ""
+    }
+  ]
+}

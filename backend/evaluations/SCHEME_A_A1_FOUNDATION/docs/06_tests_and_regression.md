@@ -22,12 +22,12 @@ set PYTHONPATH=.
 python -m pytest tests/scheme_a -q
 ```
 
-Result: `34 passed in 3.07s`.
+Result: `34 passed in 3.22s`.
 
 The `conftest.py` guard is autouse and does all of the following before any test:
 
 - rejects `XLINE_ALLOW_EXTERNAL_TEST_NETWORK=1`;
-- clears seven model-related environment keys;
+- clears twelve model-related environment keys, covering every provider in `agent_service_config.PROVIDERS` plus the legacy Ark/Volcengine/Doubao/XLINE names;
 - blocks non-loopback `socket.connect`, `connect_ex`, `create_connection` and `getaddrinfo`;
 - makes `ModelDouble` raise if invoked.
 

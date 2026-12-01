@@ -13,7 +13,7 @@ Values in this file are taken from Git and GitHub, not asserted from a plan.
 | Purpose | Commit | Tree | Notes |
 | --- | --- | --- | --- |
 | A1 foundation code, tests, evidence and docs | `870eed39351cd0d8c28bc8b84d97a68d63b54ade` | `6ae8ac5d88989a6306bfb2c4189616e084e37f4b` | 36 files, all additive. |
-| Expand zero-model key clearing to every provider | `64ac36ad92d8d22a7b6903c0899c49a814bf22eb` | `8aef64684d548ba7ee6b8748cc78958a1af791a6` | 4 files; guard and evidence refresh. |
+| Expand zero-model key clearing to every provider | `64ac36ad92d8d22a7b6903c0899c49a814bf22eb` | `8aef64684d548ba7ee6b8748cc78958a1af791a6` | 4 files; guard and evidence refresh; adds 5 lines to `conftest.py`. |
 | Delivery record update | recorded in the PR body | recorded in the PR body | Updates evidence HEAD, PR/CI record, sync record and final acceptance. |
 
 The final branch HEAD and tree are recorded in the PR body after the delivery commit. A commit cannot contain its own SHA; `64ac36a` is the code commit that contains all A1 production code, including the final zero-model guard.
@@ -62,7 +62,7 @@ The final branch HEAD and tree are recorded in the PR body after the delivery co
  backend/app/scheme_a/tools.py                    | 957 +++++++++++++++++++++++
  backend/app/scheme_a/workspace.py                | 219 +++++++
  backend/tests/scheme_a/__init__.py               |   1 +
- backend/tests/scheme_a/conftest.py               |  99 +++
+ backend/tests/scheme_a/conftest.py               | 104 +++
  backend/tests/scheme_a/helpers.py                | 125 +++
  backend/tests/scheme_a/test_acceptance.py        | 146 ++++
  backend/tests/scheme_a/test_contracts.py         | 198 +++++
@@ -70,7 +70,7 @@ The final branch HEAD and tree are recorded in the PR body after the delivery co
  backend/tests/scheme_a/test_scene.py             |  94 +++
  backend/tests/scheme_a/test_tools_permissions.py | 247 +++++++
  backend/tests/scheme_a/test_zero_model_guard.py  |  18 +
- 17 files changed, 4092 insertions(+)
+ 17 files changed, 4097 insertions(+)
 ```
 
 All entries are new files (`A`). No existing production module under `backend/app` or existing test under `backend/tests` is modified. A1 is additive and unwired.

@@ -578,12 +578,13 @@ def _closed_outline_with_evidence(
             continue
         if has_exact_composite(g):
             facts = exact_composite_facts(g)
-            area = float(facts.get("area_mm2") or 0.0) if facts.get("status") == "accepted" else 0.0
+            area_accepted = facts.get("status") == "accepted"
+            area = float(facts.get("area_mm2") or 0.0) if area_accepted else 0.0
             selection = {
                 "method": "exact_composite_area",
-                "verification_level": "exact_area",
-                "area_certified": True,
-                "area_error_bound_mm2": 0.0,
+                "verification_level": "exact_area" if area_accepted else "unsupported",
+                "area_certified": area_accepted,
+                "area_error_bound_mm2": 0.0 if area_accepted else None,
                 "area_scope": "area_only",
             }
         else:

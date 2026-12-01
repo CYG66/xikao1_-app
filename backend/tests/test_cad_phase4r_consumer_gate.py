@@ -184,6 +184,36 @@ def test_mirror_symmetry_reports_a_certified_continuous_upper_bound():
     )
 
 
+def test_rejected_exact_composite_area_is_not_certified(monkeypatch):
+    from app import cad_topology_facts
+
+    monkeypatch.setattr(
+        semantic_dispatch,
+        "_outline_points_with_evidence",
+        lambda g: (
+            [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0)],
+            {
+                "method": "certified_exact_member_sampling",
+                "certified": True,
+                "position_error_bound_mm": 0.01,
+            },
+        ),
+    )
+    monkeypatch.setattr(cad_topology_facts, "has_exact_composite", lambda g: True)
+    monkeypatch.setattr(
+        cad_topology_facts,
+        "exact_composite_facts",
+        lambda g: {"status": "rejected", "area_mm2": 100.0},
+    )
+    _, evidence = semantic_dispatch._closed_outline_with_evidence(
+        [{"id": 1, "type": "polyline", "closed": True}]
+    )
+    assert evidence["area_certified"] is False
+    assert evidence["area_error_bound_mm2"] is None
+    assert evidence["verification_level"] == "unsupported"
+    assert evidence["certified"] is True
+
+
 def test_area_certification_does_not_override_point_certification(monkeypatch):
     from app.cad_construction import execute_construction_plan
 

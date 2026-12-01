@@ -102,7 +102,7 @@ def main() -> None:
             "source_reference": "A0 branch commit in https://github.com/CYG66/xikao1_-app; checkout the Draft PR head to run implementation-level validation.",
         },
         "limits": [
-            "No production tests or remote CI were run for A0.",
+            "No production acceptance tests were run for A0; remote CI only ran the repository regression workflow and is not a production acceptance result.",
             "The 27 route probes use mode=local with empty API keys; they are not model-configured results.",
             "The tool registry is a design draft, not a runtime registry.",
         ],

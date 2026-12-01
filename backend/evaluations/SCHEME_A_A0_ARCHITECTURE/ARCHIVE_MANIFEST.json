@@ -9,8 +9,8 @@
   },
   "a0": {
     "branch": "scheme-a/a0-architecture-audit",
-    "described_commit": "ad579c212749f05a541ea2e5ff1b03e4afcf321a",
-    "described_tree": "12f5cf5241fb13571f942ccc57a05cc3d7e709b2",
+    "described_commit": "364cbe69aebe1e27da6823954513e22ad94e0ddb",
+    "described_tree": "3049b5a3761c2b649a6d588874d874f23bc60729",
     "final_commit_note": "The final A0 commit adds this manifest; its SHA/tree are recorded in the Draft PR body and sync list."
   },
   "production_diff": {
@@ -29,8 +29,8 @@
   "documents": [
     {
       "path": "backend/evaluations/SCHEME_A_A0_ARCHITECTURE/docs/00_final_report.md",
-      "sha256": "a801ff3791e5b73f64749f1e438c0218993f06f866ab89752f57ed7261679420",
-      "bytes": 19154
+      "sha256": "16ef8d6904e18612cd78fb4927879b4f95aa7a0f783c1cad9f90dc36af27d75d",
+      "bytes": 20177
     },
     {
       "path": "backend/evaluations/SCHEME_A_A0_ARCHITECTURE/docs/01_current_architecture.md",
@@ -101,8 +101,8 @@
   "files": [
     {
       "path": "backend/evaluations/SCHEME_A_A0_ARCHITECTURE/README.md",
-      "sha256": "61e6d95f85179f982b663eb76d9d7da1cf0e4c3ca63e94b5ed80d0304b8d4096",
-      "bytes": 2778
+      "sha256": "d8fbeb62fc0d49715c19f282857ea93cb7a57cf5d901ce92c349c7b9c465b694",
+      "bytes": 3708
     },
     {
       "path": "backend/evaluations/SCHEME_A_A0_ARCHITECTURE/route_inventory.csv",
@@ -121,8 +121,8 @@
     },
     {
       "path": "backend/evaluations/SCHEME_A_A0_ARCHITECTURE/docs/00_final_report.md",
-      "sha256": "a801ff3791e5b73f64749f1e438c0218993f06f866ab89752f57ed7261679420",
-      "bytes": 19154
+      "sha256": "16ef8d6904e18612cd78fb4927879b4f95aa7a0f783c1cad9f90dc36af27d75d",
+      "bytes": 20177
     },
     {
       "path": "backend/evaluations/SCHEME_A_A0_ARCHITECTURE/docs/01_current_architecture.md",
@@ -196,8 +196,8 @@
     },
     {
       "path": "a0_build_archive_manifest.py",
-      "sha256": "0911ce3139c057820238bd0f8ce18a966162a12ac416e691f3332972a9e5d6e4",
-      "bytes": 5129
+      "sha256": "8ee051fb76ea5221047ab14ca38b15e41122556a3b15d41d4108d081ce62086c",
+      "bytes": 5224
     },
     {
       "path": "a0_build_route_inventory.py",
@@ -252,7 +252,7 @@
     "source_reference": "A0 branch commit in https://github.com/CYG66/xikao1_-app; checkout the Draft PR head to run implementation-level validation."
   },
   "limits": [
-    "No production tests or remote CI were run for A0.",
+    "No production acceptance tests were run for A0; remote CI only ran the repository regression workflow and is not a production acceptance result.",
     "The 27 route probes use mode=local with empty API keys; they are not model-configured results.",
     "The tool registry is a design draft, not a runtime registry."
   ]

@@ -22,20 +22,20 @@ This is not a schema round-trip. The following path was executed locally with a 
 
 | Item | Create run | Edit run |
 | --- | --- | --- |
-| Candidate id | `cand:0c843fed70224c969e90585e` | `cand:e8570e35fade4193b36f3115` |
-| Base version | none (empty project) | `91df9d97-1563-4e52-a895-ceb729b399a6` |
+| Candidate id | `cand:aed6461d2c744754bd54ffd9` | `cand:fbece0a07ca3494a8c52c587` |
+| Base version | none (empty project) | `ff99b2ba-cbf8-4ac8-b6ce-391bfc12f80e` |
 | Base geometry hash | `4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945` | `ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586` |
 | Result geometry hash | `ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586` | `5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606` |
-| Native variant | `91df9d97-1563-4e52-a895-ceb729b399a6` | `b75a76c0-d8d1-47b2-9597-3e63221446ec` |
-| Acceptance plan | `ap:8e780c188ca9495abb71` | `ap:cee5f3c60c8441e89cf5` |
+| Native variant | `ff99b2ba-cbf8-4ac8-b6ce-391bfc12f80e` | `5c199316-52c0-478f-a029-67e1b5888db7` |
+| Acceptance plan | `ap:293fa85221f64001adfe` | `ap:2380873bfddd42deae3f` |
 | Acceptance status | `verified` | `verified` |
 | Measured radius | `25.0` | `25.0` |
-| Measurement evidence | `ev:4022da439bfda8d8f794831369f2e9c0` | `ev:079b2ee02d9da2faf8b7c49e1472b8e9` |
+| Measurement evidence | `ev:58e181c64f81b361b1a01b89b208525c` | `ev:41162907ebb70a332bea4e1208036b4c` |
 | Commit status | `ok` | `ok` |
-| Commit evidence | `ev:b861d0e563c8c99fa29311a4c5ca290a` | `ev:7559dbec9a513ac979ecacffa0daa084` |
+| Commit evidence | `ev:bbfb913b9d7317d5613e1f94c0a92880` | `ev:8e9decd77bbaaf4dfffff4cbfce3f6d3` |
 | Write receipt | created, 0 → 1 variant | created, 1 → 2 variants |
 
-The second variant's `parent_version_id` is `91df9d97-1563-4e52-a895-ceb729b399a6`, and the stored variant count after both commits is 2.
+The second variant's `parent_version_id` is `ff99b2ba-cbf8-4ac8-b6ce-391bfc12f80e`, and the stored variant count after both commits is 2.
 
 ## What the evidence proves
 

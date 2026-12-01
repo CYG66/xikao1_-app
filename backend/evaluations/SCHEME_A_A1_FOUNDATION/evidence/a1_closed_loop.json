@@ -1,9 +1,9 @@
 {
   "schema": "scheme-a.a1-evidence.v1",
-  "generated_at": "2026-12-01T15:08:49.351875+00:00",
+  "generated_at": "2026-12-01T15:21:29.324430+00:00",
   "baseline_main_sha": "8ab7baebb855b9588b7d5d57acfe458e5f34ed50",
-  "a1_head": "870eed39351cd0d8c28bc8b84d97a68d63b54ade",
-  "a1_tree": "6ae8ac5d88989a6306bfb2c4189616e084e37f4b",
+  "a1_head": "64ac36ad92d8d22a7b6903c0899c49a814bf22eb",
+  "a1_tree": "8aef64684d548ba7ee6b8748cc78958a1af791a6",
   "branch": "scheme-a/a1-foundation-contracts-01",
   "zero_model": {
     "model_calls": 0,
@@ -16,11 +16,11 @@
     "base_scene_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     "create_scene": {
       "schema_version": "cad.scene-context.v1",
-      "project_id": "61f29d5e-b23f-430c-817a-0c0d46657f13",
-      "version_id": "cand:0c843fed70224c969e90585e",
-      "candidate_id": "cand:0c843fed70224c969e90585e",
-      "native_version_id": "91df9d97-1563-4e52-a895-ceb729b399a6",
-      "scene_revision": "317ae626b50e4999c10dcf0b",
+      "project_id": "89866e99-b0a9-4e24-9300-b9fedf2dae29",
+      "version_id": "cand:aed6461d2c744754bd54ffd9",
+      "candidate_id": "cand:aed6461d2c744754bd54ffd9",
+      "native_version_id": "ff99b2ba-cbf8-4ac8-b6ce-391bfc12f80e",
+      "scene_revision": "39de74e8e819876d2035eecb",
       "geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
       "logical_object_ids": [
         "obj_circle_1"
@@ -116,11 +116,11 @@
     },
     "edit_scene": {
       "schema_version": "cad.scene-context.v1",
-      "project_id": "61f29d5e-b23f-430c-817a-0c0d46657f13",
-      "version_id": "cand:e8570e35fade4193b36f3115",
-      "candidate_id": "cand:e8570e35fade4193b36f3115",
-      "native_version_id": "b75a76c0-d8d1-47b2-9597-3e63221446ec",
-      "scene_revision": "8fe99de65661c6b26a83a9db",
+      "project_id": "89866e99-b0a9-4e24-9300-b9fedf2dae29",
+      "version_id": "cand:fbece0a07ca3494a8c52c587",
+      "candidate_id": "cand:fbece0a07ca3494a8c52c587",
+      "native_version_id": "5c199316-52c0-478f-a029-67e1b5888db7",
+      "scene_revision": "9d78075a88255815fc6121d9",
       "geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
       "logical_object_ids": [
         "obj_circle_1"
@@ -235,9 +235,9 @@
         "tool_id": "construct.circle",
         "status": "ok",
         "error_code": null,
-        "scene_version": "cand:0c843fed70224c969e90585e",
+        "scene_version": "cand:aed6461d2c744754bd54ffd9",
         "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "evidence_scene_version": "cand:0c843fed70224c969e90585e",
+        "evidence_scene_version": "cand:aed6461d2c744754bd54ffd9",
         "evidence_geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
         "evidence_object_ids": [
           "1"
@@ -253,9 +253,9 @@
         "tool_id": "measure.radius",
         "status": "ok",
         "error_code": null,
-        "scene_version": "cand:0c843fed70224c969e90585e",
+        "scene_version": "cand:aed6461d2c744754bd54ffd9",
         "geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
-        "evidence_scene_version": "cand:0c843fed70224c969e90585e",
+        "evidence_scene_version": "cand:aed6461d2c744754bd54ffd9",
         "evidence_geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
         "evidence_object_ids": [
           "1"
@@ -268,10 +268,10 @@
       }
     ],
     "candidate": {
-      "candidate_id": "cand:0c843fed70224c969e90585e",
+      "candidate_id": "cand:aed6461d2c744754bd54ffd9",
       "base_version_id": null,
       "base_geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "scene_version": "cand:0c843fed70224c969e90585e",
+      "scene_version": "cand:aed6461d2c744754bd54ffd9",
       "geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
       "geometry_ids": [
         1
@@ -281,9 +281,9 @@
       ]
     },
     "acceptance": {
-      "plan_id": "ap:8e780c188ca9495abb71",
+      "plan_id": "ap:293fa85221f64001adfe",
       "status": "verified",
-      "scene_version": "cand:0c843fed70224c969e90585e",
+      "scene_version": "cand:aed6461d2c744754bd54ffd9",
       "obligations": [
         {
           "requirement_id": "req:radius",
@@ -293,7 +293,7 @@
           "actual": 25.0,
           "tolerance_mm": 0.5,
           "evidence_ids": [
-            "ev:4022da439bfda8d8f794831369f2e9c0"
+            "ev:58e181c64f81b361b1a01b89b208525c"
           ]
         }
       ]
@@ -301,7 +301,7 @@
     "commit": {
       "status": "ok",
       "error_code": null,
-      "variant_id": "91df9d97-1563-4e52-a895-ceb729b399a6",
+      "variant_id": "ff99b2ba-cbf8-4ac8-b6ce-391bfc12f80e",
       "write_receipt": {
         "created": true,
         "reused_existing": false,
@@ -309,11 +309,11 @@
         "after_variant_count": 1,
         "superseded_variant_ids": [],
         "superseded_count": 0,
-        "variant_id": "91df9d97-1563-4e52-a895-ceb729b399a6",
-        "project_id": "61f29d5e-b23f-430c-817a-0c0d46657f13",
+        "variant_id": "ff99b2ba-cbf8-4ac8-b6ce-391bfc12f80e",
+        "project_id": "89866e99-b0a9-4e24-9300-b9fedf2dae29",
         "authority": "creative_project_store.add_variant_with_receipt"
       },
-      "evidence_id": "ev:b861d0e563c8c99fa29311a4c5ca290a",
+      "evidence_id": "ev:bbfb913b9d7317d5613e1f94c0a92880",
       "evidence_geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586"
     }
   },
@@ -337,9 +337,9 @@
         "tool_id": "edit.translate",
         "status": "ok",
         "error_code": null,
-        "scene_version": "cand:e8570e35fade4193b36f3115",
+        "scene_version": "cand:fbece0a07ca3494a8c52c587",
         "geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
-        "evidence_scene_version": "cand:e8570e35fade4193b36f3115",
+        "evidence_scene_version": "cand:fbece0a07ca3494a8c52c587",
         "evidence_geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
         "evidence_object_ids": [
           "1"
@@ -353,9 +353,9 @@
         "tool_id": "measure.radius",
         "status": "ok",
         "error_code": null,
-        "scene_version": "cand:e8570e35fade4193b36f3115",
+        "scene_version": "cand:fbece0a07ca3494a8c52c587",
         "geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
-        "evidence_scene_version": "cand:e8570e35fade4193b36f3115",
+        "evidence_scene_version": "cand:fbece0a07ca3494a8c52c587",
         "evidence_geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
         "evidence_object_ids": [
           "1"
@@ -368,10 +368,10 @@
       }
     ],
     "candidate": {
-      "candidate_id": "cand:e8570e35fade4193b36f3115",
-      "base_version_id": "91df9d97-1563-4e52-a895-ceb729b399a6",
+      "candidate_id": "cand:fbece0a07ca3494a8c52c587",
+      "base_version_id": "ff99b2ba-cbf8-4ac8-b6ce-391bfc12f80e",
       "base_geometry_hash": "ff249fd747a93a257184ca2311e3ac44ed2959b09439146fb1e0384e9305f586",
-      "scene_version": "cand:e8570e35fade4193b36f3115",
+      "scene_version": "cand:fbece0a07ca3494a8c52c587",
       "geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
       "geometry_ids": [
         1
@@ -381,9 +381,9 @@
       ]
     },
     "acceptance": {
-      "plan_id": "ap:cee5f3c60c8441e89cf5",
+      "plan_id": "ap:2380873bfddd42deae3f",
       "status": "verified",
-      "scene_version": "cand:e8570e35fade4193b36f3115",
+      "scene_version": "cand:fbece0a07ca3494a8c52c587",
       "obligations": [
         {
           "requirement_id": "req:radius",
@@ -393,7 +393,7 @@
           "actual": 25.0,
           "tolerance_mm": 0.5,
           "evidence_ids": [
-            "ev:079b2ee02d9da2faf8b7c49e1472b8e9"
+            "ev:41162907ebb70a332bea4e1208036b4c"
           ]
         }
       ]
@@ -401,7 +401,7 @@
     "commit": {
       "status": "ok",
       "error_code": null,
-      "variant_id": "b75a76c0-d8d1-47b2-9597-3e63221446ec",
+      "variant_id": "5c199316-52c0-478f-a029-67e1b5888db7",
       "write_receipt": {
         "created": true,
         "reused_existing": false,
@@ -409,21 +409,21 @@
         "after_variant_count": 2,
         "superseded_variant_ids": [],
         "superseded_count": 0,
-        "variant_id": "b75a76c0-d8d1-47b2-9597-3e63221446ec",
-        "project_id": "61f29d5e-b23f-430c-817a-0c0d46657f13",
+        "variant_id": "5c199316-52c0-478f-a029-67e1b5888db7",
+        "project_id": "89866e99-b0a9-4e24-9300-b9fedf2dae29",
         "authority": "creative_project_store.add_variant_with_receipt"
       },
-      "evidence_id": "ev:7559dbec9a513ac979ecacffa0daa084",
+      "evidence_id": "ev:8e9decd77bbaaf4dfffff4cbfce3f6d3",
       "evidence_geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606"
     }
   },
   "persistence": {
     "variant_count": 2,
     "variant_ids": [
-      "91df9d97-1563-4e52-a895-ceb729b399a6",
-      "b75a76c0-d8d1-47b2-9597-3e63221446ec"
+      "ff99b2ba-cbf8-4ac8-b6ce-391bfc12f80e",
+      "5c199316-52c0-478f-a029-67e1b5888db7"
     ],
-    "second_parent_version_id": "91df9d97-1563-4e52-a895-ceb729b399a6"
+    "second_parent_version_id": "ff99b2ba-cbf8-4ac8-b6ce-391bfc12f80e"
   },
   "permission_checks": {
     "generator_transaction": "PERMISSION_DENIED",

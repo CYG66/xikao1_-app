@@ -13,9 +13,10 @@ Values in this file are taken from Git and GitHub, not asserted from a plan.
 | Purpose | Commit | Tree | Notes |
 | --- | --- | --- | --- |
 | A1 foundation code, tests, evidence and docs | `870eed39351cd0d8c28bc8b84d97a68d63b54ade` | `6ae8ac5d88989a6306bfb2c4189616e084e37f4b` | 36 files, all additive. |
+| Expand zero-model key clearing to every provider | `64ac36ad92d8d22a7b6903c0899c49a814bf22eb` | `8aef64684d548ba7ee6b8748cc78958a1af791a6` | 4 files; guard and evidence refresh. |
 | Delivery record update | recorded in the PR body | recorded in the PR body | Updates evidence HEAD, PR/CI record, sync record and final acceptance. |
 
-The final branch HEAD and tree are recorded in the PR body after the delivery commit. A commit cannot contain its own SHA; the code commit above is the commit that contains all A1 production code.
+The final branch HEAD and tree are recorded in the PR body after the delivery commit. A commit cannot contain its own SHA; `64ac36a` is the code commit that contains all A1 production code, including the final zero-model guard.
 
 ## Draft PR
 
@@ -24,7 +25,8 @@ The final branch HEAD and tree are recorded in the PR body after the delivery co
 - Base: `main`
 - Head: `scheme-a/a1-foundation-contracts-01`
 - State: Draft / open, not merged.
-- Initial PR head: `870eed39351cd0d8c28bc8b84d97a68d63b54ade`.
+- First PR head: `870eed39351cd0d8c28bc8b84d97a68d63b54ade`.
+- Guard-fix head: `64ac36ad92d8d22a7b6903c0899c49a814bf22eb`.
 
 ## Remote CI
 
@@ -44,7 +46,7 @@ The final branch HEAD and tree are recorded in the PR body after the delivery co
 | `collect-audit` | success |
 | `report-diff` | success |
 
-9 of 9 jobs succeeded on the code commit. A later docs-only delivery commit will get its own run; if it is still running or has a different result at delivery time, that fact must be stated in the PR body rather than assuming success.
+9 of 9 jobs succeeded on the first code commit `870eed3`. Guard-fix run `64ac36a` and the final delivery commit run are recorded in the PR body, because this file cannot contain the SHA of the commit that updates it.
 
 ## Production diff
 

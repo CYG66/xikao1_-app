@@ -20,7 +20,7 @@
 | Unsupported refusal | `edit.trim` returns `TOOL_UNSUPPORTED`, no fallback. | Met. |
 | CAD/device separation | `device_authorization` rejected; device-prefixed tools rejected. | Met. |
 | Legacy preservation | No old route/default/solver/graph/OCP/SQLite change; selected regression run. | Met; one frozen baseline failure. |
-| Remote CI | Run `46675695282` on code commit `870eed3`: 9/9 jobs success. | Met on the code commit; later docs-only run recorded in the PR. |
+| Remote CI | Run `46675695282` on `870eed3`: 9/9 success; guard-fix and final runs recorded in the PR body. | Met for the foundation commit; final values in PR. |
 | Model freeze | Zero-model precheck and autouse guard; no live/replay/worker. | Met locally. |
 
 ## Known limits

@@ -30,7 +30,14 @@ def test_independent_plan_becomes_verified_only_with_bound_evidence(tmp_path) ->
     assert obligation.actual_value == 25.0
     assert obligation.verified_by == "verifier"
     assert obligation.evidence_ids
-    assert plan.assert_deliverable(scene.version_id)["allowed"] is True
+    assert plan.assert_deliverable(
+        scene.version_id,
+        current_project_id=scene.project_id,
+        current_candidate_id=scene.candidate_id,
+        current_scene_revision=scene.scene_revision,
+        current_geometry_hash=scene.geometry_hash,
+        current_candidate_revision=scene.candidate_revision,
+    )["allowed"] is True
 
 
 def test_missing_evidence_is_unverified_not_passed(tmp_path) -> None:

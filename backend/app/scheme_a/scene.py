@@ -20,7 +20,13 @@ def _canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
 
 
-def _revision(project_id: str, version_id: str, geometry_hash: str, updated_at: str) -> str:
+def _revision(
+    project_id: str,
+    version_id: str,
+    geometry_hash: str,
+    updated_at: str,
+    candidate_revision: int = 0,
+) -> str:
     return hashlib.sha256(
         _canonical(
             {
@@ -28,6 +34,7 @@ def _revision(project_id: str, version_id: str, geometry_hash: str, updated_at: 
                 "version_id": version_id,
                 "geometry_hash": geometry_hash,
                 "updated_at": updated_at,
+                "candidate_revision": int(candidate_revision),
             }
         ).encode("utf-8")
     ).hexdigest()[:24]
@@ -93,12 +100,14 @@ class SceneContextService:
             project_id=project_id,
             version_id=version,
             candidate_id=candidate_id or stored_candidate or version,
+            candidate_revision=self._candidate_revision(variant),
             native_version_id=native_version,
             scene_revision=_revision(
                 project_id,
                 version,
                 geometry_hash,
                 str(project.get("updated_at") or ""),
+                self._candidate_revision(variant),
             ),
             geometry_hash=geometry_hash,
             logical_object_ids=[str(item.get("object_id")) for item in logical_objects if item.get("object_id")],
@@ -279,6 +288,14 @@ class SceneContextService:
         value = variant.get("scheme_a_candidate_id")
         return str(value) if value else None
 
+    def _candidate_revision(self, variant: dict[str, Any]) -> int:
+        context = variant.get("execution_context")
+        if isinstance(context, dict):
+            value = context.get("scheme_a_candidate_revision")
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                return value
+        return 0
+
     def context_from_bundle(
         self,
         *,
@@ -287,6 +304,7 @@ class SceneContextService:
         geometries: list[dict[str, Any]],
         logical_objects: list[dict[str, Any]] | None = None,
         candidate_id: str | None = None,
+        candidate_revision: int = 0,
         native_version_id: str | None = None,
         candidate_state: str = "draft",
         selected_object_ids: list[str] | None = None,
@@ -309,8 +327,11 @@ class SceneContextService:
             project_id=project_id,
             version_id=version_id,
             candidate_id=candidate_id or version_id,
+            candidate_revision=candidate_revision,
             native_version_id=native_version_id,
-            scene_revision=_revision(project_id, version_id, geometry_hash, version_id),
+            scene_revision=_revision(
+                project_id, version_id, geometry_hash, version_id, candidate_revision
+            ),
             geometry_hash=geometry_hash,
             logical_object_ids=[
                 str(item.get("object_id")) for item in logical_objects if item.get("object_id")

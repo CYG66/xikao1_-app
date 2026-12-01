@@ -169,13 +169,22 @@ def test_create_edit_measure_need_matching_operation() -> None:
 
 
 def test_acceptance_requires_source_tolerance_and_expected() -> None:
+    stricter = AcceptanceRequirement(
+        requirement_id="r1",
+        source_text="r",
+        property="radius_mm",
+        expected_value=10,
+        tolerance_mm=0.1,
+        capability="measure.radius",
+    )
+    assert stricter.tolerance_mm == 0.1
     with pytest.raises(ValidationError):
         AcceptanceRequirement(
             requirement_id="r1",
             source_text="r",
             property="radius_mm",
             expected_value=10,
-            tolerance_mm=0.1,
+            tolerance_mm=-0.1,
             capability="measure.radius",
         )
     with pytest.raises(ValidationError):
@@ -191,7 +200,12 @@ def test_acceptance_requires_source_tolerance_and_expected() -> None:
     plan = AcceptancePlan(
         acceptance_plan_id="ap:1",
         task_id="task:1",
+        project_id="project:1",
+        candidate_id="candidate:1",
         scene_version="v1",
+        scene_revision="revision:1",
+        geometry_hash="0" * 16,
+        candidate_revision=0,
         obligations=[],
     )
     assert plan.assert_deliverable("v1")["allowed"] is False

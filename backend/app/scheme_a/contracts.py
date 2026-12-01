@@ -28,7 +28,10 @@ EVIDENCE_SCHEMA = "cad.evidence.v1"
 CANDIDATE_SCHEMA = "cad.candidate-artifact.v1"
 TOOL_RESULT_SCHEMA = "cad.tool-result.v1"
 
-MIN_TOLERANCE_MM = 0.5
+DEFAULT_TOLERANCE_MM = 0.5
+# Kept as an import-compatible alias.  It is a default precision, not a floor:
+# an explicit stricter user tolerance must never be widened.
+MIN_TOLERANCE_MM = DEFAULT_TOLERANCE_MM
 SUPPORTED_UNITS = {"mm"}
 
 SubtaskKind = Literal[
@@ -110,6 +113,7 @@ class SceneContext(_StrictModel):
     project_id: str = Field(min_length=1, max_length=128)
     version_id: str = Field(min_length=1, max_length=128)
     candidate_id: str | None = Field(default=None, max_length=128)
+    candidate_revision: int = Field(default=0, ge=0)
     native_version_id: str | None = Field(default=None, max_length=128)
     scene_revision: str = Field(min_length=8, max_length=128)
     geometry_hash: str = Field(min_length=16, max_length=128)
@@ -251,6 +255,7 @@ class TaskContract(_StrictModel):
     subtasks: list[Subtask] = Field(min_length=1)
     status: TaskState = "planned"
     device_authorization: bool = False
+    allow_partial_delivery: bool = False
     effective_requirements: dict[str, Any] = Field(default_factory=dict)
     created_at: str = Field(default_factory=utc_now_iso)
 
@@ -303,8 +308,10 @@ class TaskContract(_StrictModel):
         remaining = set(by_id)
         while remaining:
             progress = False
-            for task_id in list(remaining):
-                subtask = by_id[task_id]
+            for subtask in self.subtasks:
+                task_id = subtask.subtask_id
+                if task_id not in remaining:
+                    continue
                 if all(dep not in remaining for dep in subtask.depends_on):
                     ordered.append(subtask)
                     remaining.remove(task_id)
@@ -336,7 +343,7 @@ class AcceptanceRequirement(_StrictModel):
     ]
     expected_value: float | None = None
     unit: Literal["mm", "count"] = "mm"
-    tolerance_mm: float = Field(default=MIN_TOLERANCE_MM, ge=MIN_TOLERANCE_MM)
+    tolerance_mm: float = Field(default=DEFAULT_TOLERANCE_MM, ge=0.0)
     capability: str = Field(min_length=1, max_length=128)
     scene_version: str | None = Field(default=None, max_length=128)
 
@@ -355,8 +362,8 @@ class AcceptanceRequirement(_StrictModel):
                 raise ValueError(f"{self.property} needs a non-negative expected value")
             if self.unit != "mm":
                 raise ValueError(f"{self.property} must use unit='mm'")
-        if self.tolerance_mm < MIN_TOLERANCE_MM:
-            raise ValueError("tolerances may not be lowered below the frozen A1 floor")
+        if self.tolerance_mm < 0:
+            raise ValueError("tolerance_mm must be non-negative")
         return self
 
 
@@ -378,7 +385,12 @@ class AcceptancePlan(_StrictModel):
     schema_version: Literal["cad.acceptance-plan.v1"] = ACCEPTANCE_PLAN_SCHEMA
     acceptance_plan_id: str = Field(min_length=1, max_length=128)
     task_id: str = Field(min_length=1, max_length=128)
+    project_id: str = Field(min_length=1, max_length=128)
+    candidate_id: str | None = Field(default=None, max_length=128)
     scene_version: str = Field(min_length=1, max_length=128)
+    scene_revision: str = Field(min_length=8, max_length=128)
+    geometry_hash: str = Field(min_length=16, max_length=128)
+    candidate_revision: int = Field(ge=0)
     obligations: list[AcceptanceObligation] = Field(default_factory=list)
     status: Literal["pending", "verified", "blocked", "stale"] = "pending"
     constructed_independently: bool = True
@@ -403,8 +415,22 @@ class AcceptancePlan(_StrictModel):
                 blockers.append(f"{item.requirement_id}:{item.status}")
         return blockers
 
-    def assert_deliverable(self, current_scene_version: str) -> dict[str, Any]:
-        """Only an independently verified, version-current plan can pass."""
+    def assert_deliverable(
+        self,
+        current_scene_version: str,
+        *,
+        current_project_id: str | None = None,
+        current_candidate_id: str | None = None,
+        current_scene_revision: str | None = None,
+        current_geometry_hash: str | None = None,
+        current_candidate_revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Only an independently verified, identity-current plan can pass.
+
+        Version equality is not enough: a candidate may change its revision or
+        geometry while keeping the same candidate id.  Project, candidate,
+        revision and geometry hash are all part of the delivery authorization.
+        """
         if self.scene_version != current_scene_version:
             return {
                 "allowed": False,
@@ -412,6 +438,60 @@ class AcceptancePlan(_StrictModel):
                 "reasons": [
                     f"acceptance scene {self.scene_version} != current {current_scene_version}"
                 ],
+            }
+        if self.project_id != current_project_id:
+            return {
+                "allowed": False,
+                "status": "stale",
+                "reasons": ["acceptance project does not match the current project"],
+            }
+        if self.candidate_id != current_candidate_id:
+            return {
+                "allowed": False,
+                "status": "stale",
+                "reasons": ["acceptance candidate does not match the current candidate"],
+            }
+        if current_scene_revision is None:
+            return {
+                "allowed": False,
+                "status": "stale",
+                "reasons": ["current scene revision was not supplied for binding"],
+            }
+        if self.scene_revision != current_scene_revision:
+            return {
+                "allowed": False,
+                "status": "stale",
+                "reasons": ["acceptance scene revision changed after verification"],
+            }
+        if current_geometry_hash is None:
+            return {
+                "allowed": False,
+                "status": "stale",
+                "reasons": ["current geometry hash was not supplied for binding"],
+            }
+        if self.geometry_hash != current_geometry_hash:
+            return {
+                "allowed": False,
+                "status": "stale",
+                "reasons": ["acceptance geometry hash changed after verification"],
+            }
+        if current_candidate_revision is None:
+            return {
+                "allowed": False,
+                "status": "stale",
+                "reasons": ["current candidate revision was not supplied for binding"],
+            }
+        if self.candidate_revision != current_candidate_revision:
+            return {
+                "allowed": False,
+                "status": "stale",
+                "reasons": ["candidate revision changed after verification"],
+            }
+        if self.status != "verified":
+            return {
+                "allowed": False,
+                "status": self.status if self.status == "stale" else "blocked",
+                "reasons": [f"acceptance plan status is {self.status}"],
             }
         blockers = self.blockers()
         if blockers:

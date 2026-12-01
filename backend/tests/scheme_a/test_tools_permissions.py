@@ -8,8 +8,9 @@ from app.scheme_a.contracts import (
     TaskContract,
     TaskScope,
 )
+from app.scheme_a.acceptance import AcceptancePlanner
 from app.scheme_a.pipeline import TaskExecutor
-from app.scheme_a.tools import CadToolPlatform, ToolContext
+from app.scheme_a.tools import CadToolPlatform
 
 from .helpers import new_project, new_store, radius_requirement, circle_task
 
@@ -51,11 +52,11 @@ def test_registry_reports_only_real_available_tools(tmp_path) -> None:
 
 def test_generator_cannot_write_and_verifier_cannot_construct(tmp_path) -> None:
     store, project, platform, executor, execution = _platform_and_execution(tmp_path)
-    context = ToolContext(
-        project_id=project["id"],
-        scene=execution.workspace.scene(),
+    context = platform.context(
+        project["id"],
         workspace=execution.workspace,
         ledger=execution.ledger,
+        role="generator",
     )
     blocked = platform.registry.invoke(
         "transaction.persist_candidate",
@@ -67,17 +68,29 @@ def test_generator_cannot_write_and_verifier_cannot_construct(tmp_path) -> None:
     assert blocked.error_code == "PERMISSION_DENIED"
 
     for role in ("verifier", "transaction"):
+        role_context = platform.context(
+            project["id"],
+            workspace=execution.workspace,
+            ledger=execution.ledger,
+            role=role,
+        )
         result = platform.registry.invoke(
             "construct.circle",
             {"center": {"x": 0, "y": 0}, "radius_mm": 10.0},
-            context=context,
+            context=role_context,
             role=role,
         )
         assert result.status == "rejected"
         assert result.error_code == "PERMISSION_DENIED"
 
+    device_context = platform.context(
+        project["id"],
+        workspace=execution.workspace,
+        ledger=execution.ledger,
+        role="generator",
+    )
     device = platform.registry.invoke(
-        "scene.get", {"project_id": project["id"]}, context=context, role="device"
+        "scene.get", {"project_id": project["id"]}, context=device_context, role="device"
     )
     assert device.status == "rejected"
     assert device.error_code == "ROLE_SCOPE_MISMATCH"
@@ -85,10 +98,11 @@ def test_generator_cannot_write_and_verifier_cannot_construct(tmp_path) -> None:
 
 def test_unsupported_tool_is_explicitly_refused(tmp_path) -> None:
     store, project, platform, executor, execution = _platform_and_execution(tmp_path)
-    context = ToolContext(
-        project_id=project["id"],
-        scene=execution.workspace.scene(),
+    context = platform.context(
+        project["id"],
         workspace=execution.workspace,
+        ledger=execution.ledger,
+        role="generator",
     )
     result = platform.registry.invoke(
         "edit.trim",
@@ -102,23 +116,36 @@ def test_unsupported_tool_is_explicitly_refused(tmp_path) -> None:
 
 def test_transaction_refuses_unverified_summary(tmp_path) -> None:
     store, project, platform, executor, execution = _platform_and_execution(tmp_path)
-    context = ToolContext(
-        project_id=project["id"],
-        scene=execution.workspace.scene(),
+    scene = execution.workspace.scene()
+    plan = AcceptancePlanner().build(
+        task_id=execution.contract.task_id,
+        scene=scene,
+        requirements=[radius_requirement()],
+    )
+    assert plan.status == "pending"
+    context = platform.context(
+        project["id"],
         workspace=execution.workspace,
         ledger=execution.ledger,
+        role="transaction",
+        acceptance_plan=plan,
     )
     result = platform.registry.invoke(
         "transaction.persist_candidate",
         {
-            "candidate": execution.candidate.to_json(),
-            "acceptance_summary": {"status": "blocked", "review_required": True},
+            "candidate_id": execution.workspace.candidate_id,
+            "acceptance_plan_id": plan.acceptance_plan_id,
+            "expected_geometry_hash": scene.geometry_hash,
+            "expected_scene_revision": scene.scene_revision,
+            "expected_candidate_revision": scene.candidate_revision,
         },
         context=context,
         role="transaction",
     )
     assert result.status == "rejected"
     assert result.error_code == "EXECUTION_REJECTED"
+    assert "not passed" in str(result.message)
+    assert len(store.get(project["id"])["variants"]) == 0
 
 
 def test_generator_cannot_commit_candidate(tmp_path) -> None:
@@ -135,11 +162,11 @@ def test_generator_cannot_commit_candidate(tmp_path) -> None:
 
 def test_measurement_evidence_is_bound_to_object_and_version(tmp_path) -> None:
     store, project, platform, executor, execution = _platform_and_execution(tmp_path)
-    context = ToolContext(
-        project_id=project["id"],
-        scene=execution.workspace.scene(),
+    context = platform.context(
+        project["id"],
         workspace=execution.workspace,
         ledger=execution.ledger,
+        role="verifier",
     )
     result = platform.registry.invoke(
         "measure.radius", {"object_id": "1"}, context=context, role="verifier"
@@ -152,11 +179,11 @@ def test_measurement_evidence_is_bound_to_object_and_version(tmp_path) -> None:
 
 def test_measurement_uses_real_geometry_not_requested_value(tmp_path) -> None:
     store, project, platform, executor, execution = _platform_and_execution(tmp_path)
-    context = ToolContext(
-        project_id=project["id"],
-        scene=execution.workspace.scene(),
+    context = platform.context(
+        project["id"],
         workspace=execution.workspace,
         ledger=execution.ledger,
+        role="verifier",
     )
     result = platform.registry.invoke(
         "measure.radius",
@@ -214,11 +241,11 @@ def test_distance_length_and_constraint_capabilities(tmp_path) -> None:
         ],
     )
     execution = executor.execute(task)
-    context = ToolContext(
-        project_id=project["id"],
-        scene=execution.workspace.scene(),
+    context = platform.context(
+        project["id"],
         workspace=execution.workspace,
         ledger=execution.ledger,
+        role="verifier",
     )
     distance = platform.registry.invoke(
         "measure.distance",

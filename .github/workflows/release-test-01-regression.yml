@@ -280,6 +280,15 @@ jobs:
           -m "not manual_field"
           --junitxml=${{ runner.temp }}/junit/cad.xml
 
+      - name: Run A1 foundation authority and evidence tests
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/a1"
+          python -m pytest tests/scheme_a --collect-only -q | tee "$RUNNER_TEMP/a1/collect.txt"
+          python -m pytest tests/scheme_a -q | tee "$RUNNER_TEMP/a1/pytest.txt"
+          echo "A1_COLLECTED=$(grep -Eo '[0-9]+ tests? collected' "$RUNNER_TEMP/a1/collect.txt" | tail -1)"
+          echo "A1_RESULT=$(tail -n 1 "$RUNNER_TEMP/a1/pytest.txt")"
+
       - name: Upload CAD JUnit report
         if: always()
         uses: actions/upload-artifact@v4

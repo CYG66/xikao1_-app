@@ -33,6 +33,7 @@ class CandidateArtifact(BaseModel):
     base_version_id: str | None = Field(default=None, max_length=128)
     base_geometry_hash: str = Field(min_length=16, max_length=128)
     scene_version: str = Field(min_length=1, max_length=128)
+    candidate_revision: int = Field(default=0, ge=0)
     geometry_hash: str = Field(min_length=16, max_length=128)
     geometries: list[dict[str, Any]] = Field(default_factory=list)
     logical_objects: list[dict[str, Any]] = Field(default_factory=list)
@@ -48,6 +49,7 @@ class CandidateArtifact(BaseModel):
             project_id=self.project_id,
             version_id=self.scene_version,
             candidate_id=self.candidate_id,
+            candidate_revision=self.candidate_revision,
             native_version_id=self.base_version_id,
             geometries=self.geometries,
             logical_objects=self.logical_objects,
@@ -88,6 +90,7 @@ class CandidateWorkspace:
         )
         self.construction_record: dict[str, Any] = deepcopy(bundle.get("construction_record") or {})
         self.operations: list[dict[str, Any]] = []
+        self.revision = 0
 
     # --------------------------------------------------------------- mutation
     def append_construction(self, result: dict[str, Any], plan: dict[str, Any], operation: dict[str, Any]) -> None:
@@ -137,14 +140,17 @@ class CandidateWorkspace:
             "parser": "scheme_a_a1",
             "confidence": 1.0,
             "plan": deepcopy(plan),
-            "assertions": deepcopy(result.get("assertions") or {"ok": True, "count": 0}),
-            "feasibility": deepcopy(result.get("feasibility") or {"ok": True, "errors": []}),
-            "constraint_solve": deepcopy(result.get("constraint_solve") or {"verified": True}),
+            "assertions": deepcopy(result.get("assertions") or {}),
+            "feasibility": deepcopy(result.get("feasibility") or {"status": "unverified"}),
+            "constraint_solve": deepcopy(
+                result.get("constraint_solve") or {"status": "not_applicable"}
+            ),
             "geometry_hash": geometry_evidence_hash(self.geometries),
             "result": stored_result,
             "last_operation": deepcopy(operation),
         }
         self.operations.append(deepcopy(operation))
+        self.revision += 1
 
     def replace_geometries(
         self,
@@ -162,7 +168,31 @@ class CandidateWorkspace:
         if not isinstance(history, list):
             history = []
         history.append(deepcopy(edit_result or operation))
-        self.construction_record = {**self.construction_record, "edits": history}
+        self.construction_record = {
+            **self.construction_record,
+            "edits": history,
+            "geometry_hash": geometry_evidence_hash(self.geometries),
+        }
+        self.revision += 1
+
+    # ------------------------------------------------------------- rollback
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "geometries": deepcopy(self.geometries),
+            "logical_objects": deepcopy(self.logical_objects),
+            "topology": deepcopy(self.topology),
+            "construction_record": deepcopy(self.construction_record),
+            "operations": deepcopy(self.operations),
+            "revision": self.revision,
+        }
+
+    def restore(self, snapshot: dict[str, Any]) -> None:
+        self.geometries = deepcopy(snapshot["geometries"])
+        self.logical_objects = deepcopy(snapshot["logical_objects"])
+        self.topology = deepcopy(snapshot["topology"])
+        self.construction_record = deepcopy(snapshot["construction_record"])
+        self.operations = deepcopy(snapshot["operations"])
+        self.revision = int(snapshot["revision"])
 
     # ------------------------------------------------------------------ view
     def scene(self) -> SceneContext:
@@ -170,6 +200,7 @@ class CandidateWorkspace:
             project_id=self.project_id,
             version_id=self.version_id,
             candidate_id=self.candidate_id,
+            candidate_revision=self.revision,
             native_version_id=self.base_scene.native_version_id or self.base_scene.version_id,
             geometries=self.geometries,
             logical_objects=self.logical_objects,
@@ -204,6 +235,7 @@ class CandidateWorkspace:
             ),
             base_geometry_hash=self.base_geometry_hash,
             scene_version=self.version_id,
+            candidate_revision=self.revision,
             geometry_hash=geometry_evidence_hash(self.geometries),
             geometries=deepcopy(self.geometries),
             logical_objects=deepcopy(self.logical_objects),

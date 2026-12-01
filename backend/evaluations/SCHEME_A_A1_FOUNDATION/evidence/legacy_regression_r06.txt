@@ -1,0 +1,98 @@
+.....F.................................................................. [ 24%]
+........................................................................ [ 49%]
+................................................................... [ 72%]
+.................................................................. [ 94%]
+...............                                                       [100%]
+================================== FAILURES ===================================
+______ test_parametric_sampling_accounts_for_final_layout_amplification _______
+
+    def test_parametric_sampling_accounts_for_final_layout_amplification():
+        from app.cad_construction import execute_construction_plan
+        plan={'units':'m','steps':[{'op':'add_parametric_curve','step_id':'curve','output_ref':'curve',
+            'semantic':{'label':'自由周期曲线'},'x_expression':'2*cos(t)','y_expression':'sin(t)',
+            't_start':'0','t_end':'2*pi','closed':True,'max_sampling_error':.001}],
+            'free_outline_layout':[{'target_ref':'curve','width':5,'height':5}]}
+>       result=execute_construction_plan(plan)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+..\scheme-a-a1-contracts\backend\tests\test_cad_construction.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\scheme-a-a1-contracts\backend\app\cad_construction.py:861: in execute_construction_plan
+    layout_diagnostics = _apply_free_outline_layout(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+layout = [FreeOutlineLayout(target_ref='curve', width=5.0, height=5.0, right_of_ref=None, gap=0, gap_reference='edge', center=None, preserve_shape=None, auto_rotate=True)]
+geometries = [{'id': 1, 'layer_id': 1, 'type': 'polyline', 'vertices': [{'x': 2000.0, 'y': 0.0, 'z': 0.0}, {'x': 1999.3976373924086...3694533443938, 'y': 98.0171403295606, 'z': 0.0}, {'x': 1984.95906919742, 'y': 122.4106751992162, 'z': 0.0}, ...], ...}]
+refs = {'curve': [1]}, scale = 1000.0
+curve_quality = [{'step_id': 'curve', 'kind': 'parametric', 'output_ref': 'curve', 'max_sampling_error': 0.001, ...}]
+rotational_refs = set(), shape_invariant_refs = {'curve'}
+
+    def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=(), rotational_refs=(), shape_invariant_refs=None):
+        by_id = {g["id"]:g for g in geometries}
+        diagnostics = []
+        def target(ref):
+            selected = [by_id[i] for i in refs.get(ref, [])]
+            if len(selected) != 1 or selected[0].get("type") != "polyline" or not selected[0].get("closed"):
+                raise ConstructionPlanError("invalid_layout_target", "自由轮廓布局必须绑定唯一闭合多段线")
+            return selected[0]
+        for item in layout:
+            g = target(item.target_ref)
+            b = _bounds([g])
+            w,h=b["max_x"]-b["min_x"],b["max_y"]-b["min_y"]
+            bx,by=(b["min_x"]+b["max_x"])/2,(b["min_y"]+b["max_y"])/2
+            if min(w,h)<=1e-9:
+                raise ConstructionPlanError("invalid_layout_target", "退化轮廓不能施加宽高约束")
+            resize=item.width is not None
+            preserve = item.preserve_shape
+            exact = g.get("exact_composite")
+            if preserve is None:
+                preserve = item.target_ref in set(shape_invariant_refs or rotational_refs)
+            amplification=1.0
+            if resize and preserve:
+                pivot=(exact_centroid(exact) if isinstance(exact, dict)
+                       else _outline_centroid(g["vertices"]))
+                rotational = item.target_ref in set(rotational_refs)
+                target_ratio=(item.width*scale)/(item.height*scale)
+                if isinstance(exact, dict) and rotational and item.auto_rotate:
+                    raise ConstructionPlanError(
+                        "unsupported_exact_composite_transform",
+                        "精确复合曲线的自动转向适配暂不支持，未保存修改。",
+                        details={"target_ref": item.target_ref, "operation": "auto_rotate"},
+                    )
+                angle=(_rotation_for_aspect(g["vertices"],target_ratio,pivot)
+                       if rotational and item.auto_rotate and not isinstance(exact, dict) else 0.0)
+                if isinstance(exact, dict):
+                    # Rotate a copy to measure the exact member extents at the
+                    # requested orientation; the original is transformed once below.
+                    probe = deepcopy(exact)
+                    if angle:
+                        rotate_exact(probe, math.degrees(angle), pivot)
+                    measured = exact_bounds(probe)
+                    rw, rh = measured["width_mm"], measured["height_mm"]
+                else:
+                    rotated,rw,rh=_rotated_geometry_bounds(g["vertices"],angle,pivot)
+                uniform=min(item.width*scale/rw,item.height*scale/rh)
+                requested=[item.width*scale,item.height*scale]
+                residual=[abs(requested[0]-rw*uniform),abs(requested[1]-rh*uniform)]
+                tolerance=max(1e-9,1e-9*max(requested))
+                if max(residual)>tolerance:
+>                   raise ConstructionPlanError(
+                        "shape_constraint_conflict",
+                        "保持形状的轮廓无法同时满足给定的宽高，请调整尺寸或允许独立宽高。",
+                        details={
+                            "target_ref": item.target_ref,
+                            "requested_mm": requested,
+                            "achievable_mm": [rw*uniform,rh*uniform],
+                            "residual_mm": residual,
+                            "shape_center": [pivot[0],pivot[1]],
+                            "rotation_deg": math.degrees(angle),
+                            "rotation_policy": (
+                                "source_orientation_fixed"
+                                if rotational and not item.auto_rotate else "aspect_fit"),
+                        })
+E                   app.cad_construction.ConstructionPlanError: 保持形状的轮廓无法同时满足给定的宽高，请调整尺寸或允许独立宽高。
+
+..\scheme-a-a1-contracts\backend\app\cad_construction.py:1173: ConstructionPlanError
+=========================== short test summary info ===========================
+FAILED ..\scheme-a-a1-contracts\backend\tests\test_cad_construction.py::test_parametric_sampling_accounts_for_final_layout_amplification
+1 failed, 291 passed, 14 subtests passed in 134.19s (0:02:14)

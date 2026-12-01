@@ -73,7 +73,7 @@ def _parameter_changes(
         "translate": ("dx_mm", "dy_mm", "coordinate_frame"),
         "rotate": ("angle_degrees", "pivot"),
         "scale": ("factor", "pivot"),
-        "resize": ("dimension", "value_mm"),
+        "resize": ("dimension", "value_mm", "resize_anchor"),
         "duplicate": ("direction", "distance_mm", "placement"),
         "align": ("alignment",),
     }.get(operation, ())
@@ -92,6 +92,9 @@ def _parameter_evidence(
     field: str, text: str, previous_value: Any, current_value: Any,
 ) -> bool:
     compact = "".join(text.lower().split())
+    if field=='resize_anchor':
+        from .cad_edit_intent import resize_anchor_from_text
+        return resize_anchor_from_text(text)==current_value and current_value is not None
     rules = {
         "dx_mm": bool(re.search(r"\d+(?:\.\d+)?\s*(?:米|m|厘米|cm|毫米|mm)", text))
         or any(word in compact for word in ("同样距离", "相同距离")),
@@ -152,6 +155,7 @@ def validate_counterfactual_followup(
     previous_contract: dict[str, Any] | None,
     current_contract: dict[str, Any],
     user_text: str,
+    *, target_resolution: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Prove that every changed inherited field is explicit in this turn."""
     if (
@@ -191,6 +195,16 @@ def validate_counterfactual_followup(
             "上方", "下方", "左侧", "右侧", "中间", "另一个", "其余", "剩下",
             "中心圆", "外框", "中线", "选中", "图层", "喷墨路径", "参考线",
         )) or recent_creation_selector(user_text) is not None
+        if not target_evidence and isinstance(target_resolution, dict):
+            label=str(target_resolution.get('label') or '').strip()
+            current_target=_target(current_contract)
+            explicit_label=bool(label and re.search(
+                r'(?:^|[，,。；;\n])\s*(?:请)?(?:将|把|对)?\s*'+re.escape(label)
+                +r'(?=的|整体|向|[，,\s])',user_text))
+            target_evidence=bool(explicit_label
+                and target_resolution.get('status')=='resolved'
+                and sorted(target_resolution.get('object_ids') or [])==current_target['object_ids']
+                and sorted(target_resolution.get('geometry_ids') or [])==current_target['geometry_ids'])
         if not target_evidence:
             unsupported.append("target")
 
@@ -200,7 +214,16 @@ def validate_counterfactual_followup(
         ):
             path = f"parameters.{field}"
             changed.append(path)
-            if not _parameter_evidence(
+            # A corner belongs to the old rectangular size metric, not to a
+            # newly resolved circle's radius. Other inherited changes remain
+            # subject to their ordinary explicit-source checks.
+            radius_transition=(field=='resize_anchor'
+                and current_contract.get('parameters',{}).get('dimension')=='半径'
+                and previous_contract.get('parameters',{}).get('dimension')!='半径'
+                and _parameter_value(current_contract,field) is None
+                and 'target' in changed and 'target' not in unsupported
+                and '半径' in user_text)
+            if not radius_transition and not _parameter_evidence(
                 field,
                 user_text,
                 _parameter_value(previous_contract, field),

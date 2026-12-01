@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 
 def test_rotational_arc_reports_wrong_wrap_direction_before_expansion():
     from copy import deepcopy
@@ -86,16 +87,20 @@ def test_rotational_arc_keeps_circle_constraints_and_rotates_centers():
     assert error.value.code=='sector_arc_endpoint_conflict'
 
 
-def test_parametric_sampling_accounts_for_final_layout_amplification():
+@pytest.mark.parametrize('requested_limit',[.001,.0001])
+def test_parametric_sampling_accounts_for_final_layout_amplification(requested_limit):
     from app.cad_construction import execute_construction_plan
+    from app.cad_precision import SAMPLING_MM
     plan={'units':'m','steps':[{'op':'add_parametric_curve','step_id':'curve','output_ref':'curve',
         'semantic':{'label':'自由周期曲线'},'x_expression':'2*cos(t)','y_expression':'sin(t)',
-        't_start':'0','t_end':'2*pi','closed':True,'max_sampling_error':.001}],
+        't_start':'0','t_end':'2*pi','closed':True,'max_sampling_error':requested_limit}],
         'free_outline_layout':[{'target_ref':'curve','width':5,'height':5}]}
     result=execute_construction_plan(plan)
     quality=result['curve_quality'][0]
-    assert quality['pre_layout_sampling_tolerance']<.001
-    assert quality['post_layout_sampling_error_bound']<=quality['max_sampling_error']==.001
+    effective_limit=min(requested_limit,SAMPLING_MM/1000)
+    assert quality['pre_layout_sampling_tolerance']<effective_limit
+    assert quality['post_layout_sampling_error_bound']<=quality['max_sampling_error']==effective_limit
+    assert plan['steps'][0]['max_sampling_error']==requested_limit
     assert plan['steps'][0]['x_expression']=='2*cos(t)'
 
 
@@ -124,8 +129,6 @@ def test_safe_constant_expressions_are_supported_by_all_float_fields():
 
 import math
 from copy import deepcopy
-
-import pytest
 from pydantic import ValidationError
 
 from app.cad_construction import (
@@ -192,7 +195,8 @@ def test_rotational_path_reuses_one_sector_and_validates_completed_boundary(coun
     assert plan == source
     assert len(result["geometries"]) == 1
     assert result["curve_quality"][0]["c1"] is True
-    assert len(result["geometries"][0]["vertices"]) <= 500
+    from app.cad_precision import COMPOSITE_POINT_BUDGET
+    assert len(result["geometries"][0]["vertices"]) <= COMPOSITE_POINT_BUDGET
     plan["steps"][0]["segments"][1]["control_points"][-1]["x"] += .1
     with pytest.raises(ConstructionPlanError, match="端点未连接"):
         execute_construction_plan(plan)
@@ -285,8 +289,8 @@ def test_executor_allocates_sampling_budget_and_still_enforces_accuracy() -> Non
     result = execute_construction_plan({"steps": [step]})
     quality = result["curve_quality"][0]
     assert quality["requested_samples_per_curve"] == 128
-    assert quality["effective_samples_per_curve"] == 124
-    assert quality["sampled_point_count"] == 497
+    assert quality["effective_samples_per_curve"] == 128
+    assert quality["sampled_point_count"] == 513
     assert result["geometries"][0]["vertices"][-1]["x"] == 4000
     step["max_sampling_error"] = 1e-10
     with pytest.raises(ConstructionPlanError) as failure:
@@ -331,7 +335,7 @@ def test_layout_cannot_silently_amplify_curve_error_past_limit():
     with pytest.raises(ConstructionPlanError) as failure:
         execute_construction_plan(plan)
     assert failure.value.code=="sampling_error_exceeded"
-    assert failure.value.details["sampling_error_bound"]>.001
+    assert failure.value.details["sampling_error_bound"]>failure.value.details['limit']
 
 
 def test_constructs_existing_cad_ir_with_symbols_and_logical_objects() -> None:
@@ -479,11 +483,15 @@ def test_composite_bezier_path_builds_closed_heart_outline() -> None:
     geometry = result["geometries"][0]
     assert geometry["type"] == "polyline"
     assert geometry["closed"] is True
-    assert len(geometry["vertices"]) == 64
+    # samples_per_curve is an initial hint. The shared precision contract
+    # may refine the same controls, while the geometry budget remains fixed.
+    from app.cad_precision import COMPOSITE_POINT_BUDGET
+    assert 3 <= len(geometry["vertices"]) <= COMPOSITE_POINT_BUDGET
     assert min(point["y"] for point in geometry["vertices"]) == pytest.approx(-4000)
     assert result["assertions"] == {"ok": True, "count": 1}
     quality = result["curve_quality"][0]
     assert quality["verified"] is True
+    assert quality['maximum_sampling_error']<=quality['max_sampling_error']
     assert quality["c0"] is True
     assert quality["self_intersection_count"] == 0
     assert quality["duplicate_segment_count"] == 0

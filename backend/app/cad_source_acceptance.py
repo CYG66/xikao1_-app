@@ -10,6 +10,20 @@ import re
 from .cad_structure_contract import StructureContractError
 
 N=r"[-+]?\d+(?:\.\d+)?"
+
+
+def record_complete_source_proof(acceptance, name, report, *, retain_unconsumed=False):
+    """Record verifiers whose passed result proves complete source consumption.
+
+    Partial measurements and verifiers with a separate coverage contract stay
+    with their callers. This records evidence; it does not run verification.
+    """
+    passed = report['status'] == 'passed'
+    if passed or (retain_unconsumed and report.get('unconsumed_text')):
+        acceptance[name] = report
+    if passed:
+        acceptance['coverage'] = 'complete'
+
 P=rf"[（(]\s*({N})\s*[,，]\s*({N})\s*[）)]"
 INVENTORY_MARKER=r"(?:完整部件清单|全部图元清单)[：:]"
 
@@ -35,7 +49,14 @@ def verify_single_round_primitive(text, geometries):
     unit = r'(毫米|厘米|米|mm|cm|m)(?![a-zA-Z])'
     fields = {}; kinds = set(); evidence = []; output_checks=[]
     intent_evidence=[]
-    for source in source_texts(text):
+    sources = source_texts(text)
+    coordinate_units = re.findall(r'坐标单位(?:为|是|[:：])?\s*'+unit, '\n'.join(sources), re.I)
+    if len({u.lower() for u in coordinate_units}) > 1:
+        return {'status':'not_checked','coverage':'partial','checks':[]}
+    # Rule plans use metres unless coordinate units are explicitly declared.
+    # A radius/diameter unit is local to that dimension, not to bare points.
+    coordinate_unit = coordinate_units[-1].lower() if coordinate_units else '米'
+    for source in sources:
         source,intents=partition_preview_intent(source);intent_evidence.extend(intents)
         for clause in source.splitlines():
             if not clause.strip():
@@ -54,16 +75,18 @@ def verify_single_round_primitive(text, geometries):
                     raise ValueError('conflicting source fields')
                 local[key] = value
             try:
-                coordinate_units = re.findall(r'坐标单位(?:为|是|[:：])?\s*'+unit, rest, re.I)
-                metric_units = re.findall(N+r'\s*'+unit, rest, re.I)
-                coordinate_unit = coordinate_units[-1].lower() if coordinate_units else (
-                    metric_units[0].lower() if metric_units and len(set(u.lower() for u in metric_units)) == 1 else None)
+                # A creation directive frames the same geometry request; it
+                # must not prevent otherwise complete circle/arc coverage.
+                # Consume only the explicit leading CAD-document directive,
+                # leaving other prose and every geometric clause to checks.
+                consume(r'^\s*(?:请)?(?:新建|创建)\s*(?:一张)?\s*CAD\s*图纸[，,:：\s]*',
+                        lambda m: None)
                 consume(r'(半径|直径)(?:为|是|取|改为|=|[:：])?\s*('+N+r')\s*'+unit,
                     lambda m: assign('radius', float(m[2])*factors[m[3].lower()] / (2 if m[1]=='直径' else 1)))
                 if re.search(r'圆心|中心', rest):
                     if coordinate_unit is None:
                         return {'status': 'not_checked', 'coverage': 'partial', 'checks': []}
-                    consume(r'(?:圆心|中心)(?:位于|在|为|是|=|[:：])?\s*'+P,
+                    consume(r'(?:圆心|中心)(?:位于|在|为|是|取|=|[:：])?\s*'+P,
                         lambda m: assign('center', [float(m[1])*factors[coordinate_unit], float(m[2])*factors[coordinate_unit]]))
                     consume(r'以\s*'+P+r'\s*为(?:圆心|中心)',
                         lambda m: assign('center', [float(m[1])*factors[coordinate_unit], float(m[2])*factors[coordinate_unit]]))
@@ -140,13 +163,23 @@ def nested_circle_roles(geometries):
 
 
 def verify_final_source_contract(text,geometries,logical_objects=None,*,evidence_context=None):
+    from .cad_circle_group_acceptance import verify_circle_group_source
+    circle_group=verify_circle_group_source(text,geometries)
+    if circle_group.get('coverage')=='complete':return circle_group
     """Read-only final measurement of unambiguously scoped user facts."""
+    from .cad_validation_evidence import ConstructionEvidence, current_construction_evidence
+    if evidence_context is None:
+        evidence_context=current_construction_evidence() or ConstructionEvidence()
+    from .cad_composition_coverage import _verify_coordinate_components
+    coordinate_components=evidence_context.measure(_verify_coordinate_components,text,geometries,evidence_context=evidence_context)
+    if coordinate_components.get('coverage')=='complete':return coordinate_components
+    from .cad_path_relation_acceptance import verify_line_arc_source
+    line_arc=evidence_context.measure(verify_line_arc_source,text,geometries,evidence_context=evidence_context)
+    if line_arc['coverage']=='complete':return line_arc
     from .cad_capsule_acceptance import verify_capsule_source, has_local_axis_dimensions
     capsule=verify_capsule_source(text,geometries,evidence_context=evidence_context)
     if capsule['coverage']=='complete':return capsule
     from .cad_requirement_contract import requirement_contract
-    from .cad_validation_evidence import ConstructionEvidence
-    if evidence_context is None:evidence_context=ConstructionEvidence()
     from .cad_geometry_measurements import measured
     from .cad_construction import construction_geometry_bounds
     sources=source_texts(text)
@@ -391,7 +424,7 @@ def extract_scoped_primitives(text):
         factors=length_factors('mm')
         units=re.findall(r"坐标单位(?:为|是)?\s*("+unit_pattern+r")",source,re.I)
         unit=units[-1].lower() if units else None
-        if unit:
+        if unit and len({u.lower() for u in units})==1:
             line=re.search(r"(?:画|绘制|生成|创建)?\s*(?:一|1)?\s*条?\s*(?:线段|直线)\s*(?:从|起点(?:为|是)?)\s*"+P+r"\s*(?:到|至|终点(?:为|是)?)\s*"+P,source)
             if line:
                 values=[float(value)*factors[unit] for value in line.groups()]
@@ -426,6 +459,11 @@ def extract_scoped_primitives(text):
 
 
 def verify_scoped_primitives(text, geometries, logical_objects=None, *, evidence_context=None):
+    from .cad_circle_group_acceptance import verify_named_circle_group
+    named_circles=verify_named_circle_group(text,geometries)
+    if named_circles is not None:
+        _bind_scoped_object_owners(named_circles['checks'],logical_objects)
+        return named_circles
     from .cad_structure_contract import _frame
     from .cad_geometry_measurements import measured,circle_facts
     from .cad_validation_evidence import ConstructionEvidence
@@ -483,16 +521,36 @@ def verify_scoped_primitives(text, geometries, logical_objects=None, *, evidence
     # is established by consuming every clause, never by absence of failures.
     from .cad_source_intent import partition_preview_intent
     rest,intents=partition_preview_intent('\n'.join(source_texts(text)))
+    ids={index:geometries[i]["id"] for i,index in owner.items()}
+    from .cad_relation_acceptance import verify_named_relations
+    relation_acceptance=verify_named_relations(text,geometries,[
+        {'subject':s['subject'],'geometry_ids':[ids[i]]} for i,s in enumerate(specs)],
+        evidence_context=evidence_context)
+    for check in relation_acceptance['checks']:
+        if check['status']=='passed':
+            rest=rest.replace(check['evidence']['text'],' ',1)
     for spec in specs:
         if not spec.get('unconsumed_text'):
             rest=rest.replace(spec['evidence'],' ',1)
-    declarations=list(re.finditer(r'(?:在同一张图中)?(?:请)?(?:画|绘制|生成)([二三四五六七八九十]|两|\d+)个独立图形',rest))
+    declaration_pattern=r'(?:请)?(?:在同一张图中)?(?:请)?(?:画|绘制|生成)([二三四五六七八九十]|两|\d+)个独立(?:的)?(图形|圆弧|圆|矩形|线段)'
+    declarations=list(re.finditer(declaration_pattern,rest))
     number=lambda s:int(s) if s.isdigit() else 2 if s=='两' else '零一二三四五六七八九十'.index(s)
-    closed_enumeration=bool(declarations) and all(number(m[1])==len(specs) for m in declarations)
-    rest=re.sub(r'(?:在同一张图中)?(?:请)?(?:画|绘制|生成)(?:[二三四五六七八九十]|两|\d+)个独立图形',' ',rest)
-    no_extra=bool(re.search(r'不要增加连接线或标注|不加其他图形',rest))
-    rest=re.sub(r'不要增加连接线或标注|不加其他图形',' ',rest)
-    ordinary_complete=(closed_enumeration and no_extra and not rest.strip(' \t\r\n，,。；;')
+    closed_enumeration=bool(declarations) and all(number(m[1])==len(specs)
+        and (m[2]=='图形' or all(s['kind']==m[2] for s in specs)) for m in declarations)
+    # The ordinary endpoint parser already binds one line. Its explicit
+    # singular creation verb and fully consumed remainder prove inventory;
+    # use the same assignment/count checks as the named multi-part path.
+    singular_line=(len(specs)==1 and specs[0]['kind']=='线段'
+        and bool(re.match(r'^(?:画|绘制|生成|创建)\s*(?:一|1)?\s*条?\s*(?:线段|直线)',specs[0]['evidence'])))
+    if singular_line:
+        rest=re.sub(r'坐标单位(?:为|是)?\s*(?:毫米|厘米|米|mm|cm|m)(?![a-zA-Z])',' ',rest,flags=re.I)
+    rest=re.sub(declaration_pattern,' ',rest)
+    from .cad_source_intent import partition_outline_scope,verify_output_restrictions
+    rest,scope_intents=partition_outline_scope(rest,[s['subject'] for s in specs],source='\n'.join(source_texts(text)))
+    intents.extend(scope_intents)
+    output_checks=verify_output_restrictions(geometries,scope_intents)
+    no_extra=any(i['kind']=='no_extra_geometry' for i in scope_intents)
+    ordinary_complete=((closed_enumeration or singular_line) and no_extra and not rest.strip(' \t\r\n，,。；;')
                        and not any(s.get('unconsumed_text') for s in specs))
     complete_inventory=complete_inventory or ordinary_complete
     if ordinary_complete and has_annotations:
@@ -502,25 +560,27 @@ def verify_scoped_primitives(text, geometries, logical_objects=None, *, evidence
             "完整部件清单之外存在额外可见图元",
             {"reason":"extra_geometry","geometry_ids":unmatched,
              "inventory_scope":"complete","required_subjects":[s["subject"] for s in specs]})
-    ids={index:geometries[i]["id"] for i,index in owner.items()}
     report={"status":"partial","coverage":"explicit_scoped_primitives_only",
         "inventory_scope":"complete" if complete_inventory else "partial",
         "unverified_geometry_ids":unmatched,"review_required":bool(unmatched),"checks":[
         {"subject":s["subject"],"source_requirement":s,"geometry_ids":[ids[i]],
          "status":"passed","authority":"backend_measured_geometry"} for i,s in enumerate(specs)]}
-    if logical_objects is not None:
-        for check in report["checks"]:
-            owners=[o for o in logical_objects if check["geometry_ids"][0] in o.get("geometry_refs",[])]
-            if not owners or any(not o.get("assembly_id") for o in owners):
-                raise StructureContractError("部件缺少明确整体归属："+check["subject"])
-            check["object_ids"]=[o["object_id"] for o in owners]
-            check["assembly_ids"]=sorted({o["assembly_id"] for o in owners})
-    from .cad_relation_acceptance import verify_named_relations
-    report['relation_acceptance']=verify_named_relations(text,geometries,report['checks'],evidence_context=evidence_context)
+    _bind_scoped_object_owners(report['checks'],logical_objects)
+    report['relation_acceptance']=relation_acceptance
     report['review_required']=report['review_required'] or report['relation_acceptance']['review_required']
     if ordinary_complete and not report['review_required']:
-        report.update(status='passed',coverage='complete',intent_evidence=intents,
+        report.update(status='passed',coverage='complete',intent_evidence=intents,output_scope_checks=output_checks,
                       measurement_scope='fully_consumed_measured_scoped_inventory')
         report['inventory_check']={'field':'complete_visible_inventory','status':'passed',
             'expected':len(specs),'actual':len(geometries),'geometry_ids':[g['id'] for g in geometries]}
     return report
+
+
+def _bind_scoped_object_owners(checks,logical_objects):
+    if logical_objects is None:return
+    for check in checks:
+        owners=[o for o in logical_objects if check['geometry_ids'][0] in o.get('geometry_refs',[])]
+        if not owners or any(not o.get('assembly_id') for o in owners):
+            raise StructureContractError('部件缺少明确整体归属：'+check['subject'])
+        check['object_ids']=[o['object_id'] for o in owners]
+        check['assembly_ids']=sorted({o['assembly_id'] for o in owners})

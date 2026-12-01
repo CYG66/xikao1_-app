@@ -6,6 +6,101 @@ import re
 from .cad_structure_contract import StructureContractError
 
 
+def line_arc_source_requirements(source):
+    """Consume endpoint-relative line/arc facts, without constructing geometry."""
+    from .cad_source_acceptance import N, P, source_texts
+    from .cad_source_intent import partition_preview_intent
+    text,intents=partition_preview_intent('\n'.join(source_texts(source)))
+    partial={'status':'not_checked','coverage':'partial','checks':[]}
+    unit=r'(毫米|厘米|米|mm|cm|m)(?![a-zA-Z])'
+    patterns={
+        'units':r'坐标单位(?:为|是)?\s*'+unit,
+        'line':r'从\s*'+P+r'\s*画长度\s*('+N+r')\s*'+unit+r'的直线[，,]\s*与x轴正向夹角\s*('+N+r')\s*度',
+        'anchor':r'以直线(?:末点|终点)为圆弧起点',
+        'offset':r'圆心在该点正(左|右|上|下)方\s*('+N+r')\s*'+unit,
+        'radius':r'半径\s*('+N+r')\s*'+unit,
+        'sweep':r'从起点(逆时针|顺时针)扫过\s*('+N+r')\s*度',
+        'scope':r'只画相接的这条直线与圆弧[，,]\s*保持开放[，,]\s*不增加其他图形'}
+    matches={}
+    rest=text
+    for key,pattern in patterns.items():
+        found=list(re.finditer(pattern,rest,re.I))
+        if len(found)!=1:return partial
+        matches[key]=found[0]
+        rest=re.sub(pattern,' ',rest,flags=re.I)
+    if rest.strip(' \t\n，,。；;'):return {**partial,'unconsumed_text':rest.strip()}
+    factors=length_factors('mm');m=matches['line'];coordinate=factors[matches['units'][1].lower()]
+    length=float(m[3])*factors[m[4].lower()];angle=float(m[5])
+    offset=matches['offset'];distance=float(offset[2])*factors[offset[3].lower()]
+    radius=matches['radius'];radius=float(radius[1])*factors[radius[2].lower()]
+    sweep=matches['sweep'];degrees=float(sweep[2])
+    if not (length>0 and distance>0 and radius>0 and 0<degrees<360):return partial
+    if abs(distance-radius)>.5:return {**partial,'reason':'arc_start_offset_inconsistent_with_radius'}
+    vectors={'左':[-distance,0],'右':[distance,0],'上':[0,distance],'下':[0,-distance]}
+    return {'status':'parsed','coverage':'complete','start_mm':[float(m[1])*coordinate,float(m[2])*coordinate],
+            'length_mm':length,'angle_deg':angle,'center_offset_mm':vectors[offset[1]],'radius_mm':radius,
+            'sweep_deg':degrees*(-1 if sweep[1]=='顺时针' else 1),
+            'source_evidence':{k:v[0] for k,v in matches.items()},'intent_evidence':intents}
+
+
+def verify_line_arc_source(source,geometries,*,evidence_context=None):
+    """Bind the actual line endpoint, arc circle centre and directed sweep.
+
+    Native primitives and a sampled open polyline use the same source facts.
+    This reads existing paths only; it never builds or repairs a candidate.
+    """
+    from .cad_geometry_measurements import ordered_straight_path, measured, arc_facts
+    from .cad_precision import ACCEPTANCE_MM
+    parsed=line_arc_source_requirements(source)
+    if parsed['coverage']!='complete':return parsed
+    checks=[];ids=[g['id'] for g in geometries]
+    def check(field,actual,expected,tolerance=ACCEPTANCE_MM):
+        error=math.dist(actual,expected) if isinstance(expected,list) else abs(actual-expected)
+        checks.append({'field':field,'actual':actual,'expected':expected,'error':error,
+                       'status':'passed' if error<=tolerance else 'failed','geometry_ids':ids})
+    try:
+        arcs=[g for g in geometries if g.get('type')=='arc']
+        lines=[g for g in geometries if g.get('type') in {'line','polyline'}]
+        if len(arcs)>1 or len(arcs)+len(lines)!=len(geometries):raise ValueError('unexpected_geometry')
+        facts=measured(ordered_straight_path,lines,parsed['start_mm'],evidence_context=evidence_context)
+        points=facts['points_mm'];junction=points[1]
+        if arcs and len(facts['lengths_mm'])!=1:raise ValueError('line_is_not_one_straight_span')
+        if not arcs and len(points)<4:raise ValueError('missing_sampled_arc')
+        check('line_length_mm',facts['lengths_mm'][0],parsed['length_mm'])
+        delta=(facts['directions_deg'][0]-parsed['angle_deg']+180)%360-180
+        check('line_angle_error_deg',delta,0,.01)
+        expected_center=[p+v for p,v in zip(junction,parsed['center_offset_mm'])]
+        if arcs:
+            arc=arcs[0];af=measured(arc_facts,arc,evidence_context=evidence_context)
+            check('arc_radius_mm',af['radius_mm'],parsed['radius_mm'])
+            check('arc_center_from_line_endpoint_mm',list(af['center_mm']),expected_center)
+            a,b=af['endpoints_mm'];forward=math.dist(junction,a)<=ACCEPTANCE_MM
+            if not forward and math.dist(junction,b)>ACCEPTANCE_MM:raise ValueError('disconnected_arc')
+            raw=arc['end_angle']-arc['start_angle']
+            sweep=-((-raw)%360 or 360) if arc.get('clockwise') else (raw%360 or 360)
+            actual_sweep=sweep if forward else -sweep
+            if math.dist(b if forward else a,parsed['start_mm'])<=ACCEPTANCE_MM:
+                raise ValueError('closed_path')
+        else:
+            center=expected_center;radius=parsed['radius_mm'];curve=points[1:]
+            radial=max(abs(math.dist(p,center)-radius) for a,b in zip(curve,curve[1:])
+                       for p in (a,b,[(a[0]+b[0])/2,(a[1]+b[1])/2]))
+            check('arc_boundary_residual_mm',radial,0)
+            angles=[math.degrees(math.atan2(p[1]-center[1],p[0]-center[0])) for p in curve]
+            increments=[(b-a+180)%360-180 for a,b in zip(angles,angles[1:])]
+            if any(value*parsed['sweep_deg']<=0 for value in increments):raise ValueError('reversed_or_backtracking_arc')
+            actual_sweep=sum(increments)
+        check('directed_arc_sweep_deg',actual_sweep,parsed['sweep_deg'],.01)
+    except ValueError as exc:
+        raise StructureContractError('线弧未形成来源指定的开放连接路径',
+            {'reason':str(exc),'geometry_ids':ids,'checks':checks}) from exc
+    report={'checks':checks,'geometry_ids':ids,'authority':'backend_measured_geometry',
+            'source_evidence':parsed['source_evidence'],'intent_evidence':parsed['intent_evidence'],
+            'measurement_scope':'endpoint_relative_line_arc_source'}
+    if any(c['status']=='failed' for c in checks):raise StructureContractError('线弧长度、方向或端点关系不符合原文',report)
+    return {**report,'status':'passed','coverage':'complete'}
+
+
 def assemble_closed_boundary(geometries, tolerance_mm=.5):
     """Inspect an existing boundary, independent of primitive segmentation.
 

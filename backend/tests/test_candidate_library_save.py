@@ -95,3 +95,31 @@ def test_long_display_name_stays_editable_in_legacy_editor(env):
     validated=DrawingSaveRequest(name=stem,overwrite=True,file_name=result['file_name'],
         segments=[{'start_x':0,'start_y':0,'end_x':1,'end_y':0}])
     assert validated.name==stem
+
+
+@pytest.mark.parametrize('failure',['partial_stage','replace','commit'])
+def test_group_write_failure_restores_originals_and_cleans_temporary_files(tmp_path,failure):
+    import os
+    first=tmp_path/('original_'+'x'*80+'.json');second=tmp_path/'new.json'
+    first.write_bytes(b'original')
+    real_write=Path.write_bytes;real_replace=os.replace
+    calls=[]
+    def write(path,payload):
+        result=real_write(path,payload)
+        if failure=='partial_stage' and path.suffix=='.tmp':
+            raise OSError('partial staging failure')
+        return result
+    def replace(source,target):
+        calls.append((source,target))
+        if failure=='replace' and target==second:
+            raise OSError('replacement failure')
+        return real_replace(source,target)
+    def commit():
+        if failure=='commit':raise RuntimeError('commit failure')
+    with patch.object(Path,'write_bytes',write),patch('app.drawing_versions.os.replace',side_effect=replace):
+        with pytest.raises((OSError,RuntimeError)):
+            DrawingVersionStore._replace_file_group([(first,b'updated'),(second,b'created')],commit=commit)
+    assert first.read_bytes()==b'original'
+    assert not second.exists()
+    assert sorted(p.name for p in tmp_path.iterdir())==[first.name]
+    assert all(Path(source).parent==Path(target).parent for source,target in calls)

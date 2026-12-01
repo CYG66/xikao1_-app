@@ -49,8 +49,8 @@ class StructuredCadTarget(BaseModel):
 class StructuredCadParameters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    dx_mm: float | None = Field(default=None, ge=-1_000_000, le=1_000_000)
-    dy_mm: float | None = Field(default=None, ge=-1_000_000, le=1_000_000)
+    dx_mm: float | None = Field(default=None, allow_inf_nan=False)
+    dy_mm: float | None = Field(default=None, allow_inf_nan=False)
     coordinate_frame: Literal["drawing", "vehicle", "object_local"] | None = None
     angle_degrees: float | None = Field(default=None, ge=-3600, le=3600)
     pivot: Literal[
@@ -58,9 +58,10 @@ class StructuredCadParameters(BaseModel):
     ] | None = None
     factor: float | None = Field(default=None, ge=0.05, le=20)
     dimension: Literal["width", "height", "radius"] | None = None
-    value_mm: float | None = Field(default=None, gt=0, le=1_000_000)
+    value_mm: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    resize_anchor: Literal['center','lower_left','lower_right','upper_left','upper_right'] | None = None
     direction: Literal["left", "right", "up", "down"] | None = None
-    distance_mm: float | None = Field(default=None, gt=0, le=1_000_000)
+    distance_mm: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     placement: Literal["offset", "gap"] | None = None
     alignment: Literal[
         "left", "right", "top", "bottom", "horizontal_center", "vertical_center"
@@ -241,15 +242,43 @@ def _ground_interpretation(
             )),
             "path_semantic": any(value in source_text for value in (
                 "喷墨", "喷涂", "打印路径", "参考线", "辅助线", "标注",
-            )),
+                "忽略", "不打印", "跳过", "空行", "行走路径",
+            )) or bool(re.search(r'\b(?:DRAW|TRAVEL|SKIP|AUXILIARY)\b', source_text)),
         }
         check(
             "target.attribute", attribute_evidence.get(str(target.attribute), False),
             target.attribute,
         )
+        if target.attribute == "path_semantic":
+            aliases = {
+                "DRAW": ("喷墨", "喷涂", "打印路径"),
+                "TRAVEL": ("参考线", "空行", "行走路径"),
+                "SKIP": ("忽略", "跳过", "不打印"),
+                "AUXILIARY": ("辅助线", "参考线", "标注"),
+                "printing": ("喷墨", "喷涂", "打印路径"),
+                "reference": ("参考线", "辅助线"),
+                "annotation": ("标注",),
+                "ignored": ("忽略", "跳过", "不打印"),
+            }
+            value = str(target.value)
+            words = aliases.get(value, ())
+            check("target.path_semantic_value",
+                  bool(words) and (any(word in source_text for word in words)
+                                   or bool(re.search(r'(?<![A-Za-z])'+re.escape(value)+r'(?![A-Za-z])', source_text))),
+                  value)
 
     distances = _distance_values_mm(source_text)
     if parsed.operation == "translate":
+        from .incremental_cad import explicit_translation_components
+        bound = explicit_translation_components(source_text)
+        if bound is not None:
+            dx, dy, frame = bound
+            binding_verified = all(isinstance(parameters.get(key), (int, float))
+                      and math.isclose(float(parameters[key]), expected, abs_tol=1e-6)
+                      for key, expected in (('dx_mm', dx), ('dy_mm', dy)))
+            binding_verified = binding_verified and (parameters.get('coordinate_frame') or 'drawing') == frame
+            check('parameters.translation_binding', binding_verified,
+                  {'dx_mm': dx, 'dy_mm': dy, 'coordinate_frame': frame})
         nonzero = [
             float(value) for value in (parameters.get("dx_mm"), parameters.get("dy_mm"))
             if isinstance(value, (int, float)) and not math.isclose(float(value), 0.0)
@@ -257,7 +286,7 @@ def _ground_interpretation(
         if nonzero:
             check(
                 "parameters.translation_distance",
-                all(_contains_number(distances, value) for value in nonzero),
+                binding_verified if bound is not None else all(_contains_number(distances, value) for value in nonzero),
                 distances,
             )
             check(
@@ -276,6 +305,9 @@ def _ground_interpretation(
         factors = [float(value) for value in re.findall(r"(\d+(?:\.\d+)?)\s*倍", source_text)]
         check("parameters.factor", _contains_number(factors, float(parameters["factor"])), factors)
     if parsed.operation == "resize" and parameters.get("value_mm") is not None:
+        if parameters.get('resize_anchor') is not None:
+            from .cad_edit_intent import resize_anchor_from_text
+            check('parameters.resize_anchor',resize_anchor_from_text(source_text)==parameters['resize_anchor'],parameters['resize_anchor'])
         check(
             "parameters.value_mm",
             _contains_number(distances, float(parameters["value_mm"])),
@@ -332,9 +364,11 @@ def _legacy_target(target: StructuredCadTarget) -> dict[str, Any]:
         }
     elif target.scope == "attribute":
         attribute = str(target.attribute)
+        from .cad_import import PATH_SEMANTIC_TO_ROLE
+        exact_path = attribute == "path_semantic" and target.value in PATH_SEMANTIC_TO_ROLE
         result["selector"] = {
             "kind": "attribute",
-            "attribute": "semantic" if attribute == "path_semantic" else attribute,
+            "attribute": "semantic" if attribute == "path_semantic" and not exact_path else attribute,
             "value": target.value,
         }
     return result
@@ -372,6 +406,13 @@ def parse_structured_cad_interpretation(
         parameters["direction"] = direction_map[parameters["direction"]]
     if parameters.get("alignment") in alignment_map:
         parameters["alignment"] = alignment_map[parameters["alignment"]]
+    if parsed.operation=='resize':
+        from .cad_edit_intent import resize_anchor_from_text
+        anchor=resize_anchor_from_text(source_text)
+        if anchor=='conflicting':return None
+        if anchor:
+            if parameters.get('resize_anchor') not in {None,anchor}:return None
+            parameters['resize_anchor']=anchor
     edit = {
         "operation": parsed.operation,
         **_legacy_target(parsed.target),

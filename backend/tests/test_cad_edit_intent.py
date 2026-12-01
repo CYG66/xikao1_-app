@@ -9,6 +9,18 @@ from app.incremental_cad import parse_constrained_addition, parse_incremental_ed
 
 
 class CadEditIntentTest(unittest.TestCase):
+    def test_scale_entrypoints_share_lexer_and_preserve_compatibility(self) -> None:
+        from app.incremental_cad import _scale_factor
+        from app.cad_project_candidates import scale_factor_from_message
+        cases=[('整体缩小到2倍',2,.5),('整体缩小0.5倍',.5,2),
+               ('缩放到原来的50%',.5,None),('等比例缩放到1.5倍',1.5,None),
+               ('整个图纸扩大一倍',2,2),('整体缩小到50%',.5,.5),
+               ('缩小一半',.5,.5),('移动2米',None,None),('缩放0倍',None,None)]
+        for text,core,legacy in cases:
+            with self.subTest(text=text):
+                self.assertEqual(_scale_factor(text),core)
+                self.assertEqual(scale_factor_from_message(text),legacy)
+
     def test_translate_has_separated_target_operation_and_parameters(self) -> None:
         text = "第二个篮球场向右移动2米"
         parsed = parse_incremental_edit(text)

@@ -6,6 +6,7 @@ import threading
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
+from .agent_service_config import DEFAULT_DEEPSEEK_MODEL
 
 
 class UserModelConfigStore:
@@ -36,8 +37,8 @@ class UserModelConfigStore:
             for profile in self._profiles.values():
                 if profile.get("mode") == "deepseek":
                     # Older saves forced reasoner without a user choice.
-                    profile["advanced_model"] = profile.get("model") or "deepseek-chat"
-                    profile.setdefault("cad_planning_model", "deepseek-chat")
+                    profile["advanced_model"] = profile.get("model") or DEFAULT_DEEPSEEK_MODEL
+                    profile.setdefault("cad_planning_model", DEFAULT_DEEPSEEK_MODEL)
 
     def get(self, owner_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -62,7 +63,7 @@ class UserModelConfigStore:
             profile["advanced_model"] = model
             if cad_planning_model is not None:
                 profile["cad_planning_model"] = cad_planning_model
-            profile.setdefault("cad_planning_model", "deepseek-chat")
+            profile.setdefault("cad_planning_model", DEFAULT_DEEPSEEK_MODEL)
             keys = profile.setdefault("api_keys", {})
             if clear_api_key:
                 keys.pop(mode, None)

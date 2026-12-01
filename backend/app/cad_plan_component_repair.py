@@ -65,6 +65,29 @@ def merge_component_repair(context, payload, *, source_text=None, resolutions=No
         from .cad_shared_points import resolve_shared_points
         proposed=resolve_shared_points({**proposed,'shared_points':{
             **(plan.get('shared_points') or {}),**(proposed.get('shared_points') or {})}})
+        # Output spelling may change while explicit logical identity survives.
+        # Reuse the construction catalog, never infer identity from labels,
+        # proximity, a lone replacement, or a decomposition into several parts.
+        from .cad_plan_references import plan_reference_catalog
+        original_catalog, _ = plan_reference_catalog(plan.get('steps', []))
+        proposed_catalog, _ = plan_reference_catalog(proposed.get('steps', []))
+        aliases = {}
+        for step in proposed.get('steps', []):
+            ref = step.get('output_ref')
+            identity = (step.get('semantic') or {}).get('object_id')
+            key = 'object:' + identity if isinstance(identity, str) else None
+            original_members = original_catalog.get(key, [])
+            if (ref not in original_catalog and len(original_members) == 1
+                    and original_members[0] in affected
+                    and proposed_catalog.get(key) == [ref]):
+                aliases[ref] = original_members[0]
+        def bind(value):
+            if isinstance(value, list):return [bind(item) for item in value]
+            if not isinstance(value, dict):return value
+            return {key:aliases.get(item, item) if key in {
+                'output_ref', 'source_ref', 'target_ref', 'reference_ref', 'right_of_ref'
+            } and isinstance(item, str) else bind(item) for key,item in value.items()}
+        if aliases:proposed=bind(proposed)
     replacements = {}
     for step in proposed.get('steps') or []:
         ref = step.get('output_ref')

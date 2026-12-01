@@ -7,6 +7,9 @@ table prevents one caller from changing another caller's unit definitions.
 _TO_MM={'毫米':1,'厘米':10,'米':1000,'mm':1,'cm':10,'m':1000}
 _TO_M={'毫米':.001,'厘米':.01,'米':1,'mm':.001,'cm':.01,'m':1}
 
+# Longest ASCII tokens first; a unit cannot be an English word prefix.
+LENGTH_UNIT_PATTERN = r'(?:毫米|厘米|米|mm|cm|m)(?![a-zA-Z])'
+
 
 def length_factors(target_unit, *, float_values=False, include_gongfen=False):
     if target_unit=='mm':factors=dict(_TO_MM)

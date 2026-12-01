@@ -1,0 +1,285 @@
+[
+  {
+    "source": "坐标单位为毫米。从(683,-517)画长度1973毫米的直线，与x轴正向夹角-19度。以直线末点为圆弧起点，圆心在该点正左方619毫米，半径619毫米，从起点顺时针扫过87度。只画相接的这条直线与圆弧，保持开放，不增加其他图形。只生成预览，不执行小车。",
+    "payload": {
+      "schema_version": "cad.construction-interpretation.v1",
+      "is_construction_request": true,
+      "plan": {
+        "schema_version": "cad.construction-plan.v1",
+        "units": "mm",
+        "shared_points": {
+          "line_start": {
+            "x": 683,
+            "y": -517
+          },
+          "line_end": {
+            "x": "@line_start.x+1973*cos(-19*pi/180)",
+            "y": "@line_start.y+1973*sin(-19*pi/180)"
+          },
+          "arc_center": {
+            "x": "@line_end.x-619",
+            "y": "@line_end.y"
+          }
+        },
+        "steps": [
+          {
+            "step_id": "line1",
+            "output_ref": "line1",
+            "semantic": {
+              "assembly_id": "line_arc_chain",
+              "assembly_label": "相接直线与圆弧",
+              "object_id": "line_segment",
+              "object_type": "drawing_part",
+              "label": "直线段",
+              "role": "line"
+            },
+            "op": "add_line",
+            "start": {
+              "x": "@line_start.x",
+              "y": "@line_start.y"
+            },
+            "end": {
+              "x": "@line_end.x",
+              "y": "@line_end.y"
+            }
+          },
+          {
+            "step_id": "arc1",
+            "output_ref": "arc1",
+            "semantic": {
+              "assembly_id": "line_arc_chain",
+              "assembly_label": "相接直线与圆弧",
+              "object_id": "arc_segment",
+              "object_type": "drawing_part",
+              "label": "顺时针圆弧段",
+              "role": "arc"
+            },
+            "op": "add_arc",
+            "center": {
+              "x": "@arc_center.x",
+              "y": "@arc_center.y"
+            },
+            "radius": 619,
+            "start_angle": 0,
+            "end_angle": -87
+          }
+        ],
+        "assertions": [
+          {
+            "kind": "entity_count",
+            "assertion_id": "ec1",
+            "target_ref": "assembly:line_arc_chain",
+            "equals": 2
+          }
+        ]
+      },
+      "evidence_text": [
+        "坐标单位为毫米。从(683,-517)画长度1973毫米的直线，与x轴正向夹角-19度。以直线末点为圆弧起点，圆心在该点正左方619毫米，半径619毫米，从起点顺时针扫过87度。只画相接的这条直线与圆弧，保持开放，不增加其他图形。只生成预览，不执行小车。"
+      ],
+      "assumptions": [
+        "后端按plan_units=mm直接使用数值，不再二次换算。",
+        "直线末点由起点加长度与夹角精确计算，圆弧起点与直线末点重合。",
+        "圆心在直线末点正左方619毫米，半径619毫米，故起点位于圆心0度方向。",
+        "原生add_arc按逆时针存储，顺时针从0度扫到-87度对应start_angle=0、end_angle=-87。"
+      ],
+      "confidence": 0.98
+    },
+    "case": "E2"
+  },
+  {
+    "source": "坐标单位为米。从(0.59,-0.83)画长度2.93米的直线，与x轴正向夹角-90度。以直线末点为圆弧起点，圆心在该点正上方0.79米，半径0.79米，从起点顺时针扫过89度。只画相接的这条直线与圆弧，保持开放，不增加其他图形。只生成预览，不执行小车。",
+    "payload": {
+      "schema_version": "cad.construction-interpretation.v1",
+      "is_construction_request": true,
+      "plan": {
+        "schema_version": "cad.construction-plan.v1",
+        "units": "m",
+        "steps": [
+          {
+            "step_id": "line1",
+            "output_ref": "line_main",
+            "semantic": {
+              "assembly_id": "open_line_arc",
+              "assembly_label": "相接直线与圆弧",
+              "object_id": "line_segment",
+              "label": "主直线",
+              "role": "outline"
+            },
+            "op": "add_line",
+            "start": {
+              "x": 0.59,
+              "y": -0.83
+            },
+            "end": {
+              "x": "0.59+2.93*cos(-90*pi/180)",
+              "y": "-0.83+2.93*sin(-90*pi/180)"
+            }
+          },
+          {
+            "step_id": "arc1",
+            "output_ref": "arc_main",
+            "semantic": {
+              "assembly_id": "open_line_arc",
+              "assembly_label": "相接直线与圆弧",
+              "object_id": "arc_segment",
+              "label": "主圆弧",
+              "role": "outline"
+            },
+            "op": "add_arc",
+            "center": {
+              "x": "0.59+2.93*cos(-90*pi/180)",
+              "y": "-0.83+2.93*sin(-90*pi/180)+0.79"
+            },
+            "radius": 0.79,
+            "start_angle": -90,
+            "end_angle": -179
+          }
+        ]
+      },
+      "evidence_text": [
+        "坐标单位为米。从(0.59,-0.83)画长度2.93米的直线，与x轴正向夹角-90度。以直线末点为圆弧起点，圆心在该点正上方0.79米，半径0.79米，从起点顺时针扫过89度。只画相接的这条直线与圆弧，保持开放，不增加其他图形。只生成预览，不执行小车。"
+      ],
+      "assumptions": [
+        "直线方向按与x轴正向夹角-90度确定，长度2.93米。",
+        "圆弧起点位于直线末点，圆心在该点正上方0.79米，半径0.79米。",
+        "原生add_arc按逆时针存储从start_angle到end_angle的弧段；为表达从起点顺时针扫过89度，存start_angle=-90、end_angle=-179，遍历时自存储终点反向开始。",
+        "保持两条图元开放、不闭合，不添加其他图形。"
+      ],
+      "confidence": 0.95
+    },
+    "case": "E4"
+  },
+  {
+    "source": "坐标单位为米。从(0.59,-0.83)画长度2.93米的直线，与x轴正向夹角-90度。以直线末点为圆弧起点，圆心在该点正上方0.79米，半径0.79米，从起点顺时针扫过89度。只画相接的这条直线与圆弧，保持开放，不增加其他图形。只生成预览，不执行小车。",
+    "payload": {
+      "schema_version": "cad.construction-interpretation.v1",
+      "is_construction_request": true,
+      "plan": {
+        "units": "m",
+        "steps": [
+          {
+            "step_id": "line1",
+            "output_ref": "line1",
+            "semantic": {
+              "assembly_id": "open_line_arc",
+              "assembly_label": "相接的直线与圆弧",
+              "object_id": "line_seg",
+              "object_type": "drawing_part",
+              "label": "长度2.93米方向-90度的直线",
+              "role": "open_curve"
+            },
+            "op": "add_line",
+            "start": {
+              "x": 0.59,
+              "y": -0.83
+            },
+            "end": {
+              "x": 0.59,
+              "y": "-0.83-2.93"
+            }
+          },
+          {
+            "step_id": "arc1",
+            "output_ref": "arc1",
+            "semantic": {
+              "assembly_id": "open_line_arc",
+              "assembly_label": "相接的直线与圆弧",
+              "object_id": "arc_seg",
+              "object_type": "drawing_part",
+              "label": "半径0.79米顺时针89度圆弧",
+              "role": "open_curve"
+            },
+            "op": "add_arc",
+            "center": {
+              "x": 0.59,
+              "y": "-0.83-2.93+0.79"
+            },
+            "radius": 0.79,
+            "start_angle": -90,
+            "end_angle": -1
+          }
+        ],
+        "assertions": []
+      },
+      "evidence_text": [
+        "坐标单位为米。从(0.59,-0.83)画长度2.93米的直线，与x轴正向夹角-90度。以直线末点为圆弧起点，圆心在该点正上方0.79米，半径0.79米，从起点顺时针扫过89度。只画相接的这条直线与圆弧，保持开放，不增加其他图形。只生成预览，不执行小车。"
+      ],
+      "assumptions": [
+        "圆弧起点角为-90度（直线末点在圆心正下方），顺时针扫89度对应原生ARC存start_angle=-90、end_angle=-1逆时针表示为89度弧长",
+        "圆弧起点(0.59,-2.97)处的切向与直线连续，符合相接要求",
+        "仅输出直线与圆弧两个开放图元，无闭合约束"
+      ],
+      "confidence": 0.95
+    },
+    "case": "E4-wrong-terminal-angle"
+  },
+  {
+    "source": "坐标单位为米。从(0.59,-0.83)画长度2.93米的直线，与x轴正向夹角-90度。以直线末点为圆弧起点，圆心在该点正上方0.79米，半径0.79米，从起点顺时针扫过89度。只画相接的这条直线与圆弧，保持开放，不增加其他图形。只生成预览，不执行小车。",
+    "payload": {
+      "schema_version": "cad.construction-interpretation.v1",
+      "is_construction_request": true,
+      "plan": {
+        "schema_version": "cad.construction-plan.v1",
+        "units": "m",
+        "steps": [
+          {
+            "step_id": "line1",
+            "output_ref": "line_1",
+            "semantic": {
+              "assembly_id": "open_line_arc",
+              "assembly_label": "相接的直线与圆弧",
+              "object_id": "line_segment",
+              "label": "直线",
+              "role": "line"
+            },
+            "op": "add_line",
+            "start": {
+              "x": 0.59,
+              "y": -0.83
+            },
+            "end": {
+              "x": "0.59+2.93*cos(-90*pi/180)",
+              "y": "-0.83+2.93*sin(-90*pi/180)"
+            }
+          },
+          {
+            "step_id": "arc1",
+            "output_ref": "arc_1",
+            "semantic": {
+              "assembly_id": "open_line_arc",
+              "assembly_label": "相接的直线与圆弧",
+              "object_id": "arc_segment",
+              "label": "圆弧",
+              "role": "arc"
+            },
+            "op": "add_arc",
+            "center": {
+              "x": "0.59+2.93*cos(-90*pi/180)",
+              "y": "-0.83+2.93*sin(-90*pi/180)+0.79"
+            },
+            "radius": 0.79,
+            "start_angle": 90,
+            "end_angle": 1
+          }
+        ],
+        "assertions": [
+          {
+            "kind": "closed",
+            "assertion_id": "notclosed_1",
+            "target_ref": "object:line_segment"
+          }
+        ],
+        "constraints": []
+      },
+      "evidence_text": [
+        "坐标单位为米。从(0.59,-0.83)画长度2.93米的直线，与x轴正向夹角-90度。以直线末点为圆弧起点，圆心在该点正上方0.79米，半径0.79米，从起点顺时针扫过89度。只画相接的这条直线与圆弧，保持开放，不增加其他图形。只生成预览，不执行小车。"
+      ],
+      "assumptions": [
+        "圆弧顺时针从起点扫过89度，原生add_arc以逆时针存储，故start_angle=90、end_angle=1，对应顺时针89度弧。",
+        "圆心位于直线末点正上方0.79米，半径0.79米，圆弧起点即直线末点，保持开放不闭合。"
+      ],
+      "confidence": 0.95
+    },
+    "case": "E4-open-object-alias"
+  }
+]

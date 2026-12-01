@@ -223,11 +223,8 @@ def _sample_circle(geometry: dict[str, Any]) -> list[list[float]]:
     radius = _number(geometry.get("radius")) / UNIT_CONVERSION_FACTOR
     if center is None or radius <= 0:
         return []
-    return [
-        [center[0] + radius * cos(2 * pi * index / CURVE_SAMPLES),
-         center[1] + radius * sin(2 * pi * index / CURVE_SAMPLES)]
-        for index in range(CURVE_SAMPLES + 1)
-    ]
+    from ezdxf.math import rational_bspline_from_arc
+    return _flatten_preview(rational_bspline_from_arc(center,radius))
 
 
 def _positive_sweep(start: float, end: float) -> float:
@@ -247,12 +244,8 @@ def _sample_arc(geometry: dict[str, Any]) -> list[list[float]]:
     start = _angle(geometry, "start_angle", "startAngle", 0.0)
     end = _angle(geometry, "end_angle", "endAngle", 360.0)
     sweep = _positive_sweep(start, end)
-    count = max(8, round(CURVE_SAMPLES * sweep / (2 * pi)))
-    return [
-        [center[0] + radius * cos(start + sweep * index / count),
-         center[1] + radius * sin(start + sweep * index / count)]
-        for index in range(count + 1)
-    ]
+    from ezdxf.math import rational_bspline_from_arc
+    return _flatten_preview(rational_bspline_from_arc(center,radius,start*180/pi,(start+sweep)*180/pi))
 
 
 def _sample_ellipse(geometry: dict[str, Any]) -> list[list[float]]:
@@ -270,16 +263,17 @@ def _sample_ellipse(geometry: dict[str, Any]) -> list[list[float]]:
     start = _angle(geometry, "start_angle", "startAngle", 0.0)
     end = _angle(geometry, "end_angle", "endAngle", 360.0)
     sweep = _positive_sweep(start, end)
-    count = max(12, round(CURVE_SAMPLES * sweep / (2 * pi)))
-    result = []
-    for index in range(count + 1):
-        angle = start + sweep * index / count
-        local_x, local_y = major * cos(angle), minor * sin(angle)
-        result.append([
-            center[0] + local_x * cos(orientation) - local_y * sin(orientation),
-            center[1] + local_x * sin(orientation) + local_y * cos(orientation),
-        ])
-    return result
+    from ezdxf.math import ConstructionEllipse,rational_bspline_from_ellipse
+    ellipse=ConstructionEllipse(center=center,major_axis=(major*cos(orientation),major*sin(orientation)),
+                                ratio=ratio,start_param=start,end_param=start+sweep)
+    return _flatten_preview(rational_bspline_from_ellipse(ellipse))
+
+
+def _flatten_preview(curve):
+    from .cad_curve_kernel import flatten_curve
+    from .cad_precision import SAMPLING_MM,PREVIEW_POINT_BUDGET
+    points,_=flatten_curve(curve,SAMPLING_MM/UNIT_CONVERSION_FACTOR,PREVIEW_POINT_BUDGET,CURVE_SAMPLES)
+    return [list(p) for p in points]
 
 
 def _sample_spline(geometry: dict[str, Any]) -> list[list[float]]:
@@ -317,18 +311,9 @@ def _sample_spline(geometry: dict[str, Any]) -> list[list[float]]:
     start, end = knots[degree], knots[-degree - 1]
     if end <= start:
         return _close_if_needed(control_points, geometry)
-    points = []
-    for sample in range(CURVE_SAMPLES + 1):
-        parameter = start + (end - start) * sample / CURVE_SAMPLES
-        if periodic and sample==CURVE_SAMPLES:parameter=start
-        basis = _basis_values(parameter, degree, knots, len(control_points), sample == CURVE_SAMPLES and not periodic)
-        denominator = sum(value * weight for value, weight in zip(basis, weights))
-        if abs(denominator) < 1e-12:
-            continue
-        points.append([
-            sum(value * weight * point[0] for value, weight, point in zip(basis, weights, control_points)) / denominator,
-            sum(value * weight * point[1] for value, weight, point in zip(basis, weights, control_points)) / denominator,
-        ])
+    from .cad_curve_kernel import spline_curve
+    curve=spline_curve(tuple(tuple(p) for p in control_points),degree,tuple(knots),tuple(weights))
+    points=_flatten_preview(curve)
     return _close_if_needed(points, geometry)
 
 
@@ -356,39 +341,8 @@ def _numeric_list(value: Any) -> list[float]:
 
 
 def _clamped_knots(control_count: int, degree: int) -> list[float]:
-    interior_count = control_count - degree - 1
-    return (
-        [0.0] * (degree + 1)
-        + [index / (interior_count + 1) for index in range(1, interior_count + 1)]
-        + [1.0] * (degree + 1)
-    )
-
-
-def _basis_values(
-    parameter: float,
-    degree: int,
-    knots: list[float],
-    control_count: int,
-    at_end: bool,
-) -> list[float]:
-    basis = [
-        1.0 if knots[index] <= parameter < knots[index + 1] else 0.0
-        for index in range(control_count)
-    ]
-    if at_end:
-        basis[-1] = 1.0
-    for order in range(1, degree + 1):
-        previous = basis
-        basis = [0.0] * control_count
-        for index in range(control_count):
-            left_span = knots[index + order] - knots[index]
-            if left_span > 0:
-                basis[index] += (parameter - knots[index]) / left_span * previous[index]
-            if index + 1 < control_count:
-                right_span = knots[index + order + 1] - knots[index + 1]
-                if right_span > 0:
-                    basis[index] += (knots[index + order + 1] - parameter) / right_span * previous[index + 1]
-    return basis
+    from ezdxf.math import open_uniform_knot_vector
+    return list(open_uniform_knot_vector(control_count,degree+1,normalize=True))
 
 
 def _close_if_needed(

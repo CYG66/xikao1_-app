@@ -25,6 +25,10 @@ def verify_single_rectangle(text, geometries, *, evidence_context=None):
     origin=None;intent_evidence=[]
     for source in source_texts(text):
         source,intents=partition_preview_intent(source);intent_evidence.extend(intents)
+        from .cad_creation_intent import historical_reference_text
+        bound=historical_reference_text(source)
+        if bound!=source:source=bound.replace('本句对象','')
+        source=re.sub(r'水平(?=宽)|竖直(?=高)','',source)
         local = {}
         for match in re.finditer(scalar, source, re.I):
             key = 'width' if match[1].startswith('宽') else 'height'
@@ -36,15 +40,15 @@ def verify_single_rectangle(text, geometries, *, evidence_context=None):
             local[key] = value
             evidence.append(match[0])
         rest = re.sub(scalar, ' ', source, flags=re.I)
-        origins=list(re.finditer(r'左下角(?:为|是|位于)?\s*'+P,rest))
+        origins=list(re.finditer(r'左下角(?:为|是|位于|放在)?\s*'+P,rest))
         if origins:
             units=re.findall(r'坐标单位(?:为|是)?\s*'+unit,source,re.I)
             if not units or len(set(u.lower() for u in units))!=1:return partial
             values=[[float(m[1])*factors[units[0].lower()],float(m[2])*factors[units[0].lower()]] for m in origins]
             if any(v!=values[0] for v in values):return partial
-            origin=values[0];rest=re.sub(r'左下角(?:为|是|位于)?\s*'+P,' ',rest)
+            origin=values[0];rest=re.sub(r'左下角(?:为|是|位于|放在)?\s*'+P,' ',rest)
         # Axis alignment and exclusivity are measured by _frame and count.
-        rest=re.sub(r'边平行于坐标轴|只画矩形轮廓',' ',rest)
+        rest=re.sub(r'边平行于坐标轴|只画矩形轮廓|不增加其他图形',' ',rest)
         rest = re.sub(r'(?:坐标)?单位(?:为|是|[:：])?\s*' + unit, ' ', rest, flags=re.I)
         # Repeated shape declarations on separate lines may restate the same
         # object. Multiple objects in a clause are outside this narrow scope.

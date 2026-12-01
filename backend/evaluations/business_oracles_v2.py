@@ -10,7 +10,7 @@ import math
 VERSION='cad.business-oracles.v2'
 
 
-def retained_circle_rotation(before,after,response):
+def retained_circle_rotation_v2(before,after,response):
     source=next((v for v in before.get('variants',[]) if v['id']==response.get('source_variant_id')),None)
     gs=(source or {}).get('geometries') or []
     params=(response.get('cad_edit_contract') or {}).get('parameters') or {}
@@ -28,6 +28,27 @@ def retained_circle_rotation(before,after,response):
                                     and response.get('cad_edit_contract',{}).get('operation')=='rotate',
     }
     return {'version':VERSION,'passed':all(checks.values()),'checks':checks}
+
+
+def retained_circle_rotation(before,after,response):
+    """v2.1: independently check retained eligibility and finite circle data.
+
+    The original v2 function remains available for explicit historical replay.
+    No production predicate is imported into this independent oracle.
+    """
+    proof=retained_circle_rotation_v2(before,after,response)
+    source=next((v for v in before.get('variants',[]) if v['id']==response.get('source_variant_id')),None) or {}
+    top=source.get('acceptance_summary')
+    record=source.get('construction_record') or {}
+    nested=record.get('acceptance_summary')
+    summaries=[s for s in (top,nested) if isinstance(s,dict)]
+    proof['checks']['accepted_source']=isinstance(top,dict) and all(
+        s.get('status')=='passed' and s.get('review_required') is not True for s in summaries)
+    gs=source.get('geometries') or []
+    radius=gs[0].get('radius') if len(gs)==1 else None
+    proof['checks']['finite_positive_radius']=type(radius) in (int,float) and math.isfinite(radius) and radius>0
+    proof.update(version='cad.business-oracles.v2.1',passed=all(proof['checks'].values()))
+    return proof
 
 
 def projected_cube_incidence(geometries,edge_length_mm,tolerance_mm=.5):

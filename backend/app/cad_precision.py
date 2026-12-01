@@ -1,6 +1,12 @@
 """Internal millimetre precision budget shared by construction and measurement."""
 ACCEPTANCE_MM = 0.5
 SAMPLING_MM = 0.2  # leaves room for two independently sampled representations
+# Internal execution ceiling, below the existing 4096-vertex polyline schema.
+# More points never substitute for sampling accuracy or source acceptance.
+COMPOSITE_POINT_BUDGET = 1000
+# Native curves retain their exact representation; preview has at most 4096
+# intervals plus a terminal point, rather than changing the composite budget.
+PREVIEW_POINT_BUDGET = 4097
 
 
 def bounded_sampling(plan):

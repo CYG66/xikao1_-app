@@ -404,7 +404,17 @@ def edit_checks(case,before,after,ids):
     translations={'B2':(6000,0),'B3':(-2000,1000),'D1':(-2000,0)}
     if case in translations:
         dx,dy=translations[case]
-        add('exact_selected_translation',all(i in dst and len(coords(src[i]))==len(coords(dst[i])) and all(abs(b['x']-a['x']-dx)<.5 and abs(b['y']-a['y']-dy)<.5 for a,b in zip(coords(src[i]),coords(dst[i]))) for i in ids))
+        add('translation_inventory_and_selection',bool(ids) and len(src)==len(old) and len(dst)==len(new)
+            and len(new)==len(old) and set(src)==set(dst) and set(ids)<=set(src))
+        def same_noncoordinate_fields(a,b):
+            a=deepcopy(a);b=deepcopy(b)
+            for item in (a,b):
+                for point in coords(item):
+                    point.pop('x',None);point.pop('y',None)
+            return a==b
+        add('target_noncoordinate_fields_unchanged',all(i in src and i in dst
+            and same_noncoordinate_fields(src[i],dst[i]) for i in ids))
+        add('exact_selected_translation',bool(ids) and all(i in src and i in dst and bool(coords(src[i])) and len(coords(src[i]))==len(coords(dst[i])) and all(abs(b['x']-a['x']-dx)<.5 and abs(b['y']-a['y']-dy)<.5 for a,b in zip(coords(src[i]),coords(dst[i]))) for i in ids))
     elif case in {'B1','B19'}:
         dx=6000 if case=='B1' else -3000
         extras=[g for g in new if g['id'] not in src]

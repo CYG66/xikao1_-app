@@ -36,8 +36,13 @@ PATTERN=re.compile(r'(?P<qualifier>最大|最小|整体|总)?(?P<field>外接圆
 
 
 def requirement_contract(sources):
-    subjects=[];declarations=[];normalized_sources=[]
+    subjects=[];declarations=[];normalized_sources=[];circle_scopes=[]
     for source in sources:
+        from .cad_circle_group_acceptance import circle_relation_source
+        circle_source=circle_relation_source(source['text'])
+        circle_specs=(circle_source['specs'] if circle_source and circle_source['inventory_complete']
+                      and not circle_source['unconsumed_text'] else [])
+        circle_scopes.append(circle_specs)
         declared=[]
         clauses=[]
         for clause in re.split(r'[，,。；;\n]',source['text']):
@@ -55,6 +60,10 @@ def requirement_contract(sources):
             if heading and (PATTERN.match(clause,heading.end()) or
                             re.match(r'(?:圆弧|圆|矩形|线段)(?:[，,\s]|$)',clause[heading.end():])):
                 declared.append(heading[1].strip())
+        if circle_specs:
+            # Use the same completely parsed source definitions as execution
+            # and measurement; output restrictions are not object identities.
+            declared=[s['subject'] for s in circle_specs]
         for clause in clauses:
             if not declared and not PATTERN.search(clause['text']):
                 description = re.sub(r'[（(][A-Za-z][A-Za-z\s-]*[）)]', '', clause['text']).strip()
@@ -66,10 +75,21 @@ def requirement_contract(sources):
             'subjects':declared,'clauses':clauses})
         declarations.append(declared)
     facts=[];effective={}
-    for source,declared in zip(sources,declarations):
+    for source,declared,circle_specs in zip(sources,declarations,circle_scopes):
         for name in declared:
             if name not in subjects:subjects.append(name)
         text=source['text']
+        for index,spec in enumerate(circle_specs):
+            evidence=spec.get('scalar_evidence')
+            if not evidence:continue
+            field=spec['scalar_field'];target=spec['subject'];key=(target,field,'eq')
+            fact={'fact_id':f"{source['source_id']}:circle-list-{index+1}:{field}:{target}",
+                  'origin':'user','source_id':source['source_id'],'subject':target,'field':field,
+                  'operator':'eq','value_mm':spec['radius']*(2 if field=='diameter' else 1),
+                  'evidence':dict(evidence),'binding':'explicit_subject','status':'effective'}
+            if key in effective:
+                effective[key]['status']='superseded';effective[key]['superseded_by']=fact['fact_id']
+            effective[key]=fact;facts.append(fact)
         for index,match in enumerate(PATTERN.finditer(text)):
             left=max(text.rfind(c,0,match.start()) for c in '，,。；;\n')+1
             prefix=text[left:match.start()].strip()
@@ -102,6 +122,9 @@ def requirement_contract(sources):
             # reset its scope to the whole drawing. Strong clause boundaries
             # end this inheritance; no scope is guessed across them.
             segment=re.split(r'[；;。\n]',text[:match.start()])[-1]
+            # An explicit inventory heading frames the following component;
+            # it is not the subject that owns that component's dimensions.
+            segment=re.sub(r'^\s*(?:在同一张图中)?(?:生成|创建|绘制|画)(?:[两二三四五六七八九十\d]+)个独立图形[：:]\s*','',segment)
             component=re.match(r'\s*([^，,：:（）()\d]{1,24}?)(?:左下角|圆心|中心|顶点|控制点|[：:])',segment)
             if component:
                 label=component[1].strip()
@@ -114,6 +137,11 @@ def requirement_contract(sources):
                 circle_role=re.search(r'(?:^|、)(内圆|外圆)(?:的)?$',normalized_prefix)
                 if circle_role:
                     targets=[circle_role[1]];scope='explicit_subject'
+                scoped=[s for s in circle_specs if
+                        (start:=text.find(s['evidence']))>=0 and start<=match.start()
+                        and match.end()<=start+len(s['evidence'])]
+                if len(scoped)==1:
+                    targets=[scoped[0]['subject']];scope='explicit_subject'
             operator=('lte' if match['qualifier']=='最大' or match['relation'] in {'不超过','至多'} else
                       'gte' if match['qualifier']=='最小' or match['relation'] in {'至少','不小于'} else 'eq')
             value=float(match['value'])*length_factors('mm')[match['unit'].lower()]

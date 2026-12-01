@@ -105,16 +105,23 @@ def bind_creation_history(parent,variant,project_id,edit_contract=None):
 
 
 def candidate_is_accepted(variant):
-    if not isinstance(variant, dict):
+    return authoritative_acceptance_summary(variant) is not None
+
+
+def candidate_snapshot_matches(variant, stored):
+    """Compare candidate identity and its geometry/evidence in one project."""
+    if not isinstance(variant, dict) or not isinstance(stored, dict):
         return False
-    record = variant.get('construction_record')
-    record = record if isinstance(record, dict) else {}
-    summaries = [variant.get('acceptance_summary'), record.get('acceptance_summary')]
-    evidence = [s for s in summaries if isinstance(s, dict)]
-    return isinstance(variant.get('acceptance_summary'), dict) and bool(evidence) and all(
-        s.get('status') == 'passed' and s.get('review_required') is not True
-        for s in evidence
-    )
+    fields = ('id', 'parent_variant_id', 'created_at', 'geometries',
+              'logical_objects', 'topology', 'acceptance_summary')
+    def snapshot(value):
+        record = value.get('construction_record')
+        return {**{key: value.get(key) for key in fields},
+                'record_acceptance': record.get('acceptance_summary') if isinstance(record, dict) else None}
+    try:
+        return bool(variant.get('id')) and geometry_evidence_hash(snapshot(variant)) == geometry_evidence_hash(snapshot(stored))
+    except (ValueError, TypeError):
+        return False
 
 
 def authoritative_acceptance_summary(variant):

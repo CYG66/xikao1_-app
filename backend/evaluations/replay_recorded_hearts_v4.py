@@ -9,14 +9,20 @@ from evaluations.heart_acceptance_candidate_v4 import compare
 def collect(folder):
     records=[];skipped=[];response_file=folder/'model-responses.jsonl'
     for index,line in enumerate(response_file.read_text(encoding='utf-8').splitlines(),1):
-        raw=json.loads(line);turn=raw['step']
-        request=json.loads((folder/f'request-{turn}.json').read_text(encoding='utf-8'))
-        sources=[h['content'] for h in request.get('history',[]) if h.get('role')=='user']
-        # Corpus confirmation is a fixed protocol command, not shape evidence.
-        if request['message']!='确认需求并生成CAD候选，只预览，不执行小车。':sources.append(request['message'])
-        source='\n'.join(sources)
+        try:
+            raw=json.loads(line);turn=raw['step']
+            request=json.loads((folder/f'request-{turn}.json').read_text(encoding='utf-8'))
+            if not isinstance(request,dict) or not isinstance(request.get('message'),str):
+                raise ValueError('invalid_request_envelope')
+            sources=[h['content'] for h in request.get('history',[]) if h.get('role')=='user']
+            # Corpus confirmation is a fixed command, not shape evidence.
+            if request['message']!='确认需求并生成CAD候选，只预览，不执行小车。':sources.append(request['message'])
+            source='\n'.join(sources)
+        except (ValueError,TypeError,KeyError,OSError,AttributeError) as exc:
+            skipped.append({'response_index':index,'reason':'invalid_record_or_missing_request','error_type':type(exc).__name__})
+            continue
         try:payload=json.loads(raw['response'])
-        except (ValueError,TypeError):
+        except (ValueError,TypeError,KeyError):
             skipped.append({'response_index':index,'reason':'not_json'});continue
         if not isinstance(payload,dict) or not isinstance(payload.get('plan'),dict):
             skipped.append({'response_index':index,'reason':'no_plan'});continue

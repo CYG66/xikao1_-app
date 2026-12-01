@@ -15,6 +15,8 @@ class AgentEnvironmentTest(unittest.TestCase):
                     "XLINE_AGENT_PROVIDER": "deepseek",
                     "DEEPSEEK_API_KEY": "test-deepseek-key",
                     "DEEPSEEK_MODEL": "deepseek-chat",
+                    "DEEPSEEK_BASE_MODEL": "",
+                    "DEEPSEEK_ADVANCED_MODEL": "",
                 },
                 clear=False,
             ),

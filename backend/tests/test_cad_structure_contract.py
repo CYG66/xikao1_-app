@@ -158,7 +158,8 @@ def test_point_expression_preserves_exact_geometry_without_shape_generator():
     p=ConstructionPoint(x="1+0.1*cos(atan2(3,4))",y="2+sqrt(4)/10")
     assert p.x==pytest.approx(1.08)
     assert p.y==pytest.approx(2.2)
-    for x in ("__import__('os')", "t+1", "100001", "2**1000000"):
+    assert ConstructionPoint(x='100001',y=0).x==100001
+    for x in ("__import__('os')", "t+1", "2**1000000"):
         with pytest.raises(ValueError):ConstructionPoint(x=x,y=0)
 
 

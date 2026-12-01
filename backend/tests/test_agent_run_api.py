@@ -1,4 +1,6 @@
 import tempfile
+import hashlib
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -8,6 +10,14 @@ from fastapi.testclient import TestClient
 from app.agent_run_store import AgentRunStore
 from app.main import app
 from app.agent_http_service import _record_agent_run_result
+
+
+def frozen_context(run):
+    value = {'request_id':run['id'], 'project_id':run.get('project_id'),
+             'operation':'modify', 'drawing_selection':run.get('drawing_selection')}
+    value['sha256'] = hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,
+                                               separators=(',',':')).encode()).hexdigest()
+    return value
 
 
 class AgentRunApiTests(unittest.TestCase):
@@ -146,6 +156,7 @@ class AgentRunApiTests(unittest.TestCase):
         store = AgentRunStore(Path(tempfile.mkdtemp()) / "runs.json")
         run = store.create("测试", user_id="user-1")
         store.transition(run["id"], "understanding", "理解")
+        store.set_checkpoint(run['id'], {'execution_context':frozen_context(run)})
         with store._lock:
             store._runs[run["id"]]["state"] = "paused"
             store._save()
@@ -172,6 +183,7 @@ class AgentRunApiTests(unittest.TestCase):
             source_variant_id="variant-1",
             mode="advanced",
         )
+        store.set_checkpoint(run['id'], {'execution_context':frozen_context(run)})
         with store._lock:
             store._runs[run["id"]]["state"] = "paused"
             store._save()
@@ -195,6 +207,7 @@ class AgentRunApiTests(unittest.TestCase):
         store.set_checkpoint(run["id"], {
             "schema": "agent.checkpoint.v3",
             "step_id": "result_generated",
+            "execution_context": frozen_context(run),
             "next_step": "finalize",
             "completed_steps": ["understanding", "context_prepared", "execute"],
             "result": {"ok": True, "message": "候选已经生成"},
@@ -216,10 +229,11 @@ class AgentRunApiTests(unittest.TestCase):
         with store._lock:
             store._runs[run["id"]]["state"] = "paused"
             store._save()
-        prepared = {"route": {"intent": "cad"}, "model_messages": []}
+        prepared = {"route": {"intent": "cad", "execution_context": frozen_context(run)}, "model_messages": []}
         store.set_checkpoint(run["id"], {
             "schema": "agent.checkpoint.v3",
             "step_id": "context_prepared",
+            "execution_context": frozen_context(run),
             "next_step": "execute",
             "completed_steps": ["understanding", "context_prepared"],
             "prepared_context": prepared,

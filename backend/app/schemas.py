@@ -180,17 +180,17 @@ class AgentConfigCommand(BaseModel):
     model: str = Field(min_length=1, max_length=100)
     api_key: str | None = Field(default=None, max_length=500)
     clear_api_key: bool = False
-    cad_planning_model: Literal["deepseek-chat", "deepseek-reasoner"] | None = None
+    cad_planning_model: Literal["deepseek-flash", "deepseek-chat", "deepseek-reasoner"] | None = None
     client_id: str | None = Field(
         default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$"
     )
 
 
 class DrawingSegment(BaseModel):
-    start_x: float = Field(ge=-100.0, le=100.0)
-    start_y: float = Field(ge=-100.0, le=100.0)
-    end_x: float = Field(ge=-100.0, le=100.0)
-    end_y: float = Field(ge=-100.0, le=100.0)
+    start_x: float = Field(allow_inf_nan=False)
+    start_y: float = Field(allow_inf_nan=False)
+    end_x: float = Field(allow_inf_nan=False)
+    end_y: float = Field(allow_inf_nan=False)
 
 
 class DrawingSaveRequest(BaseModel):

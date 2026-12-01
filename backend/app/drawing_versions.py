@@ -303,23 +303,26 @@ class DrawingVersionStore:
         originals: dict[Path, bytes | None] = {}
         temporary: list[tuple[Path, Path]] = []
         try:
-            for target, payload in entries:
+            for index, (target, payload) in enumerate(entries):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 originals[target] = target.read_bytes() if target.exists() else None
-                staged = target.with_name(f".{target.name}.{transaction_id}.tmp")
-                staged.write_bytes(payload)
+                # Keep same-directory atomic replacement without repeating a
+                # potentially long display-derived filename in the temp path.
+                staged = target.with_name(f".cad-{transaction_id}-{index}.tmp")
                 temporary.append((staged, target))
+                staged.write_bytes(payload)
             for staged, target in temporary:
                 os.replace(staged, target)
             if commit is not None:
                 commit()
         except Exception:
-            for target, payload in originals.items():
+            for index, (target, payload) in enumerate(originals.items()):
                 try:
                     if payload is None:
                         target.unlink(missing_ok=True)
                     else:
-                        rollback = target.with_name(f".{target.name}.{transaction_id}.rollback")
+                        rollback = target.with_name(f".cad-{transaction_id}-{index}.rollback")
+                        temporary.append((rollback, target))
                         rollback.write_bytes(payload)
                         os.replace(rollback, target)
                 except OSError:

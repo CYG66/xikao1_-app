@@ -18,15 +18,15 @@ class EmptyArguments(ToolArguments):
 
 
 class RectangleArguments(ToolArguments):
-    width_m: float = Field(ge=0.1, le=50.0)
-    height_m: float = Field(ge=0.1, le=50.0)
+    width_m: float = Field(gt=0.0, allow_inf_nan=False)
+    height_m: float = Field(gt=0.0, allow_inf_nan=False)
 
 
 class CadPoint(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    x: float = Field(ge=-100000.0, le=100000.0)
-    y: float = Field(ge=-100000.0, le=100000.0)
-    z: float = Field(default=0.0, ge=-10000.0, le=10000.0)
+    x: float = Field(allow_inf_nan=False)
+    y: float = Field(allow_inf_nan=False)
+    z: float = Field(default=0.0, allow_inf_nan=False)
 
 
 class CadGeometryBase(BaseModel):
@@ -50,13 +50,13 @@ class CadPolyline(CadGeometryBase):
 class CadCircle(CadGeometryBase):
     type: Literal["circle"]
     center: CadPoint
-    radius: float = Field(gt=0.0, le=50000.0)
+    radius: float = Field(gt=0.0, allow_inf_nan=False)
 
 
 class CadArc(CadGeometryBase):
     type: Literal["arc"]
     center: CadPoint
-    radius: float = Field(gt=0.0, le=50000.0)
+    radius: float = Field(gt=0.0, allow_inf_nan=False)
     start_angle: float = Field(ge=-3600.0, le=3600.0)
     end_angle: float = Field(ge=-3600.0, le=3600.0)
 
@@ -88,7 +88,7 @@ class CadText(CadGeometryBase):
     type: Literal["text"]
     position: CadPoint
     content: str = Field(min_length=1, max_length=200)
-    height: float = Field(default=50.0, gt=0.0, le=1000.0)
+    height: float = Field(default=50.0, gt=0.0, allow_inf_nan=False)
     rotation: float = Field(default=0.0, ge=-3600.0, le=3600.0)
     style: str = Field(default="Standard", min_length=1, max_length=64)
     width_factor: float = Field(default=1.0, gt=0.0, le=10.0)
@@ -106,10 +106,10 @@ CadGeometry = Annotated[
 class CadBounds(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    min_x: float = Field(ge=-100000.0, le=100000.0)
-    min_y: float = Field(ge=-100000.0, le=100000.0)
-    max_x: float = Field(ge=-100000.0, le=100000.0)
-    max_y: float = Field(ge=-100000.0, le=100000.0)
+    min_x: float = Field(allow_inf_nan=False)
+    min_y: float = Field(allow_inf_nan=False)
+    max_x: float = Field(allow_inf_nan=False)
+    max_y: float = Field(allow_inf_nan=False)
 
     @model_validator(mode="after")
     def validate_order(self) -> "CadBounds":
@@ -298,7 +298,7 @@ class CadGeometryPatch(BaseModel):
     position: CadPoint | None = None
     vertices: list[CadPoint] | None = Field(default=None, min_length=2, max_length=4096)
     control_points: list[CadPoint] | None = Field(default=None, min_length=2, max_length=100)
-    radius: float | None = Field(default=None, gt=0.0, le=50000.0)
+    radius: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
     major_axis: CadPoint | None = None
     ratio: float | None = Field(default=None, gt=0.0, le=1.0)
     start_angle: float | None = Field(default=None, ge=-3600.0, le=3600.0)
@@ -306,7 +306,7 @@ class CadGeometryPatch(BaseModel):
     degree: int | None = Field(default=None, ge=1, le=5)
     closed: bool | None = None
     content: str | None = Field(default=None, min_length=1, max_length=200)
-    height: float | None = Field(default=None, gt=0.0, le=1000.0)
+    height: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
     rotation: float | None = Field(default=None, ge=-3600.0, le=3600.0)
     style: str | None = Field(default=None, min_length=1, max_length=64)
     width_factor: float | None = Field(default=None, gt=0.0, le=10.0)

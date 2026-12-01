@@ -59,15 +59,13 @@ def persist_candidate_variant(
     preview = stored_preview or preview_paths({"lines": geometries})
     store=getattr(add_variant,'__self__',None)
     receipt_writer=getattr(store,'add_variant_with_receipt',None) if getattr(add_variant,'__name__','')=='add_variant' else None
-    written = (receipt_writer or add_variant)(
-        project_id,
-        name,
-        geometries,
-        rationale,
-        assessment,
-        preview,
-        **metadata,
-    )
+    try:
+        written = (receipt_writer or add_variant)(
+            project_id, name, geometries, rationale, assessment, preview, **metadata,
+        )
+    except OSError:
+        return {'ok': False, 'message': '候选保存遇到存储错误，请刷新核对项目状态后重试。',
+                'error_code': 'candidate_persistence_failed', 'failure_category': 'persistence_failure'}
     variant=written.get('variant') if receipt_writer and written else written
     if variant is None:
         return {

@@ -169,6 +169,9 @@ def resolve_logical_object_target(
             return {'status':'resolved','object_id':str(obj['object_id']),'object_ids':[str(obj['object_id'])],
                     'label':label,'geometry_ids':ids,'confidence':1.0,'reason':'unique_confirmed_label',
                     'scoring':_authoritative_scoring(candidate_kind='logical_object',candidate_ids=[str(obj['object_id'])],evidence_kind='unique_confirmed_label')}
+        if not selector.get('position'):
+            return {'status':'needs_clarification','reason':'named_object_not_found',
+                    'question':'当前候选中没有唯一匹配该名称的对象，请核对名称或在画布点选。'}
     object_type = str(selector.get("object_type") or "").strip()
     candidates = [
         item for item in logical_objects
@@ -577,6 +580,21 @@ def resolve_cad_target(
             ),
         }
 
+    selector = target_spec.get('selector') or {}
+    if selector.get('kind') == 'unique_geometry_type':
+        ids = [int(g['id']) for g in geometries
+               if g.get('type') == selector.get('geometry_type')
+               and g.get('selected') is not False
+               and g.get('role') not in {'reference', 'annotation', 'ignored'}
+               and str(g.get('id', '')).isdigit()]
+        if len(ids) != 1:
+            return _clarification('ambiguous_curve_target' if ids else 'curve_target_missing', groups,
+                                  '当前候选中没有唯一的曲线，请在画布点选要修改的曲线。')
+        return {'status': 'resolved', 'scope': 'geometry', 'geometry_ids': ids,
+                'reason': 'unique_geometry_type', 'confidence': 1.0,
+                'scoring': _authoritative_scoring(candidate_kind='geometry',
+                    candidate_ids=ids, evidence_kind='unique_geometry_type')}
+
     if target_spec.get("instances") == "all":
         if not groups:
             return _clarification("no_instances", [], "当前图纸中没有可修改的图形。")
@@ -827,7 +845,7 @@ def bind_resolved_target(target_spec: dict[str, Any], resolution: dict[str, Any]
     if resolution.get("status") != "resolved":
         return
     target_spec.pop("position", None)
-    if isinstance(target_spec.get("selector"), dict) and target_spec["selector"].get("kind") == "extreme":
+    if isinstance(target_spec.get("selector"), dict) and target_spec["selector"].get("kind") in {"extreme", "unique_geometry_type"}:
         target_spec.pop("selector", None)
     if resolution.get("scope") == "geometry":
         target_spec.pop("instance", None)

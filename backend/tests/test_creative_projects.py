@@ -55,6 +55,32 @@ ACCEPTED = {
 
 
 class CreativeProjectStoreTest(unittest.TestCase):
+    def _verified_planning_child(self, path):
+        from unittest.mock import patch
+        from app.agent_service import RobotAgentService
+        from app.cad_construction_interpreter import interpret_construction_request
+        from app.cad_construction_commit import commit_construction_interpretation
+        from app.cad_candidate_state import candidate_is_accepted
+        store=CreativeProjectStore(path)
+        text='画一个圆，圆心(0,0)，半径1米，坐标单位米'
+        saved=commit_construction_interpretation(text,interpret_construction_request(text),store=store)
+        project,parent=saved['project'],saved['recommended_variant']
+        service=RobotAgentService(restore_pending_actions=False)
+        route={'name':'drawing_design','tool_family':'cad','operation':'modify',
+            'decision_source':'incremental_cad_edit','edit_domain':'candidate_variant',
+            'selected_project_id':project['id'],'selected_variant_id':parent['id'],
+            'resolved_edit':{'operation':'translate','geometry_ids':[parent['geometries'][0]['id']],
+                             'dx_mm':1000,'dy_mm':0}}
+        with patch('app.agent_service.get_creative_project_store',return_value=store):
+            edited=service._apply_incremental_candidate_edit('将选中的圆向右移动1米',route)
+        self.assertTrue(edited['ok'],edited)
+        child=CreativeProjectStore(path).get(project['id'])['variants'][-1]
+        self.assertTrue(candidate_is_accepted(child))
+        self.assertEqual(child['parent_variant_id'],parent['id'])
+        self.assertEqual(child['revision_contract']['status'],'verified')
+        self.assertTrue(verify_variant_revision_for_planning(child)['ok'])
+        return child
+
     def test_terminal_execution_can_start_a_new_design_iteration(self) -> None:
         for terminal_stage, terminal_status in (
             ("completed", "completed"),
@@ -232,32 +258,13 @@ class CreativeProjectStoreTest(unittest.TestCase):
             self.assertIsNone(store.get(project["id"]).get("selected_variant_id"))
 
     def test_planning_rejects_tampered_logical_object_graph(self) -> None:
-        source = [{
-            "id": 1, "type": "line", "layer_id": 1,
-            "start": {"x": 0, "y": 0, "z": 0},
-            "end": {"x": 1000, "y": 0, "z": 0},
-        }]
-        target = [{**source[0], "end": {"x": 1500, "y": 0, "z": 0}}]
-        objects = [{
-            "object_id": "line-1", "object_type": "line",
-            "label": "线段 1", "geometry_refs": [1],
-        }]
         with tempfile.TemporaryDirectory() as directory:
-            store = CreativeProjectStore(Path(directory) / "projects.json")
-            project = store.create("线段", "创建线段")
-            parent = store.add_variant(
-                project["id"], "原始", source, "", {"score": 90}, [],
-                logical_objects=objects, acceptance_summary=ACCEPTED,
-            )
-            child = store.add_variant(
-                project["id"], "加长", target, "", {"score": 90}, [],
-                parent_variant_id=parent["id"], logical_objects=objects,
-            )
-        self.assertEqual(child["revision_contract"]["status"], "verified")
-        child["logical_objects"][0]["label"] = "被篡改的名称"
-        verified = verify_variant_revision_for_planning(child)
-        self.assertFalse(verified["ok"])
-        self.assertFalse(verified["checks"]["logical_objects"])
+            child=self._verified_planning_child(Path(directory)/'projects.json')
+        self.assertTrue(child['logical_objects'])
+        child['logical_objects'][0]['label']='被篡改的名称'
+        verified=verify_variant_revision_for_planning(child)
+        self.assertFalse(verified['ok'])
+        self.assertFalse(verified['checks']['logical_objects'])
 
     def test_invalid_logical_graph_is_not_saved(self) -> None:
         geometry = {
@@ -323,36 +330,17 @@ class CreativeProjectStoreTest(unittest.TestCase):
         self.assertEqual(len(saved["variants"]), 1)
 
     def test_planning_revision_gate_detects_geometry_drift(self) -> None:
-        source = [{
-            "id": 1, "type": "line", "layer_id": 1,
-            "start": {"x": 0, "y": 0, "z": 0},
-            "end": {"x": 1000, "y": 0, "z": 0},
-        }]
-        target = [{
-            **source[0],
-            "end": {"x": 2000, "y": 0, "z": 0},
-        }]
         with tempfile.TemporaryDirectory() as directory:
-            store = CreativeProjectStore(Path(directory) / "projects.json")
-            project = store.create("线段", "创建线段")
-            parent = store.add_variant(
-                project["id"], "原始", source, "初始", {"score": 90}, [],
-                acceptance_summary=ACCEPTED,
-            )
-            child = store.add_variant(
-                project["id"], "加长", target, "加长一倍", {"score": 90}, [],
-                parent_variant_id=parent["id"],
-            )
-
-        verified = verify_variant_revision_for_planning(child)
-        self.assertTrue(verified["ok"])
-        self.assertEqual(verified["schema"], "cad.planning-source.v1")
-        tampered = json.loads(json.dumps(child))
-        tampered["geometries"][0]["end"]["x"] = 3000
-        rejected = verify_variant_revision_for_planning(tampered)
-        self.assertFalse(rejected["ok"])
-        self.assertEqual(rejected["reason"], "revision_mismatch")
-        self.assertFalse(rejected["checks"]["snapshot"])
+            child=self._verified_planning_child(Path(directory)/'projects.json')
+        verified=verify_variant_revision_for_planning(child)
+        self.assertTrue(verified['ok'])
+        self.assertEqual(verified['schema'],'cad.planning-source.v1')
+        tampered=json.loads(json.dumps(child))
+        tampered['geometries'][0]['center']['x']+=1000
+        rejected=verify_variant_revision_for_planning(tampered)
+        self.assertFalse(rejected['ok'])
+        self.assertEqual(rejected['reason'],'revision_mismatch')
+        self.assertFalse(rejected['checks']['snapshot'])
 
     def test_child_variant_persists_unified_revision_contract(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

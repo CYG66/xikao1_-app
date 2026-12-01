@@ -36,14 +36,21 @@ class ConversationMemoryStoreTest(unittest.TestCase):
     def test_http_preparation_keeps_creation_with_selection_and_local_plural(self) -> None:
         from app.agent_http_service import _prepare_agent_chat_context
         from app.agent_service import RobotAgentService
+        from app.creative_projects import CreativeProjectStore
         service=RobotAgentService(restore_pending_actions=False)
         service.mode="local"
+        projects=CreativeProjectStore(Path(self.temporary.name)/'creation-selection.json')
+        project=projects.create('已有图纸','创建一个房间',requirements={'shape':'room'})
+        parent=self._generated_rooms(projects,project,1)
         command=AgentChatRequest(
             message="生成一个爱心和一个五角星，爱心在左，五角星在右，它们的长宽均为5米，间距为8米",
-            mode="advanced",conversation_id="create-local-plural",project_id="old-project",
-            drawing_selection={"scope":"entity","geometry_ids":[1],"project_id":"old-project","variant_id":"old-variant"},
+            mode="advanced",conversation_id="create-local-plural",project_id=project['id'],
+            drawing_selection={"scope":"entity","geometry_ids":[parent['geometries'][0]['id']],
+                               "project_id":project['id'],"variant_id":parent['id']},
         )
         with (patch("app.agent_http_service.conversation_memory",self.store),patch("app.agent_http_service.robot_agent",service),
+              patch('app.agent_http_service.get_creative_project_store',return_value=projects),
+              patch('app.agent_service.get_creative_project_store',return_value=projects),
               patch.object(service,"knowledge_context",return_value={}),
               patch.object(service,"_stale_project_guard",return_value=None)):
             prepared=_prepare_agent_chat_context(command)
@@ -58,6 +65,40 @@ class ConversationMemoryStoreTest(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
+
+    def _generated_rooms(self, projects, project, quantity):
+        from app.agent_service import RobotAgentService
+        from app.cad_candidate_state import candidate_is_accepted
+        projects.update(project['id'],requirements={
+            **project['requirements'],'shape':'room','quantity':quantity,
+            'dimensions':{'width_m':5,'height_m':3},'spacing_m':2})
+        with patch('app.agent_service.get_creative_project_store',return_value=projects):
+            result=RobotAgentService(restore_pending_actions=False).generate_project_candidate(project['id'])
+        self.assertTrue(result['ok'],result)
+        variant=projects.get(project['id'])['variants'][-1]
+        self.assertTrue(candidate_is_accepted(variant))
+        return variant
+
+    def _verified_edit(self, projects, project, parent, message):
+        from app.agent_service import RobotAgentService
+        from app.incremental_cad import parse_incremental_edit
+        from app.cad_candidate_state import candidate_is_accepted
+        self.assertIsNotNone(projects.begin_design_iteration(project['id'],parent['id']))
+        service=RobotAgentService(restore_pending_actions=False)
+        route={'name':'drawing_design','tool_family':'cad','operation':'modify',
+               'decision_source':'incremental_cad_edit','edit_domain':'candidate_variant',
+               'selected_project_id':project['id'],'selected_variant_id':parent['id'],
+               'resolved_edit':parse_incremental_edit(message)}
+        with patch('app.agent_service.get_creative_project_store',return_value=projects):
+            result=service._apply_incremental_candidate_edit(message,route)
+            if result.get('pending_action'):
+                result=service.confirm(result['pending_action']['id'],True)
+        self.assertTrue(result['ok'],result)
+        variant=result['variant']
+        self.assertTrue(candidate_is_accepted(variant))
+        self.assertEqual(variant['parent_variant_id'],parent['id'])
+        self.assertEqual(variant['revision_contract']['status'],'verified')
+        return variant
 
     def test_extracts_multi_court_quantity_arrangement_and_spacing(self) -> None:
         requirements = self.store._extract_requirements(
@@ -210,50 +251,20 @@ class ConversationMemoryStoreTest(unittest.TestCase):
         self.assertIsNone(_cad_navigation_action("恢复底盘上一步修改"))
 
     def test_chat_api_undo_redo_preserves_candidates_and_quantity(self) -> None:
-        from copy import deepcopy
 
         from app.agent_service import robot_agent
-        from app.agent_skills import drawing_template_geometries, score_design_variant
         from app.creative_projects import CreativeProjectStore
-        from app.drawing_store import preview_paths
         from app.agent_http_service import agent_chat
 
         project_store = CreativeProjectStore(Path(self.temporary.name) / "undo-projects.json")
         memory_store = ConversationMemoryStore(Path(self.temporary.name) / "undo-memory.json")
-        geometries = drawing_template_geometries({
-            "template": "room", "width_m": 5, "height_m": 3,
-            "quantity": 4, "spacing_m": 2,
-        })
         project = project_store.create(
             "撤销重做测试", "创建四个房间",
             {"shape": "room", "quantity": 4, "printer": "center"}, {}, [],
         )
-        parent = project_store.add_variant(
-            project["id"], "四个房间", geometries, "初始候选",
-            score_design_variant(geometries), preview_paths({"lines": geometries}),
-            expected_quantity=4,
-        )
-        child_geometries = [
-            deepcopy(item) for item in geometries
-            if item.get("template_instance") in {1, 2}
-        ]
-        child = project_store.add_variant(
-            project["id"], "保留两个房间", child_geometries, "删除两个实例",
-            score_design_variant(child_geometries),
-            preview_paths({"lines": child_geometries}),
-            parent_variant_id=parent["id"], expected_quantity=2,
-        )
-        grand_geometries = deepcopy(child_geometries)
-        for item in grand_geometries:
-            if item.get("template_instance") == 2:
-                for vertex in item.get("vertices", []):
-                    vertex["x"] += 1000
-        grandchild = project_store.add_variant(
-            project["id"], "移动第二个房间", grand_geometries, "增量平移",
-            score_design_variant(grand_geometries),
-            preview_paths({"lines": grand_geometries}),
-            parent_variant_id=child["id"], expected_quantity=2,
-        )
+        parent = self._generated_rooms(project_store,project,4)
+        child = self._verified_edit(project_store,project,parent,'删除第3、4个图形')
+        grandchild = self._verified_edit(project_store,project,child,'第2个图形向右移动1米')
         project_store.begin_design_iteration(project["id"], grandchild["id"])
         memory_store.remember("cad-history", "移动第二个图形", {
             "ok": True,
@@ -301,30 +312,17 @@ class ConversationMemoryStoreTest(unittest.TestCase):
             self.assertEqual(result["rollback_verification"]["status"], "success")
 
     def test_new_candidate_after_undo_clears_redo_branch(self) -> None:
-        from copy import deepcopy
 
-        from app.agent_skills import drawing_template_geometries, score_design_variant
         from app.creative_projects import CreativeProjectStore
-        from app.drawing_store import preview_paths
         from app.agent_http_service import agent_chat
 
         project_store = CreativeProjectStore(Path(self.temporary.name) / "branch-projects.json")
         memory_store = ConversationMemoryStore(Path(self.temporary.name) / "branch-memory.json")
-        geometries = drawing_template_geometries({
-            "template": "room", "width_m": 5, "height_m": 3, "quantity": 1,
-        })
         project = project_store.create(
             "分支测试", "创建一个房间", {"shape": "room", "quantity": 1}, {}, [],
         )
-        parent = project_store.add_variant(
-            project["id"], "原始方案", geometries, "初始候选",
-            score_design_variant(geometries), preview_paths({"lines": geometries}),
-        )
-        old_child = project_store.add_variant(
-            project["id"], "旧分支", deepcopy(geometries), "旧修改",
-            score_design_variant(geometries), preview_paths({"lines": geometries}),
-            parent_variant_id=parent["id"],
-        )
+        parent = self._generated_rooms(project_store,project,1)
+        old_child = self._verified_edit(project_store,project,parent,'第1个图形向右移动1米')
         project_store.begin_design_iteration(project["id"], old_child["id"])
         command = {
             "schema": "cad.instance_edit.v1", "operation": "translate",
@@ -343,11 +341,7 @@ class ConversationMemoryStoreTest(unittest.TestCase):
                 message="撤销刚才的修改", mode="advanced", conversation_id="cad-branch",
             ))
             self.assertTrue(undone["ok"], undone)
-            new_child = project_store.add_variant(
-                project["id"], "新分支", deepcopy(geometries), "新修改",
-                score_design_variant(geometries), preview_paths({"lines": geometries}),
-                parent_variant_id=parent["id"],
-            )
+            new_child = self._verified_edit(project_store,project,parent,'第1个图形向左移动1米')
             project_store.begin_design_iteration(project["id"], new_child["id"])
             memory_store.remember("cad-branch", "新修改", {
                 "ok": True, "project_id": project["id"], "variant": new_child,
@@ -365,16 +359,10 @@ class ConversationMemoryStoreTest(unittest.TestCase):
         from app.agent_http_service import agent_chat
 
         projects = CreativeProjectStore(Path(self.temporary.name) / "switch-projects.json")
-        project = projects.create("切换分支", "原始图", {}, {}, [])
-        source = [{"id": 1, "type": "line", "template_instance": 1,
-                   "start": {"x": 0, "y": 0}, "end": {"x": 1000, "y": 0}}]
-        first = projects.add_variant(project["id"], "初始", source, "", {}, [])
-        second = projects.add_variant(
-            project["id"], "修改", source, "", {}, [], parent_variant_id=first["id"],
-        )
-        third = projects.add_variant(
-            project["id"], "其他分支", source, "", {}, [], parent_variant_id=first["id"],
-        )
+        project = projects.create("切换分支", "创建一个房间", {}, {}, [])
+        first = self._generated_rooms(projects,project,1)
+        second = self._verified_edit(projects,project,first,'第1个图形向右移动1米')
+        third = self._verified_edit(projects,project,first,'第1个图形向左移动1米')
         projects.begin_design_iteration(project["id"], second["id"])
         self.store.remember("switch-branch", "修改", {
             "ok": True, "project_id": project["id"], "variant": second,
@@ -410,16 +398,18 @@ class ConversationMemoryStoreTest(unittest.TestCase):
             "project_id": "project-1",
             "variant_id": "variant-2",
         }}
-        with patch("app.agent_http_service.get_creative_project_store.get", return_value={
+        with patch("app.agent_http_service.get_creative_project_store") as get_store:
+            get_store.return_value.get.return_value={
             "status": "designing", "design_base_variant_id": "variant-2",
-        }):
+            }
             self.assertEqual(
                 _resolve_cad_followup("再向右移动同样距离", memory),
                 "第2个图形向右移动2000毫米",
             )
-        with patch("app.agent_http_service.get_creative_project_store.get", return_value={
+        with patch("app.agent_http_service.get_creative_project_store") as get_store:
+            get_store.return_value.get.return_value={
             "status": "designing", "design_base_variant_id": "another-variant",
-        }):
+            }
             self.assertEqual(
                 _resolve_cad_followup("再向右移动同样距离", memory),
                 "再向右移动同样距离",
@@ -427,25 +417,16 @@ class ConversationMemoryStoreTest(unittest.TestCase):
 
     def test_chat_api_persists_followup_as_child_candidate(self) -> None:
         from app.agent_service import robot_agent
-        from app.agent_skills import drawing_template_geometries, score_design_variant
         from app.creative_projects import CreativeProjectStore
-        from app.drawing_store import preview_paths
         from app.agent_http_service import agent_chat
 
         project_store = CreativeProjectStore(Path(self.temporary.name) / "projects.json")
         memory_store = ConversationMemoryStore(Path(self.temporary.name) / "chat-memory.json")
-        geometries = drawing_template_geometries({
-            "template": "room", "width_m": 5, "height_m": 3,
-            "quantity": 2, "spacing_m": 2,
-        })
         project = project_store.create(
             "连续修改测试", "创建两个房间",
             {"shape": "room", "quantity": 2, "printer": "center"}, {}, [],
         )
-        parent = project_store.add_variant(
-            project["id"], "初始方案", geometries, "用于连续修改",
-            score_design_variant(geometries), preview_paths({"lines": geometries}),
-        )
+        parent = self._generated_rooms(project_store,project,2)
         self.assertIsNotNone(parent)
         project_store.begin_design_iteration(project["id"], parent["id"])
         memory_store.remember("cad-followup-api", "", {
@@ -499,25 +480,16 @@ class ConversationMemoryStoreTest(unittest.TestCase):
         self.assertEqual(len(project_store.get(project["id"])["variants"]), 4)
 
     def test_chat_api_correction_branches_from_original_parent(self) -> None:
-        from app.agent_skills import drawing_template_geometries, score_design_variant
         from app.creative_projects import CreativeProjectStore
-        from app.drawing_store import preview_paths
         from app.agent_http_service import agent_chat
 
         project_store = CreativeProjectStore(Path(self.temporary.name) / "correction-projects.json")
         memory_store = ConversationMemoryStore(Path(self.temporary.name) / "correction-memory.json")
-        geometries = drawing_template_geometries({
-            "template": "room", "width_m": 5, "height_m": 3,
-            "quantity": 2, "spacing_m": 2,
-        })
         project = project_store.create(
             "纠正测试", "创建两个房间",
             {"shape": "room", "quantity": 2, "printer": "center"}, {}, [],
         )
-        parent = project_store.add_variant(
-            project["id"], "原始方案", geometries, "纠正基准",
-            score_design_variant(geometries), preview_paths({"lines": geometries}),
-        )
+        parent = self._generated_rooms(project_store,project,2)
         self.assertIsNotNone(parent)
         project_store.begin_design_iteration(project["id"], parent["id"])
         memory_store.remember("cad-correction-api", "", {
@@ -559,25 +531,16 @@ class ConversationMemoryStoreTest(unittest.TestCase):
 
     def test_chat_api_applies_remaining_instances_as_batch_translation(self) -> None:
         from app.agent_service import robot_agent
-        from app.agent_skills import drawing_template_geometries, score_design_variant
         from app.creative_projects import CreativeProjectStore
-        from app.drawing_store import preview_paths
         from app.agent_http_service import agent_chat
 
         project_store = CreativeProjectStore(Path(self.temporary.name) / "batch-projects.json")
         memory_store = ConversationMemoryStore(Path(self.temporary.name) / "batch-memory.json")
-        geometries = drawing_template_geometries({
-            "template": "room", "width_m": 5, "height_m": 3,
-            "quantity": 4, "spacing_m": 2,
-        })
         project = project_store.create(
             "批量平移测试", "创建四个房间",
             {"shape": "room", "quantity": 4, "printer": "center"}, {}, [],
         )
-        parent = project_store.add_variant(
-            project["id"], "初始方案", geometries, "用于批量修改",
-            score_design_variant(geometries), preview_paths({"lines": geometries}),
-        )
+        parent = self._generated_rooms(project_store,project,4)
         self.assertIsNotNone(parent)
         project_store.begin_design_iteration(project["id"], parent["id"])
         memory_store.remember("cad-batch-api", "", {
@@ -1425,7 +1388,7 @@ class ConversationMemoryStoreTest(unittest.TestCase):
         self.assertEqual(result["message"], "AI 服务响应中断，请稍后重试。")
         self.assertNotIn("upstream payload", result["message"])
 
-    def test_stream_template_creation_falls_back_to_formal_cad_after_model_error(self) -> None:
+    def test_stream_template_creation_uses_formal_cad_when_provider_unavailable(self) -> None:
         from app.agent_service import robot_agent
         from app.agent_http_service import agent_chat_stream
 
@@ -1447,7 +1410,7 @@ class ConversationMemoryStoreTest(unittest.TestCase):
             patch.object(robot_agent, "knowledge_context", return_value={"matches": []}),
             patch.object(
                 robot_agent,
-                "chat_stream",
+                "_deepseek_request",
                 side_effect=ValueError("upstream payload is invalid"),
             ) as model_stream,
             patch.object(robot_agent, "enrich_result", side_effect=lambda value, *_: value),
@@ -1461,10 +1424,9 @@ class ConversationMemoryStoreTest(unittest.TestCase):
 
         result = next(event for event in events if event.get("type") == "result")
         self.assertTrue(result["ok"])
-        self.assertTrue(result["degraded"])
         self.assertIn("候选", result["message"])
         self.assertNotIn("AI 服务响应中断", result["message"])
-        model_stream.assert_called_once()
+        model_stream.assert_not_called()
 
     def test_stream_chat_navigation_bypasses_model(self) -> None:
         from app.agent_service import robot_agent

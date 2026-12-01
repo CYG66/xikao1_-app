@@ -32,7 +32,6 @@ def load_local_deepseek_key():
     if value and value != "System.Security.SecureString":
         os.environ["DEEPSEEK_API_KEY"] = value
 
-load_local_deepseek_key()
 parser=argparse.ArgumentParser();parser.add_argument("--output",required=True)
 args=parser.parse_args();root=Path(args.output).resolve();root.mkdir(parents=True,exist_ok=True)
 os.environ.update(XLINE_RUNTIME_PROFILE="virtual_sim",XLINE_AGENT_PROVIDER="deepseek",
@@ -53,6 +52,8 @@ if budget_path:
     budget=BudgetLedger(budget_path)
     if not evaluation_mode:
         raise SystemExit('evaluation_context_invalid')
+if os.getenv('P12_EVAL_MOCK_PROVIDER') != '1':
+    load_local_deepseek_key()
 from app.creative_projects import CreativeProjectStore
 from app.conversation_memory import ConversationMemoryStore
 

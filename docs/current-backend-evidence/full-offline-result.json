@@ -1,0 +1,177 @@
+{
+  "source_root": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend",
+  "freeze_id": "doubao-full-regression-20261201-094259",
+  "freeze_manifest_sha256": "48a5a801370aab89027a748897df66c85e022619c146e22a15d640b59bc222b8",
+  "freeze_file_count": 811,
+  "freeze_created_at": "2026-12-01T09:45:58.830593+08:00",
+  "archive_sha256": "3b0f0cdbe0dc094fa300c95f20faba8a2878ad3a4517e9a8de623c773ab228b9",
+  "archive_file_count": 811,
+  "archive_members_match_manifest": true,
+  "git": {
+    "branch": "HEAD",
+    "head": "HEAD",
+    "status_entry_count": 25,
+    "note": "repository exists but has no commit yet (unborn HEAD): every source file is untracked, so git cannot supply revision provenance and the SHA-256 manifest below is the authoritative freeze identity"
+  },
+  "environment": {
+    "python_version": "3.11.18",
+    "python_executable": "C:\\Users\\29924\\Softwares\\miniconda\\envs\\test\\python.exe",
+    "pytest_version": "pytest 9.2.0",
+    "dependencies": {
+      "modules_available": {
+        "pytest": true,
+        "pytest_subtests": false,
+        "ezdxf": true,
+        "shapely": true,
+        "numpy": true,
+        "jsonschema": false,
+        "planegcs": false,
+        "solvespace": false,
+        "pyparsing": true,
+        "httpx": true,
+        "fastapi": true,
+        "tools": {
+          "dwg2dxf": null,
+          "dxf2dwg": null,
+          "dwgread": null
+        }
+      },
+      "pip_freeze_count": 40,
+      "pip_freeze_sha256": "c43fccc7550f66629efe4c6366fc7413c56d5bfcddd4571c4ed1bb1ab5a17518",
+      "pytest_related_packages": [
+        "pytest==9.2.0"
+      ],
+      "note": "no dependency was installed, upgraded or removed in this round; pip freeze recorded as environment provenance"
+    },
+    "removed_api_key_vars": [],
+    "isolation": "scripts.local_dev.isolated_environment(live=False) with all stores, HOME/TEMP/XDG, CAD output and workspace redirected into this round directory; PYTHONPATH prepends offline-hooks; API key variables removed"
+  },
+  "command": [
+    "C:\\Users\\29924\\Softwares\\miniconda\\envs\\test\\python.exe",
+    "-m",
+    "pytest",
+    "-q",
+    "tests",
+    "--tb=short",
+    "--maxfail=0",
+    "--continue-on-collection-errors",
+    "-ra",
+    "--junitxml=C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\junit.xml"
+  ],
+  "launch_command": [
+    "C:\\Users\\29924\\Softwares\\miniconda\\envs\\test\\python.exe",
+    "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\offline_driver.py",
+    "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259",
+    "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend"
+  ],
+  "started_at": "2026-12-01T09:46:45.877801+08:00",
+  "finished_at": "2026-12-01T10:19:19.242340+08:00",
+  "elapsed_seconds": 1953.36,
+  "pytest_reported_seconds": 1952.84,
+  "pytest_exit_code": 0,
+  "wrapper_exit_code": 0,
+  "wrapper_exit_source": "offline_driver.py raised SystemExit(pytest exit code) -> console.log \"DRIVER_EXIT 0\"",
+  "complete": true,
+  "collected": 3571,
+  "unique_nodeids": 3571,
+  "completed": 3571,
+  "passed": 3569,
+  "failed": 0,
+  "skipped": 2,
+  "collection_errors": 0,
+  "run_errors": 0,
+  "special_stats": {
+    "subtests": {
+      "passed": 71
+    },
+    "warnings": 36,
+    "xfail": 0,
+    "xpass": 0,
+    "deselected": 0,
+    "rerun": 0,
+    "empty_category_bucket": 7142,
+    "phase_matrix": {
+      "setup:passed:test": 3571,
+      "call:passed:test": 3569,
+      "teardown:passed:test": 3571,
+      "call:passed:subtest": 71,
+      "call:skipped:test": 2
+    },
+    "explanation": "subtests are pytest 9 built-in subtest reports (pytest-subtests is not installed); they are reported separately and never added to the 3569 test passes. The empty-category bucket equals 2 x completed (setup+teardown pass reports recorded by the terminal reporter) and is not a pass count."
+  },
+  "reconciliation": {
+    "console_summary_line": "3569 passed, 2 skipped, 36 warnings, 71 subtests passed in 1952.25s (0:32:32)",
+    "junit": {
+      "tests": 3642,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 2,
+      "time": 1952.193,
+      "testcase_elements": 3571,
+      "testcase_skipped": 2,
+      "testcase_failure_or_error": 0
+    },
+    "junit_tests_vs_top_level": "junit tests=3642 = top-level 3571 + subtests 71; junit testcase elements=3571",
+    "consistent": true
+  },
+  "source_unchanged": true,
+  "changed_files": [],
+  "added_files": [],
+  "deleted_files": [],
+  "failures": [],
+  "skip_details": [
+    {
+      "nodeid": "tests/test_cad_constraint_solver.py::test_available_native_backend_solves_in_isolated_worker_and_is_reverified[planegcs]",
+      "phase": "call",
+      "outcome": "skipped",
+      "seconds": 0.044559299999946234,
+      "subtest": false,
+      "reason": "('C:\\\\Users\\\\29924\\\\Codes\\\\codex-cad-agent\\\\backend\\\\tests\\\\test_cad_constraint_solver.py', 197, 'Skipped: planegcs is not installed')"
+    },
+    {
+      "nodeid": "tests/test_cad_constraint_solver.py::test_native_backend_reports_ordered_builtin_fallback_for_equal_size[planegcs]",
+      "phase": "call",
+      "outcome": "skipped",
+      "seconds": 0.04308119999996052,
+      "subtest": false,
+      "reason": "('C:\\\\Users\\\\29924\\\\Codes\\\\codex-cad-agent\\\\backend\\\\tests\\\\test_cad_constraint_solver.py', 254, 'Skipped: planegcs is not installed')"
+    }
+  ],
+  "collection_error_details": [],
+  "run_error_details": [],
+  "unverified_scope": [
+    "PlaneGCS native constraint backend (module not installed) - 2 parametrised cases skipped",
+    "SolveSpace native backend (not installed; no longer parametrised in the current test file)",
+    "real model APIs (DeepSeek etc.) - forbidden this round",
+    "physical devices / robot / total-station hardware - forbidden this round",
+    "mobile export and app-level delivery - not part of the pytest target",
+    "evaluations/ benchmark scripts and tests/manual helpers - not collected by pytest",
+    "tools/ vendored LibreDWG binaries - hashed only, not part of the archive"
+  ],
+  "conclusion": "Current frozen source (811 files, manifest 48a5a801...) completed the full offline pytest run: 3571 collected = 3571 completed, 3569 passed, 0 failed, 2 skipped (optional native solver missing), 0 collection errors, 0 run errors, 71 independent subtest passes, exit code 0, source unchanged.",
+  "artifacts": {
+    "pytest_log": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\pytest.log",
+    "junit_xml": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\junit.xml",
+    "collection": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\collection.json",
+    "failures": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\failures.json",
+    "skips": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\skips.json",
+    "collection_errors": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\collection-errors.json",
+    "run_errors": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\run-errors.json",
+    "pytest_result": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\pytest-result.json",
+    "report_matrix": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\report-matrix.json",
+    "run_config": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\run-config.json",
+    "scope_analysis": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\scope-analysis.json",
+    "environment": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\environment.json",
+    "launch": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\launch.json",
+    "freeze": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\freeze.json",
+    "freeze_diff": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\freeze-diff-vs-previous.json",
+    "source_archive": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\source.zip",
+    "freeze_verification": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\freeze-verification.json",
+    "wrapper_freeze_verification": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\wrapper-freeze-verification.json",
+    "offline_policy_proof": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\offline-policy-proof.json",
+    "console_log": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\console.log",
+    "tools_manifest": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\tools-manifest.json",
+    "checksums": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\artifacts-checksums.json",
+    "report": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\doubao-full-regression-20261201-094259\\REPORT.md"
+  }
+}

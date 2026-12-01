@@ -7,7 +7,8 @@ import uuid
 from copy import deepcopy
 from .agent_response_builder import normalize_acceptance_response
 from fastapi.responses import StreamingResponse
-from .agent_service import robot_agent, set_request_execution_context, reset_request_execution_context
+from .agent_service import robot_agent
+from .request_context import request_execution_scope
 from .agent_attachments import agent_attachments
 from .conversation_memory import conversation_memory
 from .cad_revision import verify_cad_revision_state
@@ -159,6 +160,44 @@ def _candidate_acceptance_summary(result: dict[str, object]) -> dict[str, object
     return next((item for item in candidates if isinstance(item, dict)), None)
 
 
+def _verified_history_delivery(run, result, project_id, variant):
+    """Authorize an old version only through a measured persisted history edge."""
+    navigation = result.get('cad_history_navigation')
+    if not isinstance(navigation, dict) or result.get('ok') is not True:
+        return None
+    action = navigation.get('action')
+    if action not in {'undo', 'redo'} or _cad_navigation_action(str(run.get('user_message') or '')) != action:
+        return None
+    if str(run.get('project_id') or '') != project_id:
+        return None
+    before_id = str(navigation.get('from_variant_id') or '')
+    after_id = str(navigation.get('to_variant_id') or '')
+    selection = run.get('drawing_selection') or {}
+    source_id = str(run.get('source_variant_id') or selection.get('variant_id') or '')
+    if not before_id or before_id == after_id or after_id != str(variant.get('id') or '') or (source_id and source_id != before_id):
+        return None
+    stored = get_creative_project_store().get(project_id)
+    if not isinstance(stored, dict) or stored.get('status') != 'designing' or stored.get('design_base_variant_id') != after_id:
+        return None
+    from .cad_candidate_state import candidate_is_accepted, candidate_snapshot_matches
+    versions = stored.get('variants') or []
+    before = [v for v in versions if isinstance(v, dict) and v.get('id') == before_id]
+    after = [v for v in versions if isinstance(v, dict) and v.get('id') == after_id]
+    if len(before) != 1 or len(after) != 1 or not candidate_snapshot_matches(variant, after[0]) or not candidate_is_accepted(after[0]):
+        return None
+    child, parent = (before[0], after[0]) if action == 'undo' else (after[0], before[0])
+    revision = child.get('revision_contract')
+    if (child.get('parent_variant_id') != parent.get('id') or not isinstance(revision, dict)
+            or revision.get('status') != 'verified' or revision.get('variant_id') != child.get('id')
+            or revision.get('parent_variant_id') != parent.get('id')):
+        return None
+    for version, expected in ((parent, 'before'), (child, 'after')):
+        if verify_cad_revision_state(revision, version.get('geometries') or [], expected).get('verified') is not True:
+            return None
+    return {'project_id': project_id, 'from_variant_id': before_id, 'to_variant_id': after_id,
+            'action': action, 'verified': True}
+
+
 def _bind_and_filter_candidate_visibility(
     run_id: str, result: dict[str, object]
 ) -> dict[str, object]:
@@ -203,25 +242,31 @@ def _bind_and_filter_candidate_visibility(
     project_id = str(result.get("project_id") or project.get("id") or "").strip()
     variant_id = str(variant.get("id") or "").strip()
     project_variants = project.get("variants") if isinstance(project, dict) else None
-    listed = any(
-        isinstance(item, dict) and str(item.get("id") or "").strip() == variant_id
-        for item in (project_variants if isinstance(project_variants, list) else [])
-    )
+    matches = [item for item in (project_variants if isinstance(project_variants, list) else [])
+               if isinstance(item, dict) and str(item.get('id') or '').strip() == variant_id]
+    from .cad_candidate_state import candidate_snapshot_matches
+    listed = len(matches) == 1
+    identity_ok = (listed and candidate_snapshot_matches(variant, matches[0])
+                   and str(project.get('id') or '').strip() == project_id)
     run_project = str(run.get("project_id") or "").strip()
     run_selection = run.get('drawing_selection') if isinstance(run.get('drawing_selection'), dict) else {}
     source_variant = str(run.get("source_variant_id") or run_selection.get('variant_id') or "").strip()
     parent_variant = str(variant.get("parent_variant_id") or "").strip()
-    binding_ok = bool(run and run_project and project_id and variant_id and listed)
+    binding_ok = bool(run and run_project and project_id and variant_id and identity_ok)
+    history_proof = _verified_history_delivery(run, result, project_id, variant) if identity_ok else None
+    result.pop('history_binding', None)
+    if result.get('cad_history_navigation') is not None and history_proof is None:
+        binding_ok = False
     # A candidate must have been committed during this run.  Project membership
     # alone is insufficient because an older candidate can be returned by a
     # stale service snapshot and then receive the current run label.
     run_created = str(run.get("created_at") or "")
     variant_created = str(variant.get("created_at") or "")
-    if run_created and variant_created and variant_created < run_created:
+    if run_created and variant_created and variant_created < run_created and history_proof is None:
         binding_ok = False
     if run_project and run_project != project_id:
         binding_ok = False
-    if source_variant and variant_id != source_variant and parent_variant != source_variant:
+    if source_variant and variant_id != source_variant and parent_variant != source_variant and history_proof is None:
         binding_ok = False
     summary = _candidate_acceptance_summary(result)
     from .cad_candidate_state import candidate_is_accepted
@@ -231,7 +276,7 @@ def _bind_and_filter_candidate_visibility(
     if (accepted and result.get('cad_edit_outcome') == 'already_satisfied'
             and result.get('variant_saved') is False and run_project == project_id
             and source_variant == variant_id == str(result.get('source_variant_id') or '')
-            and listed):
+            and identity_ok):
         # A no-op retains the accepted source; it cannot have a new creation
         # timestamp. Recompute the effect rather than trusting a response flag.
         from .cad_edit_gate import build_cad_edit_preflight, geometry_fingerprint
@@ -275,6 +320,8 @@ def _bind_and_filter_candidate_visibility(
         result['message']='CAD草稿待复核：未通过需求自动验收，不可选择为正式候选或用于施工。'
         return result
     if accepted and binding_ok:
+        if history_proof is not None:
+            result['history_binding'] = history_proof
         result["candidate_binding"] = {
             "run_id": run_id,
             "project_id": project_id,
@@ -288,6 +335,8 @@ def _bind_and_filter_candidate_visibility(
         reasons.append("acceptance_summary.status_not_passed")
     if not binding_ok:
         reasons.append("candidate_not_bound_to_current_run")
+        if not identity_ok:
+            reasons.append('candidate_snapshot_mismatch')
         if run_created and variant_created and variant_created < run_created:
             reasons.append("candidate_created_before_current_run")
     result["candidate_visibility"] = {
@@ -304,6 +353,8 @@ def _bind_and_filter_candidate_visibility(
     result["drawing_json"] = None
     result["variants"] = []
     result["variant"] = None
+    for key in ('candidate_binding', 'history_binding', 'source_binding'):
+        result.pop(key, None)
     if isinstance(project, dict):
         hidden_project = dict(project)
         hidden_project["variants"] = []
@@ -543,13 +594,6 @@ def _navigate_cad_candidate(
         revision_to_verify = target.get("revision_contract")
         expected_revision_state = "after"
 
-    updated = get_creative_project_store().begin_design_iteration(project_id, target_id)
-    if not isinstance(updated, dict):
-        return {
-            "ok": False, "message": "候选切换失败，请刷新项目后重试。",
-            "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
-            "pending_action": None,
-        }
     rollback_verification = (
         verify_cad_revision_state(
             revision_to_verify,
@@ -565,14 +609,34 @@ def _navigate_cad_candidate(
             "reason": "历史候选没有 cad.revision.v1 快照",
         }
     )
-    if rollback_verification["status"] == "failed":
-        get_creative_project_store().begin_design_iteration(project_id, current_id)
+    if isinstance(revision_to_verify, dict):
+        child, parent = (current, target) if action == 'undo' else (target, current)
+        edge_valid = (
+            revision_to_verify.get('status') == 'verified'
+            and revision_to_verify.get('variant_id') == child.get('id')
+            and revision_to_verify.get('parent_variant_id') == parent.get('id')
+            and all(verify_cad_revision_state(revision_to_verify, v.get('geometries') or [], state).get('verified') is True
+                    for v, state in ((parent, 'before'), (child, 'after')))
+        )
+        if not edge_valid:
+            rollback_verification = {**rollback_verification, 'status': 'failed', 'verified': False,
+                                     'reason': 'history_edge_snapshot_mismatch'}
+    if rollback_verification["status"] != "success":
         return {
             "ok": False,
-            "message": "候选切换后的几何快照与历史记录不一致，已恢复原候选。",
+            "message": "历史候选缺少有效版本证明或几何快照不一致，未切换活动候选。",
             "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
             "pending_action": None,
             "rollback_verification": rollback_verification,
+        }
+    updated = get_creative_project_store().begin_design_iteration(
+        project_id, target_id, restore_instance_quantity=True
+    )
+    if not isinstance(updated, dict):
+        return {
+            "ok": False, "message": "候选切换失败，请刷新项目后重试。",
+            "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
+            "pending_action": None,
         }
     next_navigation = {
         "project_id": project_id,
@@ -786,10 +850,8 @@ def resume_agent_run(run_id: str, client_id: str | None = None) -> dict[str, obj
             execution_context = prepared_route.get("execution_context") if isinstance(prepared_route, dict) else None
     if not isinstance(execution_context, dict):
         return {"ok": False, "message": "检查点缺少原始请求上下文，拒绝恢复，请重新发起请求。", "run": run}
-    expected_context_hash = execution_context.get("sha256")
-    unsigned_context = {k: v for k, v in execution_context.items() if k != "sha256"}
-    actual_context_hash = hashlib.sha256(json.dumps(unsigned_context, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-    if not isinstance(expected_context_hash, str) or expected_context_hash != actual_context_hash:
+    from .request_context import execution_context_is_valid
+    if not execution_context_is_valid(execution_context):
         return {"ok": False, "message": "检查点请求上下文完整性校验失败，拒绝恢复。", "run": run}
     if stored_selection is None and isinstance(checkpoint.get("drawing_selection"), dict):
         stored_selection = checkpoint.get("drawing_selection")
@@ -1281,6 +1343,7 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
                   if bound_variant_id and not fresh_creation(command.message) else None)
     if (
         bound_project_id
+        and not fresh_creation(command.message)
         and (command.drawing_selection is not None or bound_edit is not None)
         and isinstance(bound_project, dict)
         and bound_project.get("variants")
@@ -1367,7 +1430,7 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
         selected_chain=parse_incremental_edit_chain(edit_text(command.message),selection_bound=True)
         if (
             command.mode == "advanced"
-            and (not fresh_creation(command.message) or command.project_id)
+            and not fresh_creation(command.message)
             and not route.get('binding_error')
             and selected_parse is not None
         ):
@@ -1392,48 +1455,19 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
                 )
             if selected_chain:
                 route.update(decision_source='incremental_cad_edit_chain',edit_chain=selected_chain)
-    # Rebuild the actual service message after edit-session and requirement
-    # merging. Previously only contextual_message changed; both transports
-    # still dispatched the stale pre-merge model_message.
-    resolved_message = contextual_message
+    # Resolution runs after edit-session merging. Keep its drawing/object
+    # references when rebuilding the message shared by both transports.
     model_message = _agent_message_with_attachments(command, resolved_message)
     stale_guide = robot_agent._stale_project_guard(route)
     knowledge = robot_agent.knowledge_context(command.message, route)
     # Freeze the resolved execution input after all parameter merging. Both
     # streaming and non-streaming dispatch consume this prepared context;
     # checkpoints persist the same snapshot through prepared_context.
-    from .cad_requirement_contract import project_requirement_state
+    from .request_context import build_execution_context
     execution_project_id = robot_agent._project_id_from_route(route)
     execution_project = project_store.get(execution_project_id) if execution_project_id else None
-    execution_selection = deepcopy(route.get('drawing_selection'))
-    execution_snapshot = {
-        'request_id': str(uuid.uuid4()),
-        'conversation_id': command.conversation_id,
-        'schema': 'cad.execution-context.v1',
-        'project_id': execution_project_id,
-        'source_variant_id': (
-            (execution_selection or {}).get('variant_id')
-            or route.get('selected_variant_id') or command.variant_id
-        ),
-        'drawing_selection': execution_selection,
-        'operation': route.get('operation'),
-        'decision_source': route.get('decision_source'),
-        'requirement_state': project_requirement_state(execution_project) if execution_project else None,
-        'requirements': deepcopy((execution_project or {}).get('requirements') or {}),
-        'constraints': deepcopy((execution_project or {}).get('constraints') or {}),
-    }
-    from .cad_requirement_contract import requirement_contract, build_requirement_source_index
-    source_contract = requirement_contract([{'source_id':f'user:{i}','text':s}
-        for i,s in enumerate((execution_project or {}).get('requirements',{}).get('source_texts') or [command.message])])
-    execution_snapshot['contract_version'] = hashlib.sha256(json.dumps(
-        source_contract, ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()
-    execution_snapshot['source_index'] = build_requirement_source_index(
-        source_contract, request_id=execution_snapshot['request_id'],
-        project_id=execution_snapshot.get('project_id'), contract_version=execution_snapshot['contract_version'])
-    execution_snapshot['sha256'] = hashlib.sha256(json.dumps(
-        execution_snapshot, ensure_ascii=False, sort_keys=True,
-        separators=(',', ':'), default=str,
-    ).encode('utf-8')).hexdigest()
+    execution_snapshot = build_execution_context(command.message, route, execution_project_id,
+        execution_project, conversation_id=command.conversation_id, variant_id=command.variant_id)
     route['execution_context'] = execution_snapshot
     return {
         "history": history,
@@ -1458,30 +1492,10 @@ def _execution_context_error(route):
         return None  # Legacy checkpoints have no frozen context.
     if route.get('tool_family') != 'cad' and route.get('name') != 'drawing_design':
         return None
-    from .cad_requirement_contract import project_requirement_state
-    value = deepcopy(snapshot)
-    digest = value.pop('sha256', None)
-    actual = hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
-        separators=(',', ':'), default=str).encode('utf-8')).hexdigest()
-    reason = None
-    if digest != actual:
-        reason = 'snapshot_integrity'
-    elif (snapshot.get('project_id') != robot_agent._project_id_from_route(route)
-          or snapshot.get('operation') != route.get('operation')
-          or snapshot.get('drawing_selection') != route.get('drawing_selection')):
-        reason = 'route_binding_changed'
+    from .request_context import execution_context_stale_reason
     project_id = snapshot.get('project_id')
-    if project_id and reason is None:
-        project = get_creative_project_store().get(project_id)
-        if not project:
-            reason = 'project_missing'
-        elif project_requirement_state(project) != snapshot.get('requirement_state'):
-            reason = 'requirements_changed'
-        elif snapshot.get('source_variant_id') and not any(
-            variant.get('id') == snapshot['source_variant_id']
-            for variant in project.get('variants') or []
-        ):
-            reason = 'source_variant_missing'
+    reason = execution_context_stale_reason(snapshot, route, robot_agent._project_id_from_route(route),
+        lambda: get_creative_project_store().get(project_id))
     if reason:
         return {'ok': False, 'error_code': 'cad_execution_context_stale',
                 'message': '项目或需求已变化，请基于当前项目重新确认操作。',
@@ -1549,11 +1563,8 @@ def _agent_chat(
                 command.conversation_id, command.message, enriched, route=route
             )
             return enriched
-        context_token = set_request_execution_context(route.get('execution_context'))
-        try:
+        with request_execution_scope(route.get('execution_context')):
             result = robot_agent.chat(model_message, history, mode=command.mode, route=route)
-        finally:
-            reset_request_execution_context(context_token)
         # Carry the immutable request snapshot through confirmation/recovery;
         # downstream code may persist it alongside pending arguments.
         result['execution_context'] = deepcopy(route.get('execution_context'))
@@ -1592,31 +1603,12 @@ def _agent_chat(
 
 def _chat_stream_with_execution_context(message, history, *, mode, route, user_id):
     """Bind each advance: StreamingResponse can resume on different contexts."""
-    stream = None
-    try:
-        token = set_request_execution_context(route.get('execution_context'))
-        try:
-            stream = iter(robot_agent.chat_stream(
-                message, history, mode=mode, route=route, user_id=user_id))
-        finally:
-            reset_request_execution_context(token)
-        while True:
-            token = set_request_execution_context(route.get('execution_context'))
-            try:
-                try:
-                    event = next(stream)
-                except StopIteration:
-                    return
-            finally:
-                reset_request_execution_context(token)
-            yield event
-    finally:
-        if stream is not None and hasattr(stream, 'close'):
-            token = set_request_execution_context(route.get('execution_context'))
-            try:
-                stream.close()
-            finally:
-                reset_request_execution_context(token)
+    from .request_context import iterate_in_execution_scope
+    snapshot = deepcopy(route.get('execution_context'))
+    with request_execution_scope(snapshot):
+        stream = iter(robot_agent.chat_stream(
+            message, history, mode=mode, route=route, user_id=user_id))
+    yield from iterate_in_execution_scope(stream, snapshot, user_id=user_id)
 
 
 def agent_chat_stream(command: AgentChatRequest) -> StreamingResponse:
@@ -1648,6 +1640,10 @@ def agent_chat_stream(command: AgentChatRequest) -> StreamingResponse:
             except (TypeError, json.JSONDecodeError):
                 decoded = {}
             if isinstance(decoded, dict) and decoded.get("type") == "result":
+                prepared_route = prepared.get('route') if isinstance(prepared, dict) else None
+                frozen_context = prepared_route.get('execution_context') if isinstance(prepared_route, dict) else None
+                if isinstance(frozen_context, dict):
+                    decoded['execution_context'] = deepcopy(frozen_context)
                 final_result = decoded
                 decoded["agent_run_id"] = run["id"]
                 agent_runs.set_checkpoint(run["id"], {
@@ -1661,6 +1657,8 @@ def agent_chat_stream(command: AgentChatRequest) -> StreamingResponse:
                     "drawing_selection": command.drawing_selection.model_dump() if command.drawing_selection else None,
                     "pending_command": (decoded.get('cad_edit_contract') or decoded.get('cad_edit_command')) if isinstance(decoded, dict) else None,
                     "result":decoded,
+                    "execution_context": deepcopy(frozen_context) if isinstance(frozen_context, dict) else None,
+                    "prepared_context": deepcopy(prepared),
                 })
                 decoded = _finalize_run_result(run["id"], command, decoded)
                 final_result = decoded
@@ -1780,6 +1778,11 @@ def _agent_chat_stream_events(
                 user_id=command.client_id,
             ):
                 if event.get("type") == "result":
+                    event = dict(event)
+                    event['execution_context'] = deepcopy(route.get('execution_context'))
+                    if isinstance(event.get('pending_action'), dict):
+                        event['pending_action'] = {**event['pending_action'],
+                            'execution_context': deepcopy(route.get('execution_context'))}
                     usage = event.get("usage") if isinstance(event.get("usage"), dict) else {}
                     api_attempted = int(usage.get("total_tokens", 0) or 0) > 0 or (
                         robot_agent.configured and (
@@ -1814,6 +1817,7 @@ def _agent_chat_stream_events(
                 "api_attempted": True,
                 "api_provider": robot_agent.mode,
                 "failure_category": "model_stream_failure",
+                "execution_context": deepcopy(route.get('execution_context')),
                 "retryable": True,
             }
             result = robot_agent.enrich_result(result, route, knowledge)

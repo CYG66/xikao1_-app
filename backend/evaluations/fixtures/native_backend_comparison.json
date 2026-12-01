@@ -1,0 +1,503 @@
+[
+  {
+    "id": "concentric",
+    "expectation": "solved",
+    "plan": {
+      "units": "m",
+      "steps": [
+        {
+          "op": "add_circle",
+          "step_id": "ref",
+          "output_ref": "ref",
+          "semantic": {
+            "label": "参考圆"
+          },
+          "center": {
+            "x": 4,
+            "y": 6
+          },
+          "radius": 2
+        },
+        {
+          "op": "add_circle",
+          "step_id": "target",
+          "output_ref": "target",
+          "semantic": {
+            "label": "目标圆"
+          },
+          "center": {
+            "x": 9,
+            "y": 10
+          },
+          "radius": 1
+        },
+        {
+          "op": "add_line",
+          "step_id": "other",
+          "output_ref": "other",
+          "semantic": {
+            "label": "无关线"
+          },
+          "start": {
+            "x": 20,
+            "y": 20
+          },
+          "end": {
+            "x": 21,
+            "y": 20
+          }
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "concentric",
+          "constraint_id": "concentric",
+          "target_ref": "target",
+          "reference_ref": "ref"
+        }
+      ]
+    }
+  },
+  {
+    "id": "equal_radius",
+    "expectation": "solved",
+    "plan": {
+      "units": "m",
+      "steps": [
+        {
+          "op": "add_circle",
+          "step_id": "ref",
+          "output_ref": "ref",
+          "semantic": {
+            "label": "参考圆"
+          },
+          "center": {
+            "x": 4,
+            "y": 6
+          },
+          "radius": 2
+        },
+        {
+          "op": "add_circle",
+          "step_id": "target",
+          "output_ref": "target",
+          "semantic": {
+            "label": "目标圆"
+          },
+          "center": {
+            "x": 9,
+            "y": 10
+          },
+          "radius": 1
+        },
+        {
+          "op": "add_line",
+          "step_id": "other",
+          "output_ref": "other",
+          "semantic": {
+            "label": "无关线"
+          },
+          "start": {
+            "x": 20,
+            "y": 20
+          },
+          "end": {
+            "x": 21,
+            "y": 20
+          }
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "equal_radius",
+          "constraint_id": "equal_radius",
+          "target_ref": "target",
+          "reference_ref": "ref"
+        }
+      ]
+    }
+  },
+  {
+    "id": "center_distance",
+    "expectation": "solved",
+    "plan": {
+      "units": "m",
+      "steps": [
+        {
+          "op": "add_circle",
+          "step_id": "ref",
+          "output_ref": "ref",
+          "semantic": {
+            "label": "参考圆"
+          },
+          "center": {
+            "x": 4,
+            "y": 6
+          },
+          "radius": 2
+        },
+        {
+          "op": "add_circle",
+          "step_id": "target",
+          "output_ref": "target",
+          "semantic": {
+            "label": "目标圆"
+          },
+          "center": {
+            "x": 9,
+            "y": 10
+          },
+          "radius": 1
+        },
+        {
+          "op": "add_line",
+          "step_id": "other",
+          "output_ref": "other",
+          "semantic": {
+            "label": "无关线"
+          },
+          "start": {
+            "x": 20,
+            "y": 20
+          },
+          "end": {
+            "x": 21,
+            "y": 20
+          }
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "center_distance",
+          "constraint_id": "center_distance",
+          "target_ref": "target",
+          "reference_ref": "ref",
+          "distance": 3
+        }
+      ]
+    }
+  },
+  {
+    "id": "parallel",
+    "expectation": "solved",
+    "plan": {
+      "units": "m",
+      "steps": [
+        {
+          "op": "add_line",
+          "step_id": "ref",
+          "output_ref": "ref",
+          "semantic": {
+            "label": "参考圆"
+          },
+          "start": {
+            "x": 4,
+            "y": 6
+          },
+          "end": {
+            "x": 7,
+            "y": 10
+          }
+        },
+        {
+          "op": "add_line",
+          "step_id": "target",
+          "output_ref": "target",
+          "semantic": {
+            "label": "目标圆"
+          },
+          "start": {
+            "x": 9,
+            "y": 10
+          },
+          "end": {
+            "x": 11,
+            "y": 11
+          }
+        },
+        {
+          "op": "add_line",
+          "step_id": "other",
+          "output_ref": "other",
+          "semantic": {
+            "label": "无关线"
+          },
+          "start": {
+            "x": 20,
+            "y": 20
+          },
+          "end": {
+            "x": 21,
+            "y": 20
+          }
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "parallel",
+          "constraint_id": "parallel",
+          "target_ref": "target",
+          "reference_ref": "ref"
+        }
+      ]
+    }
+  },
+  {
+    "id": "perpendicular",
+    "expectation": "solved",
+    "plan": {
+      "units": "m",
+      "steps": [
+        {
+          "op": "add_line",
+          "step_id": "ref",
+          "output_ref": "ref",
+          "semantic": {
+            "label": "参考圆"
+          },
+          "start": {
+            "x": 4,
+            "y": 6
+          },
+          "end": {
+            "x": 7,
+            "y": 10
+          }
+        },
+        {
+          "op": "add_line",
+          "step_id": "target",
+          "output_ref": "target",
+          "semantic": {
+            "label": "目标圆"
+          },
+          "start": {
+            "x": 9,
+            "y": 10
+          },
+          "end": {
+            "x": 11,
+            "y": 11
+          }
+        },
+        {
+          "op": "add_line",
+          "step_id": "other",
+          "output_ref": "other",
+          "semantic": {
+            "label": "无关线"
+          },
+          "start": {
+            "x": 20,
+            "y": 20
+          },
+          "end": {
+            "x": 21,
+            "y": 20
+          }
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "perpendicular",
+          "constraint_id": "perpendicular",
+          "target_ref": "target",
+          "reference_ref": "ref"
+        }
+      ]
+    }
+  },
+  {
+    "id": "equal_size",
+    "expectation": "solved",
+    "plan": {
+      "units": "m",
+      "steps": [
+        {
+          "op": "add_rectangle",
+          "step_id": "ref",
+          "output_ref": "ref",
+          "semantic": {
+            "label": "参考圆"
+          },
+          "origin": {
+            "x": 4,
+            "y": 6
+          },
+          "width": 3,
+          "height": 2
+        },
+        {
+          "op": "add_rectangle",
+          "step_id": "target",
+          "output_ref": "target",
+          "semantic": {
+            "label": "目标圆"
+          },
+          "origin": {
+            "x": 9,
+            "y": 6
+          },
+          "width": 1,
+          "height": 0.5
+        },
+        {
+          "op": "add_line",
+          "step_id": "other",
+          "output_ref": "other",
+          "semantic": {
+            "label": "无关线"
+          },
+          "start": {
+            "x": 20,
+            "y": 20
+          },
+          "end": {
+            "x": 21,
+            "y": 20
+          }
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "equal_size",
+          "constraint_id": "equal_size",
+          "target_ref": "target",
+          "reference_ref": "ref"
+        }
+      ]
+    }
+  },
+  {
+    "id": "coupled_feasible",
+    "expectation": "known_feasible_boundary",
+    "witness": {
+      "x": 1.8,
+      "y": 2.4
+    },
+    "plan": {
+      "units": "m",
+      "steps": [
+        {
+          "op": "add_circle",
+          "step_id": "A",
+          "output_ref": "A",
+          "semantic": {
+            "label": "A"
+          },
+          "center": {
+            "x": 0,
+            "y": 0
+          },
+          "radius": 1
+        },
+        {
+          "op": "add_circle",
+          "step_id": "B",
+          "output_ref": "B",
+          "semantic": {
+            "label": "B"
+          },
+          "center": {
+            "x": 5,
+            "y": 0
+          },
+          "radius": 2
+        },
+        {
+          "op": "add_circle",
+          "step_id": "T",
+          "output_ref": "T",
+          "semantic": {
+            "label": "T"
+          },
+          "center": {
+            "x": 8,
+            "y": 8
+          },
+          "radius": 0.5
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "center_distance",
+          "constraint_id": "dA",
+          "target_ref": "T",
+          "reference_ref": "A",
+          "distance": 3
+        },
+        {
+          "kind": "center_distance",
+          "constraint_id": "dB",
+          "target_ref": "T",
+          "reference_ref": "B",
+          "distance": 4
+        }
+      ]
+    }
+  },
+  {
+    "id": "conflicting",
+    "expectation": "reject",
+    "plan": {
+      "units": "m",
+      "steps": [
+        {
+          "op": "add_circle",
+          "step_id": "A",
+          "output_ref": "A",
+          "semantic": {
+            "label": "A"
+          },
+          "center": {
+            "x": 0,
+            "y": 0
+          },
+          "radius": 1
+        },
+        {
+          "op": "add_circle",
+          "step_id": "B",
+          "output_ref": "B",
+          "semantic": {
+            "label": "B"
+          },
+          "center": {
+            "x": 5,
+            "y": 0
+          },
+          "radius": 2
+        },
+        {
+          "op": "add_circle",
+          "step_id": "T",
+          "output_ref": "T",
+          "semantic": {
+            "label": "T"
+          },
+          "center": {
+            "x": 8,
+            "y": 8
+          },
+          "radius": 0.5
+        }
+      ],
+      "constraints": [
+        {
+          "kind": "center_distance",
+          "constraint_id": "d1",
+          "target_ref": "T",
+          "reference_ref": "A",
+          "distance": 1
+        },
+        {
+          "kind": "center_distance",
+          "constraint_id": "d2",
+          "target_ref": "T",
+          "reference_ref": "A",
+          "distance": 2
+        }
+      ]
+    }
+  }
+]

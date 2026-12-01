@@ -53,11 +53,12 @@ class CadEditParameters(BaseModel):
     dy_mm: float | None = None
     angle_degrees: float | None = None
     pivot: Literal[
-        "instance_center", "each_instance_center", "group_center"
+        "instance_center", "each_instance_center", "group_center", "origin"
     ] | None = None
     factor: float | None = Field(default=None, ge=0.05, le=20.0)
     dimension: Literal["宽度", "高度", "半径"] | None = None
     value_mm: float | None = Field(default=None, gt=0.0)
+    resize_anchor: Literal['center','lower_left','lower_right','upper_left','upper_right'] | None = None
     direction: Literal["左", "右", "上", "下"] | None = None
     distance_mm: float | None = Field(default=None, gt=0.0)
     placement: Literal["offset", "gap"] | None = None
@@ -206,6 +207,19 @@ class CadEditCommand(BaseModel):
                         raise ValueError(
                             "chain logical target must belong to chain target union"
                         )
+            used_ids = set()
+            used_objects = set()
+            for raw in self.chain_steps:
+                target = CadEditCommand.model_validate(raw).target
+                used_ids.update(target.instance_ids if self.target.scope == "instance" else target.geometry_ids)
+                used_objects.update(value for value in [target.object_id, *target.object_ids] if value)
+            declared_ids = set(self.target.instance_ids if self.target.scope == "instance" else self.target.geometry_ids)
+            if declared_ids != used_ids:
+                raise ValueError("chain target union must exactly match step targets")
+            if self.target.scope == "logical_object":
+                declared_objects = {value for value in [self.target.object_id, *self.target.object_ids] if value}
+                if declared_objects != used_objects:
+                    raise ValueError("chain logical target union must exactly match step targets")
         elif self.operation == "translate":
             if p.dx_mm is None or p.dy_mm is None:
                 raise ValueError("translate requires dx_mm and dy_mm")
@@ -230,11 +244,15 @@ class CadEditCommand(BaseModel):
             if abs(p.angle_degrees) < 1e-9 or p.pivot is None:
                 raise ValueError("rotate requires a non-zero angle and pivot")
         elif self.operation == "scale":
+            if p.pivot == 'origin':
+                raise ValueError('origin pivot is supported for rotation only')
             if p.factor is None or abs(p.factor - 1.0) < 1e-9 or p.pivot is None:
                 raise ValueError("scale requires a changing factor and pivot")
         elif self.operation == "resize":
             if p.dimension is None or p.value_mm is None:
                 raise ValueError("resize requires dimension and value_mm")
+            if p.dimension=='半径' and p.resize_anchor not in {None,'center'}:
+                raise ValueError('radius resize must preserve its centre')
         elif self.operation == "duplicate":
             if p.direction is None or p.distance_mm is None or p.placement is None:
                 raise ValueError("duplicate requires direction, distance and placement")
@@ -319,7 +337,7 @@ class CadEditCommand(BaseModel):
 
 
 _PARAMETER_KEYS = {
-    "dx_mm", "dy_mm", "angle_degrees", "pivot", "factor", "dimension",
+    "dx_mm", "dy_mm", "angle_degrees", "pivot", "factor", "dimension", "resize_anchor",
     "value_mm", "direction", "distance_mm", "placement", "alignment",
     "boundary_policy", "shared_geometry_ids", "created_geometry_ids",
     "created_object_ids", "constraint_kind", "solved_width_mm",

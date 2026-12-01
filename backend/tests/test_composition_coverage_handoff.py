@@ -105,5 +105,6 @@ def test_preflight_uncertainty_requires_both_measured_execution_and_source_cover
         composition_contract={'kind':'corner_placement'},
         composition_validation={'status':'passed' if executed else 'unverified'},
         source_acceptance={'coverage':'complete' if complete else 'partial',
-            'checks':[{'status':'passed'}]})
+            'checks':[{'status':'passed'}]},
+        trial_result=execute_construction_plan(FIXTURE['plan']) if executed else None)
     assert report['status']==expected

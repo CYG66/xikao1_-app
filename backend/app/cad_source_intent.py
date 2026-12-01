@@ -15,13 +15,19 @@ def partition_outline_scope(text, nouns, *, source=None):
     """Extract only measurable output restrictions for an explicit noun set."""
     import re
     evidence=[];source=text if source is None else source;cursor=0
-    pattern=(r'(?:只要|只保留|仅保留|只画)(?P<subject>'+ '|'.join(re.escape(n) for n in nouns)
-             +r')(?:的)?(?:轮廓|外边界)|(?:不要|不加)(?:任何|尺寸)?标注|不标尺寸')
+    names='|'.join(re.escape(n) for n in sorted(nouns,key=len,reverse=True))
+    exclusive=r'(?:不要(?:增加|添加)?|不(?:增加|添加|加))(?:其他|任何)(?:图形(?:或标注)?|线条(?:和|或)标注)|不要(?:增加|添加)?(?:连接线或标注|标注或连接线)'
+    pattern=(r'(?:只要|只保留|仅保留|只画)(?P<subject>'+names
+             +r')(?:的)?(?:轮廓|外边界)|(?:图纸里|图纸中|图中)?(?:只有|只保留|仅保留|只画)(?:这)?(?:一|1)?个(?P<only_subject>'+names
+             +r')(?=$|[，,。；;\s])|'+exclusive+r'|(?:不要|不加)(?:任何|尺寸)?标注|不标尺寸')
     for m in re.finditer(pattern,text):
         start=source.find(m[0],cursor)
         if start<0:raise ValueError('output restriction lost original source')
         cursor=start+len(m[0])
-        evidence.append({'kind':'outline_only' if m['subject'] else 'no_annotations','subject':m['subject'],
+        kind=('outline_only' if m['subject'] else 'single_object' if m['only_subject']
+              else 'no_extra_geometry' if re.fullmatch(exclusive,m[0]) else 'no_annotations')
+        evidence.append({'kind':kind,'subject':m['subject'] or m['only_subject'],
+                         'no_annotations':True,
                          'text':m[0],'start':start,'end':cursor,'source_text':source})
     return re.sub(pattern,' ',text),evidence
 
@@ -29,6 +35,7 @@ def partition_outline_scope(text, nouns, *, source=None):
 def verify_output_restrictions(geometries, intents):
     """No annotation may be hidden by the geometry-only measurement filter."""
     from .cad_structure_contract import StructureContractError
+    intents=[i for i in intents if i.get('kind') in {'outline_only','no_annotations'} or i.get('no_annotations')]
     if not intents:return []
     annotations=[g.get('id') for g in geometries if g.get('selected') is not False and
                  (g.get('role')=='annotation' or g.get('type') in {'text','mtext','dimension','leader'})]

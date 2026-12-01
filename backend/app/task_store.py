@@ -8,6 +8,26 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
+from contextlib import contextmanager
+
+
+def _process_is_alive(pid: int) -> bool:
+    if os.name == 'nt':
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel.OpenProcess(0x100000, False, pid)
+        if not handle:return ctypes.get_last_error() == 5  # Access denied is not proof of death.
+        try:return kernel.WaitForSingleObject(handle, 0) != 0
+        finally:kernel.CloseHandle(handle)
+    try:os.kill(pid, 0)
+    except ProcessLookupError:return False
+    except PermissionError:return True
+    return True
 
 
 TaskState = Literal[
@@ -52,11 +72,37 @@ class AgentTaskStore:
             else Path(os.getenv("XDG_STATE_HOME", Path.home() / ".local" / "state"))
             / "xline-agent"
         )
-        self.path = path or (Path(configured) if configured else default_root / "tasks.json")
+        self.path = (path or (Path(configured) if configured else default_root / "tasks.json")).resolve()
         self._lock = threading.RLock()
         self._tasks: dict[str, dict[str, Any]] = {}
-        self._load()
         self._interrupt_unfinished_tasks()
+
+    @contextmanager
+    def _transaction(self):
+        """Serialize JSON read/modify/replace across threads and local processes."""
+        with self._lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.with_suffix(self.path.suffix + '.lock').open('a+b') as lock:
+                lock.seek(0, os.SEEK_END)
+                if lock.tell() == 0:
+                    lock.write(b'0');lock.flush()
+                lock.seek(0)
+                if os.name == 'nt':
+                    import msvcrt
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+                try:
+                    self._load()
+                    yield
+                except Exception:
+                    self._load()
+                    raise
+                finally:
+                    lock.seek(0)
+                    if os.name == 'nt':msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
     def create_pending(
         self,
@@ -83,7 +129,7 @@ class AgentTaskStore:
             "result": None,
             "events": [self._event("pending_confirmation", "等待用户确认")],
         }
-        with self._lock:
+        with self._transaction():
             self._tasks[task_id] = task
             self._save()
         return deepcopy(task)
@@ -94,17 +140,23 @@ class AgentTaskStore:
         state: TaskState,
         message: str,
         result: dict[str, Any] | None = None,
+        *, expected_state: TaskState | None = None,
     ) -> dict[str, Any] | None:
-        with self._lock:
+        with self._transaction():
             task = self._tasks.get(task_id)
             if task is None:
                 return None
+            if expected_state is not None and self._expire_if_needed(task):
+                self._save()
             current = str(task["state"])
+            if expected_state is not None and current != expected_state:
+                return None
             if current in TERMINAL_STATES:
                 return deepcopy(task)
             if state not in ALLOWED_TRANSITIONS.get(current, set()):
                 return deepcopy(task)
             task["state"] = state
+            if state == 'executing':task['executor_pid'] = os.getpid()
             task["updated_at"] = utc_now()
             task["events"].append(self._event(state, message))
             if result is not None:
@@ -113,14 +165,14 @@ class AgentTaskStore:
             return deepcopy(task)
 
     def get(self, task_id: str) -> dict[str, Any] | None:
-        with self._lock:
+        with self._transaction():
             task = self._tasks.get(task_id)
             if task is not None and self._expire_if_needed(task):
                 self._save()
             return deepcopy(task) if task is not None else None
 
     def list(self, limit: int = 50) -> list[dict[str, Any]]:
-        with self._lock:
+        with self._transaction():
             changed = False
             for task in self._tasks.values():
                 changed = self._expire_if_needed(task) or changed
@@ -132,7 +184,7 @@ class AgentTaskStore:
             return deepcopy(tasks[: max(1, min(limit, 200))])
 
     def by_state(self, state: str, limit: int = 200) -> list[dict[str, Any]]:
-        with self._lock:
+        with self._transaction():
             tasks = [
                 deepcopy(task) for task in self._tasks.values()
                 if task.get("state") == state
@@ -141,21 +193,13 @@ class AgentTaskStore:
             return tasks[: max(1, min(limit, 500))]
 
     def recoverable_pending(self) -> list[dict[str, Any]]:
-        now = datetime.now(timezone.utc)
         recovered: list[dict[str, Any]] = []
-        with self._lock:
+        with self._transaction():
             changed = False
             for task in self._tasks.values():
                 if task.get("state") != "pending_confirmation":
                     continue
-                try:
-                    expires_at = datetime.fromisoformat(str(task["expires_at"]))
-                except (KeyError, TypeError, ValueError):
-                    expires_at = now
-                if expires_at <= now:
-                    task["state"] = "expired"
-                    task["updated_at"] = utc_now()
-                    task["events"].append(self._event("expired", "确认已过期"))
+                if self._expire_if_needed(task):
                     changed = True
                 else:
                     recovered.append(deepcopy(task))
@@ -164,10 +208,13 @@ class AgentTaskStore:
         return recovered
 
     def _interrupt_unfinished_tasks(self) -> None:
-        with self._lock:
+        with self._transaction():
             changed = False
             for task in self._tasks.values():
                 if task.get("state") not in {"executing", "verifying", "awaiting_verification"}:
+                    continue
+                pid = task.get('executor_pid')
+                if isinstance(pid, int) and pid > 0 and _process_is_alive(pid):
                     continue
                 task["state"] = "interrupted"
                 task["updated_at"] = utc_now()
@@ -210,11 +257,14 @@ class AgentTaskStore:
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(self.path.suffix + ".tmp")
-        temporary.write_text(
-            json.dumps({"schema_version": "1.0", "tasks": list(self._tasks.values())}, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        os.replace(temporary, self.path)
+        try:
+            temporary.write_text(
+                json.dumps({"schema_version": "1.0", "tasks": list(self._tasks.values())}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            os.replace(temporary, self.path)
+        finally:
+            temporary.unlink(missing_ok=True)
         try:
             os.chmod(self.path, 0o600)
         except OSError:

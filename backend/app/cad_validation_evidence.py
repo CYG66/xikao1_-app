@@ -1,6 +1,23 @@
 """Evidence owned by one construction trial; no process/request-global cache."""
 from copy import deepcopy
 from .cad_canonical_json import canonical_json_hash
+from contextvars import ContextVar
+from functools import wraps
+
+_active_evidence = ContextVar('construction_evidence', default=None)
+
+
+def current_construction_evidence():
+    return _active_evidence.get()
+
+
+def construction_evidence_scope(function):
+    @wraps(function)
+    def call(*args, **kwargs):
+        token = _active_evidence.set(ConstructionEvidence())
+        try:return function(*args, **kwargs)
+        finally:_active_evidence.reset(token)
+    return call
 
 
 class ConstructionEvidence:

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .cad_length_units import LENGTH_UNIT_PATTERN
+
 import math
 import os
 import re
@@ -7,6 +9,7 @@ import hashlib
 import json
 from copy import deepcopy
 from typing import Any
+from .geometry_catalog import positive_geometry_id as as_id
 
 from .config import MAX_TASK_LINEAR_VELOCITY, WHEEL_BASE_M
 from .cad_import import PATH_SEMANTIC_TO_ROLE, ROLE_TO_PATH_SEMANTIC
@@ -327,12 +330,6 @@ def apply_drawing_modifications(source: list[dict[str, Any]], operations: list[d
             result.append(f"{label}.radius 不是数字")
         return result
 
-    def as_id(value: Any) -> int | None:
-        try:
-            parsed = int(value)
-        except (TypeError, ValueError):
-            return None
-        return parsed if parsed > 0 else None
 
     for index, operation in enumerate(operations, 1):
         if not isinstance(operation, dict):
@@ -539,7 +536,7 @@ def _positive_quantity_before_template(
 def _template_layout_requirements(prompt: str) -> dict[str, Any]:
     normalized = prompt.lower()
     number_pattern = r"\d+(?:\.\d+)?|[一二两三四五六七八九十]+"
-    unit_pattern = r"米|m|厘米|cm|毫米|mm"
+    unit_pattern = fr"{LENGTH_UNIT_PATTERN}"
     spacing_name = r"间距|间隔|净距|相隔|距离"
     spacing = re.search(
         rf"(?:{spacing_name})\s*(?:改成|改为|调整为|调成|设为|设置为|变成|为|是)?\s*"
@@ -1165,7 +1162,9 @@ def drawing_template_geometries(match: dict[str, Any]) -> list[dict[str, Any]]:
     quantity = max(1, min(50, int(match.get("quantity", 1))))
     if quantity > 1 and template != "parking":
         base = drawing_template_geometries({**match, "quantity": 1})
-        spacing = max(0.0, min(100.0, float(match.get("spacing_m", 0.0))))
+        spacing = float(match.get("spacing_m", 0.0))
+        if not math.isfinite(spacing) or spacing < 0:
+            raise ValueError('spacing_m must be finite and nonnegative')
         arrangement = str(match.get("arrangement") or "long_side_adjacent")
         layout_width = (
             float(match.get("radius_m", 1.0)) * 2.0
@@ -1790,9 +1789,9 @@ def parameterize_design(prompt: str) -> dict[str, Any]:
     size_match = re.search(r"(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)", normalized)
     named_size_match = re.search(
         r"(?:总\s*)?(?:宽度?|width)\s*(\d+(?:\.\d+)?)\s*"
-        r"(?:米|m|厘米|cm|毫米|mm)?\s*[，,、;；\s]*"
+        fr"(?:{LENGTH_UNIT_PATTERN})?\s*[，,、;；\s]*"
         r"(?:总\s*)?(?:高度?|height)\s*(\d+(?:\.\d+)?)\s*"
-        r"(?:米|m|厘米|cm|毫米|mm)?",
+        fr"(?:{LENGTH_UNIT_PATTERN})?",
         normalized,
     )
     diameter_match = re.search(r"直径\s*(\d+(?:\.\d+)?)", normalized)
@@ -1823,7 +1822,7 @@ def parameterize_design(prompt: str) -> dict[str, Any]:
     same_size_match = re.search(
         r"(?:宽高|宽度和高度|宽度高度)\s*(?:均|都)?\s*"
         r"(?:为|是|改为|改成|调整为|调整成|[:：])?\s*"
-        r"(\d+(?:\.\d+)?)\s*(米|m|厘米|cm|毫米|mm)",
+        fr"(\d+(?:\.\d+)?)\s*({LENGTH_UNIT_PATTERN})",
         normalized,
     )
     if same_size_match:
@@ -1835,7 +1834,7 @@ def parameterize_design(prompt: str) -> dict[str, Any]:
     for key, label in (("width_m", "宽度"), ("height_m", "高度")):
         single_size_match = re.search(
             rf"(?:总\s*)?{label}\s*(?:为|是|改为|改成|调整为|调整成|[:：])?\s*"
-            r"(\d+(?:\.\d+)?)\s*(米|m|厘米|cm|毫米|mm)",
+            fr"(\d+(?:\.\d+)?)\s*({LENGTH_UNIT_PATTERN})",
             normalized,
         )
         if single_size_match:
@@ -1863,7 +1862,7 @@ def parameterize_design(prompt: str) -> dict[str, Any]:
     bound_match = re.search(
         r"(?:整体)?(?:宽度和高度|宽高|宽度高度)\s*"
         r"(?:均|都)?\s*(?:不超过|不得超过|小于等于|不大于|<=|≤)\s*"
-        r"(\d+(?:\.\d+)?)\s*(米|m|厘米|cm|毫米|mm)?",
+        fr"(\d+(?:\.\d+)?)\s*({LENGTH_UNIT_PATTERN})?",
         normalized,
     )
     if bound_match and shape == "heart_outline":
@@ -2422,16 +2421,8 @@ def layer_drawing_paths(
     layer_roles: dict[str, int] = {}
     for geometry in geometries:
         item = dict(geometry)
-        requested_semantic = str(item.get("path_semantic") or "").upper()
-        role = str(item.get("role", "printing")).lower()
-        if requested_semantic in PATH_SEMANTIC_TO_ROLE:
-            semantic = requested_semantic
-            role = PATH_SEMANTIC_TO_ROLE[semantic]
-        else:
-            semantic = ROLE_TO_PATH_SEMANTIC.get(role, "DRAW")
-        if role not in {"printing", "reference", "annotation", "ignored"}:
-            role = "printing"
-            semantic = "DRAW"
+        from .cad_import import geometry_role_and_semantic
+        role, semantic = geometry_role_and_semantic(item)
         if semantic not in layer_roles:
             layer_roles[semantic] = len(layer_roles) + 1
         item["layer_id"] = layer_roles[semantic]

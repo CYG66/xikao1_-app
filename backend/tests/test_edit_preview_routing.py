@@ -20,7 +20,8 @@ def test_delivery_intent_does_not_turn_an_edit_into_creation_or_drive(text):
 
 
 @pytest.mark.parametrize('with_variant',[True,False])
-def test_bound_version_edit_cannot_be_downgraded_by_create_classifier(with_variant,monkeypatch,tmp_path):
+@pytest.mark.parametrize('creation',[False,True])
+def test_bound_context_preserves_creation_and_explicit_edits(with_variant,creation,monkeypatch,tmp_path):
     from app import agent_http_service as http
     from app.agent_service import RobotAgentService
     from app.schemas import AgentChatRequest
@@ -40,9 +41,14 @@ def test_bound_version_edit_cannot_be_downgraded_by_create_classifier(with_varia
     body={'message':'将左圆的半径改为510毫米，圆心不动。只生成预览，不执行小车。',
           'mode':'advanced','conversation_id':'bound-test','project_id':project['id']}
     if with_variant:body['variant_id']=project['variants'][0]['id']
+    if creation:
+        body['message']='画一个圆，圆心(0,0)，半径1米，坐标单位米'
+        if with_variant:
+            body['drawing_selection']={'scope':'entity','geometry_ids':[1],
+                'project_id':project['id'],'variant_id':body['variant_id']}
     prepared=http._prepare_agent_chat_context(AgentChatRequest(**body))
-    assert prepared['route']['operation']==('modify' if with_variant else 'create')
-    if with_variant:
+    assert prepared['route']['operation']==('modify' if with_variant and not creation else 'create')
+    if with_variant and not creation:
         assert prepared['route']['decision_source']=='incremental_cad_edit'
         assert prepared['route']['resolved_edit']['value_mm']==510
     assert store.get(project['id'])==before

@@ -307,7 +307,7 @@ def verify_semantic_requirements(source,geometries,*,_heart_notch_verifier=None)
     # above must not fall through to the unrelated straight-letter checker.
     kind = requirements[0]['kind']
     if kind not in {'triangle_roof_house', 'straight_capital_a'}:
-        return {'status': ('passed' if kind == 'heart_outline_features' else 'partial') if direct_checks else 'unverified',
+        return {'status': 'partial' if direct_checks else 'unverified',
                 'coverage': kind + '_measured_features',
                 'requirements': requirements, 'checks': direct_checks,
                 'review_required': not bool(direct_checks)}

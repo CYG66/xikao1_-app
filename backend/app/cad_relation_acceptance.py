@@ -79,11 +79,13 @@ def _disjoint(a,b,tolerance):
     return math.dist((cx,cy),closest)>=r-tolerance
 
 
-def _endpoints(g):
+def _endpoints(g, *, evidence_context=None):
     if g.get('type')=='line':return [(g[k]['x'],g[k]['y']) for k in ('start','end')]
     if g.get('type')=='arc':
         return [(g['center']['x']+g['radius']*math.cos(math.radians(g[k])),
                  g['center']['y']+g['radius']*math.sin(math.radians(g[k]))) for k in ('start_angle','end_angle')]
+    region=_region(g,evidence_context=evidence_context)
+    if region and region[0]=='rectangle':return _corners(region)
     return None
 
 
@@ -103,7 +105,7 @@ def verify_named_relations(text, geometries, bindings, *, evidence_context=None)
         elif kind=='externally_tangent' and all(r and r[0]=='circle' for r in regions):
             valid=abs(math.dist(regions[0][1],regions[1][1])-regions[0][2]-regions[1][2])<=tolerance
         elif kind=='endpoint_connected':
-            aa,bb=_endpoints(a),_endpoints(b)
+            aa,bb=[_endpoints(g,evidence_context=evidence_context) for g in (a,b)]
             if aa and bb:valid=min(math.dist(x,y) for x in aa for y in bb)<=tolerance
         elif kind.removeprefix('direct_') in {'left_of','right_of','above','below'}:
             aa,bb=[measured(construction_geometry_bounds,[g],evidence_context=evidence_context) for g in (a,b)]

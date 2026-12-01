@@ -39,10 +39,20 @@ def test_spline_degree_never_inferred_from_shape_name():
 def test_named_component_radius_is_bound_only_to_verified_logical_ids():
     gs=[{'id':1,'type':'circle','center':{'x':0,'y':0},'radius':1000},
         {'id':2,'type':'circle','center':{'x':4000,'y':0},'radius':2000}]
-    source='内圆：半径1米；外圆：半径2米'
-    objects=[{'label':'内圆','geometry_ids':[1]},{'label':'外圆','geometry_ids':[2]}]
+    source='左圆：半径1米；右圆：半径2米'
+    objects=[{'label':'左圆','geometry_ids':[1]},{'label':'右圆','geometry_ids':[2]}]
     result=verify_final_source_contract(source,gs,objects)
     assert [c['geometry_ids'] for c in result['checks']]==[[1],[2]]
     gs[1]['radius']=3000
     with pytest.raises(StructureContractError) as failure:verify_final_source_contract(source,gs,objects)
     assert failure.value.details['geometry_ids']==[2]
+
+
+def test_inner_outer_labels_do_not_override_missing_containment():
+    gs=[{'id':1,'type':'circle','center':{'x':0,'y':0},'radius':1000},
+        {'id':2,'type':'circle','center':{'x':4000,'y':0},'radius':2000}]
+    objects=[{'label':'内圆','geometry_ids':[1]},{'label':'外圆','geometry_ids':[2]}]
+    result=verify_final_source_contract('内圆：半径1米；外圆：半径2米',gs,objects)
+    assert not result['checks']
+    assert result['unknown_requirements']
+    assert result['coverage']=='partial'

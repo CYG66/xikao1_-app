@@ -12,6 +12,7 @@ import hashlib
 import json
 from copy import deepcopy
 from typing import Any
+from .geometry_catalog import positive_geometry_id as _entity_id
 
 
 COMMAND_CONTRACT_VERSION = "cad-command-1.0"
@@ -32,12 +33,6 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(_canonical(value).encode("utf-8")).hexdigest()
 
 
-def _entity_id(value: Any) -> int | None:
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError):
-        return None
-    return parsed if parsed > 0 else None
 
 
 def drawing_snapshot_id(geometries: list[dict[str, Any]]) -> str:

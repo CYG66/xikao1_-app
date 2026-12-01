@@ -13,6 +13,21 @@ from .agent_service_config import PROVIDERS
 
 
 class DeepSeekTransport:
+    @staticmethod
+    def stream_finish_reason(event, previous=None):
+        """Provider errors invalidate accumulated content and tool arguments."""
+        if event.get('error'):
+            raise RuntimeError('DeepSeek 流式响应失败：' + str(event['error']))
+        choices = event.get('choices') or []
+        return (choices[0].get('finish_reason') if choices else None) or previous
+
+    @staticmethod
+    def require_stream_completion(reason, *, executable=False):
+        if reason is None:
+            raise RuntimeError('DeepSeek 响应提前中断，未收到完成标记。')
+        if executable and reason not in {'stop', 'tool_calls'}:
+            raise RuntimeError('DeepSeek 流式响应未正常完成，未执行工具调用。')
+
     def __init__(
         self,
         *,

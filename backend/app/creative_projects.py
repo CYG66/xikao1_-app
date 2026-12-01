@@ -936,7 +936,7 @@ class CreativeProjectStore:
             return deepcopy(project)
 
     def begin_design_iteration(
-        self, project_id: str, parent_variant_id: str
+        self, project_id: str, parent_variant_id: str, *, restore_instance_quantity: bool = False
     ) -> dict[str, Any] | None:
         """Return a selected candidate to the design stage without planning it."""
         with self._lock:
@@ -992,6 +992,11 @@ class CreativeProjectStore:
                     for item in geometries
                 ):
                     declared_quantity = parent.get("expected_quantity")
+                    if declared_quantity is None and restore_instance_quantity:
+                        # Verified history navigation can restore a version
+                        # without a count field. Ordinary iteration must retain
+                        # the user's current confirmed quantity instead.
+                        declared_quantity = len(instance_ids)
                     if isinstance(declared_quantity, int) and declared_quantity > 0:
                         project.setdefault("requirements", {})["quantity"] = declared_quantity
             project["updated_at"] = utc_now()

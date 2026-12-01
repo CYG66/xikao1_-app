@@ -1,8 +1,36 @@
 from unittest.mock import patch
+import pytest
 
 from app.creative_projects import CreativeProjectStore
 from app.project_ownership import owned_request, owner_conversation
 from app.routers.agent import conversation_lifecycle
+
+
+@pytest.mark.parametrize('close_error',[False,True])
+def test_stream_close_keeps_original_owner_and_restores_caller(tmp_path,close_error):
+    from contextvars import Context
+    store=CreativeProjectStore(tmp_path/'projects.json')
+    created=[]
+    @owned_request
+    def stream(*,route):
+        try:
+            yield owner_conversation.get()
+        finally:
+            created.append(store.create('cleanup','draw'))
+            if close_error:raise RuntimeError('close failed')
+    route={'object_memory':{'conversation_id':'chat-a'}}
+    first=Context();second=Context()
+    first.run(owner_conversation.set,'caller-first');second.run(owner_conversation.set,'caller-second')
+    iterator=stream(route=route)
+    assert first.run(next,iterator)=='chat-a'
+    route['object_memory']['conversation_id']='chat-b'
+    if close_error:
+        with pytest.raises(RuntimeError,match='close failed'):second.run(iterator.close)
+    else:second.run(iterator.close)
+    restored=CreativeProjectStore(tmp_path/'projects.json').get(created[0]['id'])
+    assert restored['owner_conversation_id']=='chat-a'
+    assert first.run(owner_conversation.get)=='caller-first'
+    assert second.run(owner_conversation.get)=='caller-second'
 
 
 def test_owner_scope_covers_model_creation_and_resets(tmp_path):

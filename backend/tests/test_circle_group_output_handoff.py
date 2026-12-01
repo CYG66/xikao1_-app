@@ -55,6 +55,41 @@ def pair():
 def source(): return RECORDS[0]['source']
 
 
+@pytest.mark.parametrize('declaration,radius,distance',[
+    ('画两个相交圆',1,1.5),('绘制两个圆',.73,.92),('画两个圆，相交',123.4,180),
+])
+def test_explicit_pair_inventory_reaches_formal_delivery(declaration,radius,distance,tmp_path):
+    from app.cad_construction_interpreter import interpret_construction_request
+    from app.cad_construction_commit import commit_construction_interpretation
+    from app.cad_candidate_state import candidate_is_accepted
+    from app.creative_projects import CreativeProjectStore
+    text=declaration+f'，两圆半径均为{radius}米，圆心距离{distance}米，坐标单位米'
+    gs=[{'id':i+1,'type':'circle','center':{'x':distance*1000*i,'y':0},'radius':radius*1000} for i in range(2)]
+    proof=verify_circle_group_source(text,gs)
+    assert proof['coverage']=='complete',proof
+    payload={'schema_version':'cad.construction-interpretation.v1',
+        'is_construction_request':True,'confidence':1,'evidence_text':[text],
+        'plan':{'units':'m','steps':[{'op':'add_circle','step_id':f'c{i}','output_ref':f'c{i}',
+            'semantic':{'label':f'圆{i+1}'},
+            'center':{'x':distance*i,'y':0},'radius':radius} for i in range(2)]}}
+    interpreted=interpret_construction_request(text,lambda *_:payload,force_structured_model=True)
+    assert interpreted['acceptance_summary']['status']=='passed',interpreted
+    path=tmp_path/'projects.json';store=CreativeProjectStore(path)
+    committed=commit_construction_interpretation(text,interpreted,store=store)
+    saved=CreativeProjectStore(path).get(committed['project_id'])['variants'][0]
+    assert candidate_is_accepted(saved)
+    assert len(saved['geometries'])==2
+
+
+@pytest.mark.parametrize('extra',['再画一个圆','两圆半径改为2米','圆心距离改为3米','添加一条镜架横梁'])
+def test_pair_inventory_does_not_consume_unproved_requirements(extra):
+    gs=[{'id':i+1,'type':'circle','center':{'x':1500*i,'y':0},'radius':1000} for i in range(2)]
+    text='画两个相交圆，两圆半径均为1米，圆心距离1.5米，'+extra
+    try:proof=verify_circle_group_source(text,gs)
+    except StructureContractError:return
+    assert proof['coverage']!='complete'
+
+
 @pytest.mark.parametrize('change',['both_centers','inner_center','outer_radius','inner_radius','equal_radii','third_circle','annotation'])
 def test_wrong_pair_or_extra_output_cannot_get_full_proof(change):
     gs=pair()

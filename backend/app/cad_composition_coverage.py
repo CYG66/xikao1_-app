@@ -8,6 +8,138 @@ import math
 import re
 
 
+def _verify_coordinate_components(source, geometries, *, evidence_context=None):
+    """Bind fully consumed coordinate clauses to measured components or a chain.
+
+    Reuse single-object verifiers and curve math. This only produces evidence;
+    it neither edits the plan nor synthesizes missing drawing objects.
+    """
+    from .cad_source_acceptance import source_texts, P
+    from .cad_source_intent import partition_preview_intent
+    from .cad_coordinate_requirements import control_point_curve_requirement, verify_control_point_curve
+    from .cad_rectangle_acceptance import verify_single_rectangle
+    from .cad_structure_contract import StructureContractError
+    from .cad_precision import ACCEPTANCE_MM
+    from .drawing_store import preview_paths
+    partial={'status':'not_checked','coverage':'partial','checks':[]}
+    text,intents=partition_preview_intent('\n'.join(source_texts(source)))
+    if '控制点' not in text:return partial
+    units=re.findall(r'坐标单位(?:为|是|[:：])?\s*(毫米|厘米|米|mm|cm|m)(?![a-zA-Z])',text,re.I)
+    if not units or len(set(u.lower() for u in units))!=1:return partial
+    unit=units[0];scale=length_factors('mm')[unit.lower()]
+    text=re.sub(r'坐标单位(?:为|是|[:：])?\s*(毫米|厘米|米|mm|cm|m)(?![a-zA-Z])',' ',text,flags=re.I)
+    output=list(re.finditer(r'不添加辅助线或标注|只保留矩形轮廓和曲线',text))
+    restriction=[m[0] for m in output]
+    text=re.sub(r'不添加辅助线或标注|只保留矩形轮廓和曲线',' ',text).strip(' ，,。；;\n')
+    active=[g for g in geometries if g.get('selected') is not False]
+    connected=re.fullmatch(r'(?:请)?(?:画|绘制|生成)一条连续开放路径[：:]\s*先从'+P+
+        r'(?:画)?直线到'+P+r'[，,；;]\s*(?:再接|然后接)(.+)',text,re.S)
+    if connected:
+        if '只保留矩形轮廓和曲线' in restriction:return partial
+        start=[float(connected[i])*scale for i in (1,2)]
+        join=[float(connected[i])*scale for i in (3,4)]
+        curve_source=connected[5]+f'。坐标单位{unit}。'
+        requirement=control_point_curve_requirement(curve_source)
+        if requirement is None or requirement['kind']!='bezier' or requirement['closed']:return partial
+        controls=requirement['expected']
+        if math.dist(join,controls[0])>ACCEPTANCE_MM:
+            raise StructureContractError('原文直线终点与曲线起点不一致',{'source_evidence':source})
+        proof=_measure_coordinate_chain(active,start,join,requirement,evidence_context=evidence_context)
+        return {**proof,'source_evidence':source,'delivery_intents':intents,'output_restrictions':restriction}
+    inventory=re.match(r'(?:在同一张图中)?(?:画|绘制|生成)([两二三四五六七八九2-9])个独立图形[：:]\s*',text)
+    if not inventory:return partial
+    count=int(inventory[1]) if inventory[1].isdigit() else 2 if inventory[1]=='两' else '零一二三四五六七八九'.index(inventory[1])
+    clauses=[c.strip(' ，,。\n') for c in re.split('[；;]',text[inventory.end():]) if c.strip(' ，,。\n')]
+    if len(clauses)!=count:return partial
+    if len(active)!=count:
+        raise StructureContractError('独立图形数量不符合原文，或包含额外图元',{'geometry_ids':[g['id'] for g in active],'expected_count':count})
+    # Parse every clause before binding: unknown requirements cannot be hidden
+    # by another component's complete proof.
+    specs=[]
+    for clause in clauses:
+        position=re.match(r'(上方|下方|左侧|右侧)(?:的)?',clause)
+        body=clause[position.end():] if position else clause
+        body=body[2:] if body.startswith('一条') else body
+        normalized=body+f'。坐标单位{unit}。'
+        requirement=control_point_curve_requirement(normalized)
+        if requirement is not None:
+            specs.append((normalized,verify_control_point_curve,position[1] if position else None));continue
+        # The existing rectangle verifier owns dimensions, origin and shape.
+        # Normalize the position connector only, retaining all scalar clauses.
+        normalized=re.sub(r'左下角在(?=[（(])','左下角位于',normalized)
+        if '矩形' not in normalized:return partial
+        specs.append((normalized,verify_single_rectangle,position[1] if position else None))
+    remaining=list(active);checks=[];bindings=[];previous=None
+    for clause,verifier,position in specs:
+        matches=[];errors=[]
+        for g in remaining:
+            try:proof=verifier(clause,[g])
+            except StructureContractError as exc:errors.append(exc);continue
+            if proof.get('coverage')=='complete' and proof.get('status')=='passed':matches.append((g,proof))
+        if not matches:
+            if errors:raise errors[0]
+            return partial
+        g,proof=matches[0];remaining.remove(g)
+        paths=preview_paths({'lines':[g]})
+        if not paths:return partial
+        xy=[p for path in paths for p in path]
+        bounds={'min_x':min(p[0] for p in xy)*1000,'max_x':max(p[0] for p in xy)*1000,
+                'min_y':min(p[1] for p in xy)*1000,'max_y':max(p[1] for p in xy)*1000}
+        if position:
+            if previous is None:return partial
+            valid={'上方':bounds['min_y']>=previous['max_y']-ACCEPTANCE_MM,
+                   '下方':bounds['max_y']<=previous['min_y']+ACCEPTANCE_MM,
+                   '左侧':bounds['max_x']<=previous['min_x']+ACCEPTANCE_MM,
+                   '右侧':bounds['min_x']>=previous['max_x']-ACCEPTANCE_MM}[position]
+            if not valid:raise StructureContractError('独立部件位置不符合原文',{'geometry_ids':[g['id']],'position':position})
+            checks.append({'field':'component_position','status':'passed','position':position,
+                           'geometry_ids':[g['id']],'actual_bounds_mm':bounds,'reference_bounds_mm':previous})
+        checks.extend(proof['checks']);bindings.append({'source_text':clause,'geometry_ids':[g['id']],'proof':proof});previous=bounds
+    if '只保留矩形轮廓和曲线' in restriction and not (
+            any(g.get('type')=='spline' for g in active) and any(g.get('closed') for g in active)):
+        return partial
+    return {'status':'passed','coverage':'complete','checks':checks,'component_bindings':bindings,
+            'geometry_ids':[g['id'] for g in active],'source_evidence':source,
+            'delivery_intents':intents,'output_restrictions':restriction,'authority':'backend_measured_geometry'}
+
+
+def _measure_coordinate_chain(geometries,start,join,requirement,*,evidence_context=None):
+    from .cad_curve_kernel import spline_curve, flatten_curve
+    from .cad_geometry_measurements import measure_path_geometry
+    from .cad_precision import SAMPLING_MM, ACCEPTANCE_MM, PREVIEW_POINT_BUDGET
+    from .cad_structure_contract import StructureContractError
+    from shapely.geometry import LineString
+    ids=[g['id'] for g in geometries]
+    def fail(reason,**details):
+        raise StructureContractError('坐标组合路径不符合原文',{'geometry_ids':ids,'reason':reason,**details})
+    controls=requirement['expected'];degree=len(controls)-1
+    if len(controls) not in (3,4) or (requirement['degrees'] and requirement['degrees']!=[degree]):
+        fail('source_bezier_degree_mismatch')
+    if not geometries or any(g.get('type') not in {'line','polyline','spline'} or g.get('closed') for g in geometries):
+        fail('unexpected_or_closed_components')
+    sampled,bound=flatten_curve(spline_curve(tuple(map(tuple,controls)),degree),SAMPLING_MM,PREVIEW_POINT_BUDGET)
+    expected=LineString([start,*sampled])
+    paths=measure_path_geometry(geometries,evidence_context=evidence_context)['paths_m']
+    if len(paths)!=len(geometries):fail('unmeasured_component')
+    paths=[[(x*1000,y*1000) for x,y in path] for path in paths]
+    points=[];current=start
+    while paths:
+        candidates=[(i,reverse) for i,path in enumerate(paths) for reverse in (False,True)
+                    if math.dist(current,path[-1 if reverse else 0])<=ACCEPTANCE_MM]
+        if len(candidates)!=1:fail('disconnected_branched_or_ambiguous_path')
+        i,reverse=candidates[0];path=paths.pop(i);path=path[::-1] if reverse else path
+        points.extend(path if not points else path[1:]);current=path[-1]
+    actual=LineString(points)
+    error=actual.hausdorff_distance(expected);length_error=abs(actual.length-expected.length)
+    endpoint_error=max(math.dist(points[0],start),math.dist(points[-1],controls[-1]))
+    if error>ACCEPTANCE_MM or length_error>ACCEPTANCE_MM or endpoint_error>ACCEPTANCE_MM or not actual.is_simple:
+        fail('curve_or_chain_geometry_mismatch',maximum_deviation_mm=error,length_error_mm=length_error,endpoint_error_mm=endpoint_error)
+    return {'status':'passed','coverage':'complete','authority':'backend_measured_geometry','geometry_ids':ids,
+        'checks':[{'field':'source_coordinate_chain','status':'passed','maximum_deviation_mm':error,
+                   'length_error_mm':length_error,'endpoint_error_mm':endpoint_error,'sampling_bound_mm':bound,
+                   'tolerance_mm':ACCEPTANCE_MM,'source_join_mm':join}]}
+
+
 def verify_composition_coverage(source, geometries, *, evidence_context=None):
     from .cad_source_acceptance import source_texts
     from .cad_structure_contract import explicit_composition, validate_explicit_composition, _frame, _points, _corners
@@ -17,7 +149,7 @@ def verify_composition_coverage(source, geometries, *, evidence_context=None):
     if contract and contract['kind']=='named_components':
         return _verify_named_coverage(source,geometries,contract,evidence_context=evidence_context)
     if not contract or contract['kind'] not in {'corner_placement','rectangular_array','component_count'}:
-        return partial
+        return _verify_coordinate_components(source, geometries, evidence_context=evidence_context)
     kind=contract['kind']
     number=r'\d+(?:\.\d+)?'
     unit=r'(毫米|厘米|米|mm|cm|m)(?![a-zA-Z])'

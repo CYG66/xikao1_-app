@@ -132,15 +132,12 @@ class CadCounterfactualGuardTest(unittest.TestCase):
                 "两个房间", "两个房间",
                 {"shape": "room", "quantity": 2}, {}, [],
             )
-            geometries = drawing_template_geometries({
-                "template": "room", "quantity": 2,
-                "width_m": 5, "height_m": 3,
-            })
-            parent = store.add_variant(
-                project["id"], "初始", geometries, "初始候选",
-                score_design_variant(geometries),
-                preview_paths({"lines": geometries}),
-            )
+            store.update(project['id'],requirements={'shape':'room','quantity':2,
+                'dimensions':{'width_m':5,'height_m':3}})
+            with patch('app.agent_service.get_creative_project_store',return_value=store):
+                generated=robot_agent.generate_project_candidate(project['id'])
+            self.assertTrue(generated['ok'],generated)
+            parent=store.get(project['id'])['variants'][0]
             store.begin_design_iteration(project["id"], parent["id"])
             route = robot_agent.resolve_intent(
                 "第二个图形向右移动1米", "advanced", []
@@ -173,15 +170,12 @@ class CadCounterfactualGuardTest(unittest.TestCase):
                 "两个房间", "两个房间",
                 {"shape": "room", "quantity": 2}, {}, [],
             )
-            geometries = drawing_template_geometries({
-                "template": "room", "quantity": 2,
-                "width_m": 5, "height_m": 3,
-            })
-            parent = store.add_variant(
-                project["id"], "初始", geometries, "初始候选",
-                score_design_variant(geometries),
-                preview_paths({"lines": geometries}),
-            )
+            store.update(project['id'],requirements={'shape':'room','quantity':2,
+                'dimensions':{'width_m':5,'height_m':3}})
+            with patch('app.agent_service.get_creative_project_store',return_value=store):
+                generated=robot_agent.generate_project_candidate(project['id'])
+            self.assertTrue(generated['ok'],generated)
+            parent=store.get(project['id'])['variants'][0]
             store.begin_design_iteration(project["id"], parent["id"])
             previous = build_cad_edit_contract({
                 "operation": "translate", "instance": 1,

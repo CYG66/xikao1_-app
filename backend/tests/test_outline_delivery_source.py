@@ -63,6 +63,53 @@ def test_source_remeasures_periodic_geometry_without_plan_assertions(mutation):
     assert result['status'] != 'passed'
 
 
+@pytest.mark.parametrize('mutation',['none','lobes','size','extra','open','unknown','conflict'])
+def test_short_lobe_wording_uses_independent_geometry_evidence(mutation):
+    plan=deepcopy(ROWS['C6']['plan']);plan['assertions']=[]
+    geometries=execute_construction_plan(plan)['geometries']
+    source='绘制一个5瓣闭合轮廓，整体宽5米高5米'
+    if mutation=='lobes':source=source.replace('5瓣','6瓣')
+    elif mutation=='size':source=source.replace('宽5米','宽6米')
+    elif mutation=='extra':geometries.append({**deepcopy(geometries[0]),'id':2})
+    elif mutation=='open':geometries[0]['closed']=False
+    elif mutation=='unknown':source+='，各瓣面积相等'
+    elif mutation=='conflict':source+='，6个凸瓣'
+    try:
+        proof=verify_periodic_outline_source(source,geometries)
+    except (ConstructionPlanError,StructureContractError):
+        assert mutation!='none'
+        return
+    assert (proof['status']=='passed' and proof['coverage']=='complete')==(mutation=='none')
+
+
+@pytest.fixture(scope='module')
+def periodic_measurement_geometry():
+    plan=deepcopy(ROWS['C6']['plan']);plan['assertions']=[]
+    return execute_construction_plan(plan)['geometries']
+
+
+@pytest.mark.parametrize('extra',['，另画两个圆','，画5个轮廓','，画五个轮廓','，画10个轮廓','，内部增加一个圆','，外圈再画一个圆'])
+def test_feature_count_does_not_override_compound_object_boundary(periodic_measurement_geometry,extra):
+    from app.cad_construction_interpreter import outline_requirements
+    source='绘制一个5个凸瓣的闭合轮廓，宽5米高5米'+extra
+    assert outline_requirements(source) is None
+    assert verify_periodic_outline_source(source,periodic_measurement_geometry)['coverage']=='partial'
+
+
+@pytest.mark.parametrize('wording',['五瓣闭合轮廓','5个凸瓣的闭合轮廓','5片花瓣的封闭轮廓'])
+@pytest.mark.parametrize('unit,size',[('米',2),('厘米',200),('毫米',2000)])
+def test_periodic_source_equivalent_units_and_wording(periodic_measurement_geometry,wording,unit,size):
+    geometries=deepcopy(periodic_measurement_geometry)
+    for p in geometries[0]['vertices']:
+        p['x']*=.4;p['y']*=.4
+    before=deepcopy(geometries)
+    source=f'绘制一个{wording}，总宽{size}{unit}总高{size}{unit}'
+    proof=verify_periodic_outline_source(source,geometries)
+    assert proof['status']=='passed' and proof['coverage']=='complete'
+    assert geometries==before
+    assert {c['field'] for c in proof['checks']} >= {'width','height','single_closed_periodic_boundary'}
+
+
 def test_concave_star_circumradius_binds_to_its_outer_hull():
     row = ROWS['C10']
     result = execute_construction_plan(row['plan'])

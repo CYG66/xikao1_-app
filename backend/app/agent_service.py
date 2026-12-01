@@ -1,5 +1,4 @@
 from __future__ import annotations
-from .cad_length_units import length_factors
 
 import json
 from .project_ownership import owned_request
@@ -14,7 +13,8 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from contextvars import ContextVar
+from .request_context import (_REQUEST_EXECUTION_CONTEXT,
+    set_request_execution_context, reset_request_execution_context)
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -53,13 +53,12 @@ from .agent_policy import agent_tool_allowed, agent_tool_policy, normalize_polic
 from .agent_plan_runtime import agent_plan_runtime
 from .agent_service_context import (
     conversation_id_from_route,
-    merge_design_requirements,
     project_id_from_route,
 )
 from .agent_service_config import (
     DEEPSEEK_ADVANCED_MODEL_ENV,
     DEEPSEEK_BASE_MODEL_ENV,
-    DEFAULT_MODELS,
+    DEFAULT_MODELS, DEFAULT_DEEPSEEK_MODEL,
     PROVIDER_API_KEY_ENV,
     PROVIDER_MODEL_ENV,
     PROVIDERS,
@@ -186,6 +185,8 @@ from .state import robot_state
 from .task_store import agent_tasks
 from .request_context import bind_agent_user_id, current_agent_user_id
 from .user_model_config import user_model_config
+
+CAD_PLANNING_MODELS = frozenset({'deepseek-chat', 'deepseek-reasoner', 'deepseek-flash'})
 from .model_providers import provider_adapter
 from .model_request_gateway import (
     request_openai_responses_json,
@@ -313,7 +314,7 @@ class RobotAgentService:
     @property
     def model(self) -> str:
         profile = self._active_user_profile
-        return str(profile.get("model")) if profile and profile.get("model") else getattr(self, "_model", "deepseek-chat")
+        return str(profile.get("model")) if profile and profile.get("model") else getattr(self, "_model", DEFAULT_DEEPSEEK_MODEL)
 
     @model.setter
     def model(self, value: str) -> None:
@@ -352,8 +353,8 @@ class RobotAgentService:
     @property
     def cad_planning_model(self) -> str:
         profile = self._active_user_profile
-        value = str((profile or {}).get("cad_planning_model") or getattr(self, "_cad_planning_model", "deepseek-chat"))
-        return value if value in {"deepseek-chat", "deepseek-reasoner", "deepseek-flash"} else "deepseek-chat"
+        value = str((profile or {}).get("cad_planning_model") or getattr(self, "_cad_planning_model", DEFAULT_DEEPSEEK_MODEL))
+        return value if value in CAD_PLANNING_MODELS else DEFAULT_DEEPSEEK_MODEL
 
     @property
     def api_keys(self) -> dict[str, str]:
@@ -382,19 +383,17 @@ class RobotAgentService:
         if self.mode not in {*PROVIDERS, "local"}:
             self.mode = "deepseek"
         model_env = PROVIDER_MODEL_ENV.get(self.mode, "DEEPSEEK_MODEL")
-        self.model = os.getenv(model_env, DEFAULT_MODELS.get(self.mode, "deepseek-chat"))
+        self.model = os.getenv(model_env, DEFAULT_MODELS.get(self.mode, DEFAULT_DEEPSEEK_MODEL))
         self.base_model = self.model
         self.advanced_model = self.model
         if self.mode == "deepseek":
-            self.base_model = os.getenv(
-                DEEPSEEK_BASE_MODEL_ENV,
-                os.getenv("DEEPSEEK_MODEL", "deepseek-chat"),
-            ).strip() or "deepseek-chat"
+            default_model = os.getenv("DEEPSEEK_MODEL", "").strip() or DEFAULT_DEEPSEEK_MODEL
+            self.base_model = os.getenv(DEEPSEEK_BASE_MODEL_ENV, "").strip() or default_model
             self.advanced_model = os.getenv(
                 DEEPSEEK_ADVANCED_MODEL_ENV, self.base_model
             ).strip() or self.base_model
             self.model = self.base_model
-        self._cad_planning_model = os.getenv("DEEPSEEK_CAD_PLANNING_MODEL", "deepseek-chat").strip() or "deepseek-chat"
+        self._cad_planning_model = os.getenv("DEEPSEEK_CAD_PLANNING_MODEL", DEFAULT_DEEPSEEK_MODEL).strip() or DEFAULT_DEEPSEEK_MODEL
         self.api_keys: dict[str, str] = {}
         # DeepSeek requests must not share a connection or a process-wide lock.
         # FastAPI already runs these synchronous handlers in its worker pool;
@@ -530,7 +529,7 @@ class RobotAgentService:
             payload = json.loads(self.config_path.read_text(encoding="utf-8"))
             if payload.get("mode") in {*PROVIDERS, "local"}:
                 self.mode = payload["mode"]
-            if not os.getenv("DEEPSEEK_CAD_PLANNING_MODEL") and payload.get("cad_planning_model") in {"deepseek-chat", "deepseek-reasoner"}:
+            if not os.getenv("DEEPSEEK_CAD_PLANNING_MODEL") and payload.get("cad_planning_model") in CAD_PLANNING_MODELS:
                 self._cad_planning_model = payload["cad_planning_model"]
             if isinstance(payload.get("model"), str) and payload["model"].strip():
                 self.model = payload["model"].strip()
@@ -597,6 +596,33 @@ class RobotAgentService:
         resolved_route = self._with_edit_domain(
             route or self.resolve_intent(message, mode, history)
         )
+        from .request_context import request_execution_scope
+        snapshot, error = self._prepare_chat_execution(message, resolved_route)
+        if error:return error
+        with request_execution_scope(snapshot):
+            return self._run_chat_request(message, history, mode, resolved_route)
+
+    def _prepare_chat_execution(self, message, resolved_route):
+        from .request_context import build_execution_context
+        from .request_context import execution_context_stale_reason
+        snapshot = _REQUEST_EXECUTION_CONTEXT.get()
+        if not isinstance(snapshot, dict):
+            snapshot = resolved_route.get('execution_context')
+        project_id = self._project_id_from_route(resolved_route)
+        if snapshot is None:
+            memory = resolved_route.get('object_memory') or resolved_route.get('retrieved_memory') or {}
+            snapshot = build_execution_context(message, resolved_route, project_id,
+                get_creative_project_store().get(project_id) if project_id else None,
+                conversation_id=memory.get('conversation_id'))
+        if resolved_route.get('tool_family') == 'cad' or resolved_route.get('name') == 'drawing_design':
+            reason = execution_context_stale_reason(snapshot, resolved_route, project_id,
+                lambda: get_creative_project_store().get(project_id))
+            if reason:
+                return snapshot, {'ok':False,'error_code':'cad_execution_context_stale','reason':reason,
+                    'message':'项目或需求已变化，请基于当前项目重新确认操作。','api_attempted':False}
+        return snapshot, None
+
+    def _run_chat_request(self, message, history, mode, resolved_route):
         return agent_plan_runtime.run(
             message,
             resolved_route,
@@ -901,9 +927,10 @@ class RobotAgentService:
         # for this same turn before the CAD constructor runs.  An explicit
         # coordinate command with units is already complete; clear only that
         # stale scope marker so the command reaches the shared constructor.
+        raw_followup = str(route.get('_backend_cad_source') or route.get('user_message') or '').strip()
         complete_coordinate_command = (
-            len(re.findall(r"[（(]\\s*[-+]?\\d", raw_followup)) >= 2
-            and re.search(r"坐标单位(?:为|是)?\\s*(?:米|厘米|毫米|m|cm|mm)", raw_followup, re.I)
+            len(re.findall(r"[（(]\s*[-+]?\d", raw_followup)) >= 2
+            and re.search(r"坐标单位(?:为|是)?\s*(?:米|厘米|毫米|m|cm|mm)", raw_followup, re.I)
         )
         if (complete_coordinate_command and isinstance(project, dict)
                 and (project.get("requirements") or {}).get("construction_scope") == "awaiting_confirmation"):
@@ -1078,6 +1105,10 @@ class RobotAgentService:
         statement (``_parse_units_followup``), e.g. "坐标单位为米".
         """
         if self.normalize_agent_mode(str(route.get("mode") or "advanced")) != "advanced":
+            return None
+        if route.get("decision_source") == "drawing_layout_followup":
+            # Layout has its own source-bound handler. A spacing reference
+            # such as one parking space is not a replacement shape/quantity.
             return None
         if local_creation_objects(message):
             return None
@@ -1666,18 +1697,18 @@ class RobotAgentService:
                     # never a direct geometry write or a template fallback.
                     agent_audit.append("structured_model_fallback", "cad_construction",
                                        {"from_model": configured_model,
-                                        "to_model": "deepseek-chat"},
+                                        "to_model": DEFAULT_DEEPSEEK_MODEL},
                                        {"ok": False, "message": "reasoning_output_truncated"})
                     response = self._deepseek_request(
                         messages, tools=[], mode=mode,
                         max_tokens_override=8192,
-                        model_override="deepseek-chat",
+                        model_override=DEFAULT_DEEPSEEK_MODEL,
                         json_output=True,
                     )
                     choices = response.get("choices") or []
                     record_structured_usage(response, "deepseek")
                     if choices and choices[0].get("finish_reason") not in {None, "length"}:
-                        remember_structured_model_fallback("deepseek", configured_model, "deepseek-chat")
+                        remember_structured_model_fallback("deepseek", configured_model, DEFAULT_DEEPSEEK_MODEL)
                 if not choices or choices[0].get("finish_reason") == "length":
                     raise RuntimeError(
                         f"结构化模型输出被截断（max_tokens={max_tokens}），未获得完整 CAD JSON。"
@@ -2151,8 +2182,7 @@ class RobotAgentService:
                     chunk = json.loads(data_line)
                     if isinstance(chunk.get("usage"), dict):
                         stream_usage = chunk["usage"]
-                    if chunk.get("error"):
-                        raise RuntimeError("DeepSeek 流式构造失败：" + str(chunk["error"]))
+                    finish_reason = self._deepseek_transport().stream_finish_reason(chunk, finish_reason)
                     choices = chunk.get("choices") or []
                     if not choices:
                         continue
@@ -2162,9 +2192,7 @@ class RobotAgentService:
                     content = (choice.get("delta") or {}).get("content")
                     if content:
                         parts.append(str(content))
-                    finish_reason = choice.get("finish_reason") or finish_reason
-                if finish_reason is None:
-                    raise RuntimeError("DeepSeek 构造响应提前中断，未收到完成标记。")
+                self._deepseek_transport().require_stream_completion(finish_reason)
                 return {"choices": [{"finish_reason": finish_reason,
                                      "message": {"content": "".join(parts)}}],
                         **({"usage": stream_usage} if stream_usage is not None else {})}
@@ -2414,6 +2442,16 @@ class RobotAgentService:
         resolved_route = self._with_edit_domain(
             route or self.resolve_intent(message, mode, history)
         )
+        from .request_context import iterate_in_execution_scope
+        snapshot, error = self._prepare_chat_execution(message, resolved_route)
+        if error:
+            yield {'type':'result', **error}
+            return
+        yield from iterate_in_execution_scope(
+            self._run_chat_stream_request(message, history, mode, resolved_route, user_id),
+            snapshot, user_id=user_id)
+
+    def _run_chat_stream_request(self, message, history, mode, resolved_route, user_id):
         session = agent_plan_runtime.begin(
             message,
             resolved_route,
@@ -2543,6 +2581,7 @@ class RobotAgentService:
         }
         content_parts: list[str] = []
         streamed_calls: dict[int, dict[str, str]] = {}
+        finish_reason = None
         usage = self._empty_usage()
         connection = None
         response = None
@@ -2559,7 +2598,7 @@ class RobotAgentService:
                     f"DeepSeek API 请求失败（{response.status}）：{detail[:300]}"
                 )
             while True:
-                self._set_deepseek_socket_timeout(connection, deadline)
+                self._set_deepseek_socket_timeout(connection, deadline, response=response)
                 raw_line = response.readline()
                 if time.monotonic() >= deadline:
                     raise TimeoutError("DeepSeek stream deadline exceeded")
@@ -2569,9 +2608,12 @@ class RobotAgentService:
                 if not line.startswith("data:"):
                     continue
                 data = line[5:].strip()
-                if not data or data == "[DONE]":
+                if data == "[DONE]":
+                    break
+                if not data:
                     continue
                 event = json.loads(data)
+                finish_reason = self._deepseek_transport().stream_finish_reason(event, finish_reason)
                 if event.get("usage"):
                     usage = self._chat_usage(event)
                 choices = event.get("choices") or []
@@ -2591,6 +2633,7 @@ class RobotAgentService:
                     function = call.get("function") or {}
                     target["name"] += str(function.get("name") or "")
                     target["arguments"] += str(function.get("arguments") or "")
+            self._deepseek_transport().require_stream_completion(finish_reason, executable=True)
         except (TimeoutError, socket.timeout) as error:
             raise RuntimeError("DeepSeek 流式请求超时，请稍后重试。") from error
         finally:
@@ -2823,8 +2866,9 @@ class RobotAgentService:
         self,
         connection: http.client.HTTPSConnection | None,
         deadline: float,
+        response: http.client.HTTPResponse | None = None,
     ) -> None:
-        self._deepseek_transport().set_socket_timeout(connection, deadline)
+        self._deepseek_transport().set_socket_timeout(connection, deadline, response=response)
 
     def _read_deepseek_body(
         self,
@@ -3003,14 +3047,15 @@ class RobotAgentService:
         }
 
     def _register_pending(
-        self, name: str, arguments: dict[str, Any], *, mode: str = "base"
+        self, name: str, arguments: dict[str, Any], *, mode: str = "base",
+        execution_context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         mode = normalize_policy_mode(mode)
         policy = agent_tool_policy(name, mode)
         if not policy["allowed"]:
             raise PermissionError(policy["reason"])
         arguments = dict(arguments)
-        frozen_context = _REQUEST_EXECUTION_CONTEXT.get()
+        frozen_context = execution_context if isinstance(execution_context, dict) else _REQUEST_EXECUTION_CONTEXT.get()
         prepared_modification = None
         if name == "modify_drawing":
             normalized = self._normalize_legacy_modify_arguments(arguments)
@@ -3041,6 +3086,7 @@ class RobotAgentService:
                     and pending_action.mode == mode
                     and pending_action.owner_id == owner_id
                     and pending_action.arguments == arguments
+                    and pending_action.execution_context == frozen_context
                 ),
                 None,
             )
@@ -3056,12 +3102,12 @@ class RobotAgentService:
                     owner_id=owner_id,
                     execution_context=deepcopy(frozen_context) if isinstance(frozen_context, dict) else None,
                 )
-                self.pending[action_id] = action
                 agent_tasks.create_pending(
                     action_id, name, arguments, action.expires_at,
                     agent_mode=mode, owner_id=owner_id,
                     execution_context=deepcopy(frozen_context) if isinstance(frozen_context, dict) else None,
                 )
+                self.pending[action_id] = action
         result = {
             "id": action_id,
             "name": name,
@@ -3845,11 +3891,6 @@ class RobotAgentService:
     def _conversation_id_from_route(route: dict[str, Any]) -> str | None:
         return conversation_id_from_route(route)
 
-    @staticmethod
-    def _merge_design_requirements(
-        project: dict[str, Any], route: dict[str, Any]
-    ) -> dict[str, Any]:
-        return merge_design_requirements(project, route)
 
     def _deterministic_design_confirmation(
         self, message: str, route: dict[str, Any]
@@ -4008,100 +4049,6 @@ class RobotAgentService:
             ),
             **response_payload,
         }
-
-    _INCREMENTAL_COPY_MARKERS = (
-        "同样", "相同", "一样的", "复制", "拷贝",
-        "再画", "再规划", "再加", "多一个", "另一个",
-        "规划一个", "画一个", "添加一个", "增加一个",
-    )
-
-    _COPY_DIRECTION_SCALE = {"左": -1.0, "右": 1.0, "上": 1.0, "下": -1.0}
-
-    @staticmethod
-    def _parse_copy_offset(message: str) -> tuple[str, float] | None:
-        match = re.search(
-            r"(?:向|往|到)?(?P<dir>左|右|上|下)(?:侧|方|边)?(?:的|方向|位置)?\s*"
-            r"(?:移动|平移|挪动|偏移)?\s*(?P<value>\d+(?:\.\d+)?)\s*"
-            r"(?P<unit>m|米|mm|毫米|cm|厘米|公分)",
-            message,
-            re.IGNORECASE,
-        )
-        if match is None:
-            return None
-        value = float(match.group("value"))
-        scale = length_factors('mm', float_values=True, include_gongfen=True)[match.group("unit").lower()]
-        return match.group("dir"), value * scale
-
-    @staticmethod
-    def _translate_copy_geometries(
-        geometries: list[dict[str, Any]], dx: float, dy: float,
-    ) -> list[dict[str, Any]] | None:
-        result: list[dict[str, Any]] = []
-        for geometry in geometries:
-            if not isinstance(geometry, dict):
-                return None
-            copied = deepcopy(geometry)
-            geometry_type = str(copied.get("type"))
-            keys = {
-                "line": ("start", "end"), "circle": ("center",),
-                "arc": ("center",), "ellipse": ("center",), "text": ("position",),
-            }.get(geometry_type, ())
-            for key in keys:
-                point = copied.get(key)
-                if isinstance(point, dict) and isinstance(point.get("x"), (int, float)):
-                    point["x"] = float(point["x"]) + dx
-                    point["y"] = float(point["y"]) + dy
-            if geometry_type == "polyline" and isinstance(copied.get("vertices"), list):
-                for point in copied["vertices"]:
-                    if isinstance(point, dict) and isinstance(point.get("x"), (int, float)):
-                        point["x"] = float(point["x"]) + dx
-                        point["y"] = float(point["y"]) + dy
-            if geometry_type == "spline" and isinstance(copied.get("control_points"), list):
-                for point in copied["control_points"]:
-                    if isinstance(point, dict) and isinstance(point.get("x"), (int, float)):
-                        point["x"] = float(point["x"]) + dx
-                        point["y"] = float(point["y"]) + dy
-            result.append(copied)
-        return result
-
-    def _recover_incremental_copy(
-        self,
-        project: dict[str, Any],
-        route: dict[str, Any],
-        usage: dict[str, int],
-    ) -> dict[str, Any] | None:
-        message = str(route.get("user_message") or "")
-        if not any(marker in message for marker in self._INCREMENTAL_COPY_MARKERS):
-            return None
-        parsed = self._parse_copy_offset(message)
-        if parsed is None:
-            return None
-        direction, distance_mm = parsed
-        if distance_mm <= 0:
-            return None
-        project, parent, activation_error = self._activate_preview_variant_for_edit(
-            project, route
-        )
-        if activation_error or not isinstance(parent, dict):
-            return None
-        parent_geometries = list(parent.get("geometries") or [])
-        if not parent_geometries:
-            return None
-        if direction in {"左", "右"}:
-            dx = distance_mm * self._COPY_DIRECTION_SCALE[direction]
-            dy = 0.0
-        else:
-            dx = 0.0
-            dy = distance_mm * self._COPY_DIRECTION_SCALE[direction]
-        geometries = self._translate_copy_geometries(parent_geometries, dx, dy)
-        if geometries is None:
-            return None
-        description = "在%s侧 %.3g 米处复制一个相同图形" % (
-            direction, distance_mm / 1000.0
-        )
-        return self._persist_candidate_edit(
-            project, parent, geometries, description,
-        )
 
     @staticmethod
     def _effective_parent_variant(
@@ -4461,151 +4408,13 @@ class RobotAgentService:
         if not allow_design:
             return None
 
-        if not any(word in normalized for word in ("矩形", "长方形", "rectangle")):
-            if not any(word in normalized for word in ("圆形", "圆", "circle")):
-                return None
-        circle_match = re.search(r"(?:半径|radius)\s*(\d+(?:\.\d+)?)", normalized)
-        if circle_match is None and any(word in normalized for word in ("圆形", "圆", "circle")):
-            numbers = re.findall(r"\d+(?:\.\d+)?", normalized)
-            circle_match = re.match(r"(.*)", numbers[0]) if numbers else None
-        if any(word in normalized for word in ("圆形", "圆", "circle")) and circle_match:
-            radius = float(circle_match.group(1))
-            if not (0.1 <= radius <= 5000):
-                return self._result(
-                    "圆的半径必须在 0.1 到 5000 米之间。",
-                    self._empty_usage(),
-                )
-            radius_mm = radius * 1000.0
-            geometries = [{
-                "id": 1,
-                "type": "polyline",
-                "layer_id": 1,
-                "vertices": [
-                    {"x": radius_mm * math.cos(2 * math.pi * index / 32),
-                     "y": radius_mm * math.sin(2 * math.pi * index / 32), "z": 0.0}
-                    for index in range(32)
-                ],
-                "closed": True,
-            }]
-            project = get_creative_project_store().create(
-                f"半径{radius:g}米圆绘制",
-                message,
-                {
-                    "shape": "circle",
-                    "dimensions": {"radius_m": radius},
-                    "printer": "center",
-                    "origin": "current_robot_pose",
-                    "units": "m",
-                },
-                {},
-                [],
-            )
-            assessment = score_design_variant(geometries)
-            persisted_variant = persist_candidate_variant(
-                project_id=str(project["id"]),
-                name="快速圆形方案",
-                geometries=geometries,
-                rationale="按输入半径生成的闭合圆形喷墨路径",
-                assessment=assessment,
-                add_variant=get_creative_project_store().add_variant,
-                get_project=get_creative_project_store().get,
-                stored_preview=preview_paths({"lines": geometries}),
-            )
-            variant = persisted_variant.get("variant") if isinstance(persisted_variant, dict) else None
-            if variant is not None:
-                get_creative_project_store().select_variant(project["id"], variant["id"])
-            project_scale = assessment.get("project_scale") or {}
-            if project_scale.get("requires_partitioning") is True:
-                partition_summary = (
-                    (variant or {}).get("spatial_partition") or {}
-                ).get("summary") or {}
-                scale_message = (
-                    f"该图纸跨度约 {project_scale.get('width_m', 0):g}×"
-                    f"{project_scale.get('height_m', 0):g} 米，建议拆分为约 "
-                    f"{project_scale.get('suggested_rows', 1)}×"
-                    f"{project_scale.get('suggested_columns', 1)} 个施工分区。"
-                    "当前已生成完整候选和预览；"
-                    f"已确定性生成 {partition_summary.get('construction_zone_count', 0)} "
-                    "个独立施工区，后续将按区域逐个规划和执行。"
-                )
-            else:
-                scale_message = "下一步可提交 ROS2 规划预览，规划不会启动小车。"
-            return self._result(
-                f"已创建创意项目“{project['name']}”和一个候选方案。"
-                + scale_message,
-                self._empty_usage(),
-            )
-        match = re.search(r"(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)", normalized)
-        if match is None:
+        if not any(word in normalized for word in ("矩形", "长方形", "rectangle", "圆形", "圆", "circle")):
             return None
-        width = float(match.group(1))
-        height = float(match.group(2))
-        if not (0.1 <= width <= 5000 and 0.1 <= height <= 5000):
-            return self._result(
-                "矩形尺寸必须在 0.1 到 5000 米之间。", self._empty_usage()
-            )
-        width_mm = width * 1000.0
-        height_mm = height * 1000.0
-        geometries = [{
-            "id": 1,
-            "type": "polyline",
-            "layer_id": 1,
-            "vertices": [
-                {"x": 0.0, "y": 0.0, "z": 0.0},
-                {"x": width_mm, "y": 0.0, "z": 0.0},
-                {"x": width_mm, "y": height_mm, "z": 0.0},
-                {"x": 0.0, "y": height_mm, "z": 0.0},
-            ],
-            "closed": True,
-        }]
-        project = get_creative_project_store().create(
-            f"{width:g}x{height:g}米矩形",
-            message,
-            {
-                "shape": "rectangle",
-                "dimensions": {"width_m": width, "height_m": height},
-                "printer": "center",
-                "origin": "current_robot_pose",
-                "units": "m",
-            },
-            {},
-            [],
-        )
-        assessment = score_design_variant(geometries)
-        persisted_variant = persist_candidate_variant(
-            project_id=str(project["id"]),
-            name="快速矩形方案",
-            geometries=geometries,
-            rationale="按输入尺寸生成的闭合矩形喷墨路径",
-            assessment=assessment,
-            add_variant=get_creative_project_store().add_variant,
-            get_project=get_creative_project_store().get,
-            stored_preview=preview_paths({"lines": geometries}),
-        )
-        variant = persisted_variant.get("variant") if isinstance(persisted_variant, dict) else None
-        if variant is not None:
-            get_creative_project_store().select_variant(project["id"], variant["id"])
-        project_scale = assessment.get("project_scale") or {}
-        if project_scale.get("requires_partitioning") is True:
-            partition_summary = (
-                (variant or {}).get("spatial_partition") or {}
-            ).get("summary") or {}
-            scale_message = (
-                f"该图纸跨度约 {project_scale.get('width_m', 0):g}×"
-                f"{project_scale.get('height_m', 0):g} 米，建议拆分为约 "
-                f"{project_scale.get('suggested_rows', 1)}×"
-                f"{project_scale.get('suggested_columns', 1)} 个施工分区。"
-                "当前已生成完整候选和预览；"
-                f"已确定性生成 {partition_summary.get('construction_zone_count', 0)} "
-                "个独立施工区，后续将按区域逐个规划和执行。"
-            )
-        else:
-            scale_message = "下一步可提交 ROS2 规划预览，规划不会启动小车。"
-        return self._result(
-            f"已创建创意项目“{project['name']}”和一个候选方案。项目编号：{project['id']}。"
-            + scale_message,
-            self._empty_usage(),
-        )
+        # Legacy local intent delegates all generation and evidence to the core.
+        return self._formal_cad_construction(message, {
+            "name": "drawing_design", "tool_family": "cad", "operation": "create",
+            "decision_source": "local_creation_adapter",
+        }, mode=mode)
 
     @staticmethod
     def _local_spray_intent(message: str) -> tuple[bool, str] | None:
@@ -4834,41 +4643,6 @@ class RobotAgentService:
             self._register_pending("drive_sequence", arguments, mode="base"),
         )
 
-    def _discarded_mojibake_drive_intent(self, normalized: str) -> dict[str, Any] | None:
-        directions = {
-            "前进": 1.0,
-            "向前": 1.0,
-            "后退": -1.0,
-            "向后": -1.0,
-        }
-        direction = next(
-            (sign for keyword, sign in directions.items() if keyword in normalized),
-            None,
-        )
-        if direction is None:
-            return None
-        match = re.search(r"(\d+(?:\.\d+)?)\s*(米|m)\b?", normalized)
-        if match is None:
-            return None
-        distance = float(match.group(1))
-        speed = 0.1
-        duration = distance / speed
-        if distance <= 0 or duration > 30.0:
-            return self._result(
-                "单次 AI 直线运动最多 3 米（安全上限 0.1 m/s、30 秒），请缩短距离或分段执行。",
-                self._empty_usage(),
-            )
-        arguments = {
-            "linear": round(direction * speed, 3),
-            "angular": 0.0,
-            "duration_seconds": round(duration, 3),
-        }
-        direction_label = "前进" if direction > 0 else "后退"
-        return self._result(
-            f"准备以 {speed:g} m/s {direction_label} {distance:g} 米，预计持续 {duration:g} 秒。确认后才会执行，可随时停止。",
-            self._empty_usage(),
-            self._register_pending("drive_robot", arguments),
-        )
 
     def _local_motion_sequence_intent(
         self, normalized: str
@@ -4986,25 +4760,35 @@ class RobotAgentService:
         with pending_lock:
             action = self.pending.pop(action_id, None)
             persisted = agent_tasks.get(action_id)
+            # Completed/cancelled task replay must enforce ownership too,
+            # even when no in-memory action remains after a restart.
+            persisted_owner = str(persisted.get("owner_id") or "local-default") if isinstance(persisted, dict) else "local-default"
+            if persisted_owner != "local-default" and persisted_owner != str(client_id or ""):
+                if action is not None:
+                    self.pending[action_id] = action
+                return {"ok": False, "message": "无权确认其他用户的操作。"}
+            if isinstance(persisted, dict) and persisted.get('state') != 'pending_confirmation':
+                # Persisted terminal/in-flight state overrides a stale local copy.
+                action = None
             if isinstance(persisted, dict) and persisted.get("state") == "pending_confirmation":
                 # The persisted server snapshot is authoritative across process
                 # boundaries; never trust the in-memory copy over it.
-                if not isinstance(persisted.get("execution_context"), dict):
+                if approved and not isinstance(persisted.get("execution_context"), dict):
                     return {"ok": False, "message": "待确认任务缺少原始请求上下文，已拒绝恢复，请重新发起请求。", "task_id": action_id}
                 if action is not None:
-                    action.execution_context = deepcopy(persisted["execution_context"])
+                    action.execution_context = deepcopy(persisted.get("execution_context"))
                     action.arguments = dict(persisted.get("arguments") or action.arguments)
                     action.name = str(persisted.get("tool") or action.name)
             if action is None and isinstance(persisted, dict) and persisted.get("state") == "pending_confirmation":
-                if not isinstance(persisted.get("execution_context"), dict):
+                if approved and not isinstance(persisted.get("execution_context"), dict):
                     return {"ok": False, "message": "待确认任务缺少原始请求上下文，已拒绝恢复，请重新发起请求。", "task_id": action_id}
                 action = PendingAction(
                     name=str(persisted.get("tool") or ""),
                     arguments=dict(persisted.get("arguments") or {}),
-                    expires_at=datetime.fromisoformat(str(persisted["expires_at"])).replace(tzinfo=None),
+                    expires_at=datetime.fromisoformat(str(persisted["expires_at"])).astimezone().replace(tzinfo=None),
                     mode=normalize_policy_mode(str(persisted.get("agent_mode") or "base")),
                     owner_id=str(persisted.get("owner_id") or "local-default"),
-                    execution_context=deepcopy(persisted["execution_context"]),
+                    execution_context=deepcopy(persisted.get("execution_context")),
                 )
             if (
                 action is not None
@@ -5054,18 +4838,26 @@ class RobotAgentService:
             return {"ok": False, "message": "操作已失效，请重新向助手发出指令。"}
         # Legacy in-memory adapters may not have a persisted task at all; keep
         # their existing confirmation behavior. Once a task is persisted,
-        # however, a missing snapshot is never recoverable.
-        if not isinstance(action.execution_context, dict) and isinstance(persisted, dict):
+        # however, a missing snapshot never authorizes execution. Cancellation
+        # needs ownership, not an executable request snapshot.
+        if approved and not isinstance(action.execution_context, dict) and isinstance(persisted, dict):
             agent_tasks.transition(action_id, "failed", "缺少原始请求上下文")
             return {"ok": False, "message": "待确认任务缺少原始请求上下文，已拒绝执行，请重新发起请求。", "task_id": action_id}
-        expected_hash = action.execution_context.get("sha256") if isinstance(action.execution_context, dict) else None
-        unsigned = {k: v for k, v in action.execution_context.items() if k != "sha256"} if isinstance(action.execution_context, dict) else {}
-        actual_hash = hashlib.sha256(json.dumps(unsigned, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest() if isinstance(action.execution_context, dict) else None
-        if isinstance(action.execution_context, dict) and (not isinstance(expected_hash, str) or expected_hash != actual_hash):
+        from .request_context import execution_context_is_valid
+        if approved and isinstance(action.execution_context, dict) and not execution_context_is_valid(action.execution_context):
             agent_tasks.transition(action_id, "failed", "请求上下文完整性校验失败")
             return {"ok": False, "message": "待确认请求上下文已损坏或被篡改，已拒绝执行。", "task_id": action_id}
+        if isinstance(persisted, dict):
+            claimed = agent_tasks.transition(action_id, 'executing' if approved else 'cancelled',
+                '用户已确认，开始执行前检查' if approved else '用户取消操作',
+                expected_state='pending_confirmation')
+            if claimed is None:
+                # A competing confirmation/cancellation won. Reuse ordinary
+                # ownership and durable replay handling instead of executing.
+                return self._confirm_impl(action_id, approved, client_id)
         if not approved:
-            agent_tasks.transition(action_id, "cancelled", "用户取消操作")
+            if not isinstance(persisted, dict):
+                agent_tasks.transition(action_id, "cancelled", "用户取消操作")
             return {"ok": True, "message": "已取消操作。"}
         policy = agent_tool_policy(action.name, action.mode)
         if not policy["allowed"]:
@@ -5078,7 +4870,10 @@ class RobotAgentService:
                 "task_state": "failed",
                 "agent_mode": action.mode,
             }
-        preflight = build_action_preflight(action.name, action.arguments)
+        try:
+            preflight = build_action_preflight(action.name, action.arguments)
+        except Exception as error:
+            return self._confirmation_failure(action_id, error, 'preflight')
         if not preflight["ready"]:
             failed_checks = [
                 item for item in preflight["checks"] if not item["ok"]
@@ -5103,7 +4898,9 @@ class RobotAgentService:
             retry_pending = None
             if retryable:
                 retry_pending = self._register_pending(
-                    action.name, action.arguments, mode=action.mode
+                    action.name, action.arguments, mode=action.mode,
+                    **({'execution_context': action.execution_context}
+                       if isinstance(action.execution_context, dict) else {}),
                 )
                 # The checklist is a snapshot from this failed attempt. Keep it
                 # visible, but allow the user to trigger a fresh server-side
@@ -5126,21 +4923,22 @@ class RobotAgentService:
             }
             agent_tasks.transition(action_id, "failed", message, failure)
             return {**failure, "task_id": action_id, "task_state": "failed"}
-        before_snapshot = robot_state.snapshot()
-        agent_tasks.transition(action_id, "executing", "用户已确认，开始执行")
+        if not isinstance(persisted, dict):
+            agent_tasks.transition(action_id, "executing", "用户已确认，开始执行")
         try:
+            before_snapshot = robot_state.snapshot()
             result = self._execute_confirmed(action, client_id=client_id)
         except Exception as error:
-            failure = {"ok": False, "message": f"Agent 工具执行异常：{error}"}
-            agent_tasks.transition(action_id, "failed", failure["message"], failure)
-            robot_state.add_log(f"agent task {action_id} failed: {error}")
-            return failure
-        result = dict(result)
-        result["agent_mode"] = action.mode
-        agent_tasks.transition(action_id, "verifying", "工具已返回，读取真实设备状态进行验证")
-        result["verification"] = self._validate_tool_result(
-            action.name, action.arguments, result, before_snapshot
-        )
+            return self._confirmation_failure(action_id, error, 'execution')
+        try:
+            result = dict(result)
+            result["agent_mode"] = action.mode
+            agent_tasks.transition(action_id, "verifying", "工具已返回，读取真实设备状态进行验证")
+            result["verification"] = self._validate_tool_result(
+                action.name, action.arguments, result, before_snapshot
+            )
+        except Exception as error:
+            return self._confirmation_failure(action_id, error, 'verification')
         result.setdefault("tool_results", [self._tool_result_summary(action.name, result)])
         if result.get("ok") is not True:
             final_state = "failed"
@@ -5161,6 +4959,13 @@ class RobotAgentService:
             )
         agent_tasks.transition(action_id, final_state, str(result.get("message", "")), result)
         return {**result, "task_id": action_id, "task_state": final_state}
+
+    def _confirmation_failure(self, action_id, error, stage):
+        failure = {'ok':False,'message':f'Agent 确认操作异常：{error}',
+                   'failure_stage':stage,'task_id':action_id,'task_state':'failed'}
+        agent_tasks.transition(action_id,'failed',failure['message'],failure)
+        robot_state.add_log(f'agent task {action_id} failed at {stage}: {error}')
+        return failure
 
     def reconcile_verification_tasks(self) -> dict[str, Any]:
         """Re-check deferred hardware results when fresh telemetry is polled."""
@@ -5350,7 +5155,8 @@ class RobotAgentService:
     @staticmethod
     def route_intent(message: str, mode: str = "base") -> dict[str, Any]:
         """Classify the workflow family without authorizing an operation."""
-        text = message.strip().lower()
+        from .cad_source_intent import partition_preview_intent
+        text = partition_preview_intent(message)[0].strip().lower()
         normalized_mode = RobotAgentService.normalize_agent_mode(mode)
         if (
             normalized_mode == "advanced"
@@ -5430,7 +5236,9 @@ class RobotAgentService:
             "绕圈", "转圈", "走一圈", "绕圆", "圆周运动", "圆形运动",
         )) and not any(word in text for word in ("图纸", "设计", "画图", "喷墨")):
             intent, confidence = "motion_control", 0.95
-        elif drawing_capacity_query or cad_object_edit or any(
+        elif drawing_capacity_query or cad_object_edit or (
+            normalized_mode == "advanced" and bool(local_creation_objects(text))
+        ) or any(
             word in text
             for word in (
                 "优化", "方案", "图纸", "图形", "线段", "边界", "cad", "标线",
@@ -5457,7 +5265,9 @@ class RobotAgentService:
         stage = "conversation"
         next_step = "回答用户问题"
         if intent == "drawing_design":
-            if any(word in text for word in (
+            if local_creation_objects(text):
+                operation = "create"
+            elif any(word in text for word in (
                 "修改", "编辑", "调整", "优化已有", "导入", "改成",
                 "增加", "添加", "删除", "缩短", "延长", "移动", "旋转",
                 "减少", "扩大", "放大", "缩小", "平移", "偏移", "挪动",
@@ -5568,7 +5378,8 @@ class RobotAgentService:
 
     @staticmethod
     def _intent_signals(message: str) -> set[str]:
-        text = message.strip().lower()
+        from .cad_source_intent import partition_preview_intent
+        text = partition_preview_intent(message)[0].strip().lower()
         signals: set[str] = set()
         groups = {
             "diagnosis": ("故障", "异常", "报警", "烧坏", "诊断", "为什么"),
@@ -5622,7 +5433,8 @@ class RobotAgentService:
 
     @staticmethod
     def _physical_action_signals(message: str) -> set[str]:
-        text = message.strip().lower()
+        from .cad_source_intent import partition_preview_intent
+        text = partition_preview_intent(message)[0].strip().lower()
         readiness = any(phrase in text for phrase in (
             "能否开始任务", "是否可以开始任务", "是否能开始任务",
             "任务准备检查", "执行前检查", "开始任务前检查",
@@ -6155,6 +5967,9 @@ class RobotAgentService:
                 "不要添加未要求的装饰；每条边界不得自相交，曲线段端点必须依次连续。\n"
                 "开放分割线同样必须是一条连续路径：先计算各段起终点，再核对连接。"
                 "圆弧角度按x轴正向为0度、逆时针递增，端点=center+radius*(cos(angle),sin(angle))。"
+                "原生add_arc始终保存从start_angle到end_angle逆时针的弧形，负角差也按模360解释，不表示顺时针。"
+                "用户要求从A顺时针走到B时，原生add_arc须存start_angle=B、end_angle=A；路径遍历从存储终点反向开始。"
+                "add_composite_path的arc段则有clockwise字段，不要混用两种工具的方向契约。"
                 "S形路径须由两个相反弯曲段首尾相接，不能用两个互不连接的半圆冒充；"
                 "独立闭合小圆不参与分割线连接。分割线两端须落在所分割的外边界上。\n"
                 "需要用分段控制点描述中心旋转重复闭合轮廓时，使用add_rotational_path："
@@ -6418,7 +6233,7 @@ class RobotAgentService:
             r"(?:创建|新建|生成|绘制|画|构造|规划|设计(?:一个|一张|图纸)|做一个)",
             text,
             re.IGNORECASE,
-        ):
+        ) and not local_creation_objects(text):
             return False
         if reference_contract(text) or explicit_composition(text):
             return True
@@ -6563,9 +6378,9 @@ class RobotAgentService:
                 and plan_refs and plan_refs.issubset(failed_refs))
             failure = interpretation.get("error") or {}
             feedback = str(failure.get("message") or "构造计划未通过验证")
-            if isinstance(interpretation.get("construction_error"), dict):
+            if isinstance(failed_attempt.get("construction_error"), dict):
                 feedback += "\n结构化验证证据：" + json.dumps(
-                    interpretation["construction_error"], ensure_ascii=False
+                    failed_attempt["construction_error"], ensure_ascii=False
                 )
                 if (interpretation['construction_error'].get('details') or {}).get('local_repair_scope'):
                     feedback += "\n本次是受保护的局部修复：仅可修改editable_fields_by_ref列出的坐标字段。必须保留全部步骤及其顺序、标识、语义和全局参数；不得增删步骤、重命名或改变其他部件。修复后会逐项比较并校验受保护几何。"
@@ -6683,11 +6498,28 @@ class RobotAgentService:
                  "provider_attempted": interpretation.get("provider_attempted", False),
                  "construction_retry_used": interpretation.get("construction_retry_used", False)},
             )
+            if (interpretation.get("status") == "invalid"
+                    and interpretation.get("parser") == "deterministic_rules"
+                    and not interpretation.get("provider_attempted")
+                    and isinstance(interpretation.get("construction_error"), dict)):
+                # Failed geometry is not missing user confirmation. Surface
+                # the existing executor evidence without changing requirements
+                # or sending the same invalid request around another gate.
+                return {**self._result("CAD 构造校验未通过：" + error_message,
+                                      self._empty_usage()),
+                        "ok": False, "error_code": "cad_construction_validation_failed",
+                        "construction_error": deepcopy(interpretation["construction_error"]),
+                        "construction_interpretation": interpretation,
+                        "next_action": "revise_cad_request", "retryable": False}
             model_clarification = interpretation.get("clarification")
             clarification = (
                 model_clarification if isinstance(model_clarification, dict)
                 else clarify_construction_request(message)
             )
+            if interpretation.get('requirements_complete'):
+                # A rejected model question cannot erase complete source facts.
+                model_clarification=None
+                clarification=None
             if model_source_failure:
                 # Invalid model evidence is not evidence of missing user facts.
                 # Retain real deterministic missing-parameter questions only.
@@ -8160,19 +7992,22 @@ class RobotAgentService:
                 reason="canvas_entity",
             )
         logical_selector = edit.get("logical_object_selector")
+        canvas_objects = [str(v) for v in [edit.get('logical_object_id'), *(edit.get('logical_object_ids') or [])] if v] if isinstance(route.get('drawing_selection'), dict) else []
         # 标准整场地模板（篮球场/羽毛球场）默认按实例（template_instance）解析，
         # 与旧链路一致；只有明确拆分共享边界时才走逻辑对象解析。
         _WHOLE_TEMPLATE_TYPES = {"basketball", "badminton"}
         if (
-            isinstance(logical_selector, dict)
+            (isinstance(logical_selector, dict) or canvas_objects)
             and not (
-                logical_selector.get("object_type") in _WHOLE_TEMPLATE_TYPES
+                not canvas_objects and logical_selector.get("object_type") in _WHOLE_TEMPLATE_TYPES
                 and edit.get("boundary_policy") != "split_shared"
             )
         ):
-            resolution = resolve_logical_object_target(
-                logical_selector, list(parent.get("logical_objects") or [])
-            )
+            resolution = ({**deepcopy(edit.get('target_resolution') or {}),
+                'status': 'resolved', 'object_ids': canvas_objects,
+                'geometry_ids': list(edit.get('geometry_ids') or []), 'confidence': 1.0}
+                if canvas_objects else resolve_logical_object_target(
+                    logical_selector, list(parent.get("logical_objects") or [])))
             if resolution.get("status") != "resolved":
                 question = str(
                     resolution.get("question") or "不能唯一确定目标对象。"
@@ -8308,6 +8143,9 @@ class RobotAgentService:
                 "edit_intent": resolved_intent,
             })
             return result
+        # Execution resolves geometry IDs again; retain the source object's
+        # confirmed name for follow-up grounding before that lower-level pass.
+        source_target_resolution = deepcopy(edit.get("target_resolution"))
         geometries, error = edit_candidate_geometries(parent.get("geometries") or [], edit)
         if geometries is None:
             result = self._result(error or "不能确定本次修改。", self._empty_usage())
@@ -8436,6 +8274,7 @@ class RobotAgentService:
             previous_contract if isinstance(previous_contract, dict) else None,
             contract,
             str(route.get("user_message") or message),
+            target_resolution=source_target_resolution,
         )
         if counterfactual_guard["verified"] is not True:
             reason = "本轮指令与上一轮修改存在未明确的变化。请明确要修改的对象或参数。"
@@ -9061,6 +8900,42 @@ class RobotAgentService:
     def _bind_incremental_selection(
         edit: dict[str, Any], route: dict[str, Any], parent: dict[str, Any]
     ) -> str | None:
+        if not isinstance(route.get('drawing_selection'), dict):
+            return None
+        selection = route['drawing_selection']
+        if (selection.get('variant_id') and parent.get('id')
+                and str(selection['variant_id']) != str(parent['id'])):
+            return '画布选区不属于当前候选版本，请重新选择。'
+        project_id = route.get('selected_project_id') or route.get('project_id')
+        if selection.get('project_id') and project_id and str(selection['project_id']) != str(project_id):
+            return '画布选区不属于当前项目，请重新选择。'
+        # Validate into a working copy. An invalid selection cannot partially
+        # erase a caller's command, and a valid one is the sole target authority.
+        bound = deepcopy(edit)
+        target_keys = ('selector', 'logical_object_selector', 'logical_object_id',
+                       'logical_object_ids', 'geometry_ids', 'instance', 'instances',
+                       'position', 'object_type', 'target_resolution')
+        text_target = {key: deepcopy(edit[key]) for key in target_keys if key in edit and key != 'target_resolution'}
+        for key in target_keys:
+            bound.pop(key, None)
+        error = RobotAgentService._bind_incremental_selection_impl(bound, route, parent)
+        if error is not None:
+            return error
+        bound['target_resolution'] = {'status': 'resolved', 'reason': 'canvas_selection',
+            'scope': route['drawing_selection'].get('scope'), 'confidence': 1.0,
+            'geometry_ids': list(bound.get('geometry_ids') or route['drawing_selection'].get('geometry_ids') or []),
+            'superseded_text_target': text_target}
+        note = '目标按当前有效画布选区确定'
+        if text_target and note not in bound.get('assumptions', []):
+            bound.setdefault('assumptions', []).append(note)
+        edit.clear()
+        edit.update(bound)
+        return None
+
+    @staticmethod
+    def _bind_incremental_selection_impl(
+        edit: dict[str, Any], route: dict[str, Any], parent: dict[str, Any]
+    ) -> str | None:
         """Convert the editor selection into deterministic CAD targets.
 
         Group selections target complete stable instances. An entity selection
@@ -9070,9 +8945,6 @@ class RobotAgentService:
         selection = route.get("drawing_selection")
         if not isinstance(selection, dict):
             return None
-        # The canvas is authoritative even when the prompt also contains a
-        # different attribute or spatial selector.
-        edit.pop("selector", None)
         raw_ids = selection.get("geometry_ids")
         geometries = parent.get("geometries")
         if not isinstance(raw_ids, list) or not raw_ids or not isinstance(geometries, list):
@@ -9248,9 +9120,14 @@ class RobotAgentService:
             result["ok"] = False
             return result
         if project.get("variants") and parent is None:
-            return self._result(
-                "请先在候选方案中选择要继续优化的方案。", self._empty_usage()
-            )
+            from .cad_candidate_state import candidate_is_accepted
+            if any(candidate_is_accepted(v) for v in project.get("variants") or []):
+                return self._result(
+                    "请先在候选方案中选择要继续优化的方案。", self._empty_usage()
+                )
+            # Unaccepted legacy snapshots cannot be edited or selected as an
+            # authoritative base. Use the existing generation path below to
+            # rebuild from confirmed project requirements instead.
         missing = [
             item for item in project.get("missing_parameters", [])
             if item not in {"arrangement", "spacing_m", "spacing"}
@@ -9435,6 +9312,11 @@ class RobotAgentService:
                     "右侧与“查看图纸”均已更新为本次图纸。"
                 )
                 return generated
+            # Requirements were saved, but generation/acceptance may still
+            # fail. Preserve that result instead of replacing it with a
+            # generic successful requirements-update response.
+            return {**generated, "requirements_saved": True,
+                    "project_id": str(updated["id"])}
         spacing = layout.get("spacing_m")
         description = (
             "并排排列" if layout.get("arrangement") == "long_side_adjacent"
@@ -9664,6 +9546,7 @@ class RobotAgentService:
         height = dimensions.get("height_m")
         if not isinstance(width, (int, float)) or not isinstance(height, (int, float)):
             return None
+        # Physical motion-demo envelope, not a CAD document size restriction.
         if not (0.1 <= float(width) <= 50 and 0.1 <= float(height) <= 50):
             return self._result("矩形尺寸必须在 0.1 到 50 米之间。", self._empty_usage())
         steps = drawing_template_motion_steps(
@@ -11557,10 +11440,3 @@ class RobotAgentService:
 
 
 robot_agent = RobotAgentService()
-_REQUEST_EXECUTION_CONTEXT = ContextVar('request_execution_context', default=None)
-
-def set_request_execution_context(value):
-    return _REQUEST_EXECUTION_CONTEXT.set(value)
-
-def reset_request_execution_context(token):
-    _REQUEST_EXECUTION_CONTEXT.reset(token)

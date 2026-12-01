@@ -3,6 +3,62 @@ import math
 import re
 
 
+def bind_native_arc_storage(payload, source):
+    """Bind native endpoint roles and source-defined sweep by full proof.
+
+    Native ARC storage is CCW, independently of traversal. This changes only
+    the two angle fields. A wrong terminal angle may be solved from the
+    existing line endpoint and explicit sweep; centres/radii stay unchanged.
+    """
+    from copy import deepcopy
+    from .cad_construction_interpreter import _trial_plan_without_assertions
+    from .cad_path_relation_acceptance import line_arc_source_requirements, verify_line_arc_source
+    from .cad_structure_contract import StructureContractError
+    if line_arc_source_requirements(source)['coverage'] != 'complete':return payload, []
+    plan=payload.get('plan') or {}
+    arcs=[s for s in plan.get('steps',[]) if s.get('op')=='add_arc']
+    if len(arcs)!=1:return payload, []
+    def proven(candidate):
+        trial=_trial_plan_without_assertions(candidate)
+        if not trial:return False
+        try:proof=verify_line_arc_source(source,trial['geometries'])
+        except StructureContractError:return False
+        return proof['status']=='passed' and proof['coverage']=='complete'
+    if proven(plan):return payload, []
+    result=deepcopy(payload)
+    arc=next(s for s in result['plan']['steps'] if s.get('op')=='add_arc')
+    before={k:arc[k] for k in ('start_angle','end_angle')}
+    arc['start_angle'],arc['end_angle']=arc['end_angle'],arc['start_angle']
+    kind='bind_native_arc_storage_from_source'
+    endpoint_set_preserved=True
+    if not proven(result['plan']):
+        # A model can also compute the wrong terminal angle. The source's
+        # endpoint binding and signed sweep determine it without moving any
+        # existing circle or line. Adopt only a fully verified solution.
+        from .cad_geometry_measurements import ordered_straight_path
+        trial=_trial_plan_without_assertions(plan)
+        if not trial:return payload, []
+        geometries=trial['geometries']
+        native=[g for g in geometries if g.get('type')=='arc']
+        if len(native)!=1:return payload, []
+        requirements=line_arc_source_requirements(source)
+        try:
+            lines=[g for g in geometries if g.get('type') in {'line','polyline'}]
+            junction=ordered_straight_path(lines,requirements['start_mm'])['points_mm'][1]
+        except ValueError:return payload, []
+        center=native[0]['center']
+        start=math.degrees(math.atan2(junction[1]-center['y'],junction[0]-center['x']))
+        end=start+requirements['sweep_deg']
+        arc['start_angle'],arc['end_angle']=(end,start) if requirements['sweep_deg']<0 else (start,end)
+        if not proven(result['plan']):return payload, []
+        kind='solve_native_arc_angles_from_source'
+        endpoint_set_preserved=False
+    return result,[{'kind':kind,'output_ref':arc['output_ref'],
+        'from':before,'to':{k:arc[k] for k in before},
+        'centers_and_radii_preserved':True,'endpoint_set_preserved':endpoint_set_preserved,
+        'source_anchored_endpoint_preserved':True,'complete_source_proof':True}]
+
+
 def resolve_tangent_arc_directions(step,source):
     from .cad_source_acceptance import source_texts,N
     from .cad_construction import (CompositeArcSegment,CompositeLineSegment,ConstructionPoint,

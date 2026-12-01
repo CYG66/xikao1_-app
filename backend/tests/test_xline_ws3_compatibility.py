@@ -4,21 +4,12 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 import time
+import json
+import os
+import subprocess
+import sys
 
 import app.ros_adapter as ros_adapter_module
-from app.config import (
-    BACKEND_NODE_NAME,
-    MAX_LINEAR_VELOCITY,
-    MAX_TASK_LINEAR_VELOCITY,
-    MAX_MOTOR_RPM,
-    CMD_VEL_TIMEOUT_SEC,
-    DEFAULT_LINEAR_VELOCITY,
-    PLANNED_RESULTS_DIR,
-    SUPPORTED_PRINTERS,
-    XLINE_SETUP_FILE,
-    XLINE_WS_DIR,
-    RUNTIME_PROFILE,
-)
 from app.schemas import PrinterCommand
 from app.ros_adapter import RobotBackendNode, hardware_runtime_command
 from app.state import robot_state
@@ -26,23 +17,39 @@ from app.state import robot_state
 
 class XlineWs3RuntimeTest(unittest.TestCase):
     def test_defaults_use_current_workspace(self) -> None:
-        self.assertEqual(XLINE_WS_DIR, "/home/qingz/xline_ws3")
-        self.assertEqual(XLINE_SETUP_FILE, "/home/qingz/xline_ws3/install/setup.bash")
-        self.assertEqual(
-            PLANNED_RESULTS_DIR,
-            "/home/qingz/xline_ws3/other/planned_results",
-        )
-        self.assertEqual(MAX_LINEAR_VELOCITY, 1.00)
-        self.assertEqual(DEFAULT_LINEAR_VELOCITY, 0.10)
-        self.assertEqual(MAX_TASK_LINEAR_VELOCITY, 0.10)
-        self.assertEqual(MAX_MOTOR_RPM, 500.0)
-        self.assertEqual(CMD_VEL_TIMEOUT_SEC, 0.50)
-        self.assertEqual(BACKEND_NODE_NAME, "xline_app_backend1")
-        self.assertEqual(RUNTIME_PROFILE, "xline_ws3")
-        self.assertEqual(SUPPORTED_PRINTERS, ("center",))
+        # Default configuration must be imported without the caller's runtime
+        # overrides, in a child process so the application keeps its isolation.
+        names = ["XLINE_WS_DIR", "XLINE_SETUP_FILE", "PLANNED_RESULTS_DIR",
+                 "MAX_LINEAR_VELOCITY", "DEFAULT_LINEAR_VELOCITY",
+                 "MAX_TASK_LINEAR_VELOCITY", "MAX_MOTOR_RPM", "CMD_VEL_TIMEOUT_SEC",
+                 "BACKEND_NODE_NAME", "RUNTIME_PROFILE", "SUPPORTED_PRINTERS"]
+        env={k:v for k,v in os.environ.items() if not k.startswith("XLINE_")}
+        code="import json; from app import config; print(json.dumps({n:getattr(config,n) for n in "+repr(names)+"}))"
+        values=json.loads(subprocess.check_output([sys.executable,"-c",code],env=env,text=True))
+        self.assertEqual(values,{
+            "XLINE_WS_DIR":"/home/qingz/xline_ws3",
+            "XLINE_SETUP_FILE":"/home/qingz/xline_ws3/install/setup.bash",
+            "PLANNED_RESULTS_DIR":"/home/qingz/xline_ws3/other/planned_results",
+            "MAX_LINEAR_VELOCITY":1.0,"DEFAULT_LINEAR_VELOCITY":.1,
+            "MAX_TASK_LINEAR_VELOCITY":.1,"MAX_MOTOR_RPM":500.0,
+            "CMD_VEL_TIMEOUT_SEC":.5,"BACKEND_NODE_NAME":"xline_app_backend1",
+            "RUNTIME_PROFILE":"xline_ws3","SUPPORTED_PRINTERS":["center"]})
+
+    def test_explicit_workspace_overrides_are_preserved(self) -> None:
+        names=["XLINE_WS_DIR","XLINE_SETUP_FILE","PLANNED_RESULTS_DIR","RUNTIME_PROFILE"]
+        env={**os.environ,"XLINE_WS_DIR":"/tmp/cad workspace",
+             "XLINE_SETUP_FILE":"/tmp/cad workspace/install/setup.bash",
+             "XLINE_PLANNED_RESULTS_DIR":"/tmp/cad plans","XLINE_RUNTIME_PROFILE":"virtual_sim"}
+        code="import json; from app import config; print(json.dumps({n:getattr(config,n) for n in "+repr(names)+"}))"
+        values=json.loads(subprocess.check_output([sys.executable,"-c",code],env=env,text=True))
+        self.assertEqual(values,{"XLINE_WS_DIR":env['XLINE_WS_DIR'],
+            "XLINE_SETUP_FILE":env['XLINE_SETUP_FILE'],"PLANNED_RESULTS_DIR":env['XLINE_PLANNED_RESULTS_DIR'],
+            "RUNTIME_PROFILE":"virtual_sim"})
 
     def test_total_station_runtime_explicitly_enables_hardware(self) -> None:
-        with patch.object(ros_adapter_module, "USE_TOTAL_STATION", True):
+        with patch.object(ros_adapter_module, "USE_TOTAL_STATION", True), \
+             patch.object(ros_adapter_module,"XLINE_WS_DIR","/home/qingz/xline_ws3"), \
+             patch.object(ros_adapter_module,"XLINE_SETUP_FILE","/home/qingz/xline_ws3/install/setup.bash"):
             command = hardware_runtime_command()
 
         self.assertIn("system_test.launch.py", command)
@@ -54,6 +61,8 @@ class XlineWs3RuntimeTest(unittest.TestCase):
         with (
             patch.object(ros_adapter_module, "USE_TOTAL_STATION", False),
             patch.object(ros_adapter_module, "ENABLE_PRINTER", True),
+            patch.object(ros_adapter_module,"XLINE_WS_DIR","/home/qingz/xline_ws3"),
+            patch.object(ros_adapter_module,"XLINE_SETUP_FILE","/home/qingz/xline_ws3/install/setup.bash"),
         ):
             command = hardware_runtime_command()
 

@@ -5,10 +5,11 @@ import json
 import re
 from pathlib import Path
 
-from evaluations.business_oracles_v2 import VERSION,retained_circle_rotation,projected_cube_incidence
+from evaluations.business_oracles_v2 import VERSION,retained_circle_rotation,retained_circle_rotation_v2,projected_cube_incidence
 
 
-def report(root):
+def report(root, *, rule_version='v2.1'):
+    if rule_version not in {'v2','v2.1'}:raise ValueError('Unsupported business rule version')
     read=lambda p:json.loads(p.read_text(encoding='utf-8'))
     summary=read(root/'summary.json');manifest=read(root/'manifest.json')
     aligned=read(root/'final-results.json') if (root/'final-results.json').exists() else None
@@ -26,7 +27,8 @@ def report(root):
             base=manifest['edit_bases'][case]
             before=read(root/base/'projects.json')['projects'][0]
             after=read(root/case/'projects.json')['projects'][0]
-            proof=retained_circle_rotation(before,after,final)
+            oracle=retained_circle_rotation_v2 if rule_version=='v2' else retained_circle_rotation
+            proof=oracle(before,after,final)
             others=[c for c in raw.get('checks',[]) if c['name']!='new_saved_version']
             if proof['passed'] and others and all(c['passed'] for c in others):
                 row.update(v2_passed=True,rule_change='verified_retained_noop_is_valid_delivery')
@@ -50,7 +52,7 @@ def report(root):
                 row.update(v2_passed=True,rule_change='independent_endpoint_adjacency_replaces_manual_marker')
             row['v2_proof']=proof
         rows.append(row)
-    result={'schema':VERSION,'scope':'Separate evaluation rule version; not a production capability improvement',
+    result={'schema':'cad.business-oracles.'+rule_version,'scope':'Separate evaluation rule version; not a production capability improvement',
             'oracle_source_sha256':hashlib.sha256(Path(__file__).with_name('business_oracles_v2.py').read_bytes()).hexdigest(),
             'reporter_source_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
             'run_manifest_sha256':hashlib.sha256((root/'manifest.json').read_bytes()).hexdigest(),
@@ -62,11 +64,12 @@ def report(root):
         result['original_expectation_v1']=aligned['original_expectation_passed']
         result['original_expectation_v2']=aligned['original_expectation_passed']+sum(r['v2_passed']-r['production_formal_passed'] for r in rows)
         result['inherited_alignment_source_sha256']=hashlib.sha256((root/'final-results.json').read_bytes()).hexdigest()
-    (root/'business-results-v2.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
+    (root/f'business-results-{rule_version}.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
     return result
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--run',type=Path,required=True)
-    r=report(parser.parse_args().run)
+    parser.add_argument('--rule-version',choices=['v2','v2.1'],default='v2.1')
+    args=parser.parse_args();r=report(args.run,rule_version=args.rule_version)
     print(json.dumps({k:v for k,v in r.items() if k!='rows'},ensure_ascii=False,indent=2))

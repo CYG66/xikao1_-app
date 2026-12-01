@@ -190,7 +190,7 @@ def verify_periodic_outline_source(source, geometries, *, evidence_context=None)
     Never trust assertion IDs or a plan's success flag as source evidence.
     Unknown clauses prevent full coverage even when the radial check passes.
     """
-    from .cad_construction_interpreter import outline_requirements
+    from .cad_construction_interpreter import outline_requirements, PERIODIC_LOBE_PATTERN
     from .cad_construction import EntityCountAssertion, ClosedAssertion, RadialPatternAssertion, _run_assertions
     from .cad_source_acceptance import verify_final_source_contract
     from .cad_geometry_measurements import measured
@@ -201,9 +201,9 @@ def verify_periodic_outline_source(source, geometries, *, evidence_context=None)
     # This adapter covers sized smooth periodic boundaries only.
     if not contract or contract['profile'] != 'smooth':
         return partial
-    rest = re.sub(r'(\d+|[二三四五六七八九十])\s*(?:片花瓣|瓣花|个凸瓣|个波瓣)', ' ', text)
+    rest = re.sub(PERIODIC_LOBE_PATTERN, ' ', text)
     unit = r'(毫米|厘米|米|mm|cm|m)(?![a-zA-Z])'
-    rest = re.sub(r'(?:宽度|高度|宽|高)(?:为|是)?\s*' + N + r'\s*' + unit, ' ', rest, flags=re.I)
+    rest = re.sub(r'(?:整体|总)?(?:宽度|高度|宽|高)(?:为|是)?\s*' + N + r'\s*' + unit, ' ', rest, flags=re.I)
     rest = re.sub(r'坐标单位(?:为|是)?\s*' + unit, ' ', rest, flags=re.I)
     rest = re.sub(r'生成|创建|绘制|画出|画|请|一朵|一个|花瓣|花|轮廓|闭合|封闭|曲线|的', ' ', rest)
     if rest.strip(' \t\r\n，,、。；;：:'):
@@ -230,7 +230,13 @@ def verify_measured_semantic_coverage(source, measured, geometries=None, *, evid
               'astroid_identity_radius_and_four_cusps'}
     if measured.get('coverage')=='triangle_roof_house_structural_relations_only':
         return _house_source_coverage(source,measured)
-    if measured.get('status') != 'passed' or measured.get('coverage') not in scopes:
+    # A measured heart profile proves local shape features, not all source
+    # dimensions. This coverage verifier independently checks the remaining
+    # literals below before it may report complete coverage.
+    local_heart = (measured.get('status') == 'partial'
+                   and measured.get('coverage') == 'heart_outline_features_measured_features'
+                   and measured.get('review_required') is False)
+    if (measured.get('status') != 'passed' and not local_heart) or measured.get('coverage') not in scopes:
         return partial
     checks = measured.get('checks') or []
     if not checks or any(check.get('status') != 'passed' for check in checks):

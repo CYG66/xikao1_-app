@@ -11,6 +11,30 @@ from app.mission_ledger import MissionLedgerStore
 
 
 class AgentTaskStoreTest(unittest.TestCase):
+    def test_competing_state_claims_have_one_winner(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from datetime import timezone
+        with tempfile.TemporaryDirectory() as directory:
+            store=AgentTaskStore(Path(directory)/'tasks.json')
+            store.create_pending('claim','drive_robot',{},datetime.now(timezone.utc)+timedelta(minutes=2))
+            barrier=Barrier(2)
+            def claim(state):
+                barrier.wait(timeout=5)
+                return store.transition('claim',state,'competing claim',expected_state='pending_confirmation')
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results=list(pool.map(claim,['executing','cancelled']))
+            self.assertEqual(sum(r is not None for r in results),1)
+            self.assertEqual(len(store.get('claim')['events']),2)
+
+    def test_expired_pending_task_cannot_be_claimed(self) -> None:
+        from datetime import timezone
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'tasks.json';store=AgentTaskStore(path)
+            store.create_pending('expired','drive_robot',{},datetime.now(timezone.utc)-timedelta(seconds=1))
+            self.assertIsNone(store.transition('expired','executing','claim',expected_state='pending_confirmation'))
+            self.assertEqual(AgentTaskStore(path).get('expired')['state'],'expired')
+
     def test_execution_context_survives_restart(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "tasks.json"
@@ -51,8 +75,21 @@ class AgentTaskStoreTest(unittest.TestCase):
             store = AgentTaskStore(path)
             store.create_pending("task-2", "set_mission", {"running": True}, datetime.now() + timedelta(minutes=2))
             store.transition("task-2", "executing", "confirmed")
-
-            restored = AgentTaskStore(path).get("task-2")
+            self.assertEqual(AgentTaskStore(path).get('task-2')['state'],'executing')
+            # A second store in the live owner process is not a restart.
+            import subprocess,sys,os
+            env=dict(os.environ);env['PYTHONPATH']=str(Path(__file__).resolve().parents[1])
+            child = """import sys
+from pathlib import Path
+from datetime import datetime,timezone,timedelta
+from app.task_store import AgentTaskStore
+store=AgentTaskStore(Path(sys.argv[1]))
+store.create_pending('dead','set_mission',{},datetime.now(timezone.utc)+timedelta(minutes=2))
+store.transition('dead','executing','claimed')
+"""
+            subprocess.run([sys.executable,'-c',child,str(path)],
+                env=env,check=True,timeout=15)
+            restored = AgentTaskStore(path).get("dead")
             self.assertEqual(restored["state"], "interrupted")
             self.assertIn("不会自动恢复", restored["events"][-1]["message"])
 

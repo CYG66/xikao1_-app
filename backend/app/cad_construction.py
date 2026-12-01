@@ -28,6 +28,7 @@ from .logical_topology import validate_logical_object_graph
 from .tooling import CadGeometry
 from .cad_parametric import ParametricError, expression, sample_curve
 from .cad_plan_references import REFERENCE_DESCRIPTION, bind_plan_references
+from .cad_precision import COMPOSITE_POINT_BUDGET
 
 
 MAX_CONSTRUCTION_STEPS = 100
@@ -95,8 +96,8 @@ class _StrictModel(BaseModel):
 
 
 class ConstructionPoint(_StrictModel):
-    x: float = Field(ge=-100000.0, le=100000.0)
-    y: float = Field(ge=-100000.0, le=100000.0)
+    x: float = Field(allow_inf_nan=False)
+    y: float = Field(allow_inf_nan=False)
 
     @field_validator("x", "y", mode="before", json_schema_input_type=Union[float, str])
     @classmethod
@@ -142,38 +143,38 @@ class AddPolylineStep(ConstructionStepBase):
 class AddRectangleStep(ConstructionStepBase):
     op: Literal["add_rectangle"]
     origin: ConstructionPoint
-    width: float = Field(gt=0.0, le=100000.0)
-    height: float = Field(gt=0.0, le=100000.0)
+    width: float = Field(gt=0.0, allow_inf_nan=False)
+    height: float = Field(gt=0.0, allow_inf_nan=False)
     rotation_deg: float = Field(default=0.0, ge=-3600.0, le=3600.0)
 
 
 class AddCenteredRectangleStep(ConstructionStepBase):
     op: Literal["add_centered_rectangle"]
     center: ConstructionPoint
-    width: float = Field(gt=0.0, le=100000.0)
-    height: float = Field(gt=0.0, le=100000.0)
+    width: float = Field(gt=0.0, allow_inf_nan=False)
+    height: float = Field(gt=0.0, allow_inf_nan=False)
     rotation_deg: float = Field(default=0.0, ge=-3600.0, le=3600.0)
 
 
 class AddCircleStep(ConstructionStepBase):
     op: Literal["add_circle"]
     center: ConstructionPoint
-    radius: float = Field(gt=0.0, le=50000.0)
+    radius: float = Field(gt=0.0, allow_inf_nan=False)
 
 
 class AddArcStep(ConstructionStepBase):
     op: Literal["add_arc"]
     center: ConstructionPoint
-    radius: float = Field(gt=0.0, le=50000.0)
-    start_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
-    end_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
+    radius: float = Field(gt=0.0, allow_inf_nan=False)
+    start_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees. Native ARC stores the counterclockwise locus from start_angle to end_angle modulo 360, regardless of path traversal. For clockwise traversal from A to B, store start_angle=B and end_angle=A.")
+    end_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees; counterclockwise from start_angle modulo 360. A negative angle difference is NOT a clockwise sweep. For clockwise traversal from A to B, store start_angle=B and end_angle=A; reverse traversal is bound by source endpoints.")
 
 
 class AddEllipseStep(ConstructionStepBase):
     op: Literal["add_ellipse"]
     center: ConstructionPoint
-    major_radius: float = Field(gt=0.0, le=50000.0)
-    minor_radius: float = Field(gt=0.0, le=50000.0)
+    major_radius: float = Field(gt=0.0, allow_inf_nan=False)
+    minor_radius: float = Field(gt=0.0, allow_inf_nan=False)
     rotation_deg: float = Field(default=0.0, ge=-3600.0, le=3600.0)
     start_angle: float = Field(default=0.0, ge=-3600.0, le=3600.0)
     end_angle: float = Field(default=360.0, ge=-3600.0, le=3600.0)
@@ -242,7 +243,7 @@ class CompositeArcSegment(_StrictModel):
     """Exact circular segment inside one logical composite boundary."""
     kind: Literal["arc"]
     center: ConstructionPoint
-    radius: float = Field(gt=0.0, le=50000.0)
+    radius: float = Field(gt=0.0, allow_inf_nan=False)
     start_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
     end_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
     clockwise: bool = False
@@ -322,8 +323,8 @@ class AddRotationalPathStep(AddCompositePathStep):
     center: ConstructionPoint = Field(default_factory=lambda: ConstructionPoint(x=0, y=0))
     count: int = Field(ge=2, le=50)
     closed: Literal[True] = True
-    fit_width: float | None = Field(default=None, gt=0, le=100000)
-    fit_height: float | None = Field(default=None, gt=0, le=100000)
+    fit_width: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    fit_height: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     constrain_sector_end: bool = False
     direction: Literal["auto", "clockwise", "counterclockwise"] = "auto"
 
@@ -466,18 +467,18 @@ class RectangularArrayStep(ConstructionStepBase):
     source_ref: str = Field(min_length=1, max_length=128)
     rows: int = Field(default=1, ge=1, le=50)
     columns: int = Field(default=1, ge=1, le=50)
-    row_spacing: float = Field(default=0.0, ge=-100000.0, le=100000.0)
-    column_spacing: float = Field(default=0.0, ge=-100000.0, le=100000.0)
+    row_spacing: float = Field(default=0.0, allow_inf_nan=False)
+    column_spacing: float = Field(default=0.0, allow_inf_nan=False)
     include_source: bool = False
 
 
 class TemplateInstanceSpec(_StrictModel):
     template: str = Field(min_length=1, max_length=64)
-    width_m: float | None = Field(default=None, gt=0, le=100)
-    height_m: float | None = Field(default=None, gt=0, le=100)
-    radius_m: float | None = Field(default=None, gt=0, le=100)
+    width_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    height_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    radius_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     quantity: int = Field(default=1, ge=1, le=50)
-    spacing_m: float = Field(default=0, ge=0, le=100)
+    spacing_m: float = Field(default=0, ge=0, allow_inf_nan=False)
     arrangement: Literal["long_side_adjacent", "short_side_adjacent"] | None = None
     spacing_reference: Literal["edge", "center", "standard_parking_space_width"] | None = None
     peer_placement: Literal["right", "above", "left", "below"] | None = None
@@ -526,8 +527,8 @@ class BoundsSizeAssertion(_StrictModel):
     kind: Literal["bounds_size"]
     assertion_id: str = Field(min_length=1, max_length=64)
     target_ref: str | None = Field(default=None, min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '测量选中集合的轴对齐外包框，宽高使用plan.units；省略表示全部。')
-    width: float = Field(ge=0.0, le=100000.0)
-    height: float = Field(ge=0.0, le=100000.0)
+    width: float = Field(ge=0.0, allow_inf_nan=False)
+    height: float = Field(ge=0.0, allow_inf_nan=False)
     tolerance: float = Field(default=0.001, ge=0.0, le=1000.0)
 
 
@@ -552,8 +553,7 @@ class CenterDistanceAssertion(_StrictModel):
     assertion_id: str = Field(min_length=1, max_length=64)
     target_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION)
     reference_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION)
-    distance: float = Field(ge=0.0, le=100000.0,
-        description="两个引用对象各自轴对齐外包框中心之间的距离，单位为plan.units。不是线段长度、端点到圆心距离或端点径向距离。")
+    distance: float = Field(ge=0.0, description='两个引用对象各自轴对齐外包框中心之间的距离，单位为plan.units。不是线段长度、端点到圆心距离或端点径向距离。', allow_inf_nan=False)
     tolerance: float = Field(default=0.001, ge=0.0, le=1000.0)
 
 
@@ -561,7 +561,7 @@ class AreaAssertion(_StrictModel):
     kind: Literal["area"]
     assertion_id: str = Field(min_length=1, max_length=64)
     target_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '对各自闭合图元的面积求和，不计算开放线弧组合或几何布尔并集；单位为plan.units平方。')
-    area: float = Field(gt=0.0, le=10_000_000_000.0)
+    area: float = Field(gt=0.0, allow_inf_nan=False)
     tolerance: float = Field(default=0.01, ge=0.0, le=1_000_000.0)
 
 
@@ -582,10 +582,10 @@ class ConstructionBudgets(_StrictModel):
 class FreeOutlineLayout(_StrictModel):
     """Fit an existing free outline, then place it relative to another one."""
     target_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '可写目标只支持一条闭合多段线。')
-    width: float | None = Field(default=None,gt=0, le=100000)
-    height: float | None = Field(default=None,gt=0, le=100000)
+    width: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    height: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     right_of_ref: str | None = Field(default=None, min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '只读参考可包含多个图元，使用整体外包框。')
-    gap: float = Field(default=0, ge=0, le=100000)
+    gap: float = Field(default=0, ge=0, allow_inf_nan=False)
     gap_reference: Literal["edge", "center"] = "edge"
     center: ConstructionPoint | None = None
 
@@ -713,8 +713,38 @@ def execute_construction_plan(
             step = _expand_rotational_path(step)
         if isinstance(step, AddCompositePathStep):
             try:
-                curve_quality.append(_validate_composite_path_quality(step))
+                sampling_limit = step.max_sampling_error
+                amplification = 1.0
+                layout = next((item for item in validated.free_outline_layout
+                               if reference_catalog.get(item.target_ref) == [step.output_ref]), None)
+                if sampling_limit is not None and layout is not None and layout.width is not None:
+                    points = _sample_composite_path(step)
+                    width = max(p.x for p in points) - min(p.x for p in points)
+                    height = max(p.y for p in points) - min(p.y for p in points)
+                    if min(width, height) > 1e-12:
+                        amplification = max(1.0, layout.width / width, layout.height / height)
+                        step = step.model_copy(update={"max_sampling_error": sampling_limit / amplification})
+                quality = _validate_composite_path_quality(step)
+                quality["pre_layout_sampling_tolerance"] = step.max_sampling_error
+                quality["max_sampling_error"] = sampling_limit
+                curve_quality.append(quality)
             except ConstructionPlanError as exc:
+                if (exc.code == "sampling_error_exceeded" and layout is not None
+                        and layout.width is not None and "maximum_sampling_error" in exc.details):
+                    # Keep the existing post-layout error contract even when
+                    # bounded refinement detects the failure before layout.
+                    exc.details.update({
+                        "sampling_error_bound": exc.details["maximum_sampling_error"] * amplification,
+                        "limit": sampling_limit, "scale": amplification,
+                        "failure_stage": "pre_layout_refinement",
+                    })
+                if exc.code == "sampling_error_exceeded":
+                    observed = exc.details.get("sampling_error_bound", exc.details.get("maximum_sampling_error"))
+                    allowed = exc.details.get("limit", exc.details.get("max_sampling_error"))
+                    if observed is not None and allowed is not None:
+                        exc.details.update({"sampling_error_mm": observed * scale,
+                                            "sampling_limit_mm": allowed * scale,
+                                            "plan_units": validated.units})
                 if rotational_source and (exc.details or {}).get('conflicts'):
                     size=len(rotational_source.segments)
                     exc.details['seed_segment_count']=size
@@ -952,7 +982,8 @@ def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=()
             limit=quality.get("max_sampling_error")
             if limit is not None and error>limit:
                 raise ConstructionPlanError("sampling_error_exceeded", "尺寸缩放后采样误差上界超过精度限制", step_id=quality["step_id"],
-                                            details={"sampling_error_bound":error,"limit":limit,"scale":amplification})
+                                            details={"sampling_error_bound":error,"limit":limit,"scale":amplification,
+                                                     "sampling_error_mm":error*scale,"sampling_limit_mm":limit*scale})
         cx,cy=(b["min_x"]+b["max_x"])/2,(b["min_y"]+b["max_y"])/2
         if resize:
             for p in g["vertices"]:
@@ -1143,12 +1174,12 @@ def _effective_composite_samples(step: AddCompositePathStep) -> int:
     lines = len(step.segments) - curves
     # Each connected segment contributes intervals; an open path adds one
     # terminal point. Closure removes that terminal point after sampling.
-    available = 500 - lines - (0 if step.closed else 1)
+    available = COMPOSITE_POINT_BUDGET - lines - (0 if step.closed else 1)
     effective = min(step.samples_per_curve, available // curves) if curves else step.samples_per_curve
     if effective < 8 or available < 0:
         raise ConstructionPlanError(
             "composite_sampling_budget_exceeded",
-            "路径复杂度超过500点预算，无法保持每段至少8次采样；请简化曲线表达。",
+            f"路径复杂度超过{COMPOSITE_POINT_BUDGET}点预算，无法保持每段至少8次采样；请简化曲线表达。",
             step_id=step.step_id,
         )
     # A model's sample count is a starting resolution, not an accuracy
@@ -1221,9 +1252,9 @@ def _sample_composite_path(step: AddCompositePathStep) -> list[ConstructionPoint
         raise ConstructionPlanError(
             "empty_step_result", "复合路径没有生成足够的采样点", step_id=step.step_id,
         )
-    if len(sampled) > 500:
+    if len(sampled) > COMPOSITE_POINT_BUDGET:
         raise ConstructionPlanError(
-            "composite_path_too_dense", "复合路径采样点超过 500 个", step_id=step.step_id,
+            "composite_path_too_dense", f"复合路径采样点超过 {COMPOSITE_POINT_BUDGET} 个", step_id=step.step_id,
         )
     return sampled
 
@@ -1255,6 +1286,7 @@ def _validate_composite_path_quality(
             'expanded_segment_indices':[owners[a],owners[b]],
             'edges':[[p.model_dump() for p in edges[index]] for index in (a,b)]}
             for a,b in pairs], 'coordinates':'plan.units','diagnostic_pair_limit':16,
+            'joint_diagnostics': continuity['joint_diagnostics'],
             'repair_instruction':'按conflicts定位相交或重复的原始段，修正端点、圆弧角度或段顺序；保留正确段和用户尺寸。不能增加采样点、关闭检查或重画无关部件来绕过检查。'}
 
     if duplicate_count and not step.allow_duplicate_segments:
@@ -1305,6 +1337,11 @@ def _validate_composite_path_quality(
                 f" {step.max_sampling_error:.6g}"
             ),
             step_id=step.step_id,
+            details={"maximum_sampling_error": maximum_sampling_error,
+                     "max_sampling_error": step.max_sampling_error,
+                     "effective_samples_per_curve": _effective_composite_samples(step),
+                     "sampled_point_count": len(sampled), "max_point_budget": COMPOSITE_POINT_BUDGET,
+                     "units": "plan.units"},
         )
     return {
         "schema": "cad.curve-quality.v1",
@@ -1618,35 +1655,17 @@ def _maximum_composite_sampling_error(step: AddCompositePathStep, samples_per_cu
     for segment in step.segments:
         if isinstance(segment, CompositeLineSegment):
             continue
-        samples = _sample_composite_segment(segment, effective_samples)
-        for index, (start, end) in enumerate(zip(samples, samples[1:])):
-            # Midpoint alone misses an S-shaped interval whose midpoint lies
-            # on its chord. Probe both sides as well, using the same intervals
-            # that will actually be persisted and displayed.
-            for fraction in (.25, .5, .75):
-                parameter = (index + fraction) / effective_samples
-                if isinstance(segment, CompositeArcSegment):
-                    sweep = ((segment.start_angle - segment.end_angle) % 360.0
-                             if segment.clockwise
-                             else (segment.end_angle - segment.start_angle) % 360.0)
-                    if math.isclose(sweep, 0.0, abs_tol=1e-12) and not math.isclose(
-                        segment.end_angle, segment.start_angle, abs_tol=1e-12,
-                    ):
-                        sweep = 360.0
-                    angle = segment.start_angle + (-sweep if segment.clockwise else sweep) * parameter
-                    midpoint = ConstructionPoint(
-                        x=segment.center.x + segment.radius * math.cos(math.radians(angle)),
-                        y=segment.center.y + segment.radius * math.sin(math.radians(angle)),
-                    )
-                elif isinstance(segment, CompositeBezierSegment):
-                    midpoint = _bezier_point(segment.control_points, parameter)
-                else:
-                    midpoint = _bspline_point(
-                        segment.control_points, segment.degree, parameter,
-                    )
-                maximum = max(
-                    maximum, _point_to_segment_distance(midpoint, start, end),
-                )
+        if isinstance(segment,CompositeArcSegment):
+            sweep=((segment.start_angle-segment.end_angle)%360 if segment.clockwise
+                   else (segment.end_angle-segment.start_angle)%360)
+            if math.isclose(sweep,0.,abs_tol=1e-12) and not math.isclose(segment.start_angle,segment.end_angle,abs_tol=1e-12):sweep=360.
+            error=segment.radius*(1-math.cos(math.radians(sweep)/effective_samples/2))
+        else:
+            from .cad_curve_kernel import spline_curve,uniform_error_bound
+            controls=tuple((p.x,p.y) for p in segment.control_points)
+            degree=len(controls)-1 if isinstance(segment,CompositeBezierSegment) else segment.degree
+            error=uniform_error_bound(spline_curve(controls,degree),effective_samples)
+        maximum=max(maximum,error)
     return maximum
 
 
@@ -1702,53 +1721,21 @@ def _point_distance(left: ConstructionPoint, right: ConstructionPoint) -> float:
 def _bezier_point(
     control_points: list[ConstructionPoint], parameter: float,
 ) -> ConstructionPoint:
-    values = [(point.x, point.y) for point in control_points]
-    while len(values) > 1:
-        values = [
-            (
-                left[0] + (right[0] - left[0]) * parameter,
-                left[1] + (right[1] - left[1]) * parameter,
-            )
-            for left, right in zip(values, values[1:])
-        ]
-    return ConstructionPoint(x=values[0][0], y=values[0][1])
+    return _bspline_point(control_points,len(control_points)-1,parameter)
 
 
 def _bspline_point(
     control_points: list[ConstructionPoint], degree: int, parameter: float,
 ) -> ConstructionPoint:
-    count = len(control_points)
-    knots = _clamped_uniform_knots(count, degree)
-    if parameter >= 1.0:
-        return control_points[-1]
-    span = degree
-    for index in range(degree, count):
-        if knots[index] <= parameter < knots[index + 1]:
-            span = index
-            break
-    values = [
-        [control_points[index].x, control_points[index].y]
-        for index in range(span - degree, span + 1)
-    ]
-    for level in range(1, degree + 1):
-        for index in range(degree, level - 1, -1):
-            knot_index = span - degree + index
-            denominator = knots[knot_index + degree - level + 1] - knots[knot_index]
-            alpha = 0.0 if abs(denominator) < 1e-12 else (
-                parameter - knots[knot_index]
-            ) / denominator
-            values[index][0] = (1.0 - alpha) * values[index - 1][0] + alpha * values[index][0]
-            values[index][1] = (1.0 - alpha) * values[index - 1][1] + alpha * values[index][1]
-    return ConstructionPoint(x=values[degree][0], y=values[degree][1])
+    from .cad_curve_kernel import spline_curve
+    curve=spline_curve(tuple((p.x,p.y) for p in control_points),degree)
+    point=curve.point(parameter)
+    return ConstructionPoint(x=point.x,y=point.y)
 
 
 def _clamped_uniform_knots(control_point_count: int, degree: int) -> list[float]:
-    interior_count = control_point_count - degree - 1
-    knots = [0.0] * (degree + 1)
-    if interior_count > 0:
-        knots.extend(index / (interior_count + 1) for index in range(1, interior_count + 1))
-    knots.extend([1.0] * (degree + 1))
-    return knots
+    from ezdxf.math import open_uniform_knot_vector
+    return list(open_uniform_knot_vector(control_point_count,degree+1,normalize=True))
 
 
 def _translate_geometry(geometry: dict[str, Any], dx: float, dy: float) -> dict[str, Any]:

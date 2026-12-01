@@ -6,6 +6,33 @@ from app.cad_structure_contract import StructureContractError
 TEXT="外圆：圆，圆心(0,0)，半径1米，坐标单位米；左眼：圆，圆心(-0.35,0.35)，半径0.09米，坐标单位米；右眼：圆，圆心(0.35,0.35)，半径0.09米，坐标单位米"
 
 
+@pytest.mark.parametrize('declaration,restriction',[
+    ('画三个独立的圆','不要标注或连接线'),
+    ('绘制3个独立圆','不要添加标注或连接线'),
+    ('在同一张图中生成三个独立图形','不要增加连接线或标注'),
+])
+def test_typed_inventory_reuses_all_measured_component_bindings(declaration,restriction):
+    report=verify_scoped_primitives(declaration+'。'+TEXT+'。'+restriction+'。',geometry())
+    assert report['coverage']=='complete'
+    assert report['inventory_check']['expected']==3
+    assert report['inventory_check']['actual']==3
+
+
+@pytest.mark.parametrize('mutation',['wrong_count','wrong_type','extra_line','annotation','unknown_clause','wrong_radius'])
+def test_inventory_wording_does_not_bypass_geometry_or_unknown_requirements(mutation):
+    source='画三个独立的圆。'+TEXT+'。不要标注或连接线。'
+    gs=geometry()
+    if mutation=='wrong_count':source=source.replace('三个独立','两个独立')
+    elif mutation=='wrong_type':source=source.replace('独立的圆','独立的矩形')
+    elif mutation=='extra_line':gs.append({'id':4,'type':'line','start':{'x':0,'y':0},'end':{'x':5000,'y':0}})
+    elif mutation=='annotation':gs.append({'id':4,'type':'text','role':'annotation','text':'尺寸'})
+    elif mutation=='unknown_clause':source+='再画一个矩形。'
+    else:gs[1]['radius']+=20
+    try:report=verify_scoped_primitives(source,gs)
+    except StructureContractError:return
+    assert report['coverage']!='complete'
+
+
 def geometry():
     return [{"id":i+1,"type":"circle","center":{"x":x,"y":y},"radius":r}
             for i,(x,y,r) in enumerate([(0,0,1000),(-350,350,90),(350,350,90)])]
@@ -190,4 +217,19 @@ def test_ordinary_single_primitive_commands_are_independently_measured():
     rect={"id":1,"type":"polyline","closed":True,"vertices":[
         {"x":0,"y":0},{"x":5000,"y":0},{"x":5000,"y":3000},{"x":0,"y":3000}]}
     assert verify_scoped_primitives(rect_text,[rect])["checks"][0]["status"]=="passed"
+
+def test_complete_proof_recording_preserves_other_failures_and_unknown_text():
+    from app.cad_source_acceptance import record_complete_source_proof
+    failed={'field':'radius','status':'failed'}
+    acceptance={'status':'failed','coverage':'partial','checks':[failed]}
+    partial={'status':'partial','unconsumed_text':'位置未验证'}
+    record_complete_source_proof(acceptance,'outline',partial,retain_unconsumed=True)
+    assert acceptance['outline'] is partial
+    assert acceptance['coverage']=='partial'
+    record_complete_source_proof(acceptance,'dimensions',{'status':'passed','checks':[]})
+    assert acceptance['coverage']=='complete'
+    assert acceptance['status']=='failed'
+    assert acceptance['checks']==[failed]
+    assert acceptance['outline']['unconsumed_text']=='位置未验证'
+
 

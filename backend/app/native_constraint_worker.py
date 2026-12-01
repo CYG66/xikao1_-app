@@ -228,7 +228,60 @@ def _solvespace_pair(kind: str, target: dict[str, Any], reference: dict[str, Any
     }
 
 
+def _solvespace_center_graph(payload: dict[str, Any]) -> dict[str, Any]:
+    """One shared solve for a network of rigid-body centre relations."""
+    import slvs
+    geometries=deepcopy(payload['geometries'])
+    refs=payload['symbol_table'];constraints=payload['constraints']
+    targets={_geometry_by_ref(geometries,refs,c['target_ref'])['id'] for c in constraints}
+    members={}
+    for c in constraints:
+        for key in ('target_ref','reference_ref'):
+            g=_geometry_by_ref(geometries,refs,c[key]);members[g['id']]=g
+    seeds={identity:_center(g) for identity,g in members.items()}
+    def solve(reseed=False):
+        slvs.clear_sketch();plane=slvs.add_base_2d(1);points={}
+        lengths=[float(c['distance'])*float(payload['unit_scale']) for c in constraints if c['kind']=='center_distance' and c['distance']>0]
+        amount=.1*max(lengths,default=1.)
+        for index,(identity,(x,y)) in enumerate(seeds.items()):
+            if reseed and identity in targets:
+                angle=(index+1)*2.399963229728653
+                x+=amount*math.cos(angle);y+=amount*math.sin(angle)
+            points[identity]=slvs.add_point_2d(2 if identity in targets else 1,x,y,plane)
+        for c in constraints:
+            a,b=[points[_geometry_by_ref(geometries,refs,c[k])['id']] for k in ('target_ref','reference_ref')]
+            if c['kind']=='concentric':slvs.coincident(2,a,b,plane)
+            else:slvs.distance(2,a,b,float(c['distance'])*float(payload['unit_scale']),plane)
+        result,failed=slvs.solve_sketch(2,True)
+        return result,failed,points
+    result,failed,points=solve();flag=int(result.get('result',-1));attempts=[{'flag':flag,'initialization':'model_centres'}]
+    origin=next(iter(seeds.values()));direction=max(((x-origin[0],y-origin[1]) for x,y in seeds.values()),key=lambda p:math.hypot(*p))
+    span=math.hypot(*direction)
+    collinear=all(abs(direction[0]*(y-origin[1])-direction[1]*(x-origin[0]))<=1e-9*max(1.,span*span) for x,y in seeds.values())
+    if flag not in {int(slvs.ResultFlag.OKAY),int(slvs.ResultFlag.REDUNDANT_OKAY)} and collinear:
+        # A collinear initial Jacobian can be singular for a feasible graph.
+        # Retry this same native problem once; fixed points never change.
+        result,failed,points=solve(True);flag=int(result.get('result',-1))
+        attempts.append({'flag':flag,'initialization':'noncollinear_free_centres'})
+    if flag not in {int(slvs.ResultFlag.OKAY),int(slvs.ResultFlag.REDUNDANT_OKAY)}:
+        raise RuntimeError(f'SolveSpace joint centre solve failed: flag={flag}, failed={failed}')
+    for identity in targets:
+        g=members[identity];x,y=_center(g);sx,sy=_slvs_point(slvs,points[identity])
+        _translate(g,sx-x,sy-y)
+    report={'status':'solved' if flag==int(slvs.ResultFlag.OKAY) else 'redundant_okay',
+        'degrees_of_freedom':int(result.get('dof',0)),
+        'failed_constraint_handles':[int(h) for h in failed],
+        'solve_mode':'joint_center_graph','joint_constraint_ids':[c['constraint_id'] for c in constraints],
+        'initialization_attempts':attempts}
+    return {'schema':'cad.native-constraint-result.v1','backend':'solvespace','geometries':geometries,
+            'constraints':[{'constraint_id':c['constraint_id'],**report} for c in constraints]}
+
+
 def run(payload: dict[str, Any]) -> dict[str, Any]:
+    constraints=payload['constraints']
+    if (payload['backend']=='solvespace' and len(constraints)>1
+            and all(c['kind'] in {'concentric','center_distance'} for c in constraints)):
+        return _solvespace_center_graph(payload)
     backend = str(payload["backend"])
     geometries = deepcopy(payload["geometries"])
     symbol_table = payload["symbol_table"]

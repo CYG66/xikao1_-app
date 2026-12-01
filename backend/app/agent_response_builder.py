@@ -55,15 +55,23 @@ def normalize_acceptance_response(result):
             'repair_changes':deepcopy(persisted_repair_changes),
         }
     if summary is not None:
-        from .cad_candidate_state import candidate_is_accepted
-        persisted_accepted = candidate_is_accepted(variant)
+        from .cad_candidate_state import authoritative_acceptance_summary
+        authoritative = authoritative_acceptance_summary(variant)
+        persisted_accepted = authoritative is not None
+        if persisted_accepted:
+            summary = deepcopy(authoritative)
         # The persisted summary already converges all independent validators.
         # A single partial sub-report must not overwrite that authoritative
         # result. Without an accepted persisted variant, uncertainty still
         # conservatively requires review.
         review=summary.get('review_required') is True or summary.get('status')!='passed'
+        # A candidate envelope cannot authorize evidence rejected by the
+        # shared eligibility contract, including nested-only legacy passes.
+        # Standalone interpretation summaries retain their separate scope.
+        if isinstance(variant, dict) and variant and not persisted_accepted:
+            review = True
         if report is not None and not persisted_accepted:
-            review=review or report.get('review_required') is True or report.get('status') in {'partial','not_checked'}
+            review=review or report.get('review_required') is True or report.get('status') in {'failed','partial','not_checked'}
         if isinstance(repair_validation, dict):
             review=review or repair_validation.get('verified') is False
             summary['local_repair_validation']=deepcopy(repair_validation)

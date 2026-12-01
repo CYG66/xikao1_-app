@@ -75,7 +75,7 @@ class EqualSizeConstraint(_BinaryConstraint):
 
 class CenterDistanceConstraint(_BinaryConstraint):
     kind: Literal["center_distance"]
-    distance: float = Field(ge=0.0, le=100000.0,
+    distance: float = Field(ge=0.0, allow_inf_nan=False,
         description='约束使用图元固有center（圆、圆弧、椭圆），其他图元使用坐标外包框中心；按plan.units计。与center_distance断言的集合外包框中心定义不同。')
 
 
@@ -106,6 +106,12 @@ def available_constraint_backends() -> dict[str, dict[str, Any]]:
     py_slvs = importlib.util.find_spec("slvs") is not None
     py_planegcs = importlib.util.find_spec("planegcs") is not None
     solvespace_python = os.getenv("XLINE_SOLVESPACE_PYTHON", "").strip()
+    if not solvespace_python:
+        # Same repository-local environment created by setup_native_solver.ps1.
+        prefix = Path(__file__).resolve().parents[1] / '.local-dev' / 'native-solvespace'
+        local_python = prefix / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+        if local_python.is_file():
+            solvespace_python = str(local_python)
     planegcs_python = os.getenv("XLINE_PLANEGCS_PYTHON", "").strip()
     return {
         "builtin": {"available": True, "executable": None, "transport": "in_process"},
@@ -135,10 +141,28 @@ def solve_geometric_constraints(
     """Solve constraints and verify residuals on an isolated geometry copy."""
     capabilities = available_constraint_backends()
     requested = backend
-    auto_preference = os.getenv("XLINE_CONSTRAINT_BACKEND_AUTO", "builtin").strip().lower()
-    if auto_preference not in {"builtin", "solvespace", "planegcs"}:
-        auto_preference = "builtin"
-    selected = auto_preference if backend == "auto" else backend
+    auto_preference = os.getenv("XLINE_CONSTRAINT_BACKEND_AUTO", "").strip().lower()
+    selection_reason = 'explicit_backend'
+    selected = backend
+    if backend == 'auto':
+        if auto_preference in {'builtin', 'solvespace', 'planegcs'}:
+            selected = auto_preference
+            selection_reason = 'deployment_override'
+        else:
+            # Promote only the validated circle-centre family. Do not split a
+            # mixed batch: its other relations may share and move these objects.
+            circle_centres = bool(constraints) and all(
+                isinstance(c, (ConcentricConstraint, CenterDistanceConstraint))
+                for c in constraints
+            )
+            if circle_centres:
+                circle_centres = all(
+                    _single_geometry(geometries, symbol_table, ref, c.constraint_id).get('type') == 'circle'
+                    for c in constraints for ref in (c.target_ref, c.reference_ref)
+                )
+            selected = 'solvespace' if circle_centres and capabilities['solvespace']['available'] else 'builtin'
+            selection_reason = ('validated_circle_centres' if selected == 'solvespace' else
+                                'solvespace_unavailable' if circle_centres else 'existing_builtin_path')
     if selected != "builtin" and not capabilities[selected]["available"]:
         raise ConstraintSolveError(
             "constraint_backend_unavailable",
@@ -242,6 +266,7 @@ def solve_geometric_constraints(
         "schema": "cad.constraint-solve.v1",
         "requested_backend": requested,
         "backend": selected,
+        "selection_reason": selection_reason,
         "external_backends": capabilities,
         "verified": all(item["verified"] for item in reports),
         "constraint_count": len(reports),

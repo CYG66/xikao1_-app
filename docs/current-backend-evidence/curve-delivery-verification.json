@@ -1,0 +1,167 @@
+{
+  "source_sha256": "3bb911a94ccdf2eb80150af52824c6552e9b7c032462bacece04b5860d5b1d82",
+  "source_files": 815,
+  "regression": {
+    "passed": 339,
+    "failed": 0,
+    "subtests_separate": 12,
+    "exit_code": 0,
+    "source_unchanged": true,
+    "scope": "related regression excluding test_incremental_cad; prior 406-pass batch covers unchanged edit code; not full repository",
+    "directory": "C:\\Users\\29924\\Codes\\codex-cad-agent\\backend\\.local-dev\\curve-chain-final-completed-c25jpkx2"
+  },
+  "phases": [
+    {
+      "phase": "before_scope_fix",
+      "source_sha256": "a800d2c4975ad2feaca019f4b59531b66338f1c1254c78504f2de8fcf2c18358",
+      "generation": {
+        "formal": 6,
+        "total": 8,
+        "first_turn": 6,
+        "by_case": {
+          "M1": {
+            "passed": 2,
+            "total": 2
+          },
+          "M2": {
+            "passed": 0,
+            "total": 2
+          },
+          "M3": {
+            "passed": 2,
+            "total": 2
+          },
+          "M4": {
+            "passed": 2,
+            "total": 2
+          }
+        },
+        "usage": {
+          "requests": 14,
+          "input_tokens": 268585,
+          "output_tokens": 5823,
+          "cost_usd": 0.0875631
+        }
+      },
+      "edits": {
+        "sequences": 2,
+        "complete": 2,
+        "base_formal": 2,
+        "steps_planned": 4,
+        "steps_executed": 4,
+        "steps_passed": 4,
+        "source_unchanged": true,
+        "per_arm": {
+          "A": {
+            "sequences": 2,
+            "passed": 2
+          }
+        },
+        "usage_including_generation": {
+          "requests": 16,
+          "input_tokens": 305559,
+          "output_tokens": 6455,
+          "cost_usd": 0.09941370000000001
+        }
+      },
+      "usage": {
+        "requests": 16,
+        "input_tokens": 305559,
+        "output_tokens": 6455,
+        "cost_usd": 0.09941370000000001
+      },
+      "source_archive_and_staged_app_verified": true,
+      "fixed_protocol_formal": 6,
+      "fresh_formal": 0,
+      "fresh_total": 0
+    },
+    {
+      "phase": "final",
+      "source_sha256": "3bb911a94ccdf2eb80150af52824c6552e9b7c032462bacece04b5860d5b1d82",
+      "generation": {
+        "formal": 12,
+        "total": 12,
+        "first_turn": 12,
+        "by_case": {
+          "M1": {
+            "passed": 2,
+            "total": 2
+          },
+          "M2": {
+            "passed": 2,
+            "total": 2
+          },
+          "M3": {
+            "passed": 2,
+            "total": 2
+          },
+          "M4": {
+            "passed": 2,
+            "total": 2
+          },
+          "R1": {
+            "passed": 2,
+            "total": 2
+          },
+          "R2": {
+            "passed": 2,
+            "total": 2
+          }
+        },
+        "usage": {
+          "requests": 14,
+          "input_tokens": 261481,
+          "output_tokens": 5511,
+          "cost_usd": 0.08505750000000001
+        }
+      },
+      "edits": {
+        "sequences": 2,
+        "complete": 2,
+        "base_formal": 2,
+        "steps_planned": 4,
+        "steps_executed": 4,
+        "steps_passed": 4,
+        "source_unchanged": true,
+        "per_arm": {
+          "A": {
+            "sequences": 2,
+            "passed": 2
+          }
+        },
+        "usage_including_generation": {
+          "requests": 16,
+          "input_tokens": 298455,
+          "output_tokens": 6101,
+          "cost_usd": 0.09685770000000002
+        }
+      },
+      "usage": {
+        "requests": 16,
+        "input_tokens": 298455,
+        "output_tokens": 6101,
+        "cost_usd": 0.09685770000000002
+      },
+      "source_archive_and_staged_app_verified": true,
+      "fixed_protocol_formal": 8,
+      "fresh_formal": 4,
+      "fresh_total": 4
+    }
+  ],
+  "requests_total": 32,
+  "request_ids_unique": true,
+  "estimated_usd": 0.19627140000000004,
+  "cost_is_estimate_not_invoice": true,
+  "closed_in_this_scope": [
+    "Coordinate line/Bezier and independent rectangle/native-curve full source binding, including inventory-header scalar ownership.",
+    "Singular native spline target, continuous translation and origin rotation, unchanged unrelated geometry and saved history."
+  ],
+  "limitations": [
+    "Fixed M1-M4 repeats and fresh R1-R2 scores are separate; do not pool phases or infer arbitrary CAD success.",
+    "Singular curve selector currently means a unique visible native spline; multiple curves require canvas selection or clarification.",
+    "Unknown component syntax and unsupported source clauses stay partial.",
+    "No mobile/export/hardware qualification; no full-repository rerun; no GitHub upload."
+  ],
+  "interrupted_regression": "An earlier final-source run ended without result.json; it is not counted as completed.",
+  "historical_failure": "Before the final scope fix, M2 failed twice because rectangle dimensions were misbound to overall drawing; preserve original 6/8. Earlier 0/12 and 0/2 scores unchanged."
+}

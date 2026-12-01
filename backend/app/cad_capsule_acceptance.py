@@ -86,17 +86,21 @@ def verify_capsule_source(source,geometries,*,evidence_context=None):
     if parsed['coverage']!='complete':return parsed
     requirements=parsed['requirements'];intents=parsed['intent_evidence']
     facts=measured(measure_capsule,geometries,evidence_context=evidence_context)
-    if not facts['passed']:
-        raise StructureContractError('闭合边界未通过胶囊相切轮廓实测',facts)
     checks=[]
     for field,expected,quote in requirements:
+        if field not in facts:
+            checks.append({'field':field,'expected':expected,'source_evidence':quote,
+                           'status':'not_checked'})
+            continue
         actual=facts[field]
         error=(math.dist(actual,expected) if isinstance(expected,list) else
                abs((actual-expected+90)%180-90) if field=='axis_deg' else abs(actual-expected))
         checks.append({'field':field,'actual':actual,'expected':expected,'source_evidence':quote,
                        'status':'passed' if error<=(.01 if field=='axis_deg' else ACCEPTANCE_MM) else 'failed',
                        'geometry_ids':facts['geometry_ids']})
-    report={'checks':checks,'measurements':facts,'geometry_ids':facts['geometry_ids'],
+    report={'checks':checks,'measurements':facts,'geometry_ids':facts.get('geometry_ids',[g['id'] for g in geometries]),
             'source_evidence':source_texts(source),'intent_evidence':intents,'authority':'backend_measured_geometry'}
+    if not facts['passed']:
+        raise StructureContractError('闭合边界未通过胶囊相切轮廓实测',report)
     if any(c['status']=='failed' for c in checks):raise StructureContractError('胶囊局部尺寸、中心或轴向不符合来源要求',report)
     return {**report,'status':'passed','coverage':'complete'}

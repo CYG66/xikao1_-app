@@ -12,7 +12,7 @@ def report(root):
     previous=root/'business-results-v2.json'
     if not previous.exists():
         from evaluations.report_business_acceptance_v2 import report as report_v2
-        report_v2(root)
+        report_v2(root,rule_version='v2')
     baseline=read(previous);summary=read(root/'summary.json')
     protected={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (previous,root/'summary.json',root/'manifest.json')}
     actual={r['case']:r for r in summary['reports']};rows=deepcopy(baseline['rows'])

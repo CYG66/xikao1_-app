@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 from typing import Any
+from .geometry_catalog import positive_geometry_id as _positive_id
 
 from .geometry_diff import build_geometry_diff
 
@@ -68,6 +69,12 @@ def validate_declared_edit_effect(
             "reason": "legacy_contract",
             "message": "历史修改协议不执行参数重放校验。",
         }
+    if contract.get('operation')=='resize':
+        from .cad_edit_intent import resize_anchor_from_text
+        source_anchor=resize_anchor_from_text(str(contract.get('source_text') or ''))
+        if source_anchor and source_anchor!=(contract.get('parameters') or {}).get('resize_anchor'):
+            return {'enforced':True,'verified':False,'reason':'source_resize_anchor_mismatch',
+                    'message':'尺寸修改合同未保留原文明确的固定点，已阻止保存。'}
     try:
         if contract.get("operation") == "add_geometry":
             from .cad_composition_addition import execute_relative_additions
@@ -139,12 +146,6 @@ def _finite_coordinates(value: Any) -> bool:
     return True
 
 
-def _positive_id(value: Any) -> int | None:
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError):
-        return None
-    return parsed if parsed > 0 else None
 
 
 def validate_split_shared_boundary_provenance(
@@ -463,6 +464,33 @@ def validate_target_change_scope(
     }
 
 
+def _transform_risk_reasons(operation, parameters):
+    """Shared single-step and chain transform confirmation thresholds."""
+    risk_reasons, warning_reasons = [], []
+    if operation == "translate":
+        distance = math.hypot(
+            float(parameters.get("dx_mm") or 0),
+            float(parameters.get("dy_mm") or 0),
+        )
+        if distance > 10000:
+            risk_reasons.append(f"平移距离为 {distance / 1000:g} 米")
+        elif distance > 5000:
+            warning_reasons.append(f"平移距离较大：{distance / 1000:g} 米")
+        if parameters.get("boundary_policy") == "split_shared":
+            risk_reasons.append("将拆分共享边界并重建目标侧边界")
+    if operation == "scale":
+        factor = float(parameters.get("factor") or 0)
+        if factor < 0.5 or factor > 2:
+            risk_reasons.append(f"缩放倍数为 {factor:g}")
+        elif factor < 0.75 or factor > 1.5:
+            warning_reasons.append(f"缩放幅度较大：{factor:g} 倍")
+    if operation == "rotate":
+        angle = abs(float(parameters.get("angle_degrees") or 0))
+        if angle > 180:
+            risk_reasons.append(f"旋转角度为 {angle:g} 度")
+    return risk_reasons, warning_reasons
+
+
 def build_cad_edit_preflight(
     source: list[dict[str, Any]],
     target: list[dict[str, Any]],
@@ -549,27 +577,9 @@ def build_cad_edit_preflight(
         warning_reasons.append(f"将删除 {removed} 个图元（{removal_ratio:.0%}）")
         if removal_ratio > 0.5:
             risk_reasons.append("删除范围超过原图一半")
-    if operation == "translate":
-        distance = math.hypot(
-            float(parameters.get("dx_mm") or 0),
-            float(parameters.get("dy_mm") or 0),
-        )
-        if distance > 10000:
-            risk_reasons.append(f"平移距离为 {distance / 1000:g} 米")
-        elif distance > 5000:
-            warning_reasons.append(f"平移距离较大：{distance / 1000:g} 米")
-        if parameters.get("boundary_policy") == "split_shared":
-            risk_reasons.append("将拆分共享边界并重建目标侧边界")
-    if operation == "scale":
-        factor = float(parameters.get("factor") or 0)
-        if factor < 0.5 or factor > 2:
-            risk_reasons.append(f"缩放倍数为 {factor:g}")
-        elif factor < 0.75 or factor > 1.5:
-            warning_reasons.append(f"缩放幅度较大：{factor:g} 倍")
-    if operation == "rotate":
-        angle = abs(float(parameters.get("angle_degrees") or 0))
-        if angle > 180:
-            risk_reasons.append(f"旋转角度为 {angle:g} 度")
+    transform_risks, transform_warnings = _transform_risk_reasons(operation, parameters)
+    risk_reasons.extend(transform_risks)
+    warning_reasons.extend(transform_warnings)
     if operation in {"mirror", "offset", "array"}:
         added_count = int(counts.get("added") or 0)
         if added_count > 0:
@@ -586,19 +596,11 @@ def build_cad_edit_preflight(
         warning_reasons.append(
             f"将按顺序执行 {len(contract.get('chain_steps') or [])} 个修改步骤"
         )
-        for step in contract.get("chain_steps") or []:
-            step_operation = str(step.get("operation") or "")
-            step_parameters = step.get("parameters") or {}
-            if step_operation == "translate" and math.hypot(
-                float(step_parameters.get("dx_mm") or 0),
-                float(step_parameters.get("dy_mm") or 0),
-            ) > 10000:
-                risk_reasons.append("复合修改包含超过 10 米的平移")
-            if step_operation == "scale" and (
-                float(step_parameters.get("factor") or 0) < 0.5
-                or float(step_parameters.get("factor") or 0) > 2
-            ):
-                risk_reasons.append("复合修改包含高幅度缩放")
+        for index, step in enumerate(contract.get("chain_steps") or [], 1):
+            step_risks, step_warnings = _transform_risk_reasons(
+                str(step.get('operation') or ''), step.get('parameters') or {})
+            risk_reasons.extend(f"第 {index} 步：{reason}" for reason in step_risks)
+            warning_reasons.extend(f"第 {index} 步：{reason}" for reason in step_warnings)
     target_info = contract.get("target") if isinstance(contract.get("target"), dict) else {}
     if target_info:
         scope_validation = validate_target_change_scope(

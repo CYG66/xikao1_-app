@@ -2,6 +2,13 @@
 import re
 
 
+# Shared by creation routing and source declaration consumption. Demand
+# phrases require an explicit quantified primitive, not an edit verb.
+CREATION_COMMAND_PREFIX=(r'(?:请帮我|帮我|请|给我|麻烦|我想|我希望)?\s*(?:(?:我)?(?:需要|想要)'
+    r'(?=[一二两三四五六七八九十\d]+(?:个|条)(?:独立|同心)?(?:圆形|圆|矩形|线段|多边形))'
+    r'|生成|创建|新建|绘制|画出|画|设计)')
+
+
 def has_compound_primitives(message: str) -> bool:
     """Decline partial primitive parsers for explicitly composite drawings.
 
@@ -18,13 +25,32 @@ def has_compound_primitives(message: str) -> bool:
     ))
     repeated=bool(re.search(r'(?:两|[二三四五六七八九十]|[2-9])(?:条|个|块|组)?[^，。；;]{0,12}(?:矩形|圆形|圆|线段|多边形)',message)
         and re.search(r'交叉|相交|叠加|组合|拼接|阵列|各|并排',message))
+    repeated = repeated or bool(local_creation_objects(message) and re.search(
+        r'^'+CREATION_COMMAND_PREFIX+r'\s*(?:两|[二三四五六七八九十]|[2-9]\d*|1\d+)个(?:独立|同心)?(?:圆形|圆|矩形)',message))
     return kinds >= 2 or repeated
 
 
 def local_creation_objects(message: str) -> list[str]:
     source = re.sub(r"^\s*新建\s*CAD\s*图纸[：:]\s*", "", message.strip(), flags=re.I)
+    source = re.sub(r'^(?:请)?在(?:同一张|一张|同一幅)(?:图纸|图)(?:中|上)?\s*', '', source)
+    # A quantified drawing specification is a new request even without 画.
+    # Historical/edit phrases still go through the reference checks below.
     # Inverted construction grammar still declares a new local object.
     source = re.sub(r'^(?:请)?以\s*[（(][^()（）]+[）)]\s*为(?:圆心|中心)作', '画', source)
+    declared = re.match(r'(?P<name>[\w\u4e00-\u9fff]{1,24}?)(?=左下角|圆心|起点)', source)
+    if (declared and not re.search(r'刚才|之前|上一|当前|已有|原有|另一个', source)
+            and re.search(r'(?:^|[。；;\n])\s*(?:请|帮我)?(?:画出|绘制|生成|创建)(?:这个|该)'
+                          + re.escape(declared['name']) + r'(?=[，,。；;\n]|$)', source)):
+        return [declared['name']]
+    # Parameters may precede their creation declaration. Bind the noun from
+    # that explicit declaration, rather than inferring it from a dimension.
+    declarations=list(re.finditer(
+        r'(?:^|[。；;\n])\s*'+CREATION_COMMAND_PREFIX,source))
+    if len(declarations)==1 and declarations[0].start()>0:
+        prefix=source[:declarations[0].start()]
+        if (re.match(r'^(?:圆心|中心|左下角|起点|终点|宽度|高度|宽|高|半径|直径)',prefix)
+                and not re.search(r'刚才|之前|上一|当前|已有|原有|另一个|这个|那个|它',prefix)):
+            return local_creation_objects(source[declarations[0].start():].lstrip('。；;\n '))
     # Do not split a creation sentence at the comma inside a coordinate pair,
     # e.g. ``画一条线段从(0,0)到(5,3)``.  The old first-comma split reduced the
     # head to ``画一条线段从(0`` and made the deterministic route believe that
@@ -44,11 +70,11 @@ def local_creation_objects(message: str) -> list[str]:
             cut = index
             break
     head = source[:cut]
-    if not re.match(r"^(?:请|帮我|请帮我|给我|麻烦)?\s*(?:生成|创建|新建|绘制|画出|画|设计)", head):
+    if not re.match(r'^'+CREATION_COMMAND_PREFIX, head):
         return []
     if re.search(r"它|这个|那个|刚才|之前|上一|当前|已有|原有|再|相同|一样", head):
         return []
-    body = re.sub(r"^(?:请|帮我|请帮我|给我|麻烦)?\s*(?:生成|创建|新建|绘制|画出|画|设计)\s*", "", head)
+    body = re.sub(r'^'+CREATION_COMMAND_PREFIX+r'\s*', '', head)
     return [name for part in re.split(r"和|与|及", body)
             if (name := re.sub(r"^[一二两三四五六七八九十\d]+\s*(?:个|条|朵|张|颗|幅|块)\s*", "", part.strip()))]
 
@@ -67,6 +93,16 @@ def historical_reference_text(message: str) -> str:
     Return text for reference detection, never rewrite the user's source.
     Historical and mixed-scope references remain available to memory lookup.
     """
+    # The shared source view has already resolved sentence-local centre
+    # relations. Mask only the pronoun in those proven spans; a separate
+    # historical reference elsewhere in the message remains untouched.
+    from .cad_circle_group_acceptance import circle_relation_source
+    contract=circle_relation_source(message)
+    if contract and local_creation_objects(message):
+        for relation in contract['relations']:
+            fragment=relation['evidence']['text']
+            if fragment.startswith('它的'):
+                message=message.replace(fragment,fragment.replace('它的','本句对象的',1))
     objects = local_creation_objects(message)
     if len(objects) != 1:
         return message

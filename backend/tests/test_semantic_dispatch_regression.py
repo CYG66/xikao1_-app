@@ -25,6 +25,40 @@ def test_recorded_profile_does_not_fall_through_to_letter_checker():
     assert report['status'] == 'partial'
 
 
+def test_heart_shape_features_do_not_claim_source_dimensions():
+    from app.cad_semantic_source_coverage import verify_measured_semantic_coverage
+    data, result = recorded()
+    geometries = result['geometries']
+    for geometry in geometries:
+        for point in geometry['vertices']:
+            point['x'] *= .5
+    measured = verify_semantic_requirements(data['source'], geometries)
+    assert measured['status'] == 'partial'
+    assert measured['checks'][0]['status'] == 'passed'
+    coverage = verify_measured_semantic_coverage(data['source'], measured, geometries)
+    assert coverage.get('coverage') != 'complete'
+
+
+def test_partial_heart_features_reach_formal_delivery_only_with_full_source_coverage(tmp_path):
+    from app.cad_construction_interpreter import interpret_construction_request
+    from app.cad_construction_commit import commit_construction_interpretation
+    from app.creative_projects import CreativeProjectStore
+    from app.cad_candidate_state import candidate_is_accepted
+    data, _ = recorded()
+    def model(*_):
+        return {'schema_version':'cad.construction-interpretation.v1',
+                'is_construction_request':True, 'confidence':.86,
+                'evidence_text':[data['source']], 'plan':data['plan']}
+    result = interpret_construction_request(data['source'], model, force_structured_model=True)
+    assert result['status'] == 'ready', result.get('error')
+    store = CreativeProjectStore(tmp_path/'projects.json')
+    saved = commit_construction_interpretation(data['source'], result, store=store)
+    assert candidate_is_accepted(store.get(saved['project_id'])['variants'][-1])
+    unsupported = interpret_construction_request(data['source']+'，面积为123平方米', model,
+                                                force_structured_model=True)
+    assert unsupported.get('acceptance_summary', {}).get('status') != 'passed'
+
+
 def test_existing_lower_tip_requirement_is_still_enforced():
     data, result = recorded()
     # Reflect the recorded boundary: the original bottom feature is now at top.

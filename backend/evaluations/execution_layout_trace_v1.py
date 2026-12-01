@@ -15,6 +15,18 @@ def trace_layout(plan):
     try:
         final=execute_construction_plan(plan)
         raw_plan=deepcopy(plan);raw_plan['free_outline_layout']=[];raw_plan['assertions']=[]
+        # Layout may refine the same curve before amplification. Match that
+        # execution lattice when tracing the untransformed source; do not
+        # infer correspondence between unequal sample sets.
+        if steps[0].get('op') == 'add_composite_path':
+            quality=next((q for q in final.get('curve_quality',[])
+                          if q.get('output_ref')==steps[0]['output_ref']),None)
+            if quality and quality.get('effective_samples_per_curve'):
+                # Reuse the actual precision input, keeping the original
+                # public sampling hint. Adaptive output counts can exceed the
+                # hint's schema limit and must not be submitted as new hints.
+                if quality.get('pre_layout_sampling_tolerance') is not None:
+                    raw_plan['steps'][0]['max_sampling_error']=quality['pre_layout_sampling_tolerance']
         raw=execute_construction_plan(raw_plan)
         before=raw['geometries'][0]['vertices'];after=final['geometries'][0]['vertices']
         if len(before)!=len(after):return {**base,'reason':'sampling_changed_between_executions'}

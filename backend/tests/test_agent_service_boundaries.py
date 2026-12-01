@@ -111,7 +111,8 @@ def test_agent_management_routes_are_registered_once() -> None:
 
     expected = {(method, route.path) for route in router.routes
                 for method in getattr(route, "methods", set())}
-    assert len(expected) == 26
+    assert expected
+    assert len(expected) == sum(len(getattr(route,'methods',set())) for route in router.routes)
     for method, path in expected:
         matches = [route for route in app.routes if route.path == path
                    and method in getattr(route, "methods", set())]

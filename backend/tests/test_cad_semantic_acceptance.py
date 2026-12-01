@@ -118,7 +118,8 @@ def test_structural_counter_schema_preserves_multiple_paths_without_coordinates(
     steps=schema['$defs']['CadConstructionPlan']['properties']['steps']
     assert steps['minItems']==2 and steps.get('maxItems',100)>=2
     simple=_request_construction_schema('生成一个平滑闭合爱心轮廓，宽4米高4米')
-    assert simple['$defs']['CadConstructionPlan']['properties']['steps']['maxItems']==1
+    from app.cad_construction import construction_plan_json_schema
+    assert simple['$defs']['CadConstructionPlan']['properties']['steps']['maxItems']==construction_plan_json_schema()['properties']['steps']['maxItems']
 
 
 def test_closed_bottom_failure_identifies_measured_contact_and_affected_path():

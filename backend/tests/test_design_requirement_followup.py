@@ -101,6 +101,31 @@ def test_confirmation_without_project_does_not_invent_a_design():
     assert result['ok'] is False
 
 
+def test_units_answer_completes_same_project_and_delivers_after_reload(tmp_path):
+    from app.cad_candidate_state import candidate_is_accepted
+    path=tmp_path/'units-project.json'
+    store=CreativeProjectStore(path)
+    project=store.create('坐标单位待补充','画一个圆，圆心(1000,2000)，半径1米',
+        requirements={'shape':'circle','dimensions':{'radius_m':1}},missing_parameters=['units'])
+    service=RobotAgentService(restore_pending_actions=False)
+    with patch('app.agent_service.get_creative_project_store',return_value=store):
+        result=service._formal_cad_construction('坐标单位为毫米',{
+            'name':'drawing_design','operation':'create','selected_project_id':project['id'],
+            'user_message':'坐标单位为毫米'},mode='advanced')
+    assert result['ok'],result
+    restored=CreativeProjectStore(path)
+    assert len(restored.list())==1
+    saved=restored.get(project['id'])
+    assert saved['missing_parameters']==[]
+    assert saved['requirements']['source_followups']==['坐标单位为毫米']
+    assert len(saved['variants'])==1
+    variant=saved['variants'][0]
+    assert candidate_is_accepted(variant)
+    assert variant['geometries'][0]['radius']==1000
+    assert variant['geometries'][0]['center']['x']==1000
+    assert variant['geometries'][0]['center']['y']==2000
+
+
 def test_model_unavailable_preserves_confirmed_project_without_confirmation_loop(tmp_path):
     from copy import deepcopy
     store=CreativeProjectStore(tmp_path/'projects.json')
@@ -142,23 +167,21 @@ def test_nested_crossbar_height_cannot_override_whole_letter_height(tmp_path,ori
 
 
 @pytest.mark.parametrize('missing',[['curve_constraints'],[]])
-def test_non_size_parameter_answer_reuses_unfinished_creation_project(missing):
-    from app.cad_construction import execute_construction_plan
+def test_non_size_parameter_answer_retains_project_when_model_cannot_plan(missing):
     service=RobotAgentService(restore_pending_actions=False)
     answer='二维等轴投影，三个投影轴夹角120度，棱长2米'
-    trial=execute_construction_plan({'units':'m','steps':[{
-        'op':'add_line','step_id':'edge','output_ref':'edge','semantic':{'label':'投影棱线'},
-        'start':{'x':0,'y':0},'end':{'x':2,'y':0}}]})
     with TemporaryDirectory() as folder:
         store=CreativeProjectStore(Path(folder)/'projects.json')
         project=store.create('投影','画一个立方体的透视轮廓，边长2米',
             requirements={'shape':'generic_2d_cad'},missing_parameters=missing)
         with patch('app.agent_service.get_creative_project_store',return_value=store),patch.object(
             service,'_interpret_cad_construction_plan',return_value={
-                'schema':'cad.construction-interpretation-result.v1','status':'ready','trial_result':trial}) as model:
+                'status':'invalid','provider_attempted':True}) as model:
             result=service._formal_cad_construction(answer,{'name':'drawing_design','operation':'create',
                 'selected_project_id':project['id'],'user_message':answer},mode='advanced')
         assert result.get('project_id')==project['id'], result
+        assert result['ok'] is False
+        assert not store.get(project['id'])['variants']
         assert len(store.list())==1
         assert answer in store.get(project['id'])['requirements']['source_followups']
         assert project['original_prompt'] in model.call_args.args[0]
@@ -195,27 +218,38 @@ def test_new_local_creation_does_not_overwrite_selected_old_project():
         assert store.get(old["id"])["missing_parameters"]==["shape"]
 
 
-def test_supported_primitive_cannot_reduce_compound_project_on_confirmation():
-    from app.cad_construction import execute_construction_plan
+@pytest.mark.parametrize('clarified',[False,True])
+def test_supported_primitive_cannot_reduce_compound_project_on_confirmation(clarified):
     service=RobotAgentService(restore_pending_actions=False)
-    trial = execute_construction_plan({'units':'m', 'steps':[
+    plan = {'units':'m', 'steps':[
         {'op':'add_circle', 'step_id':'a', 'output_ref':'a', 'semantic':{'label':'左圆'},
          'center':{'x':0,'y':0}, 'radius':1},
         {'op':'add_circle', 'step_id':'b', 'output_ref':'b', 'semantic':{'label':'右圆'},
-         'center':{'x':1.5,'y':0}, 'radius':1}]})
+         'center':{'x':1.5,'y':0}, 'radius':1}]}
     with TemporaryDirectory() as folder:
         store=CreativeProjectStore(Path(folder)/"projects.json")
         project=store.create("双圆", "画一个由两个相交圆组成的眼镜轮廓，两圆心距离1.5米",
                              requirements={"shape":"circle","dimensions":{"radius_m":1}},missing_parameters=[])
         with patch("app.agent_service.get_creative_project_store",return_value=store), patch.object(
-            service,"_interpret_cad_construction_plan",return_value={
-                "schema":"cad.construction-interpretation-result.v1", "status":"ready", "trial_result":trial}
+            service,"_interpret_cad_construction_plan",side_effect=lambda text,**kwargs:
+                interpret_construction_request(text,model_callback=lambda *args,**kw:{
+                    'schema_version':'cad.construction-interpretation.v1',
+                    'is_construction_request':True,'confidence':1,'plan':plan,'evidence_text':[text]},
+                    force_structured_model=True)
         ) as constructor:
+            if clarified:
+                service._apply_design_requirement_followup('两个圆的半径均为1米',
+                    {'selected_project_id':project['id']})
             result=service.generate_project_candidate(project["id"])
     assert len(result["preview_paths"])==2
     assert "半径1米" in constructor.call_args.args[0]
     assert result["project_id"]==project["id"]
     assert len(store.get(project["id"])["variants"]) == 1
+    # This test proves compound geometry survives confirmation. Its source
+    # coverage is still incomplete, so it must remain a review draft.
+    from app.cad_candidate_state import candidate_is_accepted
+    assert candidate_is_accepted(store.get(project['id'])['variants'][0]) is clarified
+    assert result['acceptance_summary']['status']==('passed' if clarified else 'review_required')
 
 
 @pytest.mark.parametrize("name", ["企鹅标志", "蝴蝶", "齿轮"])
@@ -332,7 +366,7 @@ def test_reasoning_truncation_retries_same_schema_with_json_model() -> None:
         assert service._structured_review_text(messages, mode="advanced", max_tokens_override=4096) == '{"plan":null}'
         assert request.call_count == 2
         assert request.call_args.args[0] == messages
-        assert request.call_args.kwargs["model_override"] == "deepseek-chat"
+        assert request.call_args.kwargs["model_override"] == "deepseek-flash"
         assert request.call_args.kwargs["tools"] == []
         assert all(call.kwargs["json_output"] is True for call in request.call_args_list)
 

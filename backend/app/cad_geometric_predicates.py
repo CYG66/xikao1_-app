@@ -302,6 +302,79 @@ def _segment_set_hausdorff(first: list[tuple], second: list[tuple]) -> float:
     return max(farthest(first, second), farthest(second, first))
 
 
+def _segment_set_hausdorff_bounds(first: list[tuple], second: list[tuple],
+                                 tolerance_mm: float) -> dict[str, Any]:
+    """Certified upper bound for a segment-set Hausdorff distance.
+
+    Every source segment is sampled with spacing at most ``delta``.  Distance to
+    the target segment union is 1-Lipschitz, so the true maximum exceeds the
+    sampled maximum by at most ``delta / 2``.  The spacing is chosen from the
+    remaining tolerance after the sampled lower bound, which keeps the proof
+    inside the requested tolerance instead of treating a five-point sample as
+    a continuous upper bound.  If the required sampling exceeds the fixed
+    budget, the result is explicitly unverified; no partial sample is promoted.
+    """
+    if not first or not second:
+        return {"lower_bound_mm": 0.0, "upper_bound_mm": None,
+                "method": "empty_segment_set", "verified": False}
+
+    def farthest(source: list[tuple], target: list[tuple], fractions) -> float:
+        maximum = 0.0
+        for start, end in source:
+            for fraction in fractions:
+                point = (start[0] + fraction * (end[0] - start[0]),
+                         start[1] + fraction * (end[1] - start[1]))
+                maximum = max(maximum, min(
+                    _point_segment_distance(point, t_start, t_end)
+                    for t_start, t_end in target
+                ))
+        return maximum
+
+    fractions = (0.0, 0.25, 0.5, 0.75, 1.0)
+    lower = max(farthest(first, second, fractions),
+                farthest(second, first, fractions))
+    tolerance = max(0.0, float(tolerance_mm))
+    if lower > tolerance:
+        return {"lower_bound_mm": lower, "upper_bound_mm": None,
+                "method": "sampled_lower_exceeds_tolerance", "verified": False}
+    delta = max(1e-12, 2.0 * (tolerance - lower) - 1e-12)
+    evaluation_cap = 250_000
+
+    def upper(source: list[tuple], target: list[tuple]) -> tuple[float | None, int]:
+        maximum = 0.0
+        evaluations = 0
+        for start, end in source:
+            length = math.dist(start, end)
+            pieces = max(1, int(math.ceil(length / delta)))
+            if evaluations + pieces + 1 > evaluation_cap:
+                return None, evaluations
+            for index in range(pieces + 1):
+                fraction = index / pieces
+                point = (start[0] + fraction * (end[0] - start[0]),
+                         start[1] + fraction * (end[1] - start[1]))
+                maximum = max(maximum, min(
+                    _point_segment_distance(point, t_start, t_end)
+                    for t_start, t_end in target
+                ))
+            evaluations += pieces + 1
+        return maximum + delta / 2.0, evaluations
+
+    first_upper, first_count = upper(first, second)
+    second_upper, second_count = upper(second, first)
+    if first_upper is None or second_upper is None:
+        return {"lower_bound_mm": lower, "upper_bound_mm": None,
+                "method": "sampling_budget_exceeded", "verified": False,
+                "evaluation_count": first_count + second_count}
+    return {
+        "lower_bound_mm": lower,
+        "upper_bound_mm": max(first_upper, second_upper),
+        "method": "uniform_sampling_with_lipschitz_margin",
+        "sampling_spacing_mm": delta,
+        "evaluation_count": first_count + second_count,
+        "verified": True,
+    }
+
+
 def mirror_symmetry(points: Iterable[tuple[float, float]], axis_x_mm: float,
                     tolerance_mm: float = DEFAULT_TOLERANCE_MM,
                     *, axis_source: str = "caller_supplied",
@@ -333,15 +406,28 @@ def mirror_symmetry(points: Iterable[tuple[float, float]], axis_x_mm: float,
             for start, end in original_segments)
         for x, y in points
     ]
-    maximum = _segment_set_hausdorff(original_segments, mirrored_segments)
+    bounds = _segment_set_hausdorff_bounds(
+        original_segments, mirrored_segments, tolerance_mm
+    )
+    maximum = bounds["upper_bound_mm"]
+    if maximum is None and bounds["lower_bound_mm"] > tolerance_mm:
+        status = "failed"
+    elif maximum is None:
+        status = "unverified"
+    else:
+        status = "verified" if maximum <= tolerance_mm + 1e-12 else "failed"
     return {
-        "status": "verified" if maximum <= tolerance_mm else "failed",
+        "status": status,
         "axis_x_mm": axis_x_mm,
         "axis_source": axis_source,
         "point_count": len(points),
         "closed": closed,
         "segment_count": len(original_segments),
         "max_error_mm": maximum,
+        "hausdorff_lower_bound_mm": bounds["lower_bound_mm"],
+        "hausdorff_upper_bound_mm": maximum,
+        "hausdorff_bound_method": bounds["method"],
+        "hausdorff_evaluation_count": bounds.get("evaluation_count"),
         "max_vertex_to_segment_error_mm": max(vertex_errors, default=None),
         "mean_vertex_error_mm": (sum(vertex_errors) / len(vertex_errors)
                                 if vertex_errors else None),

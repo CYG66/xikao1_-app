@@ -582,8 +582,9 @@ def _closed_outline_with_evidence(
             selection = {
                 "method": "exact_composite_area",
                 "verification_level": "exact_area",
-                "certified": True,
+                "area_certified": True,
                 "area_error_bound_mm2": 0.0,
+                "area_scope": "area_only",
             }
         else:
             poly = Polygon(pts)
@@ -591,8 +592,9 @@ def _closed_outline_with_evidence(
             selection = {
                 "method": "exact_vertices_polygon_area" if poly.is_valid else "invalid_polygon_zero_area",
                 "verification_level": "exact" if poly.is_valid else "unsupported",
-                "certified": bool(poly.is_valid),
+                "area_certified": bool(poly.is_valid),
                 "area_error_bound_mm2": 0.0,
+                "area_scope": "area_only",
             }
         candidates.append((pts, area, {**evidence, **selection}))
     if not candidates:
@@ -600,12 +602,14 @@ def _closed_outline_with_evidence(
             "method": "no_closed_polyline",
             "verification_level": "unsupported",
             "certified": False,
+            "area_certified": False,
             "acceptance_scope": "classification_only",
         }
     candidates.sort(key=lambda item: item[1], reverse=True)
     return candidates[0][0], {
         **candidates[0][2],
         "selection": "largest_closed_outline_by_area",
+        "selection_scope": "area_only",
         "is_acceptance_evidence": False,
         "acceptance_scope": "classification_only",
     }
@@ -750,11 +754,11 @@ def heart_features(geoms: list[dict[str, Any]]) -> dict[str, Any]:
     normalized = [((x - min(xs)) / width, (y - min(ys)) / height) for x, y in pts]
     rules = HEART_FEATURE_RULES
     position_bound = outline_evidence.get("position_error_bound_mm")
-    if position_bound is None:
+    if position_bound is None or outline_evidence.get("certified") is not True:
         margin = 1.0
         robust = False
     else:
-        margin = float(position_bound) / height
+        margin = float(position_bound) / min(width, height)
         robust = True
 
     def inside(value: float, low: float, high: float) -> bool:

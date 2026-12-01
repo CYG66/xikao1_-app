@@ -618,9 +618,10 @@ def validate_explicit_composition(contract, geometries):
                         raise StructureContractError("指定位置的五角星形状不符合五角结构") from exc
                 elif "爱心" in name or "心形" in name:
                     points, point_evidence = _points_with_evidence(g)
-                    if point_evidence.get("position_error_bound_mm") is None:
+                    if (point_evidence.get("position_error_bound_mm") is None
+                            or point_evidence.get("certified") is not True):
                         raise StructureContractError(
-                            "爱心轮廓缺少可证明的采样误差界，不能作为形状验收证据",
+                            "爱心轮廓缺少已认证的采样误差界，不能作为形状验收证据",
                             {'authority':'backend_measured_geometry',
                              'check':'heart_shape_precision',
                              'component':name,'geometry_id':g.get('id'),
@@ -628,7 +629,7 @@ def validate_explicit_composition(contract, geometries):
                              'repair_instruction':'改用直线/精确复合可认证构造，不得降低形状判定阈值。'})
                     w,h=b["max_x"]-b["min_x"],b["max_y"]-b["min_y"]
                     normalized=[((x-b["min_x"])/w,(y-b["min_y"])/h) for x,y in points]
-                    margin=float(point_evidence.get("position_error_bound_mm") or 0.0)/h if h else 1.0
+                    margin=float(point_evidence.get("position_error_bound_mm") or 0.0)/min(w,h) if w and h else 1.0
                     features={
                         'center_notch':any(abs(x-.5)<.03-margin and .5+margin<y<.98-margin for x,y in normalized),
                         'left_upper_lobe':any(x<.45-margin and y>.98+margin for x,y in normalized),

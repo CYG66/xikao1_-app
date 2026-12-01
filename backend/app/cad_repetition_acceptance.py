@@ -49,6 +49,26 @@ def tooth_boundary_requirements(source):
         'instruction':'齿形近似边界须表达有宽度的齿顶和较低齿根，不是单一尖点构成的星形。各齿绕共同中心等距重复。一个周期从任意径向点开始，到该点绕同一中心旋转period_degrees后的同半径点结束；沿同一极角方向依次连接齿根、齿顶、下一齿根，不得回折交叉或把齿根起点接到齿顶终点。齿顶角宽小于整个周期角度。未给出的齿根和齿顶宽度可以选择合理值并声明假设。不要添加radial_pattern断言，它不支持齿顶平台；齿数、齿顶宽度、外径及重复关系由后端独立测量。此处只验证近似轮廓，不声明工业渐开线齿形合格。'}
 
 
+def _angular_error_bound_deg(radius_mm, position_bound_mm):
+    """Conservative angular error for two sampled directions from the centre.
+
+    Each endpoint is within ``position_bound_mm`` of the true curve and the
+    measured centroid is also within that bound.  The vector error is therefore
+    at most ``2 * bound``; the angle between two such vectors can differ by at
+    most twice the single-direction error.  Returning 180 degrees when the
+    radius cannot absorb that error is deliberate: the caller must fail closed,
+    not clamp the remaining tolerance to zero and accept an exact coincidence.
+    """
+    radius = float(radius_mm)
+    bound = float(position_bound_mm or 0.0)
+    if bound <= 0.0:
+        return 0.0
+    if radius <= 2.0 * bound:
+        return 180.0
+    ratio = min(1.0, (2.0 * bound) / (radius - 2.0 * bound))
+    return math.degrees(2.0 * math.asin(ratio))
+
+
 def branch_structure_requirements(source):
     source=source.split('\n后端试算反馈：',1)[0]
     if len(local_creation_objects(source))>1 or re.search(r'曲线|圆弧|贝塞尔|样条',source):return None
@@ -134,7 +154,8 @@ def verify_repetition_requirements(source,geometries):
              **({'geometry_ids':[gs[i]['id'] for i in measurements['cells']],
                  'repair_instruction':'按原文局部尺寸和关系修正相关部件，保留无关正确部件；不得改变用户尺寸来绕过关系验收。'}
                 if isinstance(measurements,dict) and 'cells' in measurements else {})})
-        checks.append({'name':name,'status':'passed','authority':'backend_measured_geometry'})
+        checks.append({'name':name,'status':'passed','authority':'backend_measured_geometry',
+                       **({'measurements':measurements} if measurements is not None else {})})
     if teeth:
         from shapely.affinity import rotate
         from .cad_path_relation_acceptance import measure_closed_boundary
@@ -147,8 +168,24 @@ def verify_repetition_requirements(source,geometries):
                 'limitation':'曲线采样没有可证明的位置误差界，不能作为齿形尺寸验收证据',
                 'repair_instruction':'保留用户齿形，改用可认证的圆弧/精确复合构造或等待精确曲线验收能力；不得降低容差。'})
         polygon=boundary.polygon
-        position_bound=float(boundary.evidence().get('position_error_bound_mm') or 0.0)
-        radial_tolerance=max(0.0, .5-position_bound)
+        precision=boundary.evidence()
+        position_bound=float(precision.get('position_error_bound_mm') or 0.0)
+        if position_bound>=.5:
+            raise StructureContractError('齿形边界位置误差已耗尽径向容差',{
+                'authority':'backend_measured_geometry','check':'tooth_boundary_precision_budget',
+                'precision':precision,'tolerance_mm':.5,
+                'limitation':'位置误差不小于径向容差，无法区分合格与不合格齿形',
+                'repair_instruction':'保留用户齿形，改用可认证的精确构造或提高采样精度；不得降低容差。'})
+        radial_tolerance=.5-position_bound
+        angular_margin=_angular_error_bound_deg(teeth['outer_radius_mm'], position_bound)
+        if angular_margin>=.05:
+            raise StructureContractError('齿形角宽的位置误差已耗尽角度容差',{
+                'authority':'backend_measured_geometry','check':'tooth_angle_precision_budget',
+                'precision':precision,'position_angle_margin_degrees':angular_margin,
+                'tolerance_degrees':.05,
+                'limitation':'齿顶角宽不能在该位置误差下认证',
+                'repair_instruction':'保留用户齿形，改用可认证的精确构造或提高采样精度；不得降低角度容差。'})
+        angle_tolerance=.05-angular_margin
         tooth_cells=list(range(len(gs)))
         checks.append({'name':'单一闭合齿形边界','status':'passed','authority':'backend_measured_geometry',
                        'precision':boundary.evidence()})
@@ -171,11 +208,34 @@ def verify_repetition_requirements(source,geometries):
         require(len(starts)==teeth['count'] and all(w>0 for w in widths),'有宽度齿顶的数量',
             {'cells':tooth_cells,'expected':teeth['count'],'actual':len(starts),'tip_width_degrees':widths})
         if teeth['tip_angle_degrees'] is not None:
-            require(all(abs(w-teeth['tip_angle_degrees'])<=.05 for w in widths),'齿顶角宽',{'cells':tooth_cells,'actual_degrees':widths,'expected_degrees':teeth['tip_angle_degrees']})
+            require(all(abs(w-teeth['tip_angle_degrees'])<=angle_tolerance for w in widths),'齿顶角宽',
+                {'cells':tooth_cells,'actual_degrees':widths,'expected_degrees':teeth['tip_angle_degrees'],
+                 'tolerance_degrees':angle_tolerance,
+                 'position_angle_margin_degrees':angular_margin,
+                 'position_error_bound_mm':position_bound})
+        else:
+            require(max(widths)-min(widths)<=2*angle_tolerance,'齿顶角宽重复一致',
+                {'cells':tooth_cells,'actual_degrees':widths,
+                 'tolerance_degrees':2*angle_tolerance,
+                 'position_angle_margin_degrees':angular_margin})
         if teeth['root_radius_mm'] is not None:
             require(abs(min(radii)-teeth['root_radius_mm'])<=radial_tolerance,'齿根圆半径',{'cells':tooth_cells,'actual_mm':min(radii),'expected_mm':teeth['root_radius_mm'],'precision_margin_mm':position_bound})
-        error=polygon.boundary.hausdorff_distance(rotate(polygon,360/teeth['count'],origin=(cx,cy)).boundary)
-        require(error<=max(0.0,.5-2*position_bound),'齿形旋转重复关系',{'cells':tooth_cells,'hausdorff_error_mm':error,'precision_margin_mm':2*position_bound})
+        start_angles=sorted((math.degrees(math.atan2(xy[index][1]-cy,xy[index][0]-cx))%360.0)
+                            for index in starts)
+        period=360.0/teeth['count']
+        spacing=[(b-a)%360.0 for a,b in zip(start_angles,start_angles[1:]+[start_angles[0]+360.0])]
+        require(len(start_angles)==teeth['count'] and
+                all(abs(value-period)<=angle_tolerance for value in spacing),
+            '齿形旋转重复关系',{
+                'cells':tooth_cells,'method':'tooth_start_angle_repetition',
+                'period_degrees':period,'actual_spacing_degrees':spacing,
+                'start_angles_degrees':start_angles,
+                'tolerance_degrees':angle_tolerance,
+                'position_angle_margin_degrees':angular_margin,
+                'scope':'tooth top start/end angles and widths; not a continuous Hausdorff proof',
+                'discrete_hausdorff_mm':polygon.boundary.hausdorff_distance(
+                    rotate(polygon,period,origin=(cx,cy)).boundary),
+                'hausdorff_role':'diagnostic_only_not_continuous_bound'})
     if strips:
         from .cad_semantic_acceptance import _corners
         require(len(gs)==strips['count'],'平行条带数量',{'actual':len(gs),'expected':strips['count']})

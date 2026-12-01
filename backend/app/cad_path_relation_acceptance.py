@@ -171,10 +171,11 @@ def measure_closed_boundary(geometries, tolerance_mm=.5):
     from .cad_topology_facts import TopologyPrecisionError
     from shapely.geometry import LineString
     from shapely.ops import polygonize, unary_union
-    nodes=[];degrees=[];lines=[];verification=[]; precision_items=[]
+    nodes=[];degrees=[];lines=[];verification=[]; precision_items=[];snap_errors=[]
     def node(point):
         index=next((i for i,p in enumerate(nodes) if math.dist(p,point)<=tolerance_mm),None)
         if index is None:index=len(nodes);nodes.append(point);degrees.append(0)
+        else:snap_errors.append(math.dist(point,nodes[index]))
         degrees[index]+=1
         return nodes[index]
     for g in geometries:
@@ -202,27 +203,57 @@ def measure_closed_boundary(geometries, tolerance_mm=.5):
             'verification':sorted(set(verification)),
             'requires_structural_replan':True,
             'repair_instruction':'保持用户部件和尺寸，将现有线段/圆弧首尾连接成唯一边界；不得用重复边、补画整圆或丢弃不相连片段绕过检查。'})
-    certified = bool(precision_items) and all(bool(item.get("certified")) for item in precision_items)
+    position_known = all(
+        item.get("position_error_bound_mm") is not None
+        for item in precision_items
+    )
+    certified = (
+        bool(precision_items)
+        and position_known
+        and all(bool(item.get("certified")) for item in precision_items)
+    )
+    max_snap = max(snap_errors, default=0.0)
+    max_item_position = max(
+        ((item.get("position_error_bound_mm") or 0.0) for item in precision_items),
+        default=0.0,
+    )
+    position_bound = max_item_position + max_snap
+    length_known = all(item.get("length_error_bound_mm") is not None for item in precision_items)
+    area_known = all(item.get("area_error_bound_mm2") is not None for item in precision_items)
+    length_bound = (
+        sum(item.get("length_error_bound_mm") or 0.0 for item in precision_items)
+        if certified and length_known and max_snap <= 0.0 else None
+    )
+    area_bound = (
+        sum(item.get("area_error_bound_mm2") or 0.0 for item in precision_items)
+        if certified and area_known and max_snap <= 0.0 else None
+    )
     level = (
-        "exact" if certified and all(item.get("verification_level") == "exact" for item in precision_items)
+        "exact" if certified and max_snap <= 0.0
+        and all(item.get("verification_level") == "exact" for item in precision_items)
         else "bounded_measurement" if certified
         else "sampled_measurement"
     )
     aggregate = {
         "schema": "cad.boundary-measurement.v1",
-        "position_error_bound_mm": max((item.get("position_error_bound_mm") or 0.0) for item in precision_items),
-        "length_error_bound_mm": (
-            sum(item.get("length_error_bound_mm") or 0.0 for item in precision_items)
-            if all(item.get("length_error_bound_mm") is not None for item in precision_items)
-            else None
+        "certified": certified,
+        "position_certified": certified,
+        "length_certified": bool(certified and length_bound is not None),
+        "area_certified": bool(certified and area_bound is not None),
+        "position_error_bound_mm": position_bound,
+        "endpoint_snap_error_mm": max_snap,
+        "endpoint_snap_count": sum(1 for value in snap_errors if value > 0.0),
+        "length_error_bound_mm": length_bound,
+        "area_error_bound_mm2": area_bound,
+        "topology_uncertainty_mm": max(
+            ((item.get("topology_uncertainty_mm") or 0.0) for item in precision_items),
+            default=0.0,
+        ) + max_snap,
+        "scope": (
+            "position includes certified member sampling and endpoint snapping; "
+            "length/area only where reported; relations closer than "
+            "topology_uncertainty_mm are not certified"
         ),
-        "area_error_bound_mm2": (
-            sum(item.get("area_error_bound_mm2") or 0.0 for item in precision_items)
-            if all(item.get("area_error_bound_mm2") is not None for item in precision_items)
-            else None
-        ),
-        "topology_uncertainty_mm": max((item.get("topology_uncertainty_mm") or 0.0) for item in precision_items),
-        "scope": "position; length/area only where reported; relations closer than topology_uncertainty_mm are not certified",
         "items": precision_items,
     }
     return ClosedBoundaryMeasurement(
@@ -262,6 +293,8 @@ def verify_path_relations(text, geometries):
             and g.get('selected') is not False]
     paths=[]
     ids=[]
+    path_bounds=[]
+    path_position_bounds=[]
     precision_evidence=[]
     for g in active:
         if g['type'] in {'circle','text'} or g.get('closed'):
@@ -272,7 +305,7 @@ def verify_path_relations(text, geometries):
             raise StructureContractError('S形分割路径包含无法认证的曲线图元',{
                 'geometry_id':g.get('id'),'precision_error':exc.code,
                 'verification':'exact_curve_members_required'}) from exc
-        if not evidence.get('certified'):
+        if not evidence.get('certified') or evidence.get('position_error_bound_mm') is None:
             raise StructureContractError('S形分割路径的曲线采样缺少可证明的误差界',{
                 'geometry_id':g.get('id'),'precision':evidence,
                 'verification':'curve_precision_unverified'})
@@ -281,6 +314,10 @@ def verify_path_relations(text, geometries):
         if len(points)>1 and math.dist(points[0],points[-1])>.0005:
             paths.append(points)
             ids.append(g['id'])
+            position_bound=float(evidence['position_error_bound_mm'])
+            topology_bound=float(evidence.get('topology_uncertainty_mm') or position_bound)
+            path_position_bounds.append(position_bound)
+            path_bounds.append(max(position_bound,topology_bound)/1000.0)
     def fail(message, **measurements):
         raise StructureContractError(message,{'authority':'backend_measured_geometry',
             'geometry_ids':ids,'required_relation':'continuous_open_s_path',
@@ -288,26 +325,39 @@ def verify_path_relations(text, geometries):
             'instruction':'保留外边界与独立闭合部件，只修正开放分割路径的坐标或圆弧角度；相邻端点须重合，整条路径须连续且弯曲方向发生一次反转。'})
     if not paths:
         fail('缺少用户要求的开放S形路径。')
-    nodes=[];edges=[]
-    for points in paths:
+    nodes=[];edges=[];node_bounds=[]
+    for points,bound in zip(paths,path_bounds):
         edge=[]
         for point in (points[0],points[-1]):
             index=next((i for i,p in enumerate(nodes) if math.dist(point,p)<=.0005),None)
             if index is None:
-                index=len(nodes);nodes.append(point)
+                index=len(nodes);nodes.append(point);node_bounds.append(bound)
+            else:
+                gap=math.dist(point,nodes[index])
+                allowed=.0005-bound-node_bounds[index]
+                if allowed<=0.0 or gap>allowed:
+                    fail('S形路径端点连接超出可认证精度预算。',
+                         endpoint_gap_m=gap,
+                         endpoint_position_bound_m=bound,
+                         existing_endpoint_bound_m=node_bounds[index],
+                         remaining_connection_tolerance_m=max(0.0,allowed))
+                node_bounds[index]=max(node_bounds[index],bound)
             edge.append(index)
         edges.append(edge)
     degrees=[sum(edge.count(i) for edge in edges) for i in range(len(nodes))]
     ends=[i for i,d in enumerate(degrees) if d==1]
     if len(ends)!=2 or any(d not in {1,2} for d in degrees):
         fail('S形路径端点未连接为一条无分叉开放链。',endpoint_degrees=degrees)
-    current=ends[0];used=set();chain=[]
+    current=ends[0];used=set();chain=[];chain_bounds=[]
     while len(used)<len(edges):
         index=next((i for i,e in enumerate(edges) if i not in used and current in e),None)
         if index is None:fail('S形路径包含互不连接的片段。')
-        points=paths[index] if edges[index][0]==current else list(reversed(paths[index]))
+        forward=edges[index][0]==current
+        points=paths[index] if forward else list(reversed(paths[index]))
+        new_count=len(points) if not chain else len(points)-1
         chain.extend(points if not chain else points[1:])
-        current=edges[index][1] if edges[index][0]==current else edges[index][0]
+        chain_bounds.extend([path_bounds[index]] * new_count)
+        current=edges[index][1] if forward else edges[index][0]
         used.add(index)
     shape=LineString(chain)
     if not shape.is_simple:fail('S形路径自相交或回走。')
@@ -325,11 +375,23 @@ def verify_path_relations(text, geometries):
         if not circles:fail('缺少分割路径所属的外圆。')
         outer=max(circles,key=lambda g:g['radius'])
         center=[outer['center']['x']/1000,outer['center']['y']/1000];radius=outer['radius']/1000
+        endpoint_bound=max(chain_bounds[0],chain_bounds[-1])
         errors=[abs(math.dist(p,center)-radius) for p in (chain[0],chain[-1])]
-        if max(errors)>.0005:fail('分割路径两端未连接外圆。',boundary_errors_m=errors)
-        if any(math.dist(p,center)>radius+.0005 for p in chain):fail('分割路径超出外圆。')
-        if re.search(r'经过(?:圆心|中心)|穿过(?:圆心|中心)',source) and shape.distance(Point(center))>.0005:
-            fail('分割路径未经过用户指定的圆心。')
+        if max(errors)+endpoint_bound>.0005:
+            fail('分割路径两端未连接外圆。',boundary_errors_m=errors,
+                 endpoint_position_bound_m=endpoint_bound,
+                 remaining_connection_tolerance_m=max(0.0,.0005-endpoint_bound))
+        if any(math.dist(p,center)+bound>radius+.0005 for p,bound in zip(chain,chain_bounds)):
+            fail('分割路径超出外圆或超界量无法与外圆误差分离。',
+                 maximum_radius_overrun_m=max(math.dist(p,center)-radius for p in chain),
+                 position_error_bound_m=max(chain_bounds))
+        if re.search(r'经过(?:圆心|中心)|穿过(?:圆心|中心)',source):
+            center_distance=shape.distance(Point(center))
+            center_bound=max(chain_bounds)
+            if center_distance+center_bound>.0005:
+                fail('分割路径未经过用户指定的圆心。',center_distance_m=center_distance,
+                     position_error_bound_m=center_bound,
+                     remaining_tolerance_m=max(0.0,.0005-center_bound))
         if re.search(r'(?:两个|2个)对称小圆',source):
             inner=[g for g in circles if g['id']!=outer['id']]
             circle_ids=[g['id'] for g in inner]
@@ -342,10 +404,13 @@ def verify_path_relations(text, geometries):
                 centers[0][1]+centers[1][1]-2*center[1]),
                 'radius_difference_m':abs(radii[0]-radii[1]),
                 'outer_clearance_m':[radius-math.dist(c,center)-r for c,r in zip(centers,radii)],
-                'divider_clearance_m':[shape.distance(Point(c))-r for c,r in zip(centers,radii)]}
+                'divider_clearance_m':[shape.distance(Point(c))-r for c,r in zip(centers,radii)],
+                'divider_position_bound_m':max(chain_bounds),
+                'divider_clearance_after_precision_m':[
+                    shape.distance(Point(c))-r-max(chain_bounds) for c,r in zip(centers,radii)]}
             if (measured['center_symmetry_error_m']>.0005 or measured['radius_difference_m']>.0005
                     or min(measured['outer_clearance_m'])<=.0005
-                    or min(measured['divider_clearance_m'])<=.0005):
+                    or min(measured['divider_clearance_after_precision_m'])<=.0005):
                 raise StructureContractError('对称小圆未位于分割区域内部，或与边界重合相交',{
                     'geometry_ids':circle_ids,'authority':'backend_measured_geometry','measurements':measured,
                     'repair_instruction':'仅修复两个小圆的位置或半径，保留已正确的外圆及开放S形分割线。小圆须等半径、关于外圆中心对称，并严格位于各自分割区域内部，不得与外圆或分割线重合。用户未给出小圆半径时可声明建模假设，不能将分割线的半圆当成小圆。'})
@@ -356,10 +421,13 @@ def verify_path_relations(text, geometries):
                    'geometry_ids':ids,'tolerance_mm':.5,
                    'precision':{'schema':'cad.path-precision.v1',
                                 'items':precision_evidence,
+                                'position_error_bound_mm':max(path_position_bounds),
+                                'topology_uncertainty_mm':max(path_bounds)*1000.0,
+                                'topology_uncertainty_m':max(path_bounds),
                                 'verification_level':(
                                     'exact' if all(i.get('verification_level')=='exact' for i in precision_evidence)
                                     else 'bounded_measurement'),
-                                'scope':'curve position bound; length/area only where reported; topological clearance below item topology_uncertainty_mm is not certified'}}]+pair_checks}
+                                'scope':'curve position bound; length/area only where reported; relation comparisons use both-side position bounds; topological clearance below item topology_uncertainty_mm is not certified'}}]+pair_checks}
 
 
 def perpendicular_arm_requirements(text):

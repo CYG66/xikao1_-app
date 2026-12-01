@@ -684,6 +684,10 @@ def _bind_outline_clause(
                 "bounds_method": "exact_member_extents",
             }
     center_x = (bounds["min_x"] + bounds["max_x"]) / 2.0
+    point_bound = float(point_evidence.get("position_error_bound_mm") or 0.0)
+    exact_bounds = point_evidence.get("bounds_method") == "exact_member_extents"
+    dimension_bound = 0.0 if exact_bounds else point_bound
+    dimension_tolerance = float(tolerance_mm) - dimension_bound
 
     heart_verified = False
     if is_heart:
@@ -705,10 +709,21 @@ def _bind_outline_clause(
             )
             return
         axis_x, axis_source = axis
-        symmetry = mirror_symmetry(
-            canonical_points, axis_x, float(tolerance_mm), axis_source=axis_source,
-            closed=geometry.get("closed") is True,
-        )
+        symmetry_tolerance = float(tolerance_mm) - point_bound
+        if symmetry_tolerance <= 0.0:
+            symmetry = {
+                "status": "unverified",
+                "reason": "position_error_bound_exhausts_symmetry_tolerance",
+                "position_error_bound_mm": point_bound,
+                "tolerance_mm": float(tolerance_mm),
+            }
+        else:
+            symmetry = mirror_symmetry(
+                canonical_points, axis_x, symmetry_tolerance, axis_source=axis_source,
+                closed=geometry.get("closed") is True,
+            )
+            symmetry["position_error_bound_mm"] = point_bound
+            symmetry["effective_tolerance_mm"] = symmetry_tolerance
         checks.append({"predicate": "mirror_symmetry", **symmetry})
         if symmetry.get("status") != "verified":
             failures.append({"predicate": "mirror_symmetry",
@@ -728,16 +743,27 @@ def _bind_outline_clause(
             cusp_source = "source:bottom_tip"
             cusp_limit = 1
             cusp_points = [min(canonical_points, key=lambda point: point[1])]
-        closure = closure_measure(
-            points,
-            closed=geometry.get("closed") is True,
-            tolerance_mm=float(tolerance_mm),
-            require_smooth=wants_smooth,
-            allowed_cusp_source=cusp_source,
-            allowed_cusp_limit=cusp_limit,
-            allowed_cusp_points=cusp_points,
-            smooth_closure_gap=wants_smooth,
-        )
+        closure_tolerance = float(tolerance_mm) - point_bound
+        if closure_tolerance <= 0.0:
+            closure = {
+                "status": "unverified",
+                "reason": "position_error_bound_exhausts_closure_tolerance",
+                "position_error_bound_mm": point_bound,
+                "tolerance_mm": float(tolerance_mm),
+            }
+        else:
+            closure = closure_measure(
+                points,
+                closed=geometry.get("closed") is True,
+                tolerance_mm=closure_tolerance,
+                require_smooth=wants_smooth,
+                allowed_cusp_source=cusp_source,
+                allowed_cusp_limit=cusp_limit,
+                allowed_cusp_points=cusp_points,
+                smooth_closure_gap=wants_smooth,
+            )
+            closure["position_error_bound_mm"] = point_bound
+            closure["effective_tolerance_mm"] = closure_tolerance
         checks.append({"predicate": "closure", **closure})
         if closure.get("status") != "verified":
             failures.append({"predicate": "closure",
@@ -769,11 +795,22 @@ def _bind_outline_clause(
                              "reason": "该轮廓尺寸没有对应的后端几何测量"})
             continue
         delta = abs(actual - expected)
-        if delta > float(tolerance_mm):
+        if dimension_tolerance <= 0.0:
             failures.append({
                 "requirement_id": fact.get("requirement_id"),
                 "field": field, "expected_mm": expected, "actual_mm": actual,
-                "delta_mm": delta, "reason": "独立测量与来源要求冲突",
+                "delta_mm": delta,
+                "position_error_bound_mm": dimension_bound,
+                "reason": "位置误差已耗尽尺寸容差，尺寸不能认证",
+            })
+        elif delta > dimension_tolerance:
+            failures.append({
+                "requirement_id": fact.get("requirement_id"),
+                "field": field, "expected_mm": expected, "actual_mm": actual,
+                "delta_mm": delta,
+                "position_error_bound_mm": dimension_bound,
+                "effective_tolerance_mm": dimension_tolerance,
+                "reason": "独立测量与来源要求冲突",
             })
 
     if not is_heart and not wants_symmetry and not wants_closure and not wants_smooth \

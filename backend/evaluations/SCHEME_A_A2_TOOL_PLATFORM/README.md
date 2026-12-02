@@ -28,7 +28,8 @@ The live registry contains **39** tools, of which **27** are A2 additions and 12
 - `evidence/a2-full-regression.xml` / `.txt` — full offline regression.
 - `evidence/full_regression_comparison.txt` — same-scope comparison with the A1 baseline: 2569 / 9 failed / 36 skipped on both sides, empty failure difference and empty node-set difference.
 - `evidence/a2_zero_model_precheck.json` — zero model keys, zero external calls, socket/model-double guards.
-- `native_solver_evidence.json` — produced by the CI `native-cad-gate` only when PlaneGCS 0.9.6 is installed; a local run without the wheel refuses to claim native execution.
+- `native_solver_evidence.json` — downloaded from the successful CI `native-cad-gate` (run `46847489951`): PlaneGCS 0.9.6 actually executed, no builtin fallback, both residuals `0.0` and independently verified.
+- `evidence/a2_ci_summary.txt` — the 9/9 CI job matrix and native-job evidence.
 
 Concrete composition values from `composition_evidence.json`:
 

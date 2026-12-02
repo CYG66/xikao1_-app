@@ -1,0 +1,190 @@
+{
+  "backend_capabilities": {
+    "builtin": {
+      "available": true,
+      "executable": null,
+      "transport": "in_process"
+    },
+    "planegcs": {
+      "available": true,
+      "executable": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python",
+      "package": "planegcs",
+      "transport": "isolated_python_worker"
+    },
+    "solvespace": {
+      "available": true,
+      "executable": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python",
+      "package": "slvs",
+      "transport": "isolated_python_worker"
+    }
+  },
+  "independent_verify": {
+    "all_verified": true,
+    "certified": true,
+    "constraints": [
+      {
+        "constraint_id": "native-concentric",
+        "kind": "concentric",
+        "metric": "center_distance_mm",
+        "residual": 0.0,
+        "tolerance": 0.001,
+        "verified": true
+      },
+      {
+        "constraint_id": "native-radius",
+        "kind": "equal_radius",
+        "metric": "radius_error_mm",
+        "residual": 0.0,
+        "tolerance": 0.001,
+        "verified": true
+      }
+    ],
+    "kind": "constraint_residuals",
+    "unit": "count",
+    "value": 2.0
+  },
+  "schema": "cad.a2-native-solver-evidence.v1",
+  "solve_report": {
+    "backend": "planegcs",
+    "builtin_fallback_constraint_ids": [],
+    "constraint_count": 2,
+    "constraint_graph": {
+      "component_count": 1,
+      "components": [
+        {
+          "component_id": "component:1-2",
+          "constraint_count": 2,
+          "constraint_ids": [
+            "native-concentric",
+            "native-radius"
+          ],
+          "fixed_geometry_ids": [
+            2
+          ],
+          "geometry_ids": [
+            1,
+            2
+          ],
+          "target_geometry_ids": [
+            1
+          ]
+        }
+      ],
+      "edge_count": 2,
+      "geometry_count": 2,
+      "involved_geometry_ids": [
+        1,
+        2
+      ],
+      "schema": "cad.constraint-graph.v1",
+      "uninvolved_geometry_ids": []
+    },
+    "constraints": [
+      {
+        "constraint_id": "native-concentric",
+        "kind": "concentric",
+        "metric": "distance_mm",
+        "reference_ref": "reference",
+        "residual": 0.0,
+        "target_ref": "target",
+        "tolerance": 0.001,
+        "verified": true
+      },
+      {
+        "constraint_id": "native-radius",
+        "kind": "equal_radius",
+        "metric": "radius_delta_mm",
+        "reference_ref": "reference",
+        "residual": 0.0,
+        "target_ref": "target",
+        "tolerance": 0.001,
+        "verified": true
+      }
+    ],
+    "external_backends": {
+      "builtin": {
+        "available": true,
+        "executable": null,
+        "transport": "in_process"
+      },
+      "planegcs": {
+        "available": true,
+        "executable": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python",
+        "package": "planegcs",
+        "transport": "isolated_python_worker"
+      },
+      "solvespace": {
+        "available": true,
+        "executable": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python",
+        "package": "slvs",
+        "transport": "isolated_python_worker"
+      }
+    },
+    "geometry_is_authoritative": true,
+    "native_result": {
+      "backend": "planegcs",
+      "components": [
+        {
+          "component_id": "component:1-2",
+          "constraints": [
+            {
+              "component_id": "component:1-2",
+              "constraint_id": "native-concentric",
+              "degrees_of_freedom": 0,
+              "solver_conflicting_handles": [],
+              "solver_redundant_handles": [],
+              "status": "success"
+            },
+            {
+              "component_id": "component:1-2",
+              "constraint_id": "native-radius",
+              "degrees_of_freedom": 0,
+              "solver_conflicting_handles": [],
+              "solver_redundant_handles": [],
+              "status": "success"
+            }
+          ],
+          "degrees_of_freedom": 0,
+          "solver_conflicting_handles": [],
+          "solver_redundant_handles": []
+        }
+      ],
+      "constraints": [
+        {
+          "component_id": "component:1-2",
+          "constraint_id": "native-concentric",
+          "degrees_of_freedom": 0,
+          "solver_conflicting_handles": [],
+          "solver_redundant_handles": [],
+          "status": "success"
+        },
+        {
+          "component_id": "component:1-2",
+          "constraint_id": "native-radius",
+          "degrees_of_freedom": 0,
+          "solver_conflicting_handles": [],
+          "solver_redundant_handles": [],
+          "status": "success"
+        }
+      ],
+      "mode": "constraint_graph",
+      "schema": "cad.native-constraint-result.v1"
+    },
+    "requested_backend": "planegcs",
+    "residual_failed_constraint_ids": [],
+    "schema": "cad.constraint-solve.v1",
+    "verified": true
+  },
+  "solved_geometry": {
+    "center": {
+      "x": 50.0,
+      "y": 20.0,
+      "z": 0.0
+    },
+    "id": 1,
+    "layer_id": 1,
+    "radius": 9.0,
+    "type": "circle"
+  },
+  "status": "NATIVE_PLANEGCS_EXECUTED"
+}

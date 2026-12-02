@@ -58,6 +58,18 @@ The test and script both fail closed when PlaneGCS is unavailable; they never re
 
 ## Remote result
 
-CI run: `PENDING`
+CI run: `46847489951` on head `50fff7db3e78e2aa1c5712fd8779e1543ab35eb6` (PR #28). Result: **9/9 success**.
 
-Expected gate: 9/9 success, including the native A2 step. This section is updated with the actual run id and job matrix after the branch is pushed.
+| Job | Result |
+| --- | --- |
+| `import-check (3.13)` | success |
+| `flutter-auth-gate` | success |
+| `native-cad-gate` | success |
+| `cad-acceptance-gate` | success |
+| `collect-audit` | success |
+| `manual-collection` | success |
+| `security-isolation` | success |
+| `offline-mock-regression` | success |
+| `report-diff` | success |
+
+`native-cad-gate` executed the A2 native test (`1 passed in 1.90s`) and uploaded `a2-native-solver-evidence`. The downloaded evidence reports `NATIVE_PLANEGCS_EXECUTED`, requested backend `planegcs`, empty `builtin_fallback_constraint_ids`, residual `0.0` for both constraints and `all_verified=true`. Evidence is stored at `native_solver_evidence.json`; the job summary is in `evidence/a2_ci_summary.txt`.

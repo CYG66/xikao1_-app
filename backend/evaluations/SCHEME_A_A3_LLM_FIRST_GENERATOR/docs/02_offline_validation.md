@@ -51,6 +51,8 @@ scripted doubles. The test names and documentation do not claim model quality.
 
 ## Test result
 
-`21 passed` in the A3-specific suite (6.97 s on the A3 branch). The complete
-`tests/scheme_a` result and the full regression comparison are recorded in the
-evidence directory after the branch run.
+`40 passed` in the A3-specific suite (5.28 s on the closeout tree). The complete
+`tests/scheme_a` result (`124 passed, 2 skipped`) and the full regression
+comparison (`2703 collected / 9 failed / 2656 passed / 38 skipped`, frozen
+failure node ids identical) are recorded in `a3_round2_closeout.json` and
+`a3-round2-full-regression.xml`.

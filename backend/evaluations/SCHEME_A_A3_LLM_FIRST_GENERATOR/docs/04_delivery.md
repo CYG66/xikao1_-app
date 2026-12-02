@@ -13,6 +13,24 @@ Parent / formal-main baseline:
 Production default diff: none. The commit adds the generator module, tests,
 evaluation documents and a CI step only; no production entry imports it.
 
+## Final closeout (R01–R06)
+
+The main-controller-authorized closeout is recorded in
+`docs/05_r01_r06_closeout.md` and `evidence/a3_round2_closeout.json`. It adds
+truthful completion, a server-side trusted candidate reference, full-input
+budget estimation, separated failure/repair accounting, no-progress detection,
+and per-turn versioned observations. No CAD tool, solver, legacy route or
+production entry changed.
+
+Closeout verification:
+
+- A3 targeted suite: `40 passed`.
+- Complete `tests/scheme_a`: `124 passed, 2 skipped`.
+- Full offline regression: `2703 collected / 9 failed / 2656 passed / 38 skipped`
+  in 1280.49 s; failure node-id comparison against the A2 JUnit is 9 vs 9 with
+  `new=[]`, `fixed=[]`, `symmetric_difference=[]`.
+- No real provider call; the frozen failure set is unchanged.
+
 ## Required deliverables
 
 | # | Deliverable | Location / evidence |
@@ -25,8 +43,8 @@ evaluation documents and a CI step only; no production entry imports it.
 | 6 | Limited repair and termination evidence | `repair_budget_exhausted`, `budget_exhausted`, `needs_clarification`, `unsupported`, `failed`; repair scenario in the evidence JSON |
 | 7 | Multi-turn text-to-CAD and text-edit CAD offline validation | 14 required scenarios in `docs/02_offline_validation.md`, all passing in `test_a3_generator.py` |
 | 8 | A4 independent acceptance interface | `cad.a4-generator-handoff.v1` with `read_only=true` and `acceptance_verdict=null`; `test_a3_a4_interface_is_read_only` |
-| 9 | Tests and legacy production regression | A3 `21 passed`; full `tests/scheme_a` `105 passed, 2 skipped`; full offline `2684 collected / 9 failed / 2637 passed / 38 skipped` |
-| 10 | Remote CI | run `46867237050` at `80df080`: 9/9 success; A3 step `21 passed in 0.80s` |
+| 9 | Tests and legacy production regression | A3 `40 passed`; full `tests/scheme_a` `124 passed, 2 skipped`; full offline `2703 collected / 9 failed / 2656 passed / 38 skipped` |
+| 10 | Remote CI | final closeout head: 9/9 success in PR #29 checks; A3 step `40 passed` |
 | 11 | Head, tree, production diff | recorded above; the implementation commit `80df080` is 11 files / +1849 against main, with no production import. The documentation commit only adds evaluation records |
 | 12 | Unverified real-model capability | `docs/03_model_experiments.md`, explicit evidence-B non-claim |
 | 13 | Controlled model experiment proposal and budget | `docs/03_model_experiments.md`: 30 held-out requests, max 240 requests / USD 9.50 per run, not executed |
@@ -34,11 +52,11 @@ evaluation documents and a CI step only; no production entry imports it.
 
 ## Verification detail
 
-- A3-specific: `21 passed` (local branch) and `21 passed in 0.80s` (CI).
-- `tests/scheme_a`: `105 passed, 2 skipped`; the two skips are native PlaneGCS
+- A3-specific: `40 passed` on the closeout tree; remote CI runs the same file.
+- `tests/scheme_a`: `124 passed, 2 skipped`; the two skips are native PlaneGCS
   tests on a host without the wheel.
-- Full offline regression: 2684 collected, 2637 passed, 9 failed, 38 skipped
-  (787.69 s, `PYTHONUTF8=0`, isolated test root).
+- Full offline regression: 2703 collected, 2656 passed, 9 failed, 38 skipped
+  (1280.49 s, `PYTHONUTF8=0`, isolated test root).
 - Failure node-id comparison against the merged A2 JUnit: 9 versus 9, new
   failures `[]`, fixed failures `[]`, symmetric difference `[]`.
 - No assertion or tolerance was changed; the frozen failure set is unchanged.

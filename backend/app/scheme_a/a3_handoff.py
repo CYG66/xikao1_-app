@@ -217,6 +217,7 @@ class TrustedCandidateRegistry:
             current.geometry_hash != session.geometry_hash
             or current.candidate_revision != session.candidate_revision
             or current.candidate_id != session.candidate_id
+            or current.version_id != session.scene_version
         ):
             raise StaleCandidateReference(
                 "candidate geometry/revision changed after registration"

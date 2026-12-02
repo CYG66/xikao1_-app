@@ -1,0 +1,806 @@
+{
+  "constraint": {
+    "solve": {
+      "constraints": [
+        {
+          "constraint_id": "c1",
+          "kind": "concentric",
+          "metric": "distance_mm",
+          "reference_ref": "b",
+          "residual": 0.0,
+          "target_ref": "a",
+          "tolerance": 0.001,
+          "verified": true
+        },
+        {
+          "constraint_id": "c2",
+          "kind": "equal_radius",
+          "metric": "radius_delta_mm",
+          "reference_ref": "b",
+          "residual": 0.0,
+          "target_ref": "a",
+          "tolerance": 0.001,
+          "verified": true
+        }
+      ],
+      "geometries": [
+        {
+          "end": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "id": 1,
+          "layer_id": 1,
+          "start": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        },
+        {
+          "end": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 0.0
+          },
+          "id": 2,
+          "layer_id": 1,
+          "start": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "type": "line"
+        },
+        {
+          "closed": true,
+          "id": 3,
+          "layer_id": 1,
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 13.26967393,
+              "y": 5.16436084,
+              "z": 0.0
+            },
+            {
+              "x": 51.90670698,
+              "y": 15.51712264,
+              "z": 0.0
+            },
+            {
+              "x": 46.73032607,
+              "y": 34.83563916,
+              "z": 0.0
+            },
+            {
+              "x": 8.09329302,
+              "y": 24.48287736,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "center": {
+            "x": 70.0,
+            "y": 20.0,
+            "z": 0.0
+          },
+          "id": 4,
+          "layer_id": 1,
+          "radius": 8.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 100.0,
+            "y": 20.0,
+            "z": 0.0
+          },
+          "clockwise": false,
+          "end_angle": 90.0,
+          "id": 5,
+          "layer_id": 1,
+          "radius": 10.0,
+          "start_angle": 0.0,
+          "type": "arc"
+        },
+        {
+          "center": {
+            "x": 130.0,
+            "y": 20.0,
+            "z": 0.0
+          },
+          "end_angle": 360.0,
+          "id": 6,
+          "layer_id": 1,
+          "major_axis": {
+            "x": 12.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "ratio": 0.5,
+          "start_angle": 0.0,
+          "type": "ellipse"
+        },
+        {
+          "closed": false,
+          "control_points": [
+            {
+              "x": 0.0,
+              "y": 50.0,
+              "z": 0.0
+            },
+            {
+              "x": 10.0,
+              "y": 60.0,
+              "z": 0.0
+            },
+            {
+              "x": 20.0,
+              "y": 40.0,
+              "z": 0.0
+            },
+            {
+              "x": 30.0,
+              "y": 50.0,
+              "z": 0.0
+            }
+          ],
+          "degree": 3,
+          "id": 7,
+          "layer_id": 1,
+          "periodic": false,
+          "type": "spline"
+        },
+        {
+          "closed": false,
+          "exact_composite": {
+            "allow_self_intersection": false,
+            "assembly_id": null,
+            "authority": "exact_subgeometry",
+            "closed": false,
+            "connection_tolerance_mm": 1e-06,
+            "geometry_id": "composite:step:evidence:composite_path:8",
+            "junctions": [
+              {
+                "c1": false,
+                "closing_joint": false,
+                "g0": true,
+                "g1": true,
+                "gap_mm": 0.0,
+                "joint_index": 0,
+                "left_member_index": 0,
+                "position_mm": [
+                  80.0,
+                  50.0
+                ],
+                "right_member_index": 1,
+                "tangent_angle_deg": 0.0
+              },
+              {
+                "c1": false,
+                "closing_joint": false,
+                "g0": true,
+                "g1": false,
+                "gap_mm": 0.0,
+                "joint_index": 1,
+                "left_member_index": 1,
+                "position_mm": [
+                  90.0,
+                  60.0
+                ],
+                "right_member_index": 2,
+                "tangent_angle_deg": 180.0
+              }
+            ],
+            "logical_object_id": "obj_composite_path_8",
+            "output_ref": "ref:composite_path:8",
+            "preview": {
+              "authoritative": false,
+              "derived_from": "exact_segments",
+              "representation": "polyline",
+              "samples_per_curve": 32,
+              "vertex_count": 35
+            },
+            "schema": "cad.exact-composite.v1",
+            "segment_count": 3,
+            "segments": [
+              {
+                "end": {
+                  "x": 80.0,
+                  "y": 50.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 0,
+                "output_ref": "ref:composite_path:8",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "step:evidence:composite_path:8",
+                "start": {
+                  "x": 60.0,
+                  "y": 50.0,
+                  "z": 0.0
+                }
+              },
+              {
+                "center": {
+                  "x": 80.0,
+                  "y": 60.0,
+                  "z": 0.0
+                },
+                "clockwise": false,
+                "end_angle": 360.0,
+                "full_circle": false,
+                "kind": "arc",
+                "member_index": 1,
+                "output_ref": "ref:composite_path:8",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "radius": 10.0,
+                "source_step_id": "step:evidence:composite_path:8",
+                "start_angle": 270.0,
+                "sweep_deg": 90.0
+              },
+              {
+                "end": {
+                  "x": 90.0,
+                  "y": 50.0,
+                  "z": 0.0
+                },
+                "kind": "line",
+                "member_index": 2,
+                "output_ref": "ref:composite_path:8",
+                "parameter_interval": [
+                  0.0,
+                  1.0
+                ],
+                "source_step_id": "step:evidence:composite_path:8",
+                "start": {
+                  "x": 90.0,
+                  "y": 60.0,
+                  "z": 0.0
+                }
+              }
+            ],
+            "source_step_id": "step:evidence:composite_path:8",
+            "tangent_tolerance_deg": 1.0,
+            "units": "mm"
+          },
+          "geometry_id": "composite:step:evidence:composite_path:8",
+          "id": 8,
+          "layer_id": 1,
+          "precision": "exact_subgeometry",
+          "type": "polyline",
+          "vertices": [
+            {
+              "x": 60.0,
+              "y": 50.0,
+              "z": 0.0
+            },
+            {
+              "x": 80.0,
+              "y": 50.0,
+              "z": 0.0
+            },
+            {
+              "x": 80.49067674327418,
+              "y": 50.012045437948274,
+              "z": 0.0
+            },
+            {
+              "x": 80.9801714032956,
+              "y": 50.04815273327803,
+              "z": 0.0
+            },
+            {
+              "x": 81.46730474455362,
+              "y": 50.10823490035219,
+              "z": 0.0
+            },
+            {
+              "x": 81.95090322016128,
+              "y": 50.19214719596769,
+              "z": 0.0
+            },
+            {
+              "x": 82.42980179903263,
+              "y": 50.29968746805456,
+              "z": 0.0
+            },
+            {
+              "x": 82.90284677254462,
+              "y": 50.43059664267791,
+              "z": 0.0
+            },
+            {
+              "x": 83.36889853392219,
+              "y": 50.58455934816979,
+              "z": 0.0
+            },
+            {
+              "x": 83.8268343236509,
+              "y": 50.76120467488713,
+              "z": 0.0
+            },
+            {
+              "x": 84.27555093430283,
+              "y": 50.960107068765566,
+              "z": 0.0
+            },
+            {
+              "x": 84.71396736825997,
+              "y": 51.18078735651645,
+              "z": 0.0
+            },
+            {
+              "x": 85.14102744193221,
+              "y": 51.42271389999728,
+              "z": 0.0
+            },
+            {
+              "x": 85.55570233019601,
+              "y": 51.685303876974544,
+              "z": 0.0
+            },
+            {
+              "x": 85.95699304492433,
+              "y": 51.96792468519355,
+              "z": 0.0
+            },
+            {
+              "x": 86.34393284163646,
+              "y": 52.26989546637263,
+              "z": 0.0
+            },
+            {
+              "x": 86.71558954847018,
+              "y": 52.59048874645041,
+              "z": 0.0
+            },
+            {
+              "x": 87.07106781186548,
+              "y": 52.928932188134524,
+              "z": 0.0
+            },
+            {
+              "x": 87.4095112535496,
+              "y": 53.284410451529816,
+              "z": 0.0
+            },
+            {
+              "x": 87.73010453362737,
+              "y": 53.65606715836355,
+              "z": 0.0
+            },
+            {
+              "x": 88.03207531480645,
+              "y": 54.04300695507567,
+              "z": 0.0
+            },
+            {
+              "x": 88.31469612302546,
+              "y": 54.44429766980398,
+              "z": 0.0
+            },
+            {
+              "x": 88.57728610000272,
+              "y": 54.858972558067784,
+              "z": 0.0
+            },
+            {
+              "x": 88.81921264348355,
+              "y": 55.28603263174002,
+              "z": 0.0
+            },
+            {
+              "x": 89.03989293123443,
+              "y": 55.72444906569717,
+              "z": 0.0
+            },
+            {
+              "x": 89.23879532511287,
+              "y": 56.17316567634911,
+              "z": 0.0
+            },
+            {
+              "x": 89.41544065183021,
+              "y": 56.6311014660778,
+              "z": 0.0
+            },
+            {
+              "x": 89.56940335732209,
+              "y": 57.09715322745537,
+              "z": 0.0
+            },
+            {
+              "x": 89.70031253194544,
+              "y": 57.57019820096736,
+              "z": 0.0
+            },
+            {
+              "x": 89.80785280403231,
+              "y": 58.04909677983871,
+              "z": 0.0
+            },
+            {
+              "x": 89.89176509964781,
+              "y": 58.532695255446384,
+              "z": 0.0
+            },
+            {
+              "x": 89.95184726672197,
+              "y": 59.01982859670439,
+              "z": 0.0
+            },
+            {
+              "x": 89.98795456205173,
+              "y": 59.50932325672582,
+              "z": 0.0
+            },
+            {
+              "x": 90.0,
+              "y": 60.0,
+              "z": 0.0
+            },
+            {
+              "x": 90.0,
+              "y": 50.0,
+              "z": 0.0
+            }
+          ]
+        },
+        {
+          "center": {
+            "x": 100.0,
+            "y": 20.0,
+            "z": 0.0
+          },
+          "id": 9,
+          "layer_id": 1,
+          "radius": 8.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 40.0,
+            "y": 120.0,
+            "z": 0.0
+          },
+          "id": 10,
+          "layer_id": 1,
+          "radius": 9.0,
+          "type": "circle"
+        },
+        {
+          "center": {
+            "x": 40.0,
+            "y": 120.0,
+            "z": 0.0
+          },
+          "id": 11,
+          "layer_id": 1,
+          "radius": 9.0,
+          "type": "circle"
+        }
+      ],
+      "geometry_ids": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11"
+      ],
+      "scene_version": "cand:a2-evidence",
+      "solve_report": {
+        "backend": "builtin",
+        "builtin_fallback_constraint_ids": [],
+        "constraint_count": 2,
+        "constraint_graph": {
+          "enabled": false
+        },
+        "constraints": [
+          {
+            "constraint_id": "c1",
+            "kind": "concentric",
+            "metric": "distance_mm",
+            "reference_ref": "b",
+            "residual": 0.0,
+            "target_ref": "a",
+            "tolerance": 0.001,
+            "verified": true
+          },
+          {
+            "constraint_id": "c2",
+            "kind": "equal_radius",
+            "metric": "radius_delta_mm",
+            "reference_ref": "b",
+            "residual": 0.0,
+            "target_ref": "a",
+            "tolerance": 0.001,
+            "verified": true
+          }
+        ],
+        "external_backends": {
+          "builtin": {
+            "available": true,
+            "executable": null,
+            "transport": "in_process"
+          },
+          "planegcs": {
+            "available": false,
+            "executable": null,
+            "package": "planegcs",
+            "transport": "isolated_python_worker"
+          },
+          "solvespace": {
+            "available": false,
+            "executable": null,
+            "package": "slvs",
+            "transport": "isolated_python_worker"
+          }
+        },
+        "geometry_is_authoritative": true,
+        "native_result": null,
+        "requested_backend": "builtin",
+        "residual_failed_constraint_ids": [],
+        "schema": "cad.constraint-solve.v1",
+        "verified": true
+      }
+    },
+    "verify": {
+      "all_verified": true,
+      "certified": true,
+      "constraints": [
+        {
+          "constraint_id": "c1",
+          "kind": "concentric",
+          "metric": "center_distance_mm",
+          "residual": 0.0,
+          "tolerance": 0.001,
+          "verified": true
+        },
+        {
+          "constraint_id": "c2",
+          "kind": "equal_radius",
+          "metric": "radius_error_mm",
+          "residual": 0.0,
+          "tolerance": 0.001,
+          "verified": true
+        }
+      ],
+      "kind": "constraint_residuals",
+      "unit": "count",
+      "value": 2.0
+    }
+  },
+  "construct": {
+    "arc": {
+      "geometry_id": 5,
+      "geometry_type": "arc"
+    },
+    "bezier": {
+      "geometry_id": 7,
+      "geometry_type": "spline"
+    },
+    "circle": {
+      "geometry_id": 4,
+      "geometry_type": "circle"
+    },
+    "composite": {
+      "geometry_id": 8,
+      "geometry_type": "polyline"
+    },
+    "ellipse": {
+      "geometry_id": 6,
+      "geometry_type": "ellipse"
+    },
+    "line": {
+      "geometry_id": 1,
+      "geometry_type": "line"
+    },
+    "line2": {
+      "geometry_id": 2,
+      "geometry_type": "line"
+    },
+    "rectangle": {
+      "geometry_id": 3,
+      "geometry_type": "polyline"
+    }
+  },
+  "edit": {
+    "duplicate": {
+      "added": [
+        9
+      ],
+      "modified": [],
+      "preserved": [
+        1,
+        2,
+        3,
+        5,
+        6,
+        7,
+        8
+      ],
+      "removed": [],
+      "source_map": [
+        {
+          "geometry_id": 9,
+          "operation": "duplicate",
+          "source_geometry_id": 4
+        }
+      ]
+    },
+    "rotate": {
+      "added": [],
+      "modified": [
+        3
+      ],
+      "preserved": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "removed": [],
+      "source_map": []
+    },
+    "translate": {
+      "added": [],
+      "modified": [
+        3
+      ],
+      "preserved": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "removed": [],
+      "source_map": []
+    }
+  },
+  "measure": {
+    "angle": {
+      "acute_angle_deg": 90.0,
+      "certified": true,
+      "directed_angle_deg": 90.0,
+      "kind": "angle",
+      "unit": "deg",
+      "value": 90.0
+    },
+    "boundary_distance": {
+      "certified": true,
+      "error_bound_mm": 1e-09,
+      "kind": "boundary_distance",
+      "method": "circle_boundary_net_distance",
+      "unit": "mm",
+      "value": 14.0
+    },
+    "center": {
+      "center_mm": [
+        70.0,
+        20.0
+      ],
+      "certified": true,
+      "kind": "point",
+      "unit": "mm",
+      "value": 70.0
+    },
+    "center_distance": {
+      "certified": true,
+      "first_center_mm": [
+        70.0,
+        20.0
+      ],
+      "kind": "center_distance",
+      "second_center_mm": [
+        100.0,
+        20.0
+      ],
+      "unit": "mm",
+      "value": 30.0
+    },
+    "closure": {
+      "certified": true,
+      "closed": false,
+      "endpoint_gap_mm": 30.0,
+      "kind": "closure",
+      "method": "exact_vertices",
+      "unit": "mm",
+      "value": 30.0
+    },
+    "diameter": {
+      "certified": true,
+      "kind": "diameter",
+      "unit": "mm",
+      "value": 16.0
+    },
+    "endpoints": {
+      "certified": true,
+      "end_mm": [
+        40.0,
+        0.0
+      ],
+      "kind": "points",
+      "start_mm": [
+        0.0,
+        0.0
+      ],
+      "unit": "count",
+      "value": 2.0
+    },
+    "height": {
+      "certified": true,
+      "kind": "height",
+      "unit": "mm",
+      "value": 29.67127832
+    },
+    "width_height": {
+      "certified": true,
+      "height_mm": 29.67127832,
+      "kind": "size",
+      "unit": "mm",
+      "value": 43.813413960000005,
+      "width_mm": 43.813413960000005
+    }
+  },
+  "non_target_after": {
+    "end": {
+      "x": 40.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "id": 1,
+    "layer_id": 1,
+    "start": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "type": "line"
+  },
+  "non_target_before": {
+    "end": {
+      "x": 40.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "id": 1,
+    "layer_id": 1,
+    "start": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "type": "line"
+  },
+  "non_target_preserved": true,
+  "non_target_sha256": "d024535fe9ea28d3c87ade30c96f94d4dd98fec2aa1d84c8efcadbb3eb937efd",
+  "schema": "cad.a2-composition-evidence.v1",
+  "tool_count": {
+    "a2_added": 27,
+    "full_catalog": 39
+  },
+  "workspace_revision": 14
+}

@@ -1,0 +1,2623 @@
+{
+  "a0_mapping": {
+    "constraint.backends": {
+      "a2_tool": "constraint.capabilities",
+      "status": "available"
+    },
+    "constraint.graph": {
+      "reason": "constraint graph is an internal backend mode",
+      "status": "deferred"
+    },
+    "constraint.solve": {
+      "a2_tool": "constraint.solve",
+      "status": "available"
+    },
+    "construct.arc": {
+      "a2_tool": "construct.arc",
+      "status": "available"
+    },
+    "construct.array": {
+      "a2_tool": "edit.array",
+      "status": "available"
+    },
+    "construct.bezier": {
+      "a2_tool": "construct.bezier",
+      "note": "executed through the existing spline representation; control points stay authoritative",
+      "status": "available"
+    },
+    "construct.centered_rectangle": {
+      "a2_tool": "construct.centered_rectangle",
+      "status": "available"
+    },
+    "construct.circle": {
+      "a2_tool": "construct.circle",
+      "status": "available"
+    },
+    "construct.composite_path": {
+      "a2_tool": "construct.composite_path",
+      "status": "available"
+    },
+    "construct.ellipse": {
+      "a2_tool": "construct.ellipse",
+      "status": "available"
+    },
+    "construct.execute_plan": {
+      "reason": "single-step tools compose plans internally",
+      "status": "not_exposed"
+    },
+    "construct.line": {
+      "a2_tool": "construct.line",
+      "status": "available"
+    },
+    "construct.parametric_curve": {
+      "reason": "no new parametric kernel in A2",
+      "status": "deferred"
+    },
+    "construct.polyline": {
+      "a2_tool": "construct.polyline",
+      "status": "available"
+    },
+    "construct.rectangle": {
+      "a2_tool": "construct.rectangle",
+      "status": "available"
+    },
+    "construct.rotational_path": {
+      "a2_tool": "construct.rotational_path",
+      "status": "available"
+    },
+    "construct.spline": {
+      "a2_tool": "construct.spline",
+      "status": "available"
+    },
+    "construct.template": {
+      "reason": "template instantiation is outside general CAD tools",
+      "status": "deferred"
+    },
+    "edit.align": {
+      "reason": "alignment semantics need a separate design",
+      "status": "deferred"
+    },
+    "edit.apply": {
+      "a2_tool": "edit.translate",
+      "status": "available"
+    },
+    "edit.array": {
+      "a2_tool": "edit.array",
+      "status": "available"
+    },
+    "edit.chain": {
+      "reason": "chain editing needs a separate design",
+      "status": "deferred"
+    },
+    "edit.delete": {
+      "a2_tool": "edit.delete",
+      "status": "available"
+    },
+    "edit.duplicate": {
+      "a2_tool": "edit.duplicate",
+      "status": "available"
+    },
+    "edit.mirror": {
+      "a2_tool": "edit.mirror",
+      "status": "available"
+    },
+    "edit.offset": {
+      "reason": "offset remains outside the A2 certified set",
+      "status": "unsupported"
+    },
+    "edit.plan": {
+      "reason": "planning belongs to the future agent, not a CAD tool",
+      "status": "deferred"
+    },
+    "edit.preview": {
+      "reason": "no separate preview authority in A2",
+      "status": "deferred"
+    },
+    "edit.resize": {
+      "reason": "non-uniform resize is intentionally not certified",
+      "status": "unsupported"
+    },
+    "edit.retain": {
+      "reason": "retain is an acceptance invariant, not a mutation",
+      "status": "not_exposed"
+    },
+    "edit.rotate": {
+      "a2_tool": "edit.rotate",
+      "status": "available"
+    },
+    "edit.scale": {
+      "a2_tool": "edit.scale",
+      "status": "available"
+    },
+    "edit.translate": {
+      "a2_tool": "edit.translate",
+      "status": "available"
+    },
+    "edit.validate_preview": {
+      "reason": "no separate preview authority in A2",
+      "status": "deferred"
+    },
+    "edit.verify_plan": {
+      "reason": "planning verification is not A2",
+      "status": "deferred"
+    },
+    "measure.closure": {
+      "a2_tool": "measure.closure",
+      "status": "available"
+    },
+    "measure.geometry": {
+      "a2_tool": "measure.center/measure.width_height/measure.area",
+      "status": "available"
+    },
+    "measure.path_relations": {
+      "reason": "not required for A2 composition",
+      "status": "deferred"
+    },
+    "measure.rectangle": {
+      "a2_tool": "measure.width_height",
+      "status": "available"
+    },
+    "measure.repetition": {
+      "reason": "not required for A2 composition",
+      "status": "deferred"
+    },
+    "measure.requirement_coverage": {
+      "reason": "acceptance planning remains server-side",
+      "status": "not_exposed"
+    },
+    "measure.symmetry": {
+      "reason": "existing predicate exists but is not exposed yet",
+      "status": "deferred"
+    },
+    "scene.get_generation_context": {
+      "a2_tool": "scene.get",
+      "status": "existing_a1"
+    },
+    "scene.get_object_inventory": {
+      "a2_tool": "scene.get_object",
+      "status": "existing_a1"
+    },
+    "scene.get_project": {
+      "a2_tool": "scene.get",
+      "status": "existing_a1"
+    },
+    "scene.get_requirement_ledger": {
+      "reason": "evidence issuer stays server-side",
+      "status": "not_exposed"
+    },
+    "scene.get_variant": {
+      "a2_tool": "scene.get",
+      "status": "existing_a1"
+    },
+    "scene.list_projects": {
+      "reason": "not needed by A2 composition",
+      "status": "not_exposed"
+    },
+    "scene.resolve_target": {
+      "reason": "server-side target resolver, not a public tool",
+      "status": "not_exposed"
+    },
+    "scene.validate_selection": {
+      "a2_tool": "scene.get",
+      "status": "existing_a1"
+    },
+    "transaction.bind_acceptance_receipt": {
+      "reason": "acceptance receipt issuer stays server-side",
+      "status": "not_exposed"
+    },
+    "transaction.commit": {
+      "a2_tool": "transaction.persist_candidate",
+      "status": "available"
+    },
+    "transaction.persist_candidate": {
+      "a2_tool": "transaction.persist_candidate",
+      "status": "available"
+    },
+    "transaction.verify_revision": {
+      "reason": "verification is server-side",
+      "status": "not_exposed"
+    }
+  },
+  "a2_semantic_additions": {
+    "constraint.solve": "real native/builtin constraint solve",
+    "constraint.verify": "independent residual evaluation",
+    "measure.angle": "acute and directed angle between two lines",
+    "measure.area": "exact circle/composite area or closed exact-vertex outline area",
+    "measure.boundary_distance": "boundary minimum distance, certified only for exact line/circle pairs",
+    "measure.center": "circle/arc/line/outline centre",
+    "measure.center_distance": "centre-to-centre distance",
+    "measure.closure": "endpoint gap and closed state",
+    "measure.diameter": "circle/arc diameter",
+    "measure.endpoints": "line or open outline endpoints",
+    "measure.width_height": "axis-aligned width and height"
+  },
+  "a2_tools": {
+    "constraint.solve": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "constraint"
+      ],
+      "capability": "execute the existing native constraint solver",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "enum": [
+              "auto",
+              "builtin",
+              "solvespace",
+              "planegcs"
+            ],
+            "type": "string"
+          },
+          "constraints": {
+            "items": {
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "symbol_table": {
+            "type": "object"
+          },
+          "unit_scale": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "constraints",
+          "symbol_table"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "backend": "explicit_request_only",
+        "grading": "residual",
+        "residual_tolerance": 0.001
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "执行原生约束求解",
+      "tool_id": "constraint.solve",
+      "unsupported_reason": null
+    },
+    "constraint.verify": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "constraint"
+      ],
+      "capability": "independently evaluate residuals without solving",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "constraints": {
+            "items": {
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "symbol_table": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "constraints"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "backend": "explicit_request_only",
+        "grading": "residual",
+        "residual_tolerance": 0.001
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "独立验证约束残差",
+      "tool_id": "constraint.verify",
+      "unsupported_reason": null
+    },
+    "construct.arc": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "arc"
+      ],
+      "capability": "add a directed or legacy exact circular arc",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "center": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
+          "clockwise": {
+            "type": "boolean"
+          },
+          "end_angle_deg": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "radius_mm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "start_angle_deg": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "center",
+          "radius_mm",
+          "start_angle_deg",
+          "end_angle_deg"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "authoritative_source": "stored_endpoints_or_control_points",
+        "display_sampling_authoritative": false,
+        "representation": "native_exact",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "构造圆弧",
+      "tool_id": "construct.arc",
+      "unsupported_reason": null
+    },
+    "construct.bezier": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "bezier"
+      ],
+      "capability": "add a cubic or quadratic Bezier",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "control_points": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4,
+            "minItems": 3,
+            "type": "array"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "control_points"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "authoritative_source": "stored_endpoints_or_control_points",
+        "display_sampling_authoritative": false,
+        "representation": "native_exact",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "构造贝塞尔曲线",
+      "tool_id": "construct.bezier",
+      "unsupported_reason": null
+    },
+    "construct.centered_rectangle": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "rectangle"
+      ],
+      "capability": "add a rectangle by centre and size",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "center": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
+          "height_mm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "rotation_deg": {
+            "type": "number"
+          },
+          "width_mm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "center",
+          "width_mm",
+          "height_mm"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "authoritative_source": "stored_endpoints_or_control_points",
+        "display_sampling_authoritative": false,
+        "representation": "native_exact",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "构造中心矩形",
+      "tool_id": "construct.centered_rectangle",
+      "unsupported_reason": null
+    },
+    "construct.composite_path": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "composite_path"
+      ],
+      "capability": "add a line/arc/Bezier/spline composite",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "continuity": {
+            "enum": [
+              "C0",
+              "C1"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "segments": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "center": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "type": "object"
+                },
+                "clockwise": {
+                  "type": "boolean"
+                },
+                "control_points": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "degree": {
+                  "type": "integer"
+                },
+                "end": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "type": "object"
+                },
+                "end_angle": {
+                  "type": "number"
+                },
+                "kind": {
+                  "enum": [
+                    "line",
+                    "arc",
+                    "bezier",
+                    "spline"
+                  ],
+                  "type": "string"
+                },
+                "radius": {
+                  "type": "number"
+                },
+                "start": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "type": "object"
+                },
+                "start_angle": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "segments"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "authoritative_source": "stored_endpoints_or_control_points",
+        "display_sampling_authoritative": false,
+        "representation": "native_exact",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "构造精确复合路径",
+      "tool_id": "construct.composite_path",
+      "unsupported_reason": null
+    },
+    "construct.ellipse": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "ellipse"
+      ],
+      "capability": "add an exact parametric ellipse",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "center": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
+          "end_angle_deg": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "major_radius_mm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "minor_radius_mm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "rotation_deg": {
+            "type": "number"
+          },
+          "start_angle_deg": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "center",
+          "major_radius_mm",
+          "minor_radius_mm"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "authoritative_source": "stored_endpoints_or_control_points",
+        "display_sampling_authoritative": false,
+        "representation": "native_exact",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "构造椭圆",
+      "tool_id": "construct.ellipse",
+      "unsupported_reason": null
+    },
+    "construct.polyline": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "polyline"
+      ],
+      "capability": "add an exact vertex polyline",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "vertices": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "vertices"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "authoritative_source": "stored_endpoints_or_control_points",
+        "display_sampling_authoritative": false,
+        "representation": "native_exact",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "构造折线",
+      "tool_id": "construct.polyline",
+      "unsupported_reason": null
+    },
+    "construct.rectangle": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "rectangle"
+      ],
+      "capability": "add an axis-aligned or rotated rectangle",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "height_mm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "origin": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
+          "rotation_deg": {
+            "type": "number"
+          },
+          "width_mm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "origin",
+          "width_mm",
+          "height_mm"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "authoritative_source": "stored_endpoints_or_control_points",
+        "display_sampling_authoritative": false,
+        "representation": "native_exact",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "构造矩形",
+      "tool_id": "construct.rectangle",
+      "unsupported_reason": null
+    },
+    "construct.rotational_path": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "rotational_path"
+      ],
+      "capability": "repeat one exact sector into a closed path",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "center": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
+          "count": {
+            "maximum": 50,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "fit_height_mm": {
+            "type": "number"
+          },
+          "fit_width_mm": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "segments": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "center": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "type": "object"
+                },
+                "clockwise": {
+                  "type": "boolean"
+                },
+                "control_points": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "degree": {
+                  "type": "integer"
+                },
+                "end": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "type": "object"
+                },
+                "end_angle": {
+                  "type": "number"
+                },
+                "kind": {
+                  "enum": [
+                    "line",
+                    "arc",
+                    "bezier",
+                    "spline"
+                  ],
+                  "type": "string"
+                },
+                "radius": {
+                  "type": "number"
+                },
+                "start": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "type": "object"
+                },
+                "start_angle": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "segments",
+          "count"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "authoritative_source": "stored_endpoints_or_control_points",
+        "display_sampling_authoritative": false,
+        "representation": "native_exact",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "构造旋转阵列路径",
+      "tool_id": "construct.rotational_path",
+      "unsupported_reason": null
+    },
+    "construct.spline": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "spline"
+      ],
+      "capability": "add a B-spline with explicit control points",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "control_points": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 2,
+            "type": "array"
+          },
+          "degree": {
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "control_points"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "authoritative_source": "stored_endpoints_or_control_points",
+        "display_sampling_authoritative": false,
+        "representation": "native_exact",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "构造B样条",
+      "tool_id": "construct.spline",
+      "unsupported_reason": null
+    },
+    "edit.array": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse"
+      ],
+      "capability": "rectangular or polar array of selected geometries",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "angle_degrees": {
+            "type": "number"
+          },
+          "column_spacing_mm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "columns": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 50,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "geometry_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "rectangular",
+              "polar"
+            ],
+            "type": "string"
+          },
+          "row_spacing_mm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "rows": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "identity": "source_map",
+        "mapping": "one_to_one_or_declared_duplicate",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "阵列对象",
+      "tool_id": "edit.array",
+      "unsupported_reason": null
+    },
+    "edit.delete": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse"
+      ],
+      "capability": "delete selected geometries while preserving the rest",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "geometry_ids"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "identity": "source_map",
+        "mapping": "one_to_one_or_declared_duplicate",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "删除对象",
+      "tool_id": "edit.delete",
+      "unsupported_reason": null
+    },
+    "edit.duplicate": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse"
+      ],
+      "capability": "copy selected geometries by a directed offset",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "enum": [
+              "left",
+              "right",
+              "up",
+              "down"
+            ],
+            "type": "string"
+          },
+          "distance_mm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "geometry_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "placement": {
+            "enum": [
+              "offset",
+              "gap"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "direction",
+          "distance_mm"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "identity": "source_map",
+        "mapping": "one_to_one_or_declared_duplicate",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "复制对象",
+      "tool_id": "edit.duplicate",
+      "unsupported_reason": null
+    },
+    "edit.mirror": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse"
+      ],
+      "capability": "mirror selected geometries about a drawing axis",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "axis": {
+            "enum": [
+              "vertical",
+              "horizontal"
+            ],
+            "type": "string"
+          },
+          "coordinate_mm": {
+            "type": "number"
+          },
+          "geometry_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "keep_source": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "axis"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "identity": "source_map",
+        "mapping": "one_to_one_or_declared_duplicate",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "镜像对象",
+      "tool_id": "edit.mirror",
+      "unsupported_reason": null
+    },
+    "edit.rotate": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse"
+      ],
+      "capability": "rotate selected geometries about their combined centre",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "angle_degrees": {
+            "type": "number"
+          },
+          "geometry_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "angle_degrees"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "identity": "source_map",
+        "mapping": "one_to_one_or_declared_duplicate",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "旋转对象",
+      "tool_id": "edit.rotate",
+      "unsupported_reason": null
+    },
+    "edit.scale": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse"
+      ],
+      "capability": "uniformly scale selected geometries",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "factor": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "geometry_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "factor"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "geometry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scene_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "geometry_ids",
+          "scene_version"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.write"
+      ],
+      "precision": {
+        "identity": "source_map",
+        "mapping": "one_to_one_or_declared_duplicate",
+        "tolerance_mm": 0.0
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "workspace_only",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "等比缩放对象",
+      "tool_id": "edit.scale",
+      "unsupported_reason": null
+    },
+    "measure.angle": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "line"
+      ],
+      "capability": "acute and directed angle between two lines",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "first_geometry_id": {
+            "type": "integer"
+          },
+          "second_geometry_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "absolute_tolerance_deg": 0.5,
+        "grading": "phase4",
+        "unit": "deg",
+        "unverified_marking": true
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "测量两线夹角",
+      "tool_id": "measure.angle",
+      "unsupported_reason": null
+    },
+    "measure.area": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "circle",
+        "polyline"
+      ],
+      "capability": "exact circle/exact-composite area or exact-vertex outline area",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "geometry_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "absolute_tolerance_mm2": 0.5,
+        "grading": "phase4",
+        "unit": "mm2",
+        "unverified_marking": true
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "测量面积",
+      "tool_id": "measure.area",
+      "unsupported_reason": null
+    },
+    "measure.boundary_distance": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "circle",
+        "arc",
+        "line",
+        "polyline"
+      ],
+      "capability": "minimum boundary distance, exact only for certified pairs",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "first_geometry_id": {
+            "type": "integer"
+          },
+          "second_geometry_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "absolute_tolerance_mm": 0.5,
+        "grading": "phase4",
+        "unit": "mm",
+        "unverified_marking": true
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "测量边界最小距离",
+      "tool_id": "measure.boundary_distance",
+      "unsupported_reason": null
+    },
+    "measure.center": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "circle",
+        "arc",
+        "line",
+        "polyline"
+      ],
+      "capability": "authoritative centre of a circle, arc, line or outline",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "geometry_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "absolute_tolerance_mm": 0.5,
+        "grading": "phase4",
+        "unit": "mm",
+        "unverified_marking": true
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "测量圆心或对象中心",
+      "tool_id": "measure.center",
+      "unsupported_reason": null
+    },
+    "measure.center_distance": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "circle",
+        "arc",
+        "line",
+        "polyline"
+      ],
+      "capability": "distance between two authoritative centres",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "first_geometry_id": {
+            "type": "integer"
+          },
+          "second_geometry_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "absolute_tolerance_mm": 0.5,
+        "grading": "phase4",
+        "unit": "mm",
+        "unverified_marking": true
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "测量圆心距",
+      "tool_id": "measure.center_distance",
+      "unsupported_reason": null
+    },
+    "measure.closure": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "polyline"
+      ],
+      "capability": "endpoint gap and closed state of an outline",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry_id": {
+            "type": "integer"
+          },
+          "tolerance_mm": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "geometry_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "absolute_tolerance_mm": 0.5,
+        "grading": "phase4",
+        "unit": "mm",
+        "unverified_marking": true
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "测量闭合间隙",
+      "tool_id": "measure.closure",
+      "unsupported_reason": null
+    },
+    "measure.diameter": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "circle",
+        "arc"
+      ],
+      "capability": "authoritative diameter of a circle or arc",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "geometry_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "absolute_tolerance_mm": 0.5,
+        "grading": "phase4",
+        "unit": "mm",
+        "unverified_marking": true
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "测量直径",
+      "tool_id": "measure.diameter",
+      "unsupported_reason": null
+    },
+    "measure.endpoints": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "line",
+        "polyline"
+      ],
+      "capability": "authoritative endpoints of a line or open outline",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "geometry_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "absolute_tolerance_mm": 0.5,
+        "grading": "phase4",
+        "unit": "mm",
+        "unverified_marking": true
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "测量线段端点",
+      "tool_id": "measure.endpoints",
+      "unsupported_reason": null
+    },
+    "measure.height": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse"
+      ],
+      "capability": "axis-aligned height from authoritative geometry",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "geometry_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "absolute_tolerance_mm": 0.5,
+        "grading": "phase4",
+        "unit": "mm",
+        "unverified_marking": true
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "测量高度",
+      "tool_id": "measure.height",
+      "unsupported_reason": null
+    },
+    "measure.width_height": {
+      "allowed_roles": [
+        "generator",
+        "verifier"
+      ],
+      "applicable_object_types": [
+        "line",
+        "polyline",
+        "circle",
+        "arc",
+        "ellipse"
+      ],
+      "capability": "axis-aligned extents from authoritative geometry",
+      "error_codes": [
+        "EXECUTION_REJECTED",
+        "EXECUTION_ERROR"
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "geometry_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "geometry_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "kind",
+          "certified"
+        ],
+        "type": "object"
+      },
+      "permission_scope": [
+        "cad.read"
+      ],
+      "precision": {
+        "absolute_tolerance_mm": 0.5,
+        "grading": "phase4",
+        "unit": "mm",
+        "unverified_marking": true
+      },
+      "resource_budget": {
+        "max_output_objects": 5000
+      },
+      "side_effects": "none",
+      "status": "available",
+      "timeout_ms": 60000,
+      "title": "测量宽高",
+      "tool_id": "measure.width_height",
+      "unsupported_reason": null
+    }
+  },
+  "baseline_main": "6b40f762251435e4bce6c60201347d274d3a31b8",
+  "counts": {
+    "a2_added": 27,
+    "full_catalog": 39
+  },
+  "deferred_gaps": [
+    "constraint.graph",
+    "construct.execute_plan",
+    "construct.parametric_curve",
+    "construct.template",
+    "edit.align",
+    "edit.chain",
+    "edit.offset",
+    "edit.plan",
+    "edit.preview",
+    "edit.resize",
+    "edit.retain",
+    "edit.validate_preview",
+    "edit.verify_plan",
+    "measure.path_relations",
+    "measure.repetition",
+    "measure.requirement_coverage",
+    "measure.symmetry",
+    "scene.get_requirement_ledger",
+    "scene.list_projects",
+    "scene.resolve_target",
+    "transaction.bind_acceptance_receipt",
+    "transaction.verify_revision"
+  ],
+  "schema": "cad.a2-tool-catalog.v1",
+  "status": "A2_TOOL_PLATFORM_READY"
+}

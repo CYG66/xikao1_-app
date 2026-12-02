@@ -338,11 +338,17 @@ class AcceptanceRequirement(_StrictModel):
         "diameter_mm",
         "length_mm",
         "distance_mm",
+        "center_distance_mm",
+        "boundary_distance_mm",
+        "angle_deg",
+        "width_mm",
+        "height_mm",
+        "area_mm2",
         "geometry_count",
         "geometry_exists",
     ]
     expected_value: float | None = None
-    unit: Literal["mm", "count"] = "mm"
+    unit: Literal["mm", "count", "deg", "mm2"] = "mm"
     tolerance_mm: float = Field(default=DEFAULT_TOLERANCE_MM, ge=0.0)
     capability: str = Field(min_length=1, max_length=128)
     scene_version: str | None = Field(default=None, max_length=128)
@@ -357,6 +363,16 @@ class AcceptanceRequirement(_StrictModel):
         elif self.property == "geometry_exists":
             if self.unit != "count":
                 raise ValueError("geometry_exists must use unit='count'")
+        elif self.property == "area_mm2":
+            if self.expected_value is None or self.expected_value < 0:
+                raise ValueError("area_mm2 needs a non-negative expected value")
+            if self.unit != "mm2":
+                raise ValueError("area_mm2 must use unit='mm2'")
+        elif self.property == "angle_deg":
+            if self.expected_value is None or self.expected_value < 0:
+                raise ValueError("angle_deg needs a non-negative expected value")
+            if self.unit != "deg":
+                raise ValueError("angle_deg must use unit='deg'")
         else:
             if self.expected_value is None or self.expected_value < 0:
                 raise ValueError(f"{self.property} needs a non-negative expected value")

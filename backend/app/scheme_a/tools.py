@@ -403,6 +403,8 @@ class CadToolPlatform:
         self._role_secret = secrets.token_bytes(32)
         self.registry = ToolRegistry(authorizer=self._authorize_role)
         self._install()
+        from .a2_tools import install_a2_tools
+        install_a2_tools(self)
 
     def _role_payload(self, context: ToolContext, role: str) -> str:
         return "|".join(

@@ -10,7 +10,7 @@ The practical ledger is `xikao-recovery/后端最终同步清单.md`. Sections 7
 - A0 merge `033c270a568170863a52253ced1161ec14db20a0` and incident merge `2c4d3dc`;
 - A1 branch `scheme-a/a1-foundation-contracts-01`, rework code commit `9fb4c1dd113eb1761ca2126506ec2d266ce8548e`, synchronization merge `0287d7d554d3025f5502bd535066ce1a0ad2770c`, tree `da9bcb1177782ed34a82a9b0ba0e4e6e68894d82`;
 - Draft PR URL and draft state;
-- 57 A1 tests with 57 collected / 57 passed locally and in remote CI;
+- 61 A1 tests collected and passed locally and in remote CI (`7e07130`, CI `46817889593`);
 - zero-model precheck, selected legacy regression and the frozen baseline failure;
 - real closed-loop candidate ids, geometry hashes and write receipts;
 - A1 status and `DEPLOY_NO_GO`;
@@ -36,3 +36,12 @@ The master's 2026-12-02 direction required four checks before conditional merge.
 - the A→B→C dependency test blocks both descendants and keeps an independent branch isolated;
 - the A1 suite is 61 tests, `61 passed in 5.86s`, and the full offline regression comparison is recorded in `06_tests_and_regression.md`;
 - the two production fixes are committed inside PR #26, CI is rerun after the commit, and A1 remains unwired, `MODEL_FROZEN / DEPLOY_NO_GO`.
+
+## A1 merge record
+
+- final code head `7e07130bd84970172d835d10defe291e85e79f74`, parent `3c2709211bd5f8bb0efff329d730f9544bed2ca1`;
+- evidence/documentation head `9dbb0e5a0939b42a28b66505baa74525f45866d4`, tree `4f361e6778d5245c35e316cead16676d2c8b7e41`;
+- CI `46817889593` on `7e07130`: 9/9 success, A1 gate 61 collected / 61 passed; CI `46818601724` on `9dbb0e5`: 9/9 success;
+- PR #26 was marked ready and merged with merge commit `6b40f762251435e4bce6c60201347d274d3a31b8`, tree `4f361e6778d5245c35e316cead16676d2c8b7e41`, parents `2c4d3dc` + `9dbb0e5`;
+- no squash, rebase, force push or direct main write was used;
+- A1 remains unwired. The A2 branch starts from `6b40f76`.

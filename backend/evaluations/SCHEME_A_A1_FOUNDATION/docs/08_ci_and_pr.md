@@ -84,3 +84,11 @@ The raw job log is stored at `evidence/ci_a1_job.txt`.
 ```
 
 Every entry is a new file (`A`). No existing production module or existing test is modified; A1 remains additive and unwired.
+
+## Merge record
+
+- Final code commit `7e07130bd84970172d835d10defe291e85e79f74` (parent `3c27092`), CI `46817889593`, 9/9 success.
+- Documentation commit `9dbb0e5a0939b42a28b66505baa74525f45866d4`, tree `4f361e6778d5245c35e316cead16676d2c8b7e41`, CI `46818601724`, 9/9 success.
+- PR #26 was marked ready and merged by merge commit `6b40f762251435e4bce6c60201347d274d3a31b8`; parents `2c4d3dc` + `9dbb0e5`.
+- Method: merge commit. No squash, rebase, force push or direct main write.
+- A1 remains unwired; deployment remains `DEPLOY_NO_GO`.

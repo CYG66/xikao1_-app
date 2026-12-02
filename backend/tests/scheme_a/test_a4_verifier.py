@@ -66,14 +66,32 @@ def _candidate_with(project, platform, service, actions, text):
     return project, platform, service, registry, result
 
 
+def _review(plan_obligations, uncovered=None):
+    units = []
+    for index, item in enumerate(plan_obligations):
+        units.append({
+            "unit_id": f"u{index + 1}",
+            "source": item.get("source", "user"),
+            "source_text": item["source_text"],
+            "obligation_ids": [item["requirement_id"]],
+            "status": "covered",
+        })
+    return {
+        "action": "coverage_review",
+        "units": units,
+        "uncovered": list(uncovered or []),
+    }
+
+
 def _run(project, platform, registry, generated, plan_obligations, measurements,
-         text=None, history=(), budget=None):
+         text=None, history=(), budget=None, review=None):
     text = text or generated["original_request"]
     actions = [
         {"action": "acceptance_plan", "obligations": plan_obligations},
     ]
     if measurements:
         actions.append({"action": "measure", "measurements": measurements})
+    actions.append(review or _review(plan_obligations))
     actions.append({"action": "finish"})
     model = Scripted(actions)
     result = IndependentAcceptanceVerifier(
@@ -115,7 +133,15 @@ def test_a4_smoke_verified(tmp_path) -> None:
         "requirement_id": "r1", "tool_id": "measure.radius",
         "arguments": {"object_id": "1"},
     }]}
-    model = Scripted([plan, measure, {"action": "finish"}])
+    model = Scripted([plan, measure, {
+        "action": "coverage_review",
+        "units": [{
+            "unit_id": "u1", "source": "user",
+            "source_text": "画一个半径五毫米的圆",
+            "obligation_ids": ["r1"], "status": "covered",
+        }],
+        "uncovered": [],
+    }, {"action": "finish"}])
     result = IndependentAcceptanceVerifier(platform=platform, candidate_registry=registry).verify(
         VerificationRequest(
             project_id=project["id"], user_text="画一个半径五毫米的圆",
@@ -356,9 +382,19 @@ def test_a4_strict_user_tolerance_is_not_loosened(tmp_path) -> None:
 
 # 13. A valid history requirement is inherited and independently re-measured.
 def test_a4_history_requirement_is_inherited(tmp_path) -> None:
-    project, platform, _, registry, generated = _candidate(tmp_path)
+    project, platform, service = _setup(tmp_path)
+    platform.store.update(
+        project["id"],
+        requirements={"accepted": ["半径五毫米"]},
+    )
+    generated = _candidate_with(project, platform, service, [
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}},
+        ]},
+        {"action": "output_candidate"},
+    ], "画一个半径五毫米的圆")
     result, _ = _run(
-        project, platform, registry, generated,
+        project, platform, generated[3], generated[4],
         [_obligation("u1", "画一个半径五毫米的圆", "radius_mm", 5.0),
          _obligation("h1", "半径五毫米", "radius_mm", 5.0, source="history")],
         [_measure("u1", "measure.radius", {"object_id": "1"})],
@@ -592,3 +628,264 @@ def test_a4_old_revision_evidence_is_rejected_by_binding(tmp_path) -> None:
     )
     assert plan.obligations[0].evidence_ids == []
 
+
+# ------------------------------------------------------------------ A4-R01
+def test_a4_full_text_citation_alone_is_not_full_task_coverage(tmp_path) -> None:
+    project, platform, service, registry, generated = _candidate(tmp_path)
+    text = "画一个半径五毫米的圆"
+    result, _ = _run(
+        project, platform, registry, generated,
+        [_obligation("r1", text, "radius_mm", 5.0)],
+        [_measure("r1", "measure.radius", {"object_id": "1"})],
+        text=text,
+        review={
+            "action": "coverage_review",
+            "units": [{"unit_id": "u1", "source": "user", "source_text": text,
+                       "obligation_ids": ["r1"], "status": "covered"}],
+            "uncovered": [{"text": "圆心位置", "reason": "only radius was extracted"}],
+        },
+    )
+    assert result["status"] == "unverified"
+    assert result["full_task_verified"] is False
+    assert result["semantic_completeness_proven"] is False
+
+
+def test_a4_quantity_omission_is_unverified(tmp_path) -> None:
+    project, platform, service = _setup(tmp_path)
+    text = "画两个半径五毫米的圆"
+    generated = _candidate_with(project, platform, service, [
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}},
+            {"tool_id": "construct.circle", "arguments": {"center": {"x": 20, "y": 0}, "radius_mm": 5}},
+        ]},
+        {"action": "output_candidate"},
+    ], text)
+    result, _ = _run(
+        project, platform, generated[3], generated[4],
+        [_obligation("r1", "半径五毫米", "radius_mm", 5.0, objects=("1",))],
+        [_measure("r1", "measure.radius", {"object_id": "1"})],
+        text=text,
+        review={"action": "coverage_review", "units": [
+            {"unit_id": "u1", "source": "user", "source_text": "半径五毫米",
+             "obligation_ids": ["r1"], "status": "covered"},
+        ], "uncovered": [{"text": "第二个圆的数量遗漏", "reason": "quantity omission"}]},
+    )
+    assert result["status"] == "unverified"
+    assert result["full_task_verified"] is False
+
+
+def test_a4_multi_object_attribute_omission_is_unverified(tmp_path) -> None:
+    project, platform, service = _setup(tmp_path)
+    text = "两个圆的半径分别是五毫米和八毫米"
+    generated = _candidate_with(project, platform, service, [
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}},
+            {"tool_id": "construct.circle", "arguments": {"center": {"x": 20, "y": 0}, "radius_mm": 8}},
+        ]},
+        {"action": "output_candidate"},
+    ], text)
+    result, _ = _run(
+        project, platform, generated[3], generated[4],
+        [_obligation("r1", "五毫米", "radius_mm", 5.0, objects=("1",))],
+        [_measure("r1", "measure.radius", {"object_id": "1"})],
+        text=text,
+        review={"action": "coverage_review", "units": [
+            {"unit_id": "u1", "source": "user", "source_text": "五毫米",
+             "obligation_ids": ["r1"], "status": "covered"},
+        ], "uncovered": [{"text": "第二个对象的八毫米属性", "reason": "multi-object omission"}]},
+    )
+    assert result["status"] == "unverified"
+    assert result["full_task_verified"] is False
+
+
+def test_a4_compound_relation_omission_is_unverified(tmp_path) -> None:
+    project, platform, service = _setup(tmp_path)
+    text = "画两个同心圆，半径分别是五毫米和八毫米"
+    generated = _candidate_with(project, platform, service, [
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}},
+            {"tool_id": "construct.circle", "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 8}},
+        ]},
+        {"action": "output_candidate"},
+    ], text)
+    result, _ = _run(
+        project, platform, generated[3], generated[4],
+        [_obligation("r1", "五毫米", "radius_mm", 5.0, objects=("1",))],
+        [_measure("r1", "measure.radius", {"object_id": "1"})],
+        text=text,
+        review={"action": "coverage_review", "units": [
+            {"unit_id": "u1", "source": "user", "source_text": "五毫米",
+             "obligation_ids": ["r1"], "status": "covered"},
+        ], "uncovered": [{"text": "两个圆同心这一复合关系", "reason": "compound relation omission"}]},
+    )
+    assert result["status"] == "unverified"
+    assert result["full_task_verified"] is False
+
+
+# ------------------------------------------------------------------ A4-R02
+def test_a4_non_authoritative_history_is_rejected(tmp_path) -> None:
+    project, platform, service, registry, generated = _candidate(tmp_path)
+    result, model = _run(
+        project, platform, registry, generated,
+        [_obligation("r1", "半径五毫米", "radius_mm", 5.0)],
+        [_measure("r1", "measure.radius", {"object_id": "1"})],
+        history=("半径必须为九毫米",),
+    )
+    assert result["status"] == "invalid_request"
+    assert model.calls == []
+
+
+def test_a4_selection_mismatch_is_rejected(tmp_path) -> None:
+    project, platform, service, registry, generated = _candidate(tmp_path)
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text="画一个半径五毫米的圆",
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}),
+        selected_object_ids=("2",), budget=VerificationBudget(),
+    ), Scripted([]))
+    assert result["status"] == "invalid_request"
+
+
+def test_a4_base_version_mismatch_is_rejected(tmp_path) -> None:
+    project, platform, service, registry, generated = _candidate(tmp_path)
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text="画一个半径五毫米的圆",
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}),
+        base_version_id="not-the-parent", budget=VerificationBudget(),
+    ), Scripted([]))
+    assert result["status"] == "invalid_request"
+
+
+def test_a4_tolerance_is_bound_to_property_unit_family(tmp_path) -> None:
+    project, platform, service, registry, generated = _candidate(tmp_path)
+    verifier = IndependentAcceptanceVerifier(platform=platform, candidate_registry=registry)
+    request = VerificationRequest(
+        project_id=project["id"], user_text="半径五毫米±0.1毫米，角度三十度±0.5度",
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}), budget=VerificationBudget(),
+    )
+    state = {"tolerance_ambiguities": []}
+    angle = verifier._tolerance(
+        request, {"requirement_id": "r1", "tolerance": 1.0}, "角度三十度±0.5度", "angle_deg", state
+    )
+    area = verifier._tolerance(
+        request, {"requirement_id": "r2", "tolerance": 1.0}, "半径五毫米", "area_mm2", state
+    )
+    count = verifier._tolerance(
+        request, {"requirement_id": "r3", "tolerance": 1.0}, "半径五毫米", "geometry_count", state
+    )
+    assert angle == pytest.approx(0.5)
+    assert area == pytest.approx(1.0)
+    assert count == 0.0
+    assert state["tolerance_ambiguities"] == []
+
+
+def test_a4_tolerance_outside_source_clause_is_unverified(tmp_path) -> None:
+    project, platform, service = _setup(tmp_path)
+    text = "半径五毫米，公差±0.01毫米"
+    generated = _candidate_with(project, platform, service, [
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}},
+        ]},
+        {"action": "output_candidate"},
+    ], text)
+    result, _ = _run(
+        project, platform, generated[3], generated[4],
+        [_obligation("r1", "半径五毫米", "radius_mm", 5.0)],
+        [_measure("r1", "measure.radius", {"object_id": "1"})],
+        text=text,
+        review={"action": "coverage_review", "units": [
+            {"unit_id": "u1", "source": "user", "source_text": text,
+             "obligation_ids": ["r1"], "status": "covered"},
+        ], "uncovered": []},
+    )
+    assert result["status"] == "unverified"
+    assert result["tolerance_ambiguities"]
+    assert result["full_task_verified"] is False
+
+
+# ------------------------------------------------------------------ A4-R03
+def test_a4_authoritative_queries_are_read_only_and_counted(tmp_path) -> None:
+    project, platform, service, registry, generated = _candidate(tmp_path)
+    text = "画一个半径五毫米的圆"
+    actions = [
+        {"action": "query", "queries": [
+            {"query_id": "q1", "kind": "scene"},
+            {"query_id": "q2", "kind": "parent"},
+            {"query_id": "q3", "kind": "diff"},
+            {"query_id": "q4", "kind": "tools"},
+        ]},
+        {"action": "acceptance_plan", "obligations": [_obligation("r1", text, "radius_mm", 5.0)]},
+        {"action": "measure", "measurements": [_measure("r1", "measure.radius", {"object_id": "1"})]},
+        _review([_obligation("r1", text, "radius_mm", 5.0)]),
+        {"action": "finish"},
+    ]
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text=text,
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}), budget=VerificationBudget(),
+    ), Scripted(actions))
+    assert result["status"] == "verified", result
+    assert result["queries_executed"] == 4
+    assert {item["kind"] for item in result["authoritative_queries"]} == {"scene", "parent", "diff", "tools"}
+    assert all(item["executed"] for item in result["authoritative_queries"])
+
+
+def test_a4_unknown_query_kind_is_rejected_not_executed(tmp_path) -> None:
+    project, platform, service, registry, generated = _candidate(tmp_path)
+    text = "画一个半径五毫米的圆"
+    actions = [
+        {"action": "query", "queries": [{"query_id": "q1", "kind": "other_project"}]},
+        {"action": "acceptance_plan", "obligations": [_obligation("r1", text, "radius_mm", 5.0)]},
+        {"action": "measure", "measurements": [_measure("r1", "measure.radius", {"object_id": "1"})]},
+        _review([_obligation("r1", text, "radius_mm", 5.0)]),
+        {"action": "finish"},
+    ]
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text=text,
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}), budget=VerificationBudget(),
+    ), Scripted(actions))
+    assert result["status"] != "verified"
+    assert result["queries_executed"] == 0
+    assert result["unresolved_failures"]
+
+
+# ------------------------------------------------------------------ A4-R04
+def test_a4_trusted_acceptance_reference_is_required_for_handoff(tmp_path) -> None:
+    from app.scheme_a.a4_handoff import AcceptanceReferenceError, TrustedAcceptanceRegistry
+    project, platform, service, registry, generated = _candidate(tmp_path)
+    acceptance = TrustedAcceptanceRegistry()
+    text = "画一个半径五毫米的圆"
+    actions = [
+        {"action": "acceptance_plan", "obligations": [_obligation("r1", text, "radius_mm", 5.0)]},
+        {"action": "measure", "measurements": [_measure("r1", "measure.radius", {"object_id": "1"})]},
+        _review([_obligation("r1", text, "radius_mm", 5.0)]),
+        {"action": "finish"},
+    ]
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry, acceptance_registry=acceptance
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text=text,
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}), budget=VerificationBudget(),
+    ), Scripted(actions))
+    assert result["status"] == "verified", result
+    assert result["acceptance_ref"].startswith("accref:")
+    session = acceptance.require_complete(
+        result["acceptance_ref"], project_id=project["id"], expected_request=text,
+        expected_history=(), expected_selected=(), expected_base_version_id=None,
+        candidate_registry=registry,
+    )
+    assert session.session.complete is True
+    with pytest.raises(AcceptanceReferenceError):
+        acceptance.read("accref:forged")

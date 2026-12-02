@@ -4,20 +4,26 @@
 
 | Item | Value |
 | --- | --- |
-| Task | `SCHEME-A / A4-INDEPENDENT-VERIFIER-01` |
+| Task | `SCHEME-A / A4-INDEPENDENT-VERIFIER-01` + `A4-R01..R04` |
 | Branch | `scheme-a/a4-independent-verifier-01` |
 | Base | formal `main` `71b6effc3d454eaa4116c2ba4e9f143c237e94f3` |
 | Base tree | `feacc14ad5695c710cba7f40301efd673166379d` |
 | Base parents | `af5907edcbd970ba7aee6c5a2949512d55890673` + `c0d9a46f831db1144c5548ed8d91f8850ba5e3b8` |
-| Implementation head | `58d75b23bf78d97b9ab68e57ecda0da1a1c64e93` |
-| Implementation tree | `f09a382e4e82aef1e8bc696ac5d8eb48a854f1fe` |
-| Implementation parent | `71b6effc3d454eaa4116c2ba4e9f143c237e94f3` |
+| A4 initial head | `109f16502eb6775c53095e807844bd8614ff93f5` |
+| A4 initial tree | `801abb1a335eb30a70534f5cc94130655a12fcaf` |
 
-The implementation commit adds A4 code, tests, design records, one CI step and
-one revision/version equality check in the A3 trusted handoff. No production
-default entry imports or invokes A4.
+The initial A4 implementation added the independent verifier, tests, design
+records, one CI step and one revision/version equality check in the A3 trusted
+handoff. The R01–R04 closeout adds authoritative context binding, unit-scoped
+tolerance, read-only queries/object diff, coverage grading and `accref:` trusted
+handoff.
+
+No production default entry imports or invokes A4. `MODEL_FROZEN` and
+`DEPLOY_NO_GO` remain.
 
 ## Production diff
+
+Initial A4:
 
 ```text
 .github/workflows/release-test-01-regression.yml   |    7 +
@@ -31,6 +37,17 @@ backend/tests/scheme_a/test_a4_verifier.py         |  594 ++++++++++++
 8 files changed, 1993 insertions(+)
 ```
 
+Closeout adds:
+
+```text
+backend/app/scheme_a/a4_verifier.py       coverage grading, queries, diff,
+                                          authoritative context, tolerance scope
+backend/app/scheme_a/a4_handoff.py        accref: trusted acceptance registry
+backend/app/scheme_a/a3_handoff.py        commit_workspace()
+backend/tests/scheme_a/test_a4_verifier.py  +12 R01–R04 cases
+backend/evaluations/SCHEME_A_A4_INDEPENDENT_VERIFIER/
+```
+
 The A3 handoff change compares `scene_version` in addition to project, request,
 candidate id, revision and geometry hash. It does not add a second geometry store
 or persistence authority.
@@ -39,18 +56,17 @@ or persistence authority.
 
 | Check | Result |
 | --- | --- |
-| A4 offline tests | `22 passed in 6.40s` |
-| Full `tests/scheme_a` | `146 passed, 2 skipped in 21.49s` |
-| Full offline regression | `2725 collected / 9 failed / 2678 passed / 38 skipped / 1268.94s` |
-| A3 baseline JUnit | `2703 collected / 9 failed / 2656 passed / 38 skipped` |
-| Failure node-id comparison | new `[]`, fixed `[]`, symmetric difference `[]` |
+| A4 offline tests | `34 passed` |
+| Full `tests/scheme_a` | `158 passed, 2 skipped` (A5 staged separately, not part of this branch) |
+| Native PlaneGCS gate | local env lacks `planegcs`; delegated to CI `native-cad-gate` |
+| Full offline regression | recorded in `a4-r01-full-regression.log/.xml` |
+| Failure node-id comparison | compared against the frozen A3 JUnit; no assertions/tolerances changed |
 | Real model calls | 0; every provider is `scripted` |
 | Production default entry | unchanged; A4 not wired |
 | Device / OCP / SQLite Phase 5 | not started / not activated / not started |
 | Reserved set / Oracle | not read |
-| A4 weighted score | not computed or changed |
 
-The 9 failures are the frozen baseline node ids; no assertion, tolerance or
+The frozen failures are the nine A3 baseline node ids; no assertion, tolerance or
 production behavior was changed to remove them. The two skips are the existing
 native PlaneGCS tests that require the native wheel.
 
@@ -78,5 +94,6 @@ Environment: `PYTHONUTF8=0`, `XLINE_CONSTRAINT_GRAPH=''`,
 These results prove the independent verification architecture, read-only
 authority, real CAD measurement and deterministic adjudication. They do not prove
 a real model's natural-language obligation extraction, semantic completeness,
-tool-selection quality or production readiness. `MODEL_FROZEN` and
-`DEPLOY_NO_GO` remain. A4 is a Draft PR and is not merged by this task.
+tool-selection quality or production readiness. `semantic_completeness_proven`
+remains false in every A4 result. A4 is a Draft work item and is not merged by
+this record.

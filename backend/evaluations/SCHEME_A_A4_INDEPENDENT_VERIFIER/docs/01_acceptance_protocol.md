@@ -1,20 +1,30 @@
 # A4 independent acceptance protocol
 
-## 1. Input boundary
+## 1. Input boundary and authoritative context
 
 `VerificationRequest` carries only:
 
 - `project_id` and `authorized_project_ids`
 - `user_text` — the original request, not a generator interpretation
 - `candidate_ref` — an opaque `candref:` server registry key
-- `history_requirements` — explicit effective requirements
-- `selected_object_ids` — the user's selection
-- `base_version_id`
+- optional `history_requirements` / `selected_object_ids` / `base_version_id` /
+  `base_geometry_hash`, used only as caller claims
+- `protected_object_ids`
 - a mandatory `VerificationBudget`
 
-Preflight rejects an unauthorized project, a non-scripted provider, a missing
-budget, empty text, an unknown reference, and a stale reference. No model request
-is made for any of these.
+The authoritative context is read from the trusted `CandidateSession` and the
+server project state, never from the caller:
+
+- effective history requirements;
+- user selection;
+- original parent version and base geometry hash;
+- candidate identity, revision, scene version and geometry hash.
+
+A caller-supplied history entry that is absent from `CandidateSession` is
+`invalid_request`. A caller-supplied selection/base version/base hash that does
+not equal the trusted session is `invalid_request`. Omitting a caller field does
+not remove authority: the verifier still evaluates the server-side history and
+selection.
 
 `TrustedCandidateRegistry.read` re-reads the live candidate and verifies project,
 original request, candidate id, revision, scene version and geometry hash.
@@ -24,32 +34,36 @@ construction record, but cannot snapshot or restore.
 ## 2. Model context
 
 The system message states that the verifier did not generate the candidate and
-must not trust a generator claim. The user message is a JSON object with:
+must not trust a generator claim. The user message contains:
 
 ```text
 original_user_request
-effective_history_requirements
-user_selected_object_ids
-original_project_and_base_version
+authoritative_history_requirements
+authoritative_user_selected_object_ids
+original_parent_version_and_geometry_hash
 candidate (read-only envelope: id, revision, version, geometry hash, counts)
+protected_object_ids
+authoritative parent/candidate object-level diff summary
 ```
 
 It contains no `candidate_artifact`, `tool_log`, `completion`, generation plan,
 generator diagnostics or generator verdict.
 
-The only model actions are:
+The model actions are:
 
 | action | effect |
 | --- | --- |
+| `query` | read trusted scene/parent/object/selection/history/tools/diff |
 | `acceptance_plan` | propose obligations; accepted once |
 | `measure` | request read-only measurements for planned obligations |
-| `finish` | stop measuring and enter deterministic adjudication |
+| `coverage_review` | decompose the request into semantic units and map obligations |
+| `finish` | stop and enter deterministic adjudication |
 | `clarify` | return a bounded clarification request |
 | `failure` | controlled failure |
 
-Every other action, a non-object response, a duplicate plan, a measurement before
-a plan, or a measurement for an unknown obligation enters a controlled failure
-path.
+Queries and measurements both consume the verification budget. An unsupported
+query kind is recorded as `QUERY_KIND_NOT_ALLOWED` and cannot result in a
+`verified` outcome.
 
 ## 3. Obligation schema
 
@@ -67,7 +81,7 @@ Each supported obligation becomes an `AcceptanceRequirement` with:
 Validation rules:
 
 - `source_text` must occur in the original user text or be exactly one of the
-  effective history requirements.
+  authoritative history requirements.
 - A `text_span` must agree with `source_text`; a mismatch is rejected.
 - A supplied `candidate_revision` must equal the current revision; otherwise the
   result is `stale`.
@@ -92,21 +106,55 @@ object lookup.
 Properties with no general read-only tool remain `unsupported`. No task-specific
 natural-language rule is added to raise coverage.
 
-## 4. Tolerance
+## 4. Coverage grading (A4-R01)
 
-The plan carries a numeric tolerance. If the original text or inherited history
-states a tolerance, that value is applied exactly; the model cannot tighten or
-loosen it. Otherwise the model proposal is used.
+The result keeps four distinct facts:
 
-```text
-±X mm / ±X 毫米 / +/-X mm / 正负X mm / 公差X mm / 公差X 毫米
-```
+1. `text_range_complete` — the semantic review units cover the cited text range.
+2. `structured_obligations_complete` — every planned obligation appears in a
+   coverage unit and no unit is ambiguous.
+3. `extracted_obligations_all_verified` — every extracted obligation passed its
+   mathematical check.
+4. `full_task_verified` — all of the above, no uncovered history, no tolerance
+   ambiguity, and a `coverage_review` whose status is `complete`.
 
-If the user states more than one value, the smallest is used. A model cannot
-loosen a user tolerance. It also cannot lower it: the user-stated value replaces
-the model value. Count and existence use zero.
+`semantic_completeness_proven` is always `false`. A model-authored decomposition
+is an independent protocol check, not a proof that every natural-language
+requirement was extracted. Therefore:
 
-## 5. Read-only execution
+- a full-text `source_text` on one obligation is not, by itself, evidence that
+  the whole request was verified;
+- an explicit `uncovered` entry keeps the result `unverified`;
+- quantity, multi-object-attribute and compound-relation omissions are retained
+  as uncovered items and cannot authorize full delivery;
+- `verification_scope` is `obligation_subset` unless `full_task_verified` is true.
+
+The offline suite includes the radius-correct/center-wrong case, quantity
+omission, second-object attribute omission and compound-relation omission. These
+are protocol/gate tests with a scripted provider; they do not prove that a real
+model will never omit a semantic unit.
+
+## 5. Tolerance scope (A4-R02)
+
+A tolerance is bound to its unit family and source clause, not applied globally:
+
+- `mm` / `毫米` tolerance applies only to millimetre properties;
+- `deg` / `°` / `度` applies only to angular properties;
+- `mm2` / `mm²` / `平方毫米` applies only to area properties;
+- `geometry_count` and `geometry_exists` always use zero tolerance.
+
+A model cannot tighten or loosen an applicable explicit user tolerance. If the
+only applicable explicit tolerance lies outside the obligation's cited
+`source_text`, the verifier records a `tolerance_ambiguities` entry and refuses
+`full_task_verified`; it does not invent a scope. If the unit family is unknown or
+the clause does not establish applicability, the result is `unverified` rather
+than a guessed pass.
+
+## 6. Read-only queries and execution
+
+Allowed queries: `scene`, `parent`, `object`, `selection`, `history`, `tools`,
+`diff`. Queries are bound to the trusted project and candidate version; a model
+cannot name another project or version.
 
 Allowed tools:
 
@@ -132,7 +180,7 @@ being silently attached to a per-object obligation.
 Every executed measurement carries its candidate revision and scene geometry
 hash. A tool exception becomes `MEASUREMENT_EXCEPTION`, never a pass.
 
-## 6. Deterministic adjudication
+## 7. Deterministic adjudication and trusted handoff
 
 At finish (or after the last allowed model turn with an explicit finish):
 
@@ -142,41 +190,44 @@ At finish (or after the last allowed model turn with an explicit finish):
 3. Run `AcceptanceVerifier.verify(role="verifier")`.
 4. Compute status precedence: `unsupported` > `failed` > `stale` >
    `verified` (only when every obligation is verified) > `unverified`.
-5. Apply the coverage gate: even when all supported obligations are verified,
-   an incomplete requirement coverage or uncovered history downgrades the
-   overall result to `unverified`.
+5. Apply the coverage gate; a verified subset without complete coverage becomes
+   `unverified`.
 
-A supported obligation can fail while another obligation is unsupported; the
-failure remains visible in `failed_obligations` even though the overall status is
-`unsupported`.
+The result schema is `cad.a4-independent-verification.v1`. It includes the
+original request reference, candidate ref/revision/geometry hash/scene version,
+acceptance plan, coverage grading, each obligation status, evidence ids, actual
+values, measurements, rejected calls, tolerance ambiguities, authoritative query
+records, budget usage and:
 
-## 7. Result contract
+- `generator_context_used=false`
+- `generator_completion_claimed=false`
+- `model_can_write_verified=false`
+- `read_only_authority=true`
+- `semantic_completeness_proven=false`
+- `extracted_obligations_all_verified`
+- `full_task_verified`
+- `verification_scope`
 
-The result schema is `cad.a4-independent-verification.v1` and includes:
-
-- original request reference, candidate ref, revision, geometry hash, scene
-  version and candidate id
-- the independent acceptance plan
-- requirement coverage, unexplained spans and history coverage
-- each obligation's status, evidence ids, actual value and rejection reasons
-- failed, unverified and unsupported obligations
-- real measurement records and rejection records
-- token/cost/usage fields, model-request count, measurement attempts/executions
-- `generator_context_used=false`, `generator_completion_claimed=false`,
-  `model_can_write_verified=false`, `read_only_authority=true`
-- `a5_feedback` with `auto_repair=false`, `candidate_mutated=false`,
-  `formal_submission=false`
+When an `AcceptanceRegistry` is supplied, the result carries an `accref:` that
+freezes the project, request, history, selection, base version/hash, candidate
+identity/revision/scene version/geometry hash, plan and evidence ledger.
+`require_complete` revalidates the candidate through `TrustedCandidateRegistry`
+and requires complete coverage plus every obligation verified. A plain JSON
+`status=verified`, a model-authored `passed`, or external `evidence_ids` is not a
+formal transaction authority. An old acceptance reference cannot authorize a
+different candidate revision; stale or changed context raises
+`StaleAcceptanceReference`/`AcceptanceReferenceError`.
 
 A4 never mutates the candidate and never submits a formal version.
 
 ## 8. Budget controls
 
 `VerificationBudget` rejects non-integer, non-finite, non-positive and unbounded
-values. Hard limits cover model requests, measurement attempts, input tokens,
-output tokens, cost and elapsed time. A loop that exhausts model requests without
-a finish action returns `budget_exhausted`; a measurement attempt over budget
-raises the same controlled status. Rejected read-only calls count against the
-measurement budget.
+values. Hard limits cover model requests, measurement attempts, queries, input
+tokens, output tokens, cost and elapsed time. A loop that exhausts model requests
+without a finish action returns `budget_exhausted`; a measurement or query over
+budget raises the same controlled status. Rejected read-only calls and rejected
+query kinds count against their respective budgets.
 
 Scripted providers never claim provider usage: their `last_usage` is ignored and
 `usage_available` stays false. A later authorized real provider may populate

@@ -13,6 +13,7 @@ mint evidence or override a mathematical failure with prose.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import math
 import re
@@ -48,15 +49,19 @@ class VerificationModel(Protocol):
 
 @dataclass(frozen=True)
 class VerificationBudget:
-    max_model_requests: int = 6
+    max_model_requests: int = 10
     max_measurements: int = 32
+    max_queries: int = 16
     max_input_tokens: int = 200000
     max_output_tokens: int = 200000
     max_cost_usd: float = 1.0
     max_elapsed_seconds: float = 30.0
 
     def __post_init__(self) -> None:
-        for name in ("max_model_requests", "max_measurements", "max_input_tokens", "max_output_tokens"):
+        for name in (
+            "max_model_requests", "max_measurements", "max_queries",
+            "max_input_tokens", "max_output_tokens",
+        ):
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
                 raise ValueError(f"{name} must be a positive integer")
@@ -75,6 +80,8 @@ class VerificationRequest:
     history_requirements: tuple[str, ...] = ()
     selected_object_ids: tuple[str, ...] = ()
     base_version_id: str | None = None
+    base_geometry_hash: str | None = None
+    protected_object_ids: tuple[str, ...] = ()
     budget: VerificationBudget | None = None
 
 
@@ -118,10 +125,22 @@ _PROPERTY_SPECS: dict[str, dict[str, Any]] = {
     "constraint_residual": {"unit": None, "tools": ("constraint.verify",), "args": "constraint"},
 }
 _TOLERANCE_RE = re.compile(
-    r"(?:\u00b1|\+/-|\u6b63\u8d1f)\s*([0-9]+(?:\.[0-9]+)?)\s*(?:mm|\u6beb\u7c73)"
-    r"|\u516c\u5dee\s*([0-9]+(?:\.[0-9]+)?)\s*(?:mm|\u6beb\u7c73)",
+    r"(?:\u00b1|\+/-|\u6b63\u8d1f)\s*([0-9]+(?:\.[0-9]+)?)\s*"
+    r"(mm|\u6beb\u7c73|deg|\u00b0|\u5ea6|mm2|mm\u00b2|\u5e73\u65b9\u6beb\u7c73)"
+    r"|\u516c\u5dee\s*([0-9]+(?:\.[0-9]+)?)\s*"
+    r"(mm|\u6beb\u7c73|deg|\u00b0|\u5ea6|mm2|mm\u00b2|\u5e73\u65b9\u6beb\u7c73)",
     re.IGNORECASE,
 )
+_TOLERANCE_UNITS = {
+    "mm": "mm",
+    "\u6beb\u7c73": "mm",
+    "deg": "deg",
+    "\u00b0": "deg",
+    "\u5ea6": "deg",
+    "mm2": "mm2",
+    "mm\u00b2": "mm2",
+    "\u5e73\u65b9\u6beb\u7c73": "mm2",
+}
 
 
 class IndependentAcceptanceVerifier:
@@ -132,9 +151,11 @@ class IndependentAcceptanceVerifier:
         *,
         platform: CadToolPlatform,
         candidate_registry: TrustedCandidateRegistry,
+        acceptance_registry: Any | None = None,
     ) -> None:
         self.platform = platform
         self.candidate_registry = candidate_registry
+        self.acceptance_registry = acceptance_registry
         self._catalog = [
             {
                 "tool_id": item["tool_id"],
@@ -160,9 +181,13 @@ class IndependentAcceptanceVerifier:
         view = trusted.view(self.platform.scene_service)
         ledger = EvidenceLedger()
         state = {
+            "_ledger": ledger,
             "model_requests": 0,
             "measurements": 0,
             "measurements_executed": 0,
+            "queries": 0,
+            "queries_executed": 0,
+            "query_results": [],
             "input_tokens": 0,
             "output_tokens": 0,
             "estimated_input_tokens": 0,
@@ -179,8 +204,16 @@ class IndependentAcceptanceVerifier:
             "observations": [],
             "diagnostics": [],
             "unresolved_failures": [],
+            "coverage_review": None,
+            "authoritative_history": list(preflight.get("history", [])),
+            "authoritative_selected_object_ids": list(preflight.get("selected", [])),
+            "authoritative_base_version_id": preflight.get("base_version_id"),
+            "authoritative_base_geometry_hash": preflight.get("base_geometry_hash"),
+            "protected_object_ids": list(preflight.get("protected", [])),
+            "authoritative_diff": preflight.get("diff"),
+            "tolerance_ambiguities": [],
         }
-        messages = self._initial_messages(request, scene)
+        messages = self._initial_messages(request, scene, preflight)
         plan: AcceptancePlan | None = None
         unsupported: list[dict[str, Any]] = []
         clarifications: list[str] = []
@@ -241,7 +274,7 @@ class IndependentAcceptanceVerifier:
                 if action == "acceptance_plan":
                     if plan is not None:
                         raise _A4Stop("failed", "acceptance plan was submitted more than once")
-                    plan, unsupported, plan_errors = self._build_plan(request, scene, response)
+                    plan, unsupported, plan_errors = self._build_plan(request, scene, response, state)
                     state["diagnostics"].extend(plan_errors)
                     state["observations"].append({
                         "observation": "acceptance_plan",
@@ -262,6 +295,22 @@ class IndependentAcceptanceVerifier:
                         }, ensure_ascii=False),
                     })
                     continue
+                if action == "query":
+                    if state["queries"] >= (request.budget or VerificationBudget()).max_queries:
+                        raise _A4Stop("budget_exhausted", "max_queries reached")
+                    results = self._query(
+                        request, trusted, scene, response, state,
+                    )
+                    messages.append({
+                        "role": "tool",
+                        "content": json.dumps({
+                            "observation": "authoritative_queries",
+                            "results": results,
+                            "candidate_revision": scene.candidate_revision,
+                            "geometry_hash": scene.geometry_hash,
+                        }, ensure_ascii=False),
+                    })
+                    continue
                 if action == "measure":
                     if plan is None:
                         raise _A4Stop("failed", "measurement requested before an acceptance plan")
@@ -279,6 +328,30 @@ class IndependentAcceptanceVerifier:
                             "results": state["observations"][-len(measurements):],
                             "candidate_revision": scene.candidate_revision,
                             "geometry_hash": scene.geometry_hash,
+                        }, ensure_ascii=False),
+                    })
+                    continue
+                if action == "coverage_review":
+                    if plan is None:
+                        raise _A4Stop("failed", "coverage_review requested before an acceptance plan")
+                    review = self._coverage_review(request, plan, unsupported, response)
+                    state["coverage_review"] = review
+                    state["observations"].append({
+                        "observation": "semantic_coverage_review",
+                        "status": review["status"],
+                        "unit_count": len(review["units"]),
+                        "uncovered_count": len(review["uncovered"]),
+                        "candidate_revision": scene.candidate_revision,
+                    })
+                    messages.append({
+                        "role": "tool",
+                        "content": json.dumps({
+                            "observation": "coverage_review_accepted",
+                            "coverage": review,
+                            "note": (
+                                "This is a review of the model's own decomposition; "
+                                "semantic completeness is not mathematically proven."
+                            ),
                         }, ensure_ascii=False),
                     })
                     continue
@@ -340,9 +413,80 @@ class IndependentAcceptanceVerifier:
             or scene.geometry_hash != trusted.session.geometry_hash
         ):
             return {"status": "stale", "reason": "trusted candidate changed before verification"}
-        return {"status": "ok", "reason": "", "trusted": trusted, "scene": scene}
 
-    def _initial_messages(self, request: VerificationRequest, scene) -> list[dict[str, Any]]:
+        authoritative_history = self._flatten_history(
+            trusted.session.effective_requirements
+        )
+        claimed_history = [str(item) for item in request.history_requirements if str(item).strip()]
+        if claimed_history:
+            missing = [item for item in claimed_history if item not in authoritative_history]
+            if missing:
+                return {
+                    "status": "invalid_request",
+                    "reason": (
+                        "caller-supplied history is not present in the authoritative "
+                        "CandidateSession/project requirement record"
+                    ),
+                }
+        authoritative_selected = list(trusted.session.selected_object_ids)
+        if request.selected_object_ids and tuple(str(item) for item in request.selected_object_ids) != tuple(authoritative_selected):
+            return {
+                "status": "invalid_request",
+                "reason": "caller-supplied selection does not match the trusted candidate selection",
+            }
+        if request.base_version_id is not None and str(request.base_version_id) != str(trusted.session.base_version_id):
+            return {
+                "status": "invalid_request",
+                "reason": "caller-supplied base version does not match the trusted candidate parent",
+            }
+        if (
+            request.base_geometry_hash is not None
+            and str(request.base_geometry_hash) != str(trusted.session.base_geometry_hash)
+        ):
+            return {
+                "status": "invalid_request",
+                "reason": "caller-supplied parent geometry hash does not match trusted parent authority",
+            }
+        protected = list(dict.fromkeys(
+            list(authoritative_selected) + [str(item) for item in request.protected_object_ids]
+        ))
+        try:
+            diff = self._authoritative_diff(trusted.session)
+        except Exception as exc:
+            return {
+                "status": "unverified",
+                "reason": f"authoritative parent/candidate diff is unavailable: {exc}",
+            }
+        changed_protected = sorted(
+            set(str(item) for item in protected)
+            & set(diff.get("changed_object_ids") or [])
+        )
+        if changed_protected:
+            return {
+                "status": "failed",
+                "reason": (
+                    "authoritative object diff shows protected/non-target objects changed: "
+                    + ", ".join(changed_protected)
+                ),
+            }
+        return {
+            "status": "ok",
+            "reason": "",
+            "trusted": trusted,
+            "scene": scene,
+            "history": authoritative_history,
+            "selected": authoritative_selected,
+            "base_version_id": trusted.session.base_version_id,
+            "base_geometry_hash": trusted.session.base_geometry_hash,
+            "protected": protected,
+            "diff": diff,
+        }
+
+    def _initial_messages(self, request: VerificationRequest, scene, preflight: dict[str, Any]) -> list[dict[str, Any]]:
+        history = list(preflight.get("history", []))
+        selected = list(preflight.get("selected", []))
+        base_version = preflight.get("base_version_id")
+        base_hash = preflight.get("base_geometry_hash")
         return [
             {
                 "role": "system",
@@ -350,13 +494,22 @@ class IndependentAcceptanceVerifier:
                     "You are the independent A4 acceptance verifier. You did not generate "
                     "this candidate and you must not trust any generator claim. Extract "
                     "acceptance obligations from the user's original wording and the "
-                    "explicit history requirements only. Return JSON actions: "
-                    "acceptance_plan, measure, finish, clarify, failure. An "
-                    "acceptance_plan must contain obligations with requirement_id, "
-                    "text_span [start,end], source (user|history), source_text, "
-                    "property, expected_value, unit, tolerance, object_ids, and "
-                    "candidate_revision. Never lower a user-specified tolerance. Use only "
-                    "the read-only tools shown. You cannot construct, edit, solve, persist, "
+                    "authoritative history requirements only. Return JSON actions: "
+                    "query, acceptance_plan, measure, coverage_review, finish, clarify, "
+                    "failure. You may query the current candidate, authoritative parent, "
+                    "object data, selection, history, tool capabilities and object-level "
+                    "parent/candidate diff before or after the plan. Queries and "
+                    "measurements both consume budget. An acceptance_plan must contain "
+                    "obligations with requirement_id, text_span [start,end], source "
+                    "(user|history), source_text, property, expected_value, unit, "
+                    "tolerance, object_ids, and candidate_revision. After the plan and "
+                    "measurements, submit coverage_review with semantic units that "
+                    "decompose the whole request and map every unit to obligation ids "
+                    "or explicitly mark it unsupported/ambiguous. A single obligation "
+                    "quoting the whole request does not prove that every requirement was "
+                    "extracted. Never lower a user-specified tolerance or apply a "
+                    "millimetre tolerance to degrees, area or counts. Use only the "
+                    "read-only tools shown. You cannot construct, edit, solve, persist, "
                     "issue evidence, issue roles, or execute code. A prose assertion that "
                     "something passed is never evidence."
                 ),
@@ -365,19 +518,23 @@ class IndependentAcceptanceVerifier:
                 "role": "user",
                 "content": json.dumps({
                     "original_user_request": request.user_text,
-                    "effective_history_requirements": list(request.history_requirements),
-                    "user_selected_object_ids": list(request.selected_object_ids),
+                    "effective_history_requirements": history,
+                    "user_selected_object_ids": selected,
                     "original_project_and_base_version": {
                         "project_id": request.project_id,
-                        "base_version_id": request.base_version_id or scene.native_version_id,
+                        "base_version_id": base_version,
+                        "base_geometry_hash": base_hash,
                     },
+                    "protected_object_ids": list(preflight.get("protected", [])),
+                    "authoritative_diff_summary": preflight.get("diff"),
                     "candidate": self._candidate_envelope(scene),
                 }, ensure_ascii=False),
             },
         ]
 
     # --------------------------------------------------------------- plan parse
-    def _build_plan(self, request, scene, response):
+    def _build_plan(self, request, scene, response, state=None):
+        state = state if state is not None else {"tolerance_ambiguities": []}
         raw = response.get("obligations")
         if not isinstance(raw, list) or not raw:
             raise _A4Stop("failed", "acceptance_plan needs a non-empty obligations list")
@@ -423,8 +580,8 @@ class IndependentAcceptanceVerifier:
                     "failed",
                     f"obligation {requirement_id} source_text does not match its text_span",
                 )
-            if source_kind == "history" and source_text not in request.history_requirements:
-                raise _A4Stop("failed", f"obligation {requirement_id} cites text absent from history")
+            if source_kind == "history" and source_text not in state["authoritative_history"]:
+                raise _A4Stop("failed", f"obligation {requirement_id} cites text absent from authoritative history")
             if source_kind == "user" and source_text not in request.user_text:
                 raise _A4Stop("failed", f"obligation {requirement_id} cites text absent from the user request")
             object_ids = item.get("object_ids") or []
@@ -448,7 +605,7 @@ class IndependentAcceptanceVerifier:
             unit = str(item.get("unit") or spec["unit"] or "mm")
             if spec["unit"] is not None and unit != spec["unit"]:
                 raise _A4Stop("failed", f"obligation {requirement_id} has the wrong unit")
-            tolerance = self._tolerance(request, item, source_text, prop)
+            tolerance = self._tolerance(request, item, source_text, prop, state)
             if prop == "geometry_exists" and len(object_ids) != 1:
                 raise _A4Stop("failed", "geometry_exists needs exactly one object id")
             if prop == "geometry_count" and not object_ids and expected_value < 0:
@@ -465,6 +622,12 @@ class IndependentAcceptanceVerifier:
                 capability=spec["tools"][0],
                 scene_version=scene.version_id,
             ))
+            # Keep the model proposal visible for audit.  It never overrides an
+            # applicable user-stated tolerance.
+            for ambiguity in state["tolerance_ambiguities"]:
+                if ambiguity["requirement_id"] == requirement_id:
+                    ambiguity["model_tolerance"] = float(item.get("tolerance", 0.0) or 0.0)
+                    ambiguity["applied_tolerance"] = tolerance
         if unsupported:
             diagnostics.append("unsupported obligations were retained and cannot pass")
         try:
@@ -477,7 +640,7 @@ class IndependentAcceptanceVerifier:
             return None, unsupported, diagnostics + [f"plan build rejected: {exc}"]
         return plan, unsupported, diagnostics
 
-    def _tolerance(self, request, item, source_text: str, prop: str) -> float:
+    def _tolerance(self, request, item, source_text: str, prop: str, state=None) -> float:
         raw = item.get("tolerance", item.get("tolerance_mm", DEFAULT_TOLERANCE_MM))
         try:
             tolerance = float(raw)
@@ -485,22 +648,71 @@ class IndependentAcceptanceVerifier:
             raise _A4Stop("failed", "tolerance must be numeric")
         if not math.isfinite(tolerance) or tolerance < 0:
             raise _A4Stop("failed", "tolerance must be finite and non-negative")
+        spec_unit = _PROPERTY_SPECS[prop].get("unit")
         explicit = self._explicit_tolerances(request.user_text)
-        if explicit:
-            # A user-stated tolerance replaces the model proposal exactly; the
-            # verifier may not tighten or loosen it.
-            tolerance = min(explicit)
+        # A tolerance is meaningful only inside the unit family it was stated in.
+        # A millimetre band can never become an angular, area or count band.
+        applicable = [
+            record for record in explicit
+            if spec_unit is not None and record["unit"] == spec_unit
+        ]
+        if applicable:
+            source_start = request.user_text.find(source_text)
+            source_end = source_start + len(source_text) if source_start >= 0 else -1
+            bound = [
+                record for record in applicable
+                if (
+                    (source_start >= 0 and record["start"] >= source_start and record["end"] <= source_end)
+                    or (source_start < 0)
+                )
+            ]
+            tolerance_span = item.get("tolerance_span")
+            if tolerance_span is not None:
+                span_text = self._span_text(request, tolerance_span)
+                if isinstance(tolerance_span, dict):
+                    span_start = int(tolerance_span.get("start", -1))
+                    span_end = int(tolerance_span.get("end", -1))
+                else:
+                    span_start, span_end = int(tolerance_span[0]), int(tolerance_span[1])
+                if not span_text or not any(
+                    record["start"] >= span_start
+                    and record["end"] <= span_end
+                    for record in applicable
+                ):
+                    raise _A4Stop("failed", "tolerance_span does not contain an explicit tolerance")
+                bound = applicable
+            if not bound and source_end >= 0 and len(source_text) < len(request.user_text):
+                # The tolerance sits outside the cited clause.  Refuse to guess
+                # whether it applies to this object/property.
+                state["tolerance_ambiguities"].append({
+                    "requirement_id": str(item.get("requirement_id") or ""),
+                    "property": prop,
+                    "source_text": source_text,
+                    "explicit_tolerances": applicable,
+                    "reason": "explicit tolerance is outside the obligation source clause",
+                })
+                bound = applicable
+            if bound:
+                # The verifier may neither tighten nor loosen an applicable
+                # user-stated tolerance.
+                tolerance = min(record["value"] for record in bound)
         if prop in {"geometry_count", "geometry_exists"}:
-            tolerance = min(tolerance, 0.0)
+            tolerance = 0.0
         return tolerance
 
     @staticmethod
-    def _explicit_tolerances(text: str) -> list[float]:
+    def _explicit_tolerances(text: str) -> list[dict[str, Any]]:
         values = []
         for match in _TOLERANCE_RE.finditer(text):
-            value = match.group(1) or match.group(2)
-            if value:
-                values.append(float(value))
+            value = match.group(1) or match.group(3)
+            unit = match.group(2) or match.group(4)
+            if value and unit:
+                values.append({
+                    "value": float(value),
+                    "unit": _TOLERANCE_UNITS.get(unit.lower(), unit.lower()),
+                    "start": match.start(),
+                    "end": match.end(),
+                })
         return values
 
     # --------------------------------------------------------------- measure
@@ -589,6 +801,228 @@ class IndependentAcceptanceVerifier:
                 args["selected_object_ids"] = list(obligation.object_ids)
         return args
 
+    # --------------------------------------------------------------- queries
+    def _query(self, request, trusted, scene, response, state) -> list[dict[str, Any]]:
+        queries = response.get("queries")
+        if not isinstance(queries, list) or not queries:
+            raise _A4Stop("failed", "query must carry a non-empty queries list")
+        results = []
+        allowed_kinds = {
+            "scene", "parent", "object", "selection", "history",
+            "tools", "diff",
+        }
+        for item in queries:
+            if not isinstance(item, dict):
+                raise _A4Stop("failed", "query entry must be an object")
+            state["queries"] += 1
+            query_id = str(item.get("query_id") or f"q{state['queries']}")
+            kind = str(item.get("kind") or "")
+            if kind not in allowed_kinds:
+                entry = {
+                    "query_id": query_id,
+                    "kind": kind,
+                    "status": "rejected",
+                    "executed": False,
+                    "error_code": "QUERY_KIND_NOT_ALLOWED",
+                }
+                state["tool_rejections"].append(entry)
+                state["unresolved_failures"].append(entry)
+                results.append(entry)
+                continue
+            if state["queries"] > (request.budget or VerificationBudget()).max_queries:
+                raise _A4Stop("budget_exhausted", "max_queries reached")
+            if kind == "scene":
+                payload = {
+                    "status": "ok",
+                    "candidate": self._candidate_envelope(scene),
+                    "objects": [obj.model_dump(mode="json") for obj in scene.objects],
+                }
+            elif kind == "parent":
+                parent = self.platform.scene_service.get_scene(
+                    request.project_id,
+                    version_id=trusted.session.base_version_id,
+                )
+                payload = {
+                    "status": "ok",
+                    "parent": {
+                        "version_id": parent.version_id,
+                        "native_version_id": parent.native_version_id,
+                        "geometry_hash": parent.geometry_hash,
+                        "geometry_count": len(parent.native_geometry_ids),
+                        "object_ids": [obj.object_id for obj in parent.objects],
+                    },
+                    "matches_registered_parent_hash": (
+                        parent.geometry_hash == trusted.session.base_geometry_hash
+                    ),
+                }
+            elif kind == "diff":
+                payload = {"status": "ok", **self._authoritative_diff(trusted.session)}
+            elif kind == "selection":
+                payload = {
+                    "status": "ok",
+                    "selected_object_ids": list(trusted.session.selected_object_ids),
+                    "source": "CandidateSession.selected_object_ids",
+                }
+            elif kind == "history":
+                payload = {
+                    "status": "ok",
+                    "history_requirements": self._flatten_history(
+                        trusted.session.effective_requirements
+                    ),
+                    "source": "CandidateSession.effective_requirements",
+                }
+            elif kind == "tools":
+                payload = {
+                    "status": "ok",
+                    "tools": [
+                        {
+                            "tool_id": entry["tool_id"],
+                            "title": entry["title"],
+                            "capability": entry["capability"],
+                        }
+                        for entry in self._catalog
+                    ],
+                    "forbidden_prefixes": list(_FORBIDDEN_PREFIXES),
+                }
+            else:  # object
+                object_id = str(item.get("object_id") or "")
+                projection = self._object_projection(
+                    trusted.session.geometries,
+                    trusted.session.logical_objects,
+                )
+                found = projection.get(object_id)
+                payload = (
+                    {"status": "ok", "object_id": object_id, "object": found}
+                    if found is not None
+                    else {"status": "not_found", "object_id": object_id}
+                )
+            result = {
+                "query_id": query_id,
+                "kind": kind,
+                "executed": True,
+                **payload,
+            }
+            state["queries_executed"] += 1
+            state["query_results"].append(result)
+            results.append(result)
+        return results
+
+    def _authoritative_diff(self, session) -> dict[str, Any]:
+        """Object-level diff against the registered parent, not a single point."""
+        parent = self.platform.scene_service.load_geometry_bundle(
+            session.project_id,
+            version_id=session.base_version_id,
+        )
+        before = self._object_projection(
+            parent.get("geometries") or [],
+            parent.get("logical_objects") or [],
+        )
+        after = self._object_projection(session.geometries, session.logical_objects)
+        before_ids = set(before)
+        after_ids = set(after)
+        changed = sorted(
+            object_id
+            for object_id in before_ids & after_ids
+            if before[object_id].get("geometry_hash") != after[object_id].get("geometry_hash")
+        )
+        added = sorted(after_ids - before_ids)
+        removed = sorted(before_ids - after_ids)
+        identity_changes = []
+        for object_id in sorted(before_ids & after_ids):
+            old_ids = sorted(before[object_id].get("native_geometry_ids") or [])
+            new_ids = sorted(after[object_id].get("native_geometry_ids") or [])
+            old_type = before[object_id].get("geometry_types") or []
+            new_type = after[object_id].get("geometry_types") or []
+            if old_ids != new_ids or old_type != new_type:
+                identity_changes.append({
+                    "object_id": object_id,
+                    "before_native_geometry_ids": old_ids,
+                    "after_native_geometry_ids": new_ids,
+                    "before_geometry_types": old_type,
+                    "after_geometry_types": new_type,
+                })
+        return {
+            "source": "authoritative_parent_bundle_vs_trusted_candidate_snapshot",
+            "parent_version_id": session.base_version_id,
+            "parent_geometry_hash": session.base_geometry_hash,
+            "candidate_geometry_hash": session.geometry_hash,
+            "same_geometry_hash": session.base_geometry_hash == session.geometry_hash,
+            "changed_object_ids": changed,
+            "added_object_ids": added,
+            "removed_object_ids": removed,
+            "identity_changes": identity_changes,
+            "before_object_count": len(before),
+            "after_object_count": len(after),
+        }
+
+    @classmethod
+    def _object_projection(cls, geometries, logical_objects) -> dict[str, Any]:
+        by_id = {
+            str(item.get("id")): item
+            for item in (geometries or [])
+            if str(item.get("id", "")).strip()
+        }
+        projection: dict[str, Any] = {}
+        covered_geometry_ids: set[str] = set()
+        for obj in (logical_objects or []):
+            object_id = str(obj.get("object_id") or "")
+            if not object_id:
+                continue
+            refs = [str(ref) for ref in (obj.get("geometry_refs") or [])]
+            members = [by_id[ref] for ref in refs if ref in by_id]
+            covered_geometry_ids.update(refs)
+            projection[object_id] = {
+                "object_id": object_id,
+                "object_type": "logical_object",
+                "native_geometry_ids": refs,
+                "geometry_types": sorted({
+                    str(item.get("type") or "") for item in members
+                }),
+                "geometry_hash": cls._hash_json(members),
+            }
+        for geometry_id, item in by_id.items():
+            if geometry_id in covered_geometry_ids:
+                continue
+            projection[geometry_id] = {
+                "object_id": geometry_id,
+                "object_type": "native_geometry",
+                "native_geometry_ids": [geometry_id],
+                "geometry_types": [str(item.get("type") or "")],
+                "geometry_hash": cls._hash_json(item),
+            }
+        return projection
+
+    @staticmethod
+    def _hash_json(value) -> str:
+        encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _flatten_history(effective: dict[str, Any]) -> list[str]:
+        values: list[str] = []
+
+        def walk(value):
+            if isinstance(value, str):
+                text = value.strip()
+                if text:
+                    values.append(text)
+            elif isinstance(value, list):
+                for item in value:
+                    walk(item)
+            elif isinstance(value, dict):
+                for key, item in value.items():
+                    if key in {"acceptance_status", "status", "schema"}:
+                        continue
+                    walk(item)
+
+        if isinstance(effective, dict):
+            walk(effective)
+        result = []
+        for item in values:
+            if item not in result:
+                result.append(item)
+        return result
+
     # --------------------------------------------------------------- finalise
     def _finalise(self, request, trusted, scene, view, ledger, state, plan, unsupported, clarifications):
         try:
@@ -658,13 +1092,20 @@ class IndependentAcceptanceVerifier:
             status = "verified"
         else:
             status = "unverified"
+        if any(
+            item.get("error_code") == "QUERY_KIND_NOT_ALLOWED"
+            for item in state.get("unresolved_failures") or []
+        ):
+            status = "unverified"
         return self._result(
             request, scene, state, plan, self._plan_obligations(plan), unsupported,
             clarifications, status, self._status_reason(status, plan),
         )
 
     def _result(self, request, scene, state, plan, obligations, unsupported, clarifications, status, reason):
-        coverage = self._coverage(request, obligations or [], unsupported)
+        coverage = self._coverage(
+            request, obligations or [], unsupported, state.get("coverage_review")
+        )
         evidence_ids = list(dict.fromkeys(
             evidence_id
             for obligation in (plan.obligations if plan is not None else [])
@@ -688,25 +1129,54 @@ class IndependentAcceptanceVerifier:
             for item in obligations
             if item.get("source_kind") == "history"
         }
+        authoritative_history = list(state.get("authoritative_history") or [])
         uncovered_history = [
-            value for value in request.history_requirements if value not in history_cited
+            value for value in authoritative_history if value not in history_cited
         ]
         coverage["history"] = {
-            "required": list(request.history_requirements),
-            "covered": [value for value in request.history_requirements if value in history_cited],
+            "required": authoritative_history,
+            "covered": [value for value in authoritative_history if value in history_cited],
             "uncovered": uncovered_history,
         }
+        extracted_all_verified = status == "verified" and bool(obligations)
+        full_task_verified = (
+            extracted_all_verified
+            and coverage["status"] == "complete"
+            and not uncovered_history
+            and not state.get("tolerance_ambiguities")
+        )
+        if full_task_verified is False and status == "verified":
+            status = "unverified"
+            reason = (
+                "extracted obligations all verified, but full-task coverage is not "
+                "established; the candidate is not authorized for complete delivery"
+            )
         result = {
             "schema": "cad.a4-independent-verification.v1",
             "status": status,
             "reason": reason,
+            "verification_scope": "full_task" if full_task_verified else "obligation_subset",
+            "extracted_obligations_all_verified": extracted_all_verified,
+            "full_task_verified": full_task_verified,
             "original_request_ref": {
                 "text": request.user_text,
                 "source": "independent_user_request",
                 "project_id": request.project_id,
-                "base_version_id": request.base_version_id,
+                "base_version_id": state.get("authoritative_base_version_id"),
+                "base_geometry_hash": state.get("authoritative_base_geometry_hash"),
             },
-            "effective_history_requirements": list(request.history_requirements),
+            "effective_history_requirements": authoritative_history,
+            "authoritative_context": {
+                "history_source": "CandidateSession.effective_requirements",
+                "selection_source": "CandidateSession.selected_object_ids",
+                "base_version_source": "CandidateSession.base_version_id",
+                "base_geometry_hash_source": "CandidateSession.base_geometry_hash",
+                "base_version_id": state.get("authoritative_base_version_id"),
+                "base_geometry_hash": state.get("authoritative_base_geometry_hash"),
+                "selected_object_ids": list(state.get("authoritative_selected_object_ids") or []),
+                "protected_object_ids": list(state.get("protected_object_ids") or []),
+                "diff": state.get("authoritative_diff"),
+            },
             "candidate_ref": request.candidate_ref,
             "candidate_revision": scene.candidate_revision,
             "geometry_hash": scene.geometry_hash,
@@ -716,9 +1186,14 @@ class IndependentAcceptanceVerifier:
             "requirements": obligations,
             "requirement_coverage": coverage,
             "coverage_status": coverage["status"],
+            "semantic_coverage_review": coverage.get("review"),
+            "tolerance_ambiguities": list(state.get("tolerance_ambiguities") or []),
             "semantic_completeness_proven": False,
             "evidence_ids": evidence_ids,
             "measurements": [item for item in state["observations"] if item.get("observation") == "measurement"],
+            "authoritative_queries": list(state.get("query_results") or []),
+            "query_attempts": state.get("queries", 0),
+            "queries_executed": state.get("queries_executed", 0),
             "failed_obligations": failed,
             "unverified_obligations": unverified,
             "unsupported_obligations": unsupported_items,
@@ -763,17 +1238,35 @@ class IndependentAcceptanceVerifier:
             "model_frozen": True,
             "deploy": "NO_GO",
         }
-        if result["status"] == "verified" and (
-            coverage["status"] != "complete" or uncovered_history
-        ):
-            result["status"] = "unverified"
-            result["reason"] = (
-                "requirement coverage is incomplete; a verified obligation subset "
-                "does not prove the whole request"
-            )
+        if self.acceptance_registry is not None and plan is not None:
+            try:
+                result["acceptance_ref"] = self.acceptance_registry.register(
+                    candidate_ref=request.candidate_ref,
+                    project_id=request.project_id,
+                    original_request=request.user_text,
+                    history_requirements=tuple(authoritative_history),
+                    selected_object_ids=tuple(state.get("authoritative_selected_object_ids") or []),
+                    base_version_id=state.get("authoritative_base_version_id"),
+                    base_geometry_hash=state.get("authoritative_base_geometry_hash"),
+                    candidate_id=scene.candidate_id,
+                    candidate_revision=scene.candidate_revision,
+                    scene_version=scene.version_id,
+                    geometry_hash=scene.geometry_hash,
+                    plan=plan,
+                    ledger=state.get("_ledger"),
+                    status=result["status"],
+                    reason=result["reason"],
+                    coverage=coverage,
+                    obligations=obligations,
+                    unsupported=unsupported_items,
+                    full_task_verified=full_task_verified,
+                    extracted_all_verified=extracted_all_verified,
+                )
+            except Exception as exc:
+                result["acceptance_ref_error"] = f"trusted acceptance handoff failed: {exc}"
         return result
 
-    def _coverage(self, request, obligations, unsupported):
+    def _coverage(self, request, obligations, unsupported, review=None):
         spans = []
         for item in list(obligations) + list(unsupported):
             source_text = str(item.get("source_text") or "")
@@ -799,12 +1292,148 @@ class IndependentAcceptanceVerifier:
             uncovered.append(self._span(request.user_text, cursor, len(request.user_text)))
         uncovered = [item for item in uncovered if self._meaningful(item["text"])]
         return {
-            "status": "complete" if not uncovered and obligations else "partial",
+            "status": "not_reviewed" if review is None else review.get("status", "partial"),
             "source": "user",
+            "text_range_complete": not uncovered and bool(obligations),
+            "structured_obligations_complete": bool(obligations),
             "covered_spans": [{"start": start, "end": end} for start, end in merged],
             "unexplained_spans": uncovered,
             "unexplained_span_count": len(uncovered),
+            "review": review,
             "semantic_completeness_proven": False,
+        }
+
+    def _coverage_review(self, request, plan, unsupported, response) -> dict[str, Any]:
+        units_raw = response.get("units")
+        if not isinstance(units_raw, list) or not units_raw:
+            raise _A4Stop("failed", "coverage_review needs a non-empty semantic unit list")
+        obligations = {item.requirement_id: item for item in plan.obligations}
+        unsupported_ids = {
+            str(item.get("requirement_id")) for item in unsupported
+            if item.get("requirement_id")
+        }
+        units: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        covered_ids: set[str] = set()
+        for index, raw in enumerate(units_raw):
+            if not isinstance(raw, dict):
+                raise _A4Stop("failed", "each semantic unit must be an object")
+            unit_id = str(raw.get("unit_id") or f"u{index + 1}")
+            if unit_id in seen:
+                raise _A4Stop("failed", f"duplicate semantic unit {unit_id}")
+            seen.add(unit_id)
+            source = str(raw.get("source") or "user")
+            if source not in {"user", "history"}:
+                raise _A4Stop("failed", f"semantic unit {unit_id} has an invalid source")
+            source_text = raw.get("source_text")
+            if not isinstance(source_text, str) or not source_text.strip():
+                source_text = self._span_text(request, raw.get("text_span"))
+            if not source_text:
+                raise _A4Stop("failed", f"semantic unit {unit_id} has no source text")
+            span_text = self._span_text(request, raw.get("text_span"))
+            if span_text and span_text != source_text:
+                raise _A4Stop(
+                    "failed",
+                    f"semantic unit {unit_id} source_text does not match its text_span",
+                )
+            start = request.user_text.find(source_text)
+            if start < 0:
+                raise _A4Stop("failed", f"semantic unit {unit_id} is absent from the request")
+            obligation_ids = raw.get("obligation_ids") or []
+            if not isinstance(obligation_ids, list):
+                raise _A4Stop("failed", f"semantic unit {unit_id} obligation_ids must be a list")
+            obligation_ids = [str(item) for item in obligation_ids]
+            unknown = [
+                item for item in obligation_ids
+                if item not in obligations and item not in unsupported_ids
+            ]
+            if unknown:
+                raise _A4Stop(
+                    "failed",
+                    f"semantic unit {unit_id} references unknown obligations {unknown}",
+                )
+            unit_status = str(raw.get("status") or "covered")
+            if unit_status not in {"covered", "unsupported", "ambiguous"}:
+                raise _A4Stop("failed", f"semantic unit {unit_id} has an invalid status")
+            if unit_status == "covered" and not obligation_ids:
+                raise _A4Stop(
+                    "failed",
+                    f"semantic unit {unit_id} claims coverage without an obligation",
+                )
+            covered_ids.update(obligation_ids)
+            units.append({
+                "unit_id": unit_id,
+                "source": source,
+                "source_text": source_text,
+                "span": {"start": start, "end": start + len(source_text)},
+                "obligation_ids": obligation_ids,
+                "status": unit_status,
+                "note": str(raw.get("note") or ""),
+            })
+        missing_obligations = [
+            item.requirement_id for item in plan.obligations
+            if item.requirement_id not in covered_ids
+        ]
+        uncovered_raw = response.get("uncovered") or []
+        if not isinstance(uncovered_raw, list):
+            raise _A4Stop("failed", "coverage_review uncovered must be a list")
+        uncovered = []
+        for item in uncovered_raw:
+            if isinstance(item, str):
+                uncovered.append({"text": item, "reason": "reported uncovered"})
+            elif isinstance(item, dict):
+                uncovered.append({
+                    "text": str(item.get("text") or item.get("source_text") or ""),
+                    "reason": str(item.get("reason") or "reported uncovered"),
+                })
+            else:
+                raise _A4Stop("failed", "uncovered entries must be strings or objects")
+        uncovered = [item for item in uncovered if self._meaningful(item["text"])]
+        spans = []
+        for unit in units:
+            if unit["source"] == "user":
+                spans.append((unit["span"]["start"], unit["span"]["end"]))
+        spans.sort()
+        merged = []
+        for start, end in spans:
+            if merged and start <= merged[-1][1]:
+                merged[-1] = [merged[-1][0], max(merged[-1][1], end)]
+            else:
+                merged.append([start, end])
+        text_gaps = []
+        cursor = 0
+        for start, end in merged:
+            if start > cursor:
+                text_gaps.append(self._span(request.user_text, cursor, start))
+            cursor = max(cursor, end)
+        if cursor < len(request.user_text):
+            text_gaps.append(self._span(request.user_text, cursor, len(request.user_text)))
+        text_gaps = [item for item in text_gaps if self._meaningful(item["text"])]
+        ambiguous_units = [item for item in units if item["status"] == "ambiguous"]
+        unsupported_units = [item for item in units if item["status"] == "unsupported"]
+        complete = (
+            not text_gaps
+            and not uncovered
+            and not missing_obligations
+            and not ambiguous_units
+            and all(item["status"] in {"covered", "unsupported"} for item in units)
+        )
+        return {
+            "schema": "cad.a4-semantic-coverage-review.v1",
+            "status": "complete" if complete else "partial",
+            "units": units,
+            "uncovered": uncovered,
+            "missing_obligation_ids": missing_obligations,
+            "ambiguous_unit_ids": [item["unit_id"] for item in ambiguous_units],
+            "unsupported_unit_ids": [item["unit_id"] for item in unsupported_units],
+            "text_gaps": text_gaps,
+            "text_range_complete": not text_gaps,
+            "structured_obligations_complete": not missing_obligations,
+            "semantic_completeness_proven": False,
+            "note": (
+                "Model-authored decomposition is an independent coverage check, not a "
+                "mathematical proof of natural-language completeness."
+            ),
         }
 
     @staticmethod
@@ -869,7 +1498,10 @@ class IndependentAcceptanceVerifier:
         if not isinstance(response, dict):
             raise _A4Stop("failed", "verifier response must be a JSON object")
         action = response.get("action")
-        if action not in {"acceptance_plan", "measure", "finish", "clarify", "failure"}:
+        if action not in {
+            "acceptance_plan", "query", "measure", "coverage_review",
+            "finish", "clarify", "failure",
+        }:
             raise _A4Stop("failed", f"unsupported verifier action {action!r}")
         return str(action)
 

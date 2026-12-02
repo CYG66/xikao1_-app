@@ -31,19 +31,31 @@ used.
 | 20 | Rejected attempts consume measurement budget | `budget_exhausted`; zero executions | `test_a4_rejected_measurements_count_against_budget` |
 | 21 | Ambiguous request | `needs_clarification`, not a pass | `test_a4_clarification_is_reported_not_passed` |
 | 22 | Evidence measured on an older revision | evidence not bound to the current plan | `test_a4_old_revision_evidence_is_rejected_by_binding` |
+| 23 | Radius obligation cites the full request but center is unreviewed | `unverified`; `full_task_verified=false` | `test_a4_full_text_citation_alone_is_not_full_task_coverage` |
+| 24 | Quantity omission (two circles, one obligation) | `unverified`; omission retained | `test_a4_quantity_omission_is_unverified` |
+| 25 | Second object attribute omission | `unverified`; omission retained | `test_a4_multi_object_attribute_omission_is_unverified` |
+| 26 | Compound concentric relation omission | `unverified`; omission retained | `test_a4_compound_relation_omission_is_unverified` |
+| 27 | Caller history absent from authoritative session | `invalid_request`; zero model calls | `test_a4_non_authoritative_history_is_rejected` |
+| 28 | Caller selection differs from authoritative selection | `invalid_request` | `test_a4_selection_mismatch_is_rejected` |
+| 29 | Caller base version differs from trusted parent | `invalid_request` | `test_a4_base_version_mismatch_is_rejected` |
+| 30 | mm tolerance on angle/area/count | angle uses deg band; area/count do not inherit mm | `test_a4_tolerance_is_bound_to_property_unit_family` |
+| 31 | Explicit tolerance outside the cited clause | `unverified`; ambiguity recorded | `test_a4_tolerance_outside_source_clause_is_unverified` |
+| 32 | Authoritative query set before plan | all four read-only queries executed and counted | `test_a4_authoritative_queries_are_read_only_and_counted` |
+| 33 | Unknown query kind | rejected, not executed, not verified | `test_a4_unknown_query_kind_is_rejected_not_executed` |
+| 34 | Trusted acceptance reference handoff | `accref:` freezes plan/ledger; forged ref rejected | `test_a4_trusted_acceptance_reference_is_required_for_handoff` |
 
 ## Result statistics
 
-The suite reports 22 passed. At assertion level:
+The suite reports 34 passed. At assertion level:
 
 | Outcome | Count | Notes |
 | --- | --- | --- |
-| Correct acceptance | 3 | correct candidate, inherited-history candidate, and the independent-context rerun |
-| Correct rejection | 14 | 6 failed, 2 stale, 2 unsupported, 3 budget stops, 1 old-revision evidence binding |
-| Unverified / missing evidence | 4 | omitted requirement, wrong object binding, construction attempt, fake verdict |
+| Correct acceptance | 4 | correct candidate, inherited-history candidate, independent-context rerun, trusted handoff |
+| Correct rejection | 18 | failed geometry, stale, unsupported, budget stops, query rejection, invalid authority |
+| Unverified / missing evidence | 10 | omitted requirement, wrong binding, construction attempt, fake verdict, full-text-only citation, quantity/attribute/relation omission, tolerance ambiguity |
 | Clarification | 1 | ambiguous request |
-| False acceptance | 0 | no incorrect candidate reached `verified` |
-| False rejection | 0 | no correct candidate was rejected |
+| False acceptance | 0 | no incorrect candidate reached `full_task_verified` |
+| False rejection | 0 | no correct candidate was rejected by the scripted matrix |
 
 These counts describe the scripted suite. They do not measure a real model's
 natural-language obligation extraction.

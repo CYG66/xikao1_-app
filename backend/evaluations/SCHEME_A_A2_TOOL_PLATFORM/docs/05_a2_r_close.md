@@ -1,6 +1,6 @@
 # A2-R01…R06 Minimal Credibility Close-out
 
-Status: `A2_R_CLOSE_LOCAL_GREEN / PENDING_REMOTE_CI`
+Status: `A2_R_CLOSE_GREEN / REMOTE_CI_9_9 / READY_FOR_AUTHORIZED_MERGE`
 
 This close-out changes only the six issues named by the master task. It adds no
 tool id, no geometry kernel and no production default change. The live registry
@@ -146,7 +146,11 @@ mode, components, path and residuals.
   (737.69 s), `PYTHONUTF8=0`, isolated test root.
 - Failure node-id diff against the pre-R A2 JUnit: 0 new, 0 fixed, symmetric
   difference empty. The nine failures are the frozen set.
-- Remote CI is recorded after the push.
+- Remote CI: run `46864404949` at `e7ad1be`, 9/9 jobs success. The native job
+  ran both the A2 native tool test and the R06 two-component graph test
+  (`2 passed in 2.21s`); its artifact records
+  `solve_path=whole_sketch_constraint_graph`, `backend=planegcs`,
+  `graph_mode=constraint_graph`, no builtin fallback and `all_verified=true`.
 
 ## Remaining limits
 

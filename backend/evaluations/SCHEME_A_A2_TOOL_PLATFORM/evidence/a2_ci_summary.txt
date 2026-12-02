@@ -26,3 +26,8 @@ native-cad-gate:
 - evidence status: NATIVE_PLANEGCS_EXECUTED
 - requested backend: planegcs; builtin fallback constraint ids: []
 - solver residual: 0.0 for concentric and equal_radius; independent verify all_verified=true
+A2-R close remote CI:
+  run 46864404949 @ e7ad1bedcd026f86d8a1e90bff09854f28d73d90: 9/9 success
+  native-cad-gate: R06 two-component native test + A2 native tool test = 2 passed in 2.21s
+  native artifact a2-native-solver-evidence reports solve_path=whole_sketch_constraint_graph,
+  backend=planegcs, graph_mode=constraint_graph, builtin_fallback_constraint_ids=[], all_verified=true.

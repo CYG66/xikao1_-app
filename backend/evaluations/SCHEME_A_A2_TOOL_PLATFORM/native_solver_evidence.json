@@ -18,6 +18,51 @@
       "transport": "isolated_python_worker"
     }
   },
+  "execution": {
+    "all_verified": true,
+    "backend": "planegcs",
+    "builtin_fallback_constraint_ids": [],
+    "component_count": 1,
+    "components": [
+      {
+        "component_id": "component:1-2",
+        "constraint_count": 2,
+        "constraint_ids": [
+          "native-concentric",
+          "native-radius"
+        ],
+        "fixed_geometry_ids": [
+          2
+        ],
+        "geometry_ids": [
+          1,
+          2
+        ],
+        "target_geometry_ids": [
+          1
+        ]
+      }
+    ],
+    "graph_mode": "constraint_graph",
+    "native_residuals": [
+      {
+        "constraint_id": "native-concentric",
+        "kind": "concentric",
+        "residual": 0.0,
+        "tolerance": 0.001,
+        "unit": "mm"
+      },
+      {
+        "constraint_id": "native-radius",
+        "kind": "equal_radius",
+        "residual": 0.0,
+        "tolerance": 0.001,
+        "unit": "mm"
+      }
+    ],
+    "requested_backend": "planegcs",
+    "solve_path": "whole_sketch_constraint_graph"
+  },
   "independent_verify": {
     "all_verified": true,
     "certified": true,
@@ -26,16 +71,34 @@
         "constraint_id": "native-concentric",
         "kind": "concentric",
         "metric": "center_distance_mm",
+        "reference_object_id": "2",
+        "reference_ref": "reference",
         "residual": 0.0,
+        "target_object_id": "1",
+        "target_parameter": {
+          "center_distance_mm": 0.0,
+          "unit": "mm"
+        },
+        "target_ref": "target",
         "tolerance": 0.001,
+        "unit": "mm",
         "verified": true
       },
       {
         "constraint_id": "native-radius",
         "kind": "equal_radius",
         "metric": "radius_error_mm",
+        "reference_object_id": "2",
+        "reference_ref": "reference",
         "residual": 0.0,
+        "target_object_id": "1",
+        "target_parameter": {
+          "radius_equal": true,
+          "unit": "mm"
+        },
+        "target_ref": "target",
         "tolerance": 0.001,
+        "unit": "mm",
         "verified": true
       }
     ],

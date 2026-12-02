@@ -22,7 +22,7 @@ The live registry contains **39** tools, of which **27** are A2 additions and 12
 
 ## Evidence
 
-- `tool_catalog.json` — live tool ids, input/output schema, object types, side effects, roles, precision contract, resource budget, error codes, status, plus the complete A0 → A2 mapping.
+- `tool_catalog.json` — live tool ids, input/output schema, object types, side effects, roles, precision contract, resource budget, error codes, status, per-tool adapter location, plus the complete A0 → A2 mapping.
 - `composition_evidence.json` — a real offline run that constructs eight native objects, performs translate/rotate/duplicate, measures all supported semantics, solves and re-verifies a constraint pair, and proves an untouched object is byte-identical after edits.
 - `evidence/a2_pytest.txt` — full `tests/scheme_a` output (`73 passed, 1 skipped`).
 - `evidence/a2-full-regression.xml` / `.txt` — full offline regression.

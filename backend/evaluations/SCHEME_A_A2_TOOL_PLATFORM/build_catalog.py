@@ -89,6 +89,59 @@ A2_ADDITIONS = {
 }
 
 
+def adapter_for(tool_id: str) -> str:
+    """Return the real adapter entry point for a registered tool."""
+    inherited = {
+        "construct.line": "_construct_line",
+        "construct.circle": "_construct_circle",
+        "edit.translate": "_edit_translate",
+        "edit.trim": None,
+        "measure.radius": "_measure_radius",
+        "measure.length": "_measure_length",
+        "measure.distance": "_measure_distance",
+        "constraint.capabilities": "_constraint_capabilities",
+        "scene.get": "_scene_get",
+        "scene.get_object": "_scene_get_object",
+        "version.diff": "_version_diff",
+        "transaction.persist_candidate": "_persist_candidate",
+    }
+    if tool_id in inherited:
+        method = inherited[tool_id]
+        if method is None:
+            return "backend/app/scheme_a/tools.py::unsupported descriptor (no adapter)"
+        suffix = ""
+        if tool_id == "version.diff":
+            suffix = " -> backend/app/scheme_a/scene.py::diff_versions"
+        return f"backend/app/scheme_a/tools.py::{method}{suffix}"
+    if tool_id.startswith("construct."):
+        return (
+            "backend/app/scheme_a/a2_tools.py::_install_construction/_run_construction"
+            " -> backend/app/cad_construction.py::execute_construction_plan"
+        )
+    if tool_id.startswith("edit."):
+        return (
+            "backend/app/scheme_a/a2_tools.py::_install_edits"
+            " -> backend/app/incremental_cad.py::edit_candidate_geometries"
+        )
+    if tool_id.startswith("measure."):
+        return (
+            "backend/app/scheme_a/a2_tools.py::_install_measures"
+            " -> backend/app/cad_geometric_predicates.py::measure_geometry"
+        )
+    if tool_id == "constraint.solve":
+        return (
+            "backend/app/scheme_a/a2_tools.py::_install_constraints"
+            " -> backend/app/cad_constraint_solver.py::solve_geometric_constraints"
+        )
+    if tool_id == "constraint.verify":
+        return (
+            "backend/app/scheme_a/a2_tools.py::_install_constraints:verify/_residual"
+            " -> backend/app/cad_geometric_predicates.py::measure_geometry"
+        )
+    return "backend/app/scheme_a/tools.py"
+
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         store = CreativeProjectStore(Path(tmp) / "projects.json")
@@ -109,6 +162,9 @@ def main() -> None:
         "status": "A2_TOOL_PLATFORM_READY",
         "counts": {"a2_added": len(a2), "full_catalog": len(descriptors)},
         "a2_tools": a2,
+        "adapter_locations": {
+            tool_id: adapter_for(tool_id) for tool_id in sorted(descriptors)
+        },
         "a0_mapping": A0_TO_A2,
         "a2_semantic_additions": A2_ADDITIONS,
         "deferred_gaps": sorted(

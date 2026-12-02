@@ -19,6 +19,19 @@ Every A2 descriptor declares all of the following:
 
 A tool is `available` only when its adapter executes the existing production function. No descriptor is registered for a capability that exists only as a proposal.
 
+`tool_catalog.json.adapter_locations` carries the same mapping per registered tool id.
+
+| Tool family | A2 adapter | Production entry point |
+| --- | --- | --- |
+| `construct.*` | `a2_tools.py::_install_construction`, `_run_construction` | `cad_construction.py::execute_construction_plan` |
+| `edit.*` | `a2_tools.py::_install_edits` | `incremental_cad.py::edit_candidate_geometries` |
+| `measure.*` | `a2_tools.py::_install_measures` | `cad_geometric_predicates.py::measure_geometry` |
+| `constraint.solve` | `a2_tools.py::_install_constraints` | `cad_constraint_solver.py::solve_geometric_constraints` |
+| `constraint.verify` | `a2_tools.py::_install_constraints:verify/_residual` | `cad_geometric_predicates.py::measure_geometry` |
+| `construct.line`, `construct.circle`, `edit.translate`, `measure.radius`, `measure.length`, `measure.distance` | A1 `tools.py` inherited adapters | existing construction/measurement functions |
+| `scene.*`, `version.diff`, `transaction.persist_candidate` | A1 `tools.py` adapters | `scheme_a/scene.py`, project store and version diff |
+| `edit.trim` | no adapter | explicit unsupported boundary |
+
 ## Units and identity
 
 - Coordinates, lengths, radii and distances are millimetres (`mm`).

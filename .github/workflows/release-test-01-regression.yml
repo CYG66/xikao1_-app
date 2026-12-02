@@ -289,6 +289,14 @@ jobs:
           echo "A1_COLLECTED=$(grep -Eo '[0-9]+ tests? collected' "$RUNNER_TEMP/a1/collect.txt" | tail -1)"
           echo "A1_RESULT=$(tail -n 1 "$RUNNER_TEMP/a1/pytest.txt")"
 
+      - name: Run A3 LLM-first generator offline loop
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/a3"
+          python -m pytest tests/scheme_a/test_a3_generator.py -q | tee "$RUNNER_TEMP/a3/pytest.txt"
+          python evaluations/SCHEME_A_A3_LLM_FIRST_GENERATOR/build_evidence.py
+          echo "A3_RESULT=$(tail -n 1 "$RUNNER_TEMP/a3/pytest.txt")"
+
       - name: Upload CAD JUnit report
         if: always()
         uses: actions/upload-artifact@v4

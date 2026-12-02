@@ -1,0 +1,41 @@
+E2E_CREATE_EVIDENCE={"acceptance_status": "passed", "candidate_visibility": "visible", "delivery_status": "visible", "edit_parent_variant_id": "3feb5bac-539c-4631-baac-d1c638c53626", "edited_center_x_mm": 2.0, "http_ok": true, "parent_center_x_mm_after_reload": 0.0, "radius_mm": 10.0, "review_required": false}
+..x.E2E_GRAPH_EVIDENCE={"candidate_visibility": "draft_review", "center_x_mm": [15.000000000131292, 20.000000000013728, 40.0], "http_ok": true, "native_mode": "constraint_graph", "persisted_variants": 1, "verified": true}
+..............{"ok": true, "project_id": "d6c2d5ac-d934-471d-99dc-c1f7392f5a8a", "variant": {"write_key": "3a6dc3183d5c35942025800d567209e4fd15fd491006f241d9f2e0876ad68e07", "id": "c6ebcbbe-02ab-4d53-afe9-7d635db1cbac", "name": "精确半圆轮廓", "rationale": "按已验证的结构化构造计划生成。", "geometries": [{"id": 1, "layer_id": 1, "geometry_id": "composite:exact", "type": "polyline", "vertices": [{"x": 10.0, "y": 0.0, "z": 0.0}, {"x": 9.95184726672197, "y": 0.980171403295606, "z": 0.0}, {"x": 9.807852804032304, "y": 1.9509032201612826, "z": 0.0}, {"x": 9.56940335732209, "y": 2.9028467725446236, "z": 0.0}, {"x": 9.238795325112868, "y": 3.826834323650898, "z": 0.0}, {"x": 8.819212643483551, "y": 4.7139673682599765, "z": 0.0}, {"x": 8.314696123025453, "y": 5.555702330196022, "z": 0.0}, {"x": 7.730104533627371, "y": 6.343932841636455, "z": 0.0}, {"x": 7.071067811865476, "y": 7.071067811865476, "z": 0.0}, {"x": 6.343932841636455, "y": 7.730104533627369, "z": 0.0}, {"x": 5.5557023301960236, "y": 8.314696123025453, "z": 0.0}, {"x": 4.713967368259976, "y": 8.819212643483551, "z": 0.0}, {"x": 3.8268343236508984, "y": 9.238795325112868, "z": 0.0}, {"x": 2.9028467725446236, "y": 9.56940335732209, "z": 0.0}, {"x": 1.9509032201612835, "y": 9.807852804032304, "z": 0.0}, {"x": 0.9801714032956054, "y": 9.95184726672197, "z": 0.0}, {"x": 6.123233995736766e-16, "y": 10.0, "z": 0.0}, {"x": -0.9801714032956065, "y": 9.95184726672197, "z": 0.0}, {"x": -1.950903220161282, "y": 9.807852804032304, "z": 0.0}, {"x": -2.902846772544624, "
+...........
+============================== warnings summary ===============================
+tests/test_core_e2e_offline_01.py::test_create_delivers_visible_candidate_and_persists
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\starlette\testclient.py:51: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_cad_exact_composite_acceptance.py::test_dxf_round_trip_keeps_actual_curve_types
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:50: PyparsingDeprecationWarning: 'addParseAction' deprecated - use 'add_parse_action'
+    number.addParseAction(lambda t: float(t[0]))  # convert to float
+
+tests/test_cad_exact_composite_acceptance.py::test_dxf_round_trip_keeps_actual_curve_types
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:51: PyparsingDeprecationWarning: 'addParseAction' deprecated - use 'add_parse_action'
+    string_ = quotedString.addParseAction(lambda t: t[0][1:-1])  # remove quotes
+
+tests/test_cad_exact_composite_acceptance.py::test_dxf_round_trip_keeps_actual_curve_types
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:57: PyparsingDeprecationWarning: 'oneOf' deprecated - use 'one_of'
+    Relation = oneOf(["==", "!=", "<", "<=", ">", ">=", "?", "!?"])
+
+tests/test_cad_exact_composite_acceptance.py::test_dxf_round_trip_keeps_actual_curve_types
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:63: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    ).setResultsName("EntityQuery")
+
+tests/test_cad_exact_composite_acceptance.py::test_dxf_round_trip_keeps_actual_curve_types
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:65: PyparsingDeprecationWarning: 'infixNotation' deprecated - use 'infix_notation'
+    InfixBoolQuery = infixNotation(
+
+tests/test_cad_exact_composite_acceptance.py::test_dxf_round_trip_keeps_actual_curve_types
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:72: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    ).setResultsName("AttribQuery")
+
+tests/test_cad_exact_composite_acceptance.py::test_dxf_round_trip_keeps_actual_curve_types
+  C:\Users\29924\Softwares\miniconda\envs\xikao\Lib\site-packages\ezdxf\queryparser.py:74: PyparsingDeprecationWarning: 'setResultsName' deprecated - use 'set_results_name'
+    AttribQueryOptions = Literal("i").setResultsName("AttribQueryOptions")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+XFAIL tests/test_core_e2e_offline_01.py::test_invalid_compound_plan_hits_persistence_boundary_defect - Production defect: has_compound_primitives clears clarification, but the persistence branch still calls _persist_clarification_requirements with None before the explicit-failure guard.
+28 passed, 1 xfailed, 8 warnings in 116.28s (0:01:56)

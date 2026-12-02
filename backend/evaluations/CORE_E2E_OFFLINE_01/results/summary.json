@@ -1,0 +1,86 @@
+{
+  "schema": "core-e2e-offline-01.summary.v1",
+  "status": "CORE_E2E_OFFLINE_AUDITED / PRODUCTION_CHAIN_EVIDENCE_READY / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO",
+  "repo": "CYG66/xikao1_-app",
+  "base_main": "8ab7baebb855b9588b7d5d57acfe458e5f34ed50",
+  "branch": "core/cad-e2e-offline-01",
+  "test_commit": "870c08f8191cda540726139f574d944dbd404baf",
+  "pull_request": 24,
+  "production_changes": 0,
+  "test_file": "backend/tests/test_core_e2e_offline_01.py",
+  "default_config": {
+    "tests": 29,
+    "graph": "off",
+    "core_file": {
+      "xfailed": 1,
+      "skipped": 1,
+      "passed": 4
+    },
+    "xfailed": 1,
+    "skipped": 1,
+    "duration_seconds": 123.81,
+    "passed": 27
+  },
+  "b4_native_config": {
+    "tests": 29,
+    "graph": "on",
+    "core_file": {
+      "xfailed": 1,
+      "skipped": 0,
+      "passed": 5
+    },
+    "xfailed": 1,
+    "skipped": 0,
+    "duration_seconds": 116.28,
+    "passed": 28
+  },
+  "create_evidence": {
+    "acceptance": "passed",
+    "radius_mm": 10.0,
+    "edited_center_x_mm": 2.0,
+    "parent_center_x_mm_after_reload": 0.0,
+    "review_required": false,
+    "candidate_visibility": "visible"
+  },
+  "graph_evidence": {
+    "candidate_visibility": "draft_review",
+    "persisted_variants": 1,
+    "native_mode": "constraint_graph",
+    "verified": true,
+    "center_x_mm": [
+      15.000000000131292,
+      20.000000000013728,
+      40.0
+    ]
+  },
+  "blockers": [
+    "B1 compound invalid plan triggers AttributeError and generic HTTP failure without error_code",
+    "B2 local deterministic routing sends canonical 新建... command to conversation",
+    "B3 graph solve verified but candidate visibility is draft_review",
+    "B4 multi-object candidate edit non-target immutability not directly asserted"
+  ],
+  "evidence": [
+    "results/e2e_default_final.txt",
+    "results/e2e_default_final.xml",
+    "results/e2e_b4_native_final.txt",
+    "results/e2e_b4_native_final.xml",
+    "results/e2e_defect_runxfail.txt",
+    "results/routing_probe_local.json",
+    "coverage_matrix.csv",
+    "failure_classification.csv",
+    "docs/production_call_graph.md"
+  ],
+  "notes": [
+    "Structured model responses are injected; acceptance, geometry, commit and visibility are real.",
+    "One standalone routing probe triggered a configured model review; it produced no geometry, candidate or acceptance result and is not used as evidence.",
+    "No production DB, real frontend, reserved set, Oracle or real model was used for the reported E2E results."
+  ],
+  "ci": {
+    "run_id": 46619509683,
+    "status": "completed",
+    "conclusion": "success",
+    "jobs_total": 9,
+    "jobs_success": 9,
+    "url": "https://github.com/CYG66/xikao1_-app/actions/runs/46619509683"
+  }
+}

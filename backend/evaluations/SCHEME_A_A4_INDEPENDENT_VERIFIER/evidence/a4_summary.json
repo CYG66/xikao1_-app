@@ -1,0 +1,58 @@
+{
+  "task": "SCHEME-A / A4-INDEPENDENT-VERIFIER-01",
+  "branch": "scheme-a/a4-independent-verifier-01",
+  "base": {
+    "head": "71b6effc3d454eaa4116c2ba4e9f143c237e94f3",
+    "tree": "feacc14ad5695c710cba7f40301efd673166379d",
+    "parents": [
+      "af5907edcbd970ba7aee6c5a2949512d55890673",
+      "c0d9a46f831db1144c5548ed8d91f8850ba5e3b8"
+    ]
+  },
+  "implementation": {
+    "head": "58d75b23bf78d97b9ab68e57ecda0da1a1c64e93",
+    "tree": "f09a382e4e82aef1e8bc696ac5d8eb48a854f1fe",
+    "parent": "71b6effc3d454eaa4116c2ba4e9f143c237e94f3",
+    "files": 8,
+    "insertions": 1993,
+    "deletions": 0
+  },
+  "tests": {
+    "a4": "22 passed in 6.40s",
+    "scheme_a": "146 passed, 2 skipped in 21.49s",
+    "full": "2725 collected / 9 failed / 2678 passed / 38 skipped / 1268.94s",
+    "a3_baseline": "2703 collected / 9 failed / 2656 passed / 38 skipped",
+    "failure_compare": {
+      "new": [],
+      "fixed": [],
+      "symmetric_difference": []
+    }
+  },
+  "main_recheck": {
+    "head": "71b6effc3d454eaa4116c2ba4e9f143c237e94f3",
+    "scheme_a": "124 passed, 2 skipped in 24.16s",
+    "manual_ci_run": 46898060882,
+    "manual_ci": "9/9 success"
+  },
+  "authority": {
+    "generator_context_used": false,
+    "generator_completion_claimed": false,
+    "model_can_write_verified": false,
+    "read_only_authority": true,
+    "candidate_mutated": false,
+    "formal_submission": false,
+    "auto_repair": false
+  },
+  "frozen": {
+    "model": "MODEL_FROZEN",
+    "deploy": "DEPLOY_NO_GO",
+    "real_model_calls": 0,
+    "production_entry_wired": false,
+    "reserved_set_touched": false,
+    "oracle_touched": false,
+    "device_started": false,
+    "ocp_activated": false,
+    "sqlite_phase5_started": false
+  },
+  "status": "A4_INDEPENDENT_VERIFIER_READY / REQUIREMENT_OBLIGATION_LOOP_VERIFIED / READ_ONLY_AUTHORITY_VERIFIED / MATHEMATICAL_EVIDENCE_GATE_VERIFIED / A5_INTERFACE_READY / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO"
+}

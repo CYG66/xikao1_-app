@@ -18,19 +18,20 @@ Values in this file are taken from Git and GitHub, not asserted from a plan.
 - Main synchronization merge: `0287d7d554d3025f5502bd535066ce1a0ad2770c` (tree `da9bcb1177782ed34a82a9b0ba0e4e6e68894d82`); parents `9fb4c1d` + `2c4d3dc`.
 - Synchronization used a normal merge of `origin/main`; no force push.
 - Rework delivery head (code + main synchronization): `0287d7d554d3025f5502bd535066ce1a0ad2770c`.
+- Final limited-check fix commit: `7e07130bd84970172d835d10defe291e85e79f74`; parent `3c27092`. It changes only `backend/app/scheme_a/tools.py`, four new tests, one adjusted query-only assertion, and A1 evidence docs. No existing production route, solver, graph flag or old test is changed.
 - A later documentation-only commit updates CI/evidence text; its SHA and tree are recorded in the PR body because a commit cannot contain its own SHA.
 
 ## Draft PR
 
 - URL: `https://github.com/CYG66/xikao1_-app/pull/26`
 - Base: `main` at `2c4d3dcfeda427e8bde1700bc20ef39332bd052c`.
-- Head: `scheme-a/a1-foundation-contracts-01`; rework delivery head `0287d7d554d3025f5502bd535066ce1a0ad2770c`, documentation update recorded in the PR body.
-- State: Draft / open, not merged. The A1 line does not merge itself.
+- Head: `scheme-a/a1-foundation-contracts-01`; final limited-check fix head `7e07130bd84970172d835d10defe291e85e79f74`.
+- State: Draft / open, not merged at the time of this file. The A1 line does not merge itself.
 
 ## Remote CI
 
-- Workflow run: `46692135061`, `release-test-01-regression`.
-- Head SHA: `0287d7d554d3025f5502bd535066ce1a0ad2770c`.
+- Workflow run: `46817889593`, `release-test-01-regression`.
+- Head SHA: `7e07130bd84970172d835d10defe291e85e79f74`.
 - Overall conclusion: `success`; jobs succeeded: 9 of 9.
 
 | Job | Result |
@@ -48,10 +49,10 @@ Values in this file are taken from Git and GitHub, not asserted from a plan.
 The existing `cad-acceptance-gate` job now contains an explicit A1 step, so the job count remains 9. Remote evidence from that job:
 
 ```text
-57 tests collected in 0.68s
-57 passed in 0.82s
-A1_COLLECTED=57 tests collected
-A1_RESULT=57 passed in 0.82s
+61 tests collected in 0.93s
+61 passed in 1.18s
+A1_COLLECTED=61 tests collected
+A1_RESULT=61 passed in 1.18s
 ```
 
 The raw job log is stored at `evidence/ci_a1_job.txt`.

@@ -15,6 +15,11 @@ import pytest
 
 from app.creative_projects import CreativeProjectStore
 from app.scheme_a.a3_generator import GenerationBudget, GenerationRequest, LLMFirstGenerator
+from app.scheme_a.a3_handoff import (
+    CandidateReferenceError,
+    StaleCandidateReference,
+    TrustedCandidateRegistry,
+)
 from app.scheme_a.pipeline import TaskExecutor
 from app.scheme_a.scene import SceneContextService
 from app.scheme_a.tools import CadToolPlatform
@@ -211,7 +216,9 @@ def test_a3_multiple_queries_then_decides_target(tmp_path) -> None:
     )
     assert result["status"] == "completed"
     assert [item["tool_id"] for item in result["tool_log"]].count("scene.get") == 2
-    assert len(result["observations"]) == 2
+    # R06: every real tool round is returned to the model, including tool_calls.
+    assert len(result["observations"]) == 3
+    assert result["observations"][-1]["observation"] == "tool_calls"
 
 
 # 6. Use the constraint tool for a real solve.
@@ -319,8 +326,15 @@ def test_a3_unpublished_tool_is_rejected(tmp_path) -> None:
     result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
         _request(project["id"], "画一个圆并直接交付"), model
     )
-    assert result["status"] == "completed"
+    # R01 change rationale: a rejected authority call is not a successful
+    # geometry operation, so the loop is complete but the candidate is not
+    # ready.  The TOOL_NOT_EXPOSED security assertion below is unchanged.
+    assert result["status"] == "incomplete"
+    assert result["generation_loop_finished"] is True
+    assert result["candidate_ready"] is False
+    assert result["completion"]["unresolved_failures"] == 1
     assert result["tool_log"][0]["error_code"] == "TOOL_NOT_EXPOSED"
+    assert result["tool_executions"] == 0
     assert result["candidate"]["status"] == "draft"
 
 
@@ -523,3 +537,377 @@ def test_a3_executable_code_payload_is_rejected(tmp_path) -> None:
 
 
 
+
+# ============================================================================
+# A3-R01: completion truthfulness
+# ============================================================================
+def test_a3_r01_bare_output_candidate_is_not_completed(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([{"action": "output_candidate"}])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画一个半径五毫米的圆"), model
+    )
+    assert result["status"] == "incomplete"
+    assert result["generation_loop_finished"] is True
+    assert result["candidate_ready"] is False
+    assert result["candidate_handoff"] is None
+    assert result["a4_interface"]["trusted_candidate_ref"] is None
+    assert any("no real CAD tool" in item for item in result["completion"]["reasons"])
+
+
+def test_a3_r01_failure_then_output_is_not_completed(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {
+                "center": {"x": 0, "y": 0}, "radius_mm": 0,
+            }},
+        ]},
+        {"action": "output_candidate"},
+    ])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画一个半径五毫米的圆"), model
+    )
+    assert result["status"] == "incomplete"
+    assert result["completion"]["unresolved_failures"] == 1
+    assert result["candidate_ready"] is False
+
+
+def test_a3_r01_partial_plan_then_output_is_not_completed(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "execute_plan", "tasks": [
+            {"task_id": "bad", "depends_on": [], "calls": [
+                {"tool_id": "construct.circle", "arguments": {
+                    "center": {"x": 0, "y": 0}, "radius_mm": 0,
+                }},
+            ]},
+            {"task_id": "good", "depends_on": [], "calls": [
+                {"tool_id": "construct.circle", "arguments": {
+                    "center": {"x": 20, "y": 0}, "radius_mm": 5,
+                }},
+            ]},
+        ]},
+        {"action": "output_candidate"},
+    ])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画两个圆"), model
+    )
+    assert result["status"] == "incomplete"
+    assert result["failed_tasks"] == ["bad"]
+    assert result["completion"]["candidate_ready"] is False
+    assert any("planned subtasks" in item for item in result["completion"]["reasons"])
+
+
+def test_a3_r01_real_repair_success_is_completed(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {
+                "center": {"x": 0, "y": 0}, "radius_mm": 0,
+            }},
+        ]},
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {
+                "center": {"x": 0, "y": 0}, "radius_mm": 5,
+            }},
+        ]},
+        {"action": "output_candidate"},
+    ])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画一个圆"), model
+    )
+    assert result["status"] == "completed"
+    assert result["candidate_ready"] is True
+    assert result["repair_rounds"] == 1
+    assert result["unresolved_failures"] == []
+
+
+def test_a3_r01_legal_query_is_completed_without_mutation(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "query_scene"},
+        {"action": "output_candidate", "task_kind": "query"},
+    ])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "图里现在有什么？"), model
+    )
+    assert result["status"] == "completed"
+    assert result["workspace_mutations"] == 0
+    assert result["completion"]["task_kind"] == "query"
+
+
+def test_a3_r01_legal_no_change_is_completed(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "query_scene"},
+        {"action": "output_candidate", "task_kind": "no_change"},
+    ])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "保持原样，不用改"), model
+    )
+    assert result["status"] == "completed"
+    assert result["workspace_mutations"] == 0
+    assert result["completion"]["task_kind"] == "no_change"
+
+
+# ============================================================================
+# A3-R02: trusted candidate handoff
+# ============================================================================
+def _completed_with_reference(tmp_path, request_text="画一个圆"):
+    _, project, platform, service = _setup(tmp_path)
+    registry = TrustedCandidateRegistry()
+    generator = LLMFirstGenerator(
+        platform=platform, scene_service=service, candidate_registry=registry
+    )
+    model = ScriptedModel([
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {
+                "center": {"x": 0, "y": 0}, "radius_mm": 5,
+            }},
+        ]},
+        {"action": "output_candidate"},
+    ])
+    result = generator.generate(_request(project["id"], request_text), model)
+    assert result["status"] == "completed"
+    reference = result["candidate_handoff"]["reference"]
+    return project, platform, service, registry, result, reference
+
+
+def test_a3_r02_trusted_reference_reads_authoritative_candidate(tmp_path) -> None:
+    project, _, service, registry, result, reference = _completed_with_reference(tmp_path)
+    trusted = registry.read(
+        reference, project_id=project["id"], expected_request="画一个圆"
+    )
+    session = trusted.session
+    assert session.candidate_revision == result["candidate"]["candidate_revision"]
+    assert session.geometry_hash == result["candidate"]["geometry_hash"]
+    assert len(session.geometries) == 1
+    assert session.original_request == "画一个圆"
+    assert result["candidate_artifact_is_authority"] is False
+    view = trusted.view(service)
+    assert view.revision == session.candidate_revision
+    assert view.snapshot() is None
+    with pytest.raises(PermissionError):
+        view.restore(None)
+
+
+def test_a3_r02_forged_or_cross_scope_reference_is_rejected(tmp_path) -> None:
+    project, _, _, registry, _, reference = _completed_with_reference(tmp_path)
+    with pytest.raises(CandidateReferenceError):
+        registry.read("candref:forged")
+    with pytest.raises(CandidateReferenceError):
+        registry.read(reference, project_id="another-project")
+    with pytest.raises(CandidateReferenceError):
+        registry.read(reference, expected_request="另一个请求")
+    registry.invalidate(reference)
+    with pytest.raises(CandidateReferenceError):
+        registry.read(reference)
+
+
+def test_a3_r02_stale_candidate_is_detected(tmp_path) -> None:
+    project, _, _, registry, _, reference = _completed_with_reference(tmp_path)
+    live = registry._entries[reference][2]
+    live.revision += 1
+    with pytest.raises(StaleCandidateReference):
+        registry.read(reference, project_id=project["id"])
+
+
+# ============================================================================
+# A3-R03: budget truthfulness
+# ============================================================================
+def test_a3_r03_budget_rejects_invalid_or_non_finite_values() -> None:
+    import math
+    with pytest.raises(ValueError):
+        _budget(max_model_requests=0)
+    with pytest.raises(ValueError):
+        _budget(max_model_requests=True)
+    with pytest.raises(ValueError):
+        _budget(max_cost_usd=math.inf)
+    with pytest.raises(ValueError):
+        _budget(max_cost_usd=float("nan"))
+    with pytest.raises(ValueError):
+        _budget(max_elapsed_seconds=math.inf)
+    with pytest.raises(ValueError):
+        _budget(max_repairs=1)
+
+
+def test_a3_r03_estimate_covers_tools_scene_and_budget_state(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([{"action": "output_candidate"}])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画一个圆"), model
+    )
+    call = model.calls[0]
+    assert call["tools"] and call["scene"]["scene_phase"] == "initial"
+    assert call["budget_state"]["max_model_requests"] == 8
+    assert result["estimated_input_tokens"] > 0
+    assert result["estimated_output_tokens"] > 0
+    assert result["usage_available"] is False
+    assert result["actual_cost_usd"] == 0.0
+
+
+def test_a3_r03_provider_usage_is_separate_from_estimate(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {
+                "center": {"x": 0, "y": 0}, "radius_mm": 5,
+            }},
+        ]},
+        {"action": "output_candidate"},
+    ])
+    model.last_usage = {"input_tokens": 11, "output_tokens": 7, "cost_usd": 0.0001}
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画一个圆"), model
+    )
+    assert result["usage_available"] is True
+    assert result["actual_input_tokens"] == 22
+    assert result["actual_output_tokens"] == 14
+    assert result["actual_cost_usd"] == pytest.approx(0.0002)
+    assert result["estimated_input_tokens"] > result["actual_input_tokens"]
+
+
+def test_a3_r03_input_token_budget_blocks_before_model_call(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([{"action": "output_candidate"}])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画一个圆", budget=_budget(max_input_tokens=1)), model
+    )
+    assert result["status"] == "budget_exhausted"
+    assert model.calls == []
+
+
+# ============================================================================
+# A3-R04: attempt/execution/failure/repair accounting
+# ============================================================================
+def test_a3_r04_unpublished_tool_counts_attempt_and_diagnostic(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "tool_calls", "calls": [
+            {"call_id": "bad-1", "tool_id": "transaction.persist_candidate", "arguments": {}},
+        ]},
+        {"action": "output_candidate"},
+    ])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画个圆"), model
+    )
+    assert result["tool_attempts"] == 1
+    assert result["tool_executions"] == 0
+    assert result["tool_failures"] == 1
+    assert result["tool_log"][0]["call_id"] == "bad-1"
+    assert result["tool_log"][0]["status"] == "rejected"
+    assert any("TOOL_NOT_EXPOSED" in item for item in result["diagnostics"])
+
+
+def test_a3_r04_failure_then_success_closes_unresolved_failure(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "tool_calls", "calls": [
+            {"call_id": "fail-1", "tool_id": "construct.circle", "arguments": {
+                "center": {"x": 0, "y": 0}, "radius_mm": 0,
+            }},
+        ]},
+        {"action": "tool_calls", "calls": [
+            {"call_id": "fix-1", "tool_id": "construct.circle", "arguments": {
+                "center": {"x": 0, "y": 0}, "radius_mm": 5,
+            }},
+        ]},
+        {"action": "output_candidate"},
+    ])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画个圆"), model
+    )
+    assert result["status"] == "completed"
+    assert result["tool_failures"] == 1
+    assert result["repair_rounds"] == 1
+    assert result["unresolved_failures"] == []
+
+
+def test_a3_r04_repair_limit_is_two_and_stops(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    bad = {"action": "tool_calls", "calls": [
+        {"tool_id": "construct.circle", "arguments": {
+            "center": {"x": 0, "y": 0}, "radius_mm": 0,
+        }},
+    ]}
+    model = ScriptedModel([bad, bad, bad, {"action": "output_candidate"}])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画个圆"), model
+    )
+    assert result["status"] == "repair_budget_exhausted"
+    assert result["repair_rounds"] == 3
+    assert result["model_requests"] == 3
+
+
+# ============================================================================
+# A3-R05: no-progress detection
+# ============================================================================
+def test_a3_r05_identical_read_loop_returns_no_progress(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "query_scene"},
+        {"action": "query_scene"},
+        {"action": "query_scene"},
+        {"action": "output_candidate"},
+    ])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "先看看"), model
+    )
+    assert result["status"] == "no_progress"
+    assert result["no_progress_repeat_count"] >= 3
+
+
+# ============================================================================
+# A3-R06: observation consistency and context versioning
+# ============================================================================
+def test_a3_r06_each_round_returns_only_real_results_and_skipped_calls(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "tool_calls", "calls": [
+            {"call_id": "bad-1", "tool_id": "construct.circle", "arguments": {
+                "center": {"x": 0, "y": 0}, "radius_mm": 0,
+            }},
+            {"call_id": "never-1", "tool_id": "construct.circle", "arguments": {
+                "center": {"x": 10, "y": 0}, "radius_mm": 5,
+            }},
+        ]},
+        {"action": "output_candidate"},
+    ])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画两个圆"), model
+    )
+    assert len(result["tool_log"]) == 1
+    feedback = result["observations"][0]
+    assert feedback["results"][0]["call_id"] == "bad-1"
+    assert feedback["skipped"] == [{
+        "call_id": "never-1",
+        "tool_id": "construct.circle",
+        "status": "skipped",
+        "executed": False,
+        "reason": "previous call failed",
+        "candidate_revision": 0,
+    }]
+    assert feedback["candidate_revision"] == 0
+
+
+def test_a3_r06_model_sees_versioned_scene_each_turn(tmp_path) -> None:
+    _, project, platform, service = _setup(tmp_path)
+    model = ScriptedModel([
+        {"action": "tool_calls", "calls": [
+            {"tool_id": "construct.circle", "arguments": {
+                "center": {"x": 0, "y": 0}, "radius_mm": 5,
+            }},
+        ]},
+        {"action": "output_candidate"},
+    ])
+    result = LLMFirstGenerator(platform=platform, scene_service=service).generate(
+        _request(project["id"], "画一个圆"), model
+    )
+    assert result["status"] == "completed"
+    assert model.calls[0]["scene"]["scene_phase"] == "initial"
+    assert model.calls[0]["scene"]["candidate_revision"] == 0
+    assert model.calls[1]["scene"]["scene_phase"] == "current"
+    assert model.calls[1]["scene"]["candidate_revision"] == 1
+    entry = result["tool_log"][0]
+    assert entry["call_id"] and entry["candidate_revision"] == 1

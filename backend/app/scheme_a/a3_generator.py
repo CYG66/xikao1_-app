@@ -11,15 +11,16 @@ before any request is made.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
-import re
 import secrets
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Protocol
 
+from .a3_handoff import TrustedCandidateRegistry
 from .contracts import SceneContext, utc_now_iso
 from .evidence import EvidenceLedger
 from .scene import SceneContextService
@@ -59,12 +60,15 @@ class GenerationBudget:
     def __post_init__(self) -> None:
         for name in (
             "max_model_requests", "max_tool_calls", "max_candidate_operations",
-            "max_input_tokens", "max_output_tokens", "max_elapsed_seconds",
+            "max_input_tokens", "max_output_tokens", "max_repairs",
         ):
-            if int(getattr(self, name)) <= 0:
-                raise ValueError(f"{name} must be positive")
+            value = getattr(self, name)
+            if type(value) is not int or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
         if not math.isfinite(float(self.max_cost_usd)) or float(self.max_cost_usd) < 0:
             raise ValueError("max_cost_usd must be finite and non-negative")
+        if not math.isfinite(float(self.max_elapsed_seconds)) or float(self.max_elapsed_seconds) <= 0:
+            raise ValueError("max_elapsed_seconds must be finite and positive")
         if self.max_repairs != 2:
             raise ValueError("max_repairs is fixed at 2 for this phase")
 
@@ -91,9 +95,11 @@ _ALLOWED_ACTIONS = {
     "unsupported",
     "failure",
 }
+_ALLOWED_TASK_KINDS = {"query", "no_change", "modify", "delete_all"}
 _CODE_KEYS = {"code", "python", "shell", "sql", "command", "script", "exec", "eval"}
 _MAX_TEXT = 12000
 _MAX_CALLS_PER_TURN = 50
+_NO_PROGRESS_LIMIT = 3
 
 
 class _Stop(Exception):
@@ -112,10 +118,16 @@ class LLMFirstGenerator:
         platform: CadToolPlatform,
         scene_service: SceneContextService,
         max_user_text: int = _MAX_TEXT,
+        candidate_registry: TrustedCandidateRegistry | None = None,
     ) -> None:
         self.platform = platform
         self.scene_service = scene_service
         self.max_user_text = max_user_text
+        self.candidate_registry = (
+            candidate_registry
+            if candidate_registry is not None
+            else TrustedCandidateRegistry()
+        )
         descriptors = platform.registry.descriptors_json()
         self._descriptors = {
             item["tool_id"]: item for item in descriptors
@@ -152,6 +164,8 @@ class LLMFirstGenerator:
                 "model_requests": 0,
                 "tool_calls": 0,
                 "candidate_operations": 0,
+                "generation_loop_finished": False,
+                "candidate_ready": False,
                 "model_frozen": True,
                 "deploy": "NO_GO",
             }
@@ -166,12 +180,27 @@ class LLMFirstGenerator:
         ledger = EvidenceLedger()
         state = {
             "model_requests": 0,
+            "tool_attempts": 0,
+            "tool_executions": 0,
             "tool_calls": 0,
             "candidate_operations": 0,
+            "tool_failures": 0,
+            "repair_rounds": 0,
+            "repairs": 0,
+            "repair_cycle_open": False,
+            "unresolved_failures": [],
+            "workspace_mutations": 0,
+            "read_observations": 0,
             "input_tokens": 0,
             "output_tokens": 0,
+            "estimated_input_tokens": 0,
+            "estimated_output_tokens": 0,
+            "estimated_cost_usd": 0.0,
+            "actual_input_tokens": 0,
+            "actual_output_tokens": 0,
+            "actual_cost_usd": 0.0,
+            "usage_available": False,
             "cost_usd": 0.0,
-            "repairs": 0,
             "started": time.monotonic(),
             "completed_tasks": [],
             "failed_tasks": [],
@@ -185,57 +214,74 @@ class LLMFirstGenerator:
             "_max_candidate_operations": request.budget.max_candidate_operations,
             "_max_repairs": request.budget.max_repairs,
         }
-        model_tools = [item["tool_id"] for item in self._catalog]
-        scene_summary = self._scene_summary(base_scene)
-        system = {
-            "role": "system",
-            "content": (
-                "You are the A3 generation agent. The user's raw request is the "
-                "only source of intent. Do not assume a task from a keyword. "
-                "Use the real CAD tools; every observation must come from a tool "
-                "call. You cannot mint evidence, issue roles, persist a candidate, "
-                "or emit Python/Shell/SQL. Return one JSON action per turn: "
-                "query_scene, query_tools, clarify, tool_calls, execute_plan, "
-                "output_candidate, unsupported, or failure. A tool call is "
-                '{"tool_id": "...", "arguments": {...}}. An execute_plan has '
-                'tasks: [{"task_id": "...", "depends_on": [], "calls": [...]}]. '
-                "Stop with output_candidate only after the real geometry is built."
-            ),
-        }
+        initial_scene = self._scene_summary(base_scene, phase="initial")
         messages: list[dict[str, Any]] = [
-            system,
+            {
+                "role": "system",
+                "content": (
+                    "You are the A3 generation agent. The user's raw request is the "
+                    "only source of intent. Do not assume a task from a keyword. "
+                    "Use the real CAD tools; every observation must come from a tool "
+                    "call. You cannot mint evidence, issue roles, persist a candidate, "
+                    "or emit Python/Shell/SQL. Return one JSON action per turn: "
+                    "query_scene, query_tools, clarify, tool_calls, execute_plan, "
+                    "output_candidate, unsupported, or failure. A tool call is "
+                    '{"tool_id": "...", "arguments": {...}}. An execute_plan has '
+                    'tasks: [{"task_id": "...", "depends_on": [], "calls": [...]}]. '
+                    "An output_candidate may declare task_kind=query|no_change|modify|"
+                    "delete_all; completion is decided from real execution, not from "
+                    "the presence of this action."
+                ),
+            },
             {"role": "user", "content": request.user_text},
         ]
 
         try:
-            for _turn in range(1, request.budget.max_model_requests + 1):
+            for turn in range(1, request.budget.max_model_requests + 1):
                 self._check_time(request.budget, state)
-                if state["model_requests"] >= request.budget.max_model_requests:
-                    raise _Stop("budget_exhausted", "max_model_requests reached")
-                input_text = json.dumps(messages, ensure_ascii=False, sort_keys=True)
-                estimated_input = self._tokens(input_text)
+                current_scene = self._scene_summary(
+                    workspace.scene(), phase="initial" if turn == 1 else "current"
+                )
+                budget_state = self._budget_state(request.budget, state)
+                estimated_input = self._estimate_input(
+                    messages=messages,
+                    tools=self._catalog,
+                    scene=current_scene,
+                    budget_state=budget_state,
+                )
                 if state["input_tokens"] + estimated_input > request.budget.max_input_tokens:
                     raise _Stop("budget_exhausted", "max_input_tokens reached")
                 response = model.respond(
-                    messages=json.loads(json.dumps(messages)),
-                    tools=json.loads(json.dumps(self._catalog)),
-                    scene=json.loads(json.dumps(scene_summary)),
-                    budget_state=self._budget_state(request.budget, state),
+                    messages=copy.deepcopy(messages),
+                    tools=copy.deepcopy(self._catalog),
+                    scene=copy.deepcopy(current_scene),
+                    budget_state=copy.deepcopy(budget_state),
                 )
                 state["model_requests"] += 1
                 state["input_tokens"] += estimated_input
+                state["estimated_input_tokens"] += estimated_input
+                self._record_usage(model, state)
                 output_text = json.dumps(response, ensure_ascii=False, sort_keys=True)
                 estimated_output = self._tokens(output_text)
                 if state["output_tokens"] + estimated_output > request.budget.max_output_tokens:
                     raise _Stop("budget_exhausted", "max_output_tokens reached")
                 state["output_tokens"] += estimated_output
-                state["cost_usd"] += float(getattr(model, "cost_per_request", 0.0))
+                state["estimated_output_tokens"] += estimated_output
+                estimated_cost = float(getattr(model, "cost_per_request", 0.0) or 0.0)
+                state["estimated_cost_usd"] += estimated_cost
+                state["cost_usd"] = (
+                    state["actual_cost_usd"]
+                    if state["usage_available"]
+                    else state["estimated_cost_usd"]
+                )
                 if state["cost_usd"] > request.budget.max_cost_usd + 1e-12:
                     raise _Stop("budget_exhausted", "max_cost_usd reached")
                 messages.append({"role": "assistant", "content": output_text})
                 action = self._action(response)
                 if action == "output_candidate":
-                    return self._finish(request, workspace, ledger, state, preflight)
+                    return self._finish(
+                        request, workspace, ledger, state, preflight, response
+                    )
                 if action == "clarify":
                     return self._terminal(
                         request, state, preflight, "needs_clarification",
@@ -260,26 +306,27 @@ class LLMFirstGenerator:
                     result = self._query_tools(response)
                     messages.append({"role": "tool", "content": json.dumps(result, ensure_ascii=False)})
                     state["observations"].append(result)
+                    state["read_observations"] += 1
+                    self._note_read_progress(action, response, result, state)
                     continue
                 if action == "tool_calls":
                     calls = self._normalise_calls(response.get("calls"))
-                    self._run_calls(request, workspace, ledger, state, calls)
-                    messages.append({
-                        "role": "tool",
-                        "content": json.dumps(state["tool_log"][-len(calls):], ensure_ascii=False),
-                    })
+                    batch = self._run_calls(request, workspace, ledger, state, calls)
+                    feedback = self._batch_feedback("tool_calls", batch, workspace, state)
+                    messages.append({"role": "tool", "content": json.dumps(feedback, ensure_ascii=False)})
+                    state["observations"].append(feedback)
+                    self._note_mutation_progress(action, calls, workspace, state)
                     continue
                 if action == "execute_plan":
                     plan_result = self._execute_plan(request, workspace, ledger, state, response)
                     messages.append({"role": "tool", "content": json.dumps(plan_result, ensure_ascii=False)})
                     state["observations"].append(plan_result)
-                    if plan_result.get("status") == "plan_completed":
-                        continue
+                    self._note_mutation_progress(action, response.get("tasks") or [], workspace, state)
                     continue
                 raise _Stop("failed", f"unknown action {action!r}")
             raise _Stop("budget_exhausted", "model request loop exhausted")
         except _Stop as stop:
-            if stop.status == "repair_budget_exhausted":
+            if stop.status in {"repair_budget_exhausted", "no_progress"}:
                 state["diagnostics"].append(stop.reason)
             return self._terminal(request, state, preflight, stop.status, stop.reason)
         except RealModelBlocked as exc:
@@ -337,13 +384,53 @@ class LLMFirstGenerator:
     # ------------------------------------------------------------------ helpers
     @staticmethod
     def _tokens(value: str) -> int:
+        """Offline estimate only; never presented as provider usage."""
         return max(1, len(value) // 4)
+
+    def _estimate_input(
+        self,
+        *,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        scene: dict[str, Any],
+        budget_state: dict[str, Any],
+    ) -> int:
+        """Estimate every payload actually sent to the model adapter."""
+        return self._tokens(
+            json.dumps(
+                {
+                    "messages": messages,
+                    "tools": tools,
+                    "scene": scene,
+                    "budget_state": budget_state,
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+        )
+
+    def _record_usage(self, model: ModelAdapter, state: dict[str, Any]) -> None:
+        usage = getattr(model, "last_usage", None)
+        if not isinstance(usage, dict):
+            return
+        input_tokens = usage.get("input_tokens")
+        output_tokens = usage.get("output_tokens")
+        cost = usage.get("cost_usd")
+        if (
+            type(input_tokens) is int and input_tokens >= 0
+            and type(output_tokens) is int and output_tokens >= 0
+            and isinstance(cost, (int, float)) and math.isfinite(float(cost)) and float(cost) >= 0
+        ):
+            state["usage_available"] = True
+            state["actual_input_tokens"] += input_tokens
+            state["actual_output_tokens"] += output_tokens
+            state["actual_cost_usd"] += float(cost)
 
     def _budget_state(self, budget: GenerationBudget, state: dict[str, Any]) -> dict[str, Any]:
         return {
             "model_requests": state["model_requests"],
             "max_model_requests": budget.max_model_requests,
-            "tool_calls": state["tool_calls"],
+            "tool_attempts": state["tool_attempts"],
             "max_tool_calls": budget.max_tool_calls,
             "candidate_operations": state["candidate_operations"],
             "max_candidate_operations": budget.max_candidate_operations,
@@ -353,8 +440,9 @@ class LLMFirstGenerator:
             "max_output_tokens": budget.max_output_tokens,
             "cost_usd": state["cost_usd"],
             "max_cost_usd": budget.max_cost_usd,
-            "repairs": state["repairs"],
+            "repairs": state["repair_rounds"],
             "max_repairs": budget.max_repairs,
+            "usage_available": state["usage_available"],
         }
 
     def _check_time(self, budget: GenerationBudget, state: dict[str, Any]) -> None:
@@ -414,12 +502,23 @@ class LLMFirstGenerator:
         }
         if selected:
             params["selected_object_ids"] = [str(item) for item in selected]
-        outcome = self._invoke("scene.get", params, workspace, ledger, state)
-        return {
+        outcome = self._invoke("scene.get", params, workspace, ledger, state, "call:query_scene")
+        state["read_observations"] += 1
+        result = {
             "observation": "scene",
             "tool_result": outcome,
-            "scene": self._scene_summary(workspace.scene()),
+            "scene": self._scene_summary(workspace.scene(), phase="current"),
         }
+        self._note_read_progress(
+            "query_scene",
+            response,
+            {
+                "status": outcome.get("status"),
+                "scene": result["scene"],
+            },
+            state,
+        )
+        return result
 
     def _query_tools(self, response) -> dict[str, Any]:
         ids = response.get("tool_ids")
@@ -437,51 +536,159 @@ class LLMFirstGenerator:
                 selected.append(item)
         return {"observation": "tool_catalog", "tools": selected, "unsupported": missing}
 
-    def _invoke(self, tool_id, params, workspace, ledger, state) -> dict[str, Any]:
+    def _invoke(self, tool_id, params, workspace, ledger, state, call_id) -> dict[str, Any]:
+        state["tool_attempts"] += 1
+        if state["tool_attempts"] > state.get("_max_tool_calls", 10**9):
+            raise _Stop("budget_exhausted", "max_tool_calls reached")
         if tool_id not in self._descriptors:
-            error = {
-                "tool_id": tool_id, "status": "rejected",
+            entry = {
+                "turn": state["model_requests"],
+                "call_id": call_id,
+                "tool_id": tool_id,
+                "status": "rejected",
                 "error_code": "TOOL_NOT_EXPOSED",
                 "message": "tool is not model-facing in A3",
-                "result": {}, "evidence": None,
+                "result": {},
+                "evidence": None,
+                "executed": False,
+                "candidate_revision": workspace.revision,
+                "scene_version": workspace.version_id,
+                "geometry_hash": workspace.scene().geometry_hash,
             }
-            state["tool_log"].append({"turn": state["model_requests"], **error})
-            return error
+            state["tool_log"].append(entry)
+            self._record_failure(state, entry, count_repair=False)
+            return entry
         descriptor = self._descriptors[tool_id]
         if descriptor.get("side_effects") == "workspace_only":
             if state["candidate_operations"] >= state.get("_max_candidate_operations", 10**9):
                 raise _Stop("budget_exhausted", "max_candidate_operations reached")
-        if state["tool_calls"] >= state.get("_max_tool_calls", 10**9):
-            raise _Stop("budget_exhausted", "max_tool_calls reached")
+        state["tool_executions"] += 1
+        state["tool_calls"] += 1
         if descriptor.get("side_effects") == "workspace_only":
             state["candidate_operations"] += 1
-        state["tool_calls"] += 1
-        context = self.platform.context(
-            workspace.project_id, workspace=workspace, ledger=ledger, role="generator"
-        )
-        result = self.platform.registry.invoke(
-            tool_id, params, context=context, role="generator"
-        )
-        payload = result.model_dump(mode="json")
+        try:
+            context = self.platform.context(
+                workspace.project_id, workspace=workspace, ledger=ledger, role="generator"
+            )
+            result = self.platform.registry.invoke(
+                tool_id, params, context=context, role="generator"
+            )
+            payload = result.model_dump(mode="json")
+        except _Stop:
+            raise
+        except Exception as exc:  # tool exceptions enter a controlled failure path
+            payload = {
+                "tool_id": tool_id,
+                "status": "error",
+                "error_code": "TOOL_EXCEPTION",
+                "message": str(exc),
+                "result": {},
+                "evidence": None,
+            }
         entry = {
             "turn": state["model_requests"],
+            "call_id": call_id,
+            "tool_id": tool_id,
+            "executed": True,
+            "candidate_revision": workspace.revision,
+            "scene_version": workspace.version_id,
+            "geometry_hash": workspace.scene().geometry_hash,
             **payload,
         }
         state["tool_log"].append(entry)
-        if result.status != "ok":
-            state["repairs"] += 1
-            state["diagnostics"].append(f"{tool_id}: {result.error_code}: {result.message}")
-            if state["repairs"] > state.get("_max_repairs", 2):
-                raise _Stop("repair_budget_exhausted", "max_repairs reached")
+        if payload.get("status") == "ok":
+            if descriptor.get("side_effects") == "workspace_only":
+                state["workspace_mutations"] += 1
+            elif descriptor.get("side_effects") == "none":
+                state["read_observations"] += 1
+            self._resolve_failures(state, entry)
+        else:
+            self._record_failure(state, entry, count_repair=True)
         return entry
 
-    def _run_calls(self, request, workspace, ledger, state, calls) -> bool:
-        for call in calls:
+    def _record_failure(self, state, entry, *, count_repair: bool) -> None:
+        state["tool_failures"] += 1
+        state["diagnostics"].append(
+            f"{entry.get('tool_id')}: {entry.get('error_code')}: {entry.get('message')}"
+        )
+        state["unresolved_failures"].append({
+            "call_id": entry.get("call_id"),
+            "tool_id": entry.get("tool_id"),
+            "error_code": entry.get("error_code"),
+            "candidate_revision": entry.get("candidate_revision"),
+        })
+        if count_repair:
+            state["repair_rounds"] += 1
+            state["repair_cycle_open"] = True
+            if state["repair_rounds"] > state.get("_max_repairs", 2):
+                raise _Stop("repair_budget_exhausted", "max_repairs reached")
+
+    @staticmethod
+    def _resolve_failures(state, entry) -> None:
+        if not state["unresolved_failures"]:
+            return
+        for failure in state["unresolved_failures"]:
+            failure["resolved_by"] = entry.get("call_id")
+            failure["resolved_revision"] = entry.get("candidate_revision")
+        state["unresolved_failures"] = []
+        state["repair_cycle_open"] = False
+
+    def _run_calls(self, request, workspace, ledger, state, calls) -> dict[str, Any]:
+        results: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        ok = True
+        for index, call in enumerate(calls):
             self._check_time(request.budget, state)
-            outcome = self._invoke(call["tool_id"], call["arguments"], workspace, ledger, state)
+            try:
+                outcome = self._invoke(
+                    call["tool_id"], call["arguments"], workspace, ledger, state,
+                    call["call_id"],
+                )
+            except _Stop:
+                raise
+            except Exception as exc:  # defensive: tool boundary should already catch
+                outcome = {
+                    "turn": state["model_requests"],
+                    "call_id": call["call_id"],
+                    "tool_id": call["tool_id"],
+                    "status": "error",
+                    "error_code": "TOOL_EXCEPTION",
+                    "message": str(exc),
+                    "result": {},
+                    "evidence": None,
+                    "executed": False,
+                    "candidate_revision": workspace.revision,
+                    "scene_version": workspace.version_id,
+                    "geometry_hash": workspace.scene().geometry_hash,
+                }
+                state["tool_log"].append(outcome)
+                self._record_failure(state, outcome, count_repair=True)
+            results.append(outcome)
             if outcome.get("status") != "ok":
-                return False
-        return True
+                ok = False
+                for pending in calls[index + 1:]:
+                    skipped.append({
+                        "call_id": pending["call_id"],
+                        "tool_id": pending["tool_id"],
+                        "status": "skipped",
+                        "executed": False,
+                        "reason": "previous call failed",
+                        "candidate_revision": workspace.revision,
+                    })
+                break
+        return {"ok": ok, "results": results, "skipped": skipped}
+
+    def _batch_feedback(self, action, batch, workspace, state) -> dict[str, Any]:
+        return {
+            "observation": action,
+            "status": "ok" if batch["ok"] else "failed",
+            "results": batch["results"],
+            "skipped": batch["skipped"],
+            "candidate_revision": workspace.revision,
+            "scene_version": workspace.version_id,
+            "geometry_hash": workspace.scene().geometry_hash,
+            "turn": state["model_requests"],
+        }
 
     def _execute_plan(self, request, workspace, ledger, state, response) -> dict[str, Any]:
         tasks = response.get("tasks")
@@ -504,7 +711,9 @@ class LLMFirstGenerator:
         if any(dep not in normalised for item in normalised.values() for dep in item["depends_on"]):
             raise _Stop("failed", "task depends on an unknown task")
         status: dict[str, str] = {}
-        results: list[dict[str, Any]] = []
+        task_results: list[dict[str, Any]] = []
+        call_results: list[dict[str, Any]] = []
+        skipped_calls: list[dict[str, Any]] = []
         while len(status) < len(normalised):
             ready = [
                 task_id for task_id, item in normalised.items()
@@ -518,34 +727,111 @@ class LLMFirstGenerator:
                 for task_id in blocked:
                     status[task_id] = "blocked"
                     state["failed_tasks"].append(task_id)
-                results.append({"status": "deadlock", "blocked": blocked})
+                task_results.append({"status": "deadlock", "blocked": blocked})
                 break
             for task_id in ready:
                 item = normalised[task_id]
                 if any(status.get(dep) != "done" for dep in item["depends_on"]):
                     status[task_id] = "blocked"
                     state["failed_tasks"].append(task_id)
-                    results.append({"task_id": task_id, "status": "blocked"})
+                    task_results.append({"task_id": task_id, "status": "blocked"})
                     continue
-                ok = self._run_calls(request, workspace, ledger, state, item["calls"])
-                status[task_id] = "done" if ok else "failed"
-                if ok:
+                batch = self._run_calls(request, workspace, ledger, state, item["calls"])
+                call_results.extend(batch["results"])
+                skipped_calls.extend(batch["skipped"])
+                status[task_id] = "done" if batch["ok"] else "failed"
+                if batch["ok"]:
                     state["completed_tasks"].append(task_id)
                 else:
                     state["failed_tasks"].append(task_id)
-                results.append({"task_id": task_id, "status": status[task_id]})
+                task_results.append({
+                    "task_id": task_id,
+                    "status": status[task_id],
+                    "calls": [entry.get("call_id") for entry in batch["results"]],
+                })
         state["remaining_tasks"] = [
             task_id for task_id, value in status.items() if value != "done"
         ]
         return {
             "observation": "plan",
             "status": "plan_completed" if all(value == "done" for value in status.values()) else "plan_incomplete",
-            "tasks": results,
+            "tasks": task_results,
+            "call_results": call_results,
+            "skipped_calls": skipped_calls,
             "revision": workspace.revision,
+            "scene_version": workspace.version_id,
+            "geometry_hash": workspace.scene().geometry_hash,
         }
 
-    def _scene_summary(self, scene: SceneContext) -> dict[str, Any]:
+    # --------------------------------------------------------- progress checks
+    def _note_read_progress(self, action, payload, result, state) -> None:
+        """Detect a repeated identical read observation, not legal re-measurement."""
+        fingerprint = self._fingerprint(action, payload, result)
+        if fingerprint == state["last_fingerprint"]:
+            state["repeat_count"] += 1
+        else:
+            state["last_fingerprint"] = fingerprint
+            state["repeat_count"] = 1
+        if state["repeat_count"] >= _NO_PROGRESS_LIMIT:
+            raise _Stop("no_progress", "identical observation repeated without progress")
+
+    def _note_mutation_progress(self, action, payload, workspace, state) -> None:
+        """Only a mutating action that leaves revision/hash unchanged is a loop."""
+        if action == "execute_plan":
+            calls = [
+                call for task in payload
+                for call in (task.get("calls") or [])
+                if self._descriptors.get(str(call.get("tool_id")), {}).get("side_effects") == "workspace_only"
+            ]
+        else:
+            calls = [
+                call for call in payload
+                if self._descriptors.get(str(call.get("tool_id")), {}).get("side_effects") == "workspace_only"
+            ]
+        if not calls:
+            return
+        fingerprint = self._fingerprint(
+            action, payload, {"revision": workspace.revision, "geometry_hash": workspace.scene().geometry_hash}
+        )
+        if fingerprint == state["last_fingerprint"]:
+            state["repeat_count"] += 1
+        else:
+            state["last_fingerprint"] = fingerprint
+            state["repeat_count"] = 1
+        if state["repeat_count"] >= _NO_PROGRESS_LIMIT + 1:
+            raise _Stop("no_progress", "mutating action repeated without revision change")
+
+    @staticmethod
+    def _fingerprint(action, payload, observation) -> str:
+        body = json.dumps(
+            {
+                "action": action,
+                "payload": LLMFirstGenerator._stable(payload),
+                "observation": LLMFirstGenerator._stable(observation),
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+            default=str,
+        )
+        return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _stable(value):
+        """Drop per-round envelope fields so a repeated observation is comparable."""
+        if isinstance(value, dict):
+            return {
+                key: LLMFirstGenerator._stable(item)
+                for key, item in value.items()
+                if key not in {"turn"}
+            }
+        if isinstance(value, list):
+            return [LLMFirstGenerator._stable(item) for item in value]
+        return value
+
+    # --------------------------------------------------------------- finishing
+    def _scene_summary(self, scene: SceneContext, *, phase: str = "current") -> dict[str, Any]:
         return {
+            "scene_phase": phase,
             "project_id": scene.project_id,
             "version_id": scene.version_id,
             "candidate_id": scene.candidate_id,
@@ -583,12 +869,29 @@ class LLMFirstGenerator:
             "remaining_tasks": state["remaining_tasks"],
             "diagnostics": state["diagnostics"],
             "model_requests": state["model_requests"],
+            "tool_attempts": state["tool_attempts"],
+            "tool_executions": state["tool_executions"],
             "tool_calls": state["tool_calls"],
             "candidate_operations": state["candidate_operations"],
+            "tool_failures": state["tool_failures"],
+            "repair_rounds": state["repair_rounds"],
+            "repairs": state["repair_rounds"],
+            "unresolved_failures": state["unresolved_failures"],
+            "workspace_mutations": state["workspace_mutations"],
+            "read_observations": state["read_observations"],
+            "estimated_input_tokens": state["estimated_input_tokens"],
+            "estimated_output_tokens": state["estimated_output_tokens"],
             "input_tokens": state["input_tokens"],
             "output_tokens": state["output_tokens"],
+            "estimated_cost_usd": state["estimated_cost_usd"],
+            "actual_input_tokens": state["actual_input_tokens"],
+            "actual_output_tokens": state["actual_output_tokens"],
+            "actual_cost_usd": state["actual_cost_usd"],
+            "usage_available": state["usage_available"],
             "cost_usd": state["cost_usd"],
-            "repairs": state["repairs"],
+            "no_progress_repeat_count": state["repeat_count"],
+            "generation_loop_finished": False,
+            "candidate_ready": False,
             "timeout_hard_interrupt": False,
             "model_frozen": True,
             "deploy": "NO_GO",
@@ -601,13 +904,46 @@ class LLMFirstGenerator:
         ledger: EvidenceLedger,
         state: dict[str, Any],
         preflight: dict[str, Any],
+        response: dict[str, Any],
     ) -> dict[str, Any]:
+        claimed = response.get("task_kind")
+        if claimed is not None and claimed not in _ALLOWED_TASK_KINDS:
+            result = self._terminal(
+                request, state, preflight, "incomplete",
+                f"unknown task_kind {claimed!r}; candidate is not ready",
+            )
+            result["generation_loop_finished"] = True
+            result["candidate_ready"] = False
+            return result
+        scene = workspace.scene()
+        candidate_ready, task_kind, reasons = self._assess_completion(
+            workspace, scene, state, claimed
+        )
         artifact = workspace.artifact(ledger=ledger, status="draft")
         records = ledger.to_records()
-        result = self._terminal(
-            request, state, preflight, "completed", "read-only candidate produced"
+        status = "completed" if candidate_ready else "incomplete"
+        reason = (
+            "read-only candidate produced"
+            if candidate_ready
+            else "; ".join(reasons) or "generation loop finished without a complete candidate"
         )
+        result = self._terminal(request, state, preflight, status, reason)
         result.update({
+            "generation_loop_finished": True,
+            "candidate_ready": candidate_ready,
+            "completion": {
+                "task_kind": task_kind,
+                "candidate_ready": candidate_ready,
+                "mutated": state["workspace_mutations"] > 0,
+                "geometry_changed": scene.geometry_hash != workspace.base_geometry_hash,
+                "read_observations": state["read_observations"],
+                "unresolved_failures": len(state["unresolved_failures"]),
+                "failed_tasks": list(state["failed_tasks"]),
+                "remaining_tasks": list(state["remaining_tasks"]),
+                "reasons": reasons,
+            },
+            "candidate_artifact": artifact.model_dump(mode="json"),
+            "candidate_artifact_is_authority": False,
             "candidate": {
                 "candidate_id": artifact.candidate_id,
                 "project_id": artifact.project_id,
@@ -618,7 +954,7 @@ class LLMFirstGenerator:
                 "geometry_count": len(artifact.geometries),
                 "status": artifact.status,
             },
-            "candidate_artifact": artifact.model_dump(mode="json"),
+            "candidate_handoff": None,
             "a4_interface": {
                 "schema": "cad.a4-generator-handoff.v1",
                 "original_request": {
@@ -632,6 +968,7 @@ class LLMFirstGenerator:
                     "candidate_revision": artifact.candidate_revision,
                     "geometry_hash": artifact.geometry_hash,
                 },
+                "trusted_candidate_ref": None,
                 "completed_tasks": list(state["completed_tasks"]),
                 "remaining_tasks": list(state["remaining_tasks"]),
                 "diagnostics": list(state["diagnostics"]),
@@ -641,7 +978,74 @@ class LLMFirstGenerator:
             },
             "evidence_ids": [item.evidence_id for item in records],
         })
+        if candidate_ready:
+            reference = self.candidate_registry.register(
+                workspace=workspace,
+                ledger=ledger,
+                original_request=request.user_text,
+                request_version_id=request.version_id,
+                selected_object_ids=request.selected_object_ids,
+                base_scene=preflight["scene"],
+            )
+            result["candidate_handoff"] = {
+                "schema": "cad.a3-trusted-candidate-ref.v1",
+                "reference": reference,
+                "candidate_revision": artifact.candidate_revision,
+                "geometry_hash": artifact.geometry_hash,
+                "issuer": "server_candidate_registry",
+            }
+            result["a4_interface"]["trusted_candidate_ref"] = reference
         return result
+
+    def _assess_completion(
+        self,
+        workspace: CandidateWorkspace,
+        scene: SceneContext,
+        state: dict[str, Any],
+        claimed: str | None,
+    ) -> tuple[bool, str, list[str]]:
+        reasons: list[str] = []
+        mutated = state["workspace_mutations"] > 0
+        changed = scene.geometry_hash != workspace.base_geometry_hash
+        if state["failed_tasks"] or state["remaining_tasks"]:
+            reasons.append("one or more planned subtasks did not complete")
+        if state["unresolved_failures"]:
+            reasons.append("unresolved tool failures remain")
+        if state["tool_executions"] == 0:
+            reasons.append("no real CAD tool was executed")
+        if state["read_observations"] == 0 and not mutated:
+            reasons.append("no real observation supports the candidate")
+        kind = claimed
+        if kind is None:
+            if mutated and not workspace.geometries:
+                kind = "delete_all"
+            elif mutated:
+                kind = "modify"
+            elif state["read_observations"] > 0:
+                kind = "query"
+            else:
+                kind = "modify"
+        if kind == "modify":
+            if not mutated:
+                reasons.append("modify task produced no successful workspace mutation")
+            if not changed:
+                reasons.append("modify task did not change the candidate geometry")
+        elif kind == "delete_all":
+            if not mutated:
+                reasons.append("delete task produced no successful workspace mutation")
+            if workspace.geometries:
+                reasons.append("delete_all task left geometry in the candidate")
+        elif kind == "query":
+            if mutated:
+                reasons.append("query task mutated geometry instead of remaining read-only")
+            if state["read_observations"] == 0:
+                reasons.append("query task produced no real read observation")
+        elif kind == "no_change":
+            if mutated or changed:
+                reasons.append("no_change task changed the candidate")
+            if state["read_observations"] == 0:
+                reasons.append("no_change task produced no real observation")
+        return not reasons, kind, reasons
 
 
 __all__ = [

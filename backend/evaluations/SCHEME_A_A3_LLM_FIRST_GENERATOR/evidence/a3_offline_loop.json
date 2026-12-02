@@ -1,0 +1,187 @@
+{
+  "device_started": false,
+  "live_replay_worker_started": false,
+  "model_provider": "scripted",
+  "real_model_called": false,
+  "route": "llm_first",
+  "scenarios": {
+    "budget_exhausted": {
+      "a4_read_only": null,
+      "acceptance_verdict": null,
+      "candidate_operations": 1,
+      "evidence_count": 0,
+      "geometry_count": null,
+      "geometry_hash": null,
+      "legacy_route_invoked": false,
+      "model_requests": 1,
+      "preflight": {
+        "budget": "present",
+        "device_scope": "not_requested",
+        "intent_inferred": false,
+        "permission": "allowed",
+        "project_state": "empty",
+        "request_legality": "valid"
+      },
+      "repairs": 0,
+      "status": "budget_exhausted",
+      "tool_calls": 1,
+      "tool_log": [
+        {
+          "error_code": null,
+          "status": "ok",
+          "tool_id": "construct.line"
+        }
+      ]
+    },
+    "clarification": {
+      "a4_read_only": null,
+      "acceptance_verdict": null,
+      "candidate_operations": 0,
+      "evidence_count": 0,
+      "geometry_count": null,
+      "geometry_hash": null,
+      "legacy_route_invoked": false,
+      "model_requests": 1,
+      "preflight": {
+        "budget": "present",
+        "device_scope": "not_requested",
+        "intent_inferred": false,
+        "permission": "allowed",
+        "project_state": "empty",
+        "request_legality": "valid"
+      },
+      "repairs": 0,
+      "status": "needs_clarification",
+      "tool_calls": 0,
+      "tool_log": []
+    },
+    "create_multi_entity": {
+      "a4_read_only": true,
+      "acceptance_verdict": null,
+      "candidate_operations": 2,
+      "evidence_count": 2,
+      "geometry_count": 2,
+      "geometry_hash": "fec9175dd318fee514ddd19d1c7f83f01ada7f240b0d9046042ad98592dccde0",
+      "legacy_route_invoked": false,
+      "model_requests": 2,
+      "preflight": {
+        "budget": "present",
+        "device_scope": "not_requested",
+        "intent_inferred": false,
+        "permission": "allowed",
+        "project_state": "empty",
+        "request_legality": "valid"
+      },
+      "repairs": 0,
+      "status": "completed",
+      "tool_calls": 2,
+      "tool_log": [
+        {
+          "error_code": null,
+          "status": "ok",
+          "tool_id": "construct.rectangle"
+        },
+        {
+          "error_code": null,
+          "status": "ok",
+          "tool_id": "construct.circle"
+        }
+      ]
+    },
+    "query_then_edit": {
+      "a4_read_only": true,
+      "acceptance_verdict": null,
+      "candidate_operations": 1,
+      "evidence_count": 2,
+      "geometry_count": 1,
+      "geometry_hash": "5612ef30659e121afabb132d9c8e3a39ec7818dc90e2e92a0c0ff06ea2f8d606",
+      "legacy_route_invoked": false,
+      "model_requests": 3,
+      "preflight": {
+        "budget": "present",
+        "device_scope": "not_requested",
+        "intent_inferred": false,
+        "permission": "allowed",
+        "project_state": "accepted",
+        "request_legality": "valid"
+      },
+      "repairs": 0,
+      "status": "completed",
+      "tool_calls": 2,
+      "tool_log": [
+        {
+          "error_code": null,
+          "status": "ok",
+          "tool_id": "scene.get"
+        },
+        {
+          "error_code": null,
+          "status": "ok",
+          "tool_id": "edit.translate"
+        }
+      ]
+    },
+    "repair_after_real_failure": {
+      "a4_read_only": true,
+      "acceptance_verdict": null,
+      "candidate_operations": 2,
+      "evidence_count": 1,
+      "geometry_count": 1,
+      "geometry_hash": "930ea30ac633138bbebfe61f8d45d401ed80c4e871cc0081060e9602d43005df",
+      "legacy_route_invoked": false,
+      "model_requests": 3,
+      "preflight": {
+        "budget": "present",
+        "device_scope": "not_requested",
+        "intent_inferred": false,
+        "permission": "allowed",
+        "project_state": "empty",
+        "request_legality": "valid"
+      },
+      "repairs": 1,
+      "status": "completed",
+      "tool_calls": 2,
+      "tool_log": [
+        {
+          "error_code": "INVALID_PARAMS",
+          "status": "rejected",
+          "tool_id": "construct.circle"
+        },
+        {
+          "error_code": null,
+          "status": "ok",
+          "tool_id": "construct.circle"
+        }
+      ]
+    },
+    "unpublished_transaction_denied": {
+      "a4_read_only": true,
+      "acceptance_verdict": null,
+      "candidate_operations": 0,
+      "evidence_count": 0,
+      "geometry_count": 0,
+      "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "legacy_route_invoked": false,
+      "model_requests": 2,
+      "preflight": {
+        "budget": "present",
+        "device_scope": "not_requested",
+        "intent_inferred": false,
+        "permission": "allowed",
+        "project_state": "empty",
+        "request_legality": "valid"
+      },
+      "repairs": 0,
+      "status": "completed",
+      "tool_calls": 0,
+      "tool_log": [
+        {
+          "error_code": "TOOL_NOT_EXPOSED",
+          "status": "rejected",
+          "tool_id": "transaction.persist_candidate"
+        }
+      ]
+    }
+  },
+  "schema": "scheme_a.a3.offline_loop_evidence.v1"
+}

@@ -1,0 +1,56 @@
+{
+  "schema": "cad.scheme-a.a3-closeout-evidence.v1",
+  "task": "SCHEME-A / A3-FINAL-CLOSEOUT",
+  "branch": "scheme-a/a3-llm-first-generator-01",
+  "base_main": "af5907edcbd970ba7aee6c5a2949512d55890673",
+  "scope": ["R01", "R02", "R03", "R04", "R05", "R06"],
+  "environment": {
+    "python": "3.11.18",
+    "python_utf8": "0",
+    "constraint_graph": "",
+    "isolation_root": ".pytest-iso-full-a3close",
+    "provider": "scripted_only"
+  },
+  "targeted": {
+    "command": "python -m pytest tests/scheme_a/test_a3_generator.py -q -p no:cacheprovider",
+    "result": "40 passed",
+    "duration_seconds": 5.28
+  },
+  "scheme_a": {
+    "command": "python -m pytest tests/scheme_a -q -p no:cacheprovider",
+    "collected": 126,
+    "passed": 124,
+    "failed": 0,
+    "skipped": 2,
+    "duration_seconds": 20.89,
+    "skips": "native PlaneGCS tests without the wheel"
+  },
+  "full_regression": {
+    "command": "python -m pytest tests -q -p no:cacheprovider --junitxml=.pytest-a3-closeout.xml",
+    "collected": 2703,
+    "passed": 2656,
+    "failed": 9,
+    "skipped": 38,
+    "duration_seconds": 1280.49,
+    "frozen_baseline": "evaluations/SCHEME_A_A2_TOOL_PLATFORM/evidence/a2-full-regression.xml",
+    "baseline_failures": 9,
+    "new_failures": [],
+    "fixed_failures": [],
+    "symmetric_difference": []
+  },
+  "r01_counterexamples": {
+    "bare_output_candidate": "incomplete",
+    "tool_failure_then_output": "incomplete",
+    "partial_plan_then_output": "incomplete",
+    "real_repair_success": "completed",
+    "legal_query": "completed_without_mutation",
+    "legal_no_change": "completed_without_mutation"
+  },
+  "safety": {
+    "real_model_calls": 0,
+    "legacy_route_invoked": false,
+    "production_default_import_added": false,
+    "deploy": "NO_GO",
+    "model_frozen": true
+  }
+}

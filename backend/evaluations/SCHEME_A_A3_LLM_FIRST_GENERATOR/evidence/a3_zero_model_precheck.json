@@ -1,0 +1,13 @@
+{
+  "schema": "scheme_a.a3.zero_model_precheck.v1",
+  "route": "llm_first",
+  "provider_gate": "scripted_only",
+  "real_provider_result": "blocked_real_provider",
+  "external_model_requests": 0,
+  "model_credentials_read": false,
+  "live_worker_started": false,
+  "replay_worker_started": false,
+  "device_started": false,
+  "production_entry_changed": false,
+  "test": "tests/scheme_a/test_a3_generator.py::test_a3_real_provider_is_blocked_before_request"
+}

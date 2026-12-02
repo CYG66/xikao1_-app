@@ -1,0 +1,23 @@
+Scheme A / A3 full offline regression comparison
+Environment: Windows, Python 3.11.18, PYTHONUTF8=0, isolated XLINE_TEST_ISOLATION_ROOT
+Command: python -m pytest tests -q --junitxml=.../a3-full.xml
+
+Baseline (merged A2 main, a2-full-regression.xml):
+  tests=2663 failed=9 passed=2616 skipped=38
+
+A3 branch:
+  collected=2684 failed=9 passed=2637 skipped=38
+  elapsed=787.69 s (0:13:07)
+  delta: +21 A3 tests, all passed
+
+Same-scope failure comparison:
+  new failure node ids = 0
+  fixed failure node ids = 0
+  symmetric difference = []
+  the nine failures are the frozen baseline set, matched by node id
+
+A3-specific suite:
+  21 passed in 6.97 s (local), 21 passed in 0.80 s (remote CI)
+  tests/scheme_a: 105 passed, 2 skipped
+
+No assertion or tolerance was modified.

@@ -1,0 +1,21 @@
+Scheme A / A3 remote CI summary
+
+A2 merge:
+  PR #28 merged with merge commit af5907edcbd970ba7aee6c5a2949512d55890673
+  parents: 6b40f762251435e4bce6c60201347d274d3a31b8 + 1956a30688ea8331e6156d617530890fe4b5f7ab
+  tree: c627bd6d2bdb230e211aa3af4d8cc892ed5c06be
+  post-merge manual main CI: run 46866897418, 9/9 success
+
+A3 branch head:
+  branch: scheme-a/a3-llm-first-generator-01
+  head: 80df080f65fcc37ebbf116d0865af211b86efa28
+  tree: 99bf15105c76c477bc30800223beb68b833a712c
+  parent: af5907edcbd970ba7aee6c5a2949512d55890673
+  draft PR: #29
+
+A3 remote CI:
+  run 46867237050 at 80df080: 9/9 success
+  cad-acceptance-gate A3 step: `21 passed in 0.80s`
+  the same step also rebuilt evidence/a3_offline_loop.json
+  native-cad-gate: success (A2 native tests unchanged)
+  no real model, credential, live/replay worker or device was started

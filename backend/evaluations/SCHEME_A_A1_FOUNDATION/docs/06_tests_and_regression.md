@@ -2,7 +2,7 @@
 
 ## A1 test suite
 
-`backend/tests/scheme_a/` contains 57 tests:
+`backend/tests/scheme_a/` contains 61 tests:
 
 | File | Tests | What is covered |
 | --- | --- | --- |
@@ -13,6 +13,7 @@
 | `test_minimal_loop.py` | 4 | real create → verify → commit → readback, edit of accepted version, mixed create+edit multi-subtask, query-only no candidate geometry. |
 | `test_zero_model_guard.py` | 2 | model double is unusable; external network is blocked. |
 | `test_a1_r_negatives.py` | 23 | trust-boundary and lifecycle counterexamples: forged candidate/summary, wrong candidate/hash/revision, substituted plan, post-verification mutation, duplicate commit, forged/tampered evidence, incomplete object sets, wrong capability/property, strict tolerance, uncertified curves, failed-parent propagation, independent continuation, clarify blocking, cross-project and cross-version queries, unissued contexts, nested-schema/bool/NaN rejection, multi-object edit isolation, timeout rollback, transaction failure status, and construction execution not impersonating measurement. |
+| `test_a1_final_checks.py` | 4 | five native geometries and two logical objects with separate full-scene/selected count scopes; unknown selected object rejection; A→B→C dependency failure with independent D continuation; public catalog excludes evidence/role/context issuers and restricts the transaction tool to the trusted role. |
 
 Execution:
 
@@ -23,7 +24,7 @@ set PYTHONPATH=.
 python -m pytest tests/scheme_a -q
 ```
 
-Result after A1-R06: `57 passed in 8.06s`.
+Result after the A1 final limited check: `61 passed in 5.86s`.
 
 ## A1-R01–R06 trust-boundary scope
 
@@ -55,29 +56,24 @@ model_keys=[]
 
 The precheck only proves the inspected process environment and guard state. It is not a substitute for network policy or a production sandbox.
 
-## Selected legacy regression
+## Full offline regression comparison
 
-Run against the A1 worktree with the same Python environment:
+The full repository suite was executed in two independent but isomorphic worktrees with the same Python 3.11.18 environment, the same test files and separate isolation roots. The suite was sharded by test file only to shorten wall time; every `tests/test_*.py` file was executed in exactly one shard. JUnit XML was produced for every shard.
 
-| Test file | Result |
-| --- | --- |
-| `tests/test_cad_construction.py` | 1 failed (frozen baseline, see `07_frozen_failures.md`), rest passed |
-| `tests/test_cad_construction_commit.py` | passed |
-| `tests/test_cad_construction_interpreter.py` | passed |
-| `tests/test_construction_quality.py` | passed |
-| `tests/test_creative_projects.py` | passed |
-| `tests/test_creative_execution.py` | passed |
-| `tests/test_incremental_cad.py` | passed |
-| `tests/test_cad_candidate_orchestrator.py` | passed |
-| `tests/test_tooling.py` | passed |
+| Baseline | Tests | Failed | Skipped | Failing node-id set |
+| --- | --- | --- | --- | --- |
+| Formal `main` `2c4d3dc` | 2569 | 9 | 36 | baseline set |
+| A1 candidate (with final limited-check fixes) | 2569 | 9 | 36 | identical |
+| Difference | 0 | 0 new | 0 | symmetric difference `[]` |
 
-Aggregate after A1-R06: `1 failed, 291 passed, 14 subtests passed in 134.19s`.
+The nine shared failures are the historical baseline failures, including `test_parametric_sampling_accounts_for_final_layout_amplification`. They were reproduced on both baselines in this round; none was accepted merely because an earlier report had listed it. No test assertion or tolerance was modified.
 
-The single failure is the known `test_parametric_sampling_accounts_for_final_layout_amplification` failure. It reproduces unchanged on the A0 worktree, whose production diff against main is zero. A1 did not modify that code, its assertions or its tolerance.
+Machine-readable comparison: `evidence/full_regression_comparison.txt`.
+
+The earlier selected CAD/creative/tooling regression was `1 failed, 291 passed, 14 subtests passed`; that focused run is superseded by the full comparison above but retained in `evidence/legacy_regression_r06.txt`.
 
 ## Not covered
 
 - `agent_chat` and `agent_chat_stream` production routing are not exercised by A1.
 - No real model, live evaluation, replay or worker run was performed.
-- No full repository test suite was run; the selected files are the CAD/creative/tooling regression surface relevant to A1.
 - Remote CI results are recorded in `08_ci_and_pr.md`.

@@ -494,7 +494,11 @@ class CadToolPlatform:
                     "properties": {
                         "project_id": {"type": "string"},
                         "version_id": {"type": "string"},
-                        "selected_object_ids": {"type": "array"},
+                        "selected_object_ids": {
+                            "type": "array",
+                            "items": {"type": "string", "minLength": 1},
+                        },
+                        "include_draft": {"type": "boolean"},
                     },
                     "required": ["project_id"],
                 },
@@ -823,7 +827,7 @@ class CadToolPlatform:
         current = context.scene.version_id
         base = context.scene.native_version_id
         allowed = {item for item in (current, base) if item}
-        version = str(requested) if requested else (base or current)
+        version = str(requested) if requested else current
         if version not in allowed:
             raise PermissionError(
                 "scene query cannot cross the current candidate/base version scope"
@@ -835,14 +839,38 @@ class CadToolPlatform:
         if project_id != context.project_id:
             raise PermissionError("scene query cannot cross the current project scope")
         version_id = self._scene_scope_version(context, params.get("version_id"))
-        selected = [str(item) for item in (params.get("selected_object_ids") or [])]
-        scene = self.scene_service.get_scene(
-            project_id,
-            version_id=version_id,
-            selected_object_ids=selected,
-            include_draft=bool(params.get("include_draft", False)),
+        selected = list(
+            dict.fromkeys(str(item) for item in (params.get("selected_object_ids") or []))
         )
-        counted_ids = [item.object_id for item in scene.objects]
+        if version_id == context.scene.version_id:
+            # Never re-resolve a candidate version from the persisted store: the
+            # live candidate exists only in the server-owned workspace.  Using
+            # store lookup here would silently return the empty/base scene.
+            scene = context.scene
+        else:
+            scene = self.scene_service.get_scene(
+                project_id,
+                version_id=version_id,
+                selected_object_ids=selected,
+                include_draft=bool(params.get("include_draft", False)),
+            )
+        native_ids = [str(item) for item in scene.native_geometry_ids]
+        logical_ids = [str(item) for item in scene.logical_object_ids]
+        known_ids = set(native_ids) | set(logical_ids)
+        missing = [item for item in selected if item not in known_ids]
+        if missing:
+            raise KeyError("selected object is not present in this scene: " + ", ".join(missing))
+
+        # A selected query counts exactly the selected identities.  An unscoped
+        # query counts native geometries only; scene.objects also carries logical
+        # object refs and must never be used as a physical geometry count.
+        if selected:
+            counted_ids = list(selected)
+            semantic = "authoritative_selected_identity_count"
+        else:
+            counted_ids = list(native_ids)
+            semantic = "authoritative_scene_native_geometry_count"
+
         evidence = make_evidence(
             evidence_type="measurement",
             tool_id="scene.get",
@@ -854,19 +882,31 @@ class CadToolPlatform:
             actual_value=float(len(counted_ids)),
             unit="count",
             error_bound_mm=0.0,
-            semantic="authoritative_scene_object_count",
+            semantic=semantic,
             payload={
                 "version_id": scene.version_id,
                 "scene_revision": scene.scene_revision,
                 "geometry_hash": scene.geometry_hash,
-                "object_ids": counted_ids,
+                "counted_ids": counted_ids,
                 "selected_object_ids": selected,
+                "native_geometry_ids": native_ids,
+                "logical_object_ids": logical_ids,
             },
             status="observed",
             executed_at=utc_now_iso(),
         )
         return {
-            "result": {"scene": scene.model_dump(mode="json")},
+            "result": {
+                "scene": scene.model_dump(mode="json"),
+                "counts": {
+                    "native_geometry_count": len(native_ids),
+                    "logical_object_count": len(logical_ids),
+                    "selected_count": len(selected),
+                    "counted_count": len(counted_ids),
+                    "count_scope": "selected" if selected else "scene_native_geometry",
+                },
+                "counted_object_ids": counted_ids,
+            },
             "evidence": evidence,
         }
 

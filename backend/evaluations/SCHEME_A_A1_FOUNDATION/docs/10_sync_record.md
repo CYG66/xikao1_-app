@@ -26,3 +26,13 @@ The practical ledger is `xikao-recovery/后端最终同步清单.md`. Sections 7
 ## No source of truth duplication
 
 The ledger is a human-readable delivery index. Git commits, the PR and `evidence/a1_closed_loop.json` remain the machine-verifiable sources for SHA, tree, hashes and test results.
+
+## A1 final limited check append
+
+The master's 2026-12-02 direction required four checks before conditional merge. The ledger entry must add:
+
+- `scene.get` now defaults to the current candidate scene, reports native geometry, logical object and selected counts separately, and binds count evidence to the exact counted object set;
+- the public tool catalog exposes no evidence/context/role issuer and restricts `transaction.persist_candidate` to the trusted `transaction` role;
+- the A→B→C dependency test blocks both descendants and keeps an independent branch isolated;
+- the A1 suite is 61 tests, `61 passed in 5.86s`, and the full offline regression comparison is recorded in `06_tests_and_regression.md`;
+- the two production fixes are committed inside PR #26, CI is rerun after the commit, and A1 remains unwired, `MODEL_FROZEN / DEPLOY_NO_GO`.

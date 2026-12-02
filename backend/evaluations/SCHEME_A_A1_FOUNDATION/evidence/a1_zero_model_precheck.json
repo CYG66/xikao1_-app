@@ -5,7 +5,7 @@
     "model_keys_present": [],
     "offline_guard_file": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-a1-contracts\\backend\\tests\\scheme_a\\conftest.py",
     "offline_guard_present": true,
-    "xline_offline_model_guard": "1",
+    "xline_offline_model_guard": "",
     "python": "3.11.18"
   },
   "failures": [],

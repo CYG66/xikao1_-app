@@ -311,5 +311,8 @@ def test_query_only_task_does_not_create_candidate_geometry(tmp_path) -> None:
     execution = executor.execute(task)
     assert execution.status == "done"
     assert execution.candidate.geometries == []
-    assert execution.query_results[0]["result"]["scene"]["version_id"] == "workspace-draft"
+    assert (
+        execution.query_results[0]["result"]["scene"]["version_id"]
+        == execution.workspace.version_id
+    )
     assert len(execution.query_results[1]["result"]["native_constraint_kinds"]) == 6

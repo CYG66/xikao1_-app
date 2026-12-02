@@ -1,0 +1,33 @@
+A2 remote CI evidence
+Repository: CYG66/xikao1_-app
+Workflow: release-test-01-regression
+Run: 46847489951
+Head: 50fff7db3e78e2aa1c5712fd8779e1543ab35eb6
+Base: main 6b40f762251435e4bce6c60201347d274d3a31b8
+Result: 9/9 success
+
+Jobs:
+import-check (3.13): success
+flutter-auth-gate: success
+native-cad-gate: success
+cad-acceptance-gate: success
+collect-audit: success
+manual-collection: success
+security-isolation: success
+offline-mock-regression: success
+report-diff: success
+
+native-cad-gate:
+- A2 native test command: python -m pytest tests/scheme_a/test_a2_tools.py::test_a2_native_planegcs_tool_executes_real_native_path
+- result: 1 passed in 1.90s
+- gate suite: 49 passed in 21.44s
+- legacy PlaneGCS/D1/B3 regressions: 71 passed, 1 skipped in 98.43s
+- artifact: a2-native-solver-evidence, size 1127 bytes
+- evidence status: NATIVE_PLANEGCS_EXECUTED
+- requested backend: planegcs; builtin fallback constraint ids: []
+- solver residual: 0.0 for concentric and equal_radius; independent verify all_verified=true
+A2-R close remote CI:
+  run 46864404949 @ e7ad1bedcd026f86d8a1e90bff09854f28d73d90: 9/9 success
+  native-cad-gate: R06 two-component native test + A2 native tool test = 2 passed in 2.21s
+  native artifact a2-native-solver-evidence reports solve_path=whole_sketch_constraint_graph,
+  backend=planegcs, graph_mode=constraint_graph, builtin_fallback_constraint_ids=[], all_verified=true.

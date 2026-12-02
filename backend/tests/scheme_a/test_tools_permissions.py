@@ -42,9 +42,25 @@ def test_registry_reports_only_real_available_tools(tmp_path) -> None:
         "version.diff",
         "constraint.capabilities",
         "transaction.persist_candidate",
+        "construct.rectangle",
+        "construct.arc",
+        "construct.composite_path",
+        "edit.rotate",
+        "edit.duplicate",
+        "edit.mirror",
+        "edit.delete",
+        "edit.array",
+        "measure.center",
+        "measure.center_distance",
+        "measure.boundary_distance",
+        "measure.area",
+        "constraint.solve",
+        "constraint.verify",
     }
     assert "edit.trim" in unsupported
-    assert len(tools) <= 12
+    # A2 adds a bounded general-tool catalog. 39 descriptors = 38 available
+    # tools plus the explicit unsupported `edit.trim` boundary.
+    assert len(tools) == 39
     for descriptor in tools:
         assert descriptor["permission_scope"]
         assert descriptor["error_codes"] or descriptor["status"] == "available"

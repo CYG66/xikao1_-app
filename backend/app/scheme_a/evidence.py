@@ -41,11 +41,11 @@ class EvidenceRecord(BaseModel):
     geometry_hash: str = Field(min_length=16, max_length=128)
     property: str | None = Field(default=None, max_length=64)
     actual_value: float | None = None
-    unit: Literal["mm", "count"] = "mm"
+    unit: Literal["mm", "count", "deg", "mm2"] = "mm"
     tolerance_mm: float = Field(default=0.5, ge=0.0)
     error_bound_mm: float | None = Field(default=None, ge=0.0)
     semantic: str = Field(default="", max_length=200)
-    status: Literal["observed", "succeeded", "failed", "committed"] = "observed"
+    status: Literal["observed", "succeeded", "failed", "committed", "unverified"] = "observed"
     payload: dict[str, Any] = Field(default_factory=dict)
     payload_digest: str = Field(min_length=16, max_length=128)
     executed_at: str = Field(min_length=1, max_length=64)
@@ -114,10 +114,10 @@ def make_evidence(
     scene: SceneContext,
     property_name: str | None = None,
     actual_value: float | None = None,
-    unit: Literal["mm", "count"] = "mm",
+    unit: Literal["mm", "count", "deg", "mm2"] = "mm",
     tolerance_mm: float = 0.5,
     payload: dict[str, Any] | None = None,
-    status: Literal["observed", "succeeded", "failed", "committed"] = "observed",
+    status: Literal["observed", "succeeded", "failed", "committed", "unverified"] = "observed",
     error: str | None = None,
     executed_at: str,
     tool_version: str = "a1",

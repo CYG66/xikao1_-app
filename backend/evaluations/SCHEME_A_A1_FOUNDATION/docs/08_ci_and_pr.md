@@ -8,7 +8,8 @@ Values in this file are taken from Git and GitHub, not asserted from a plan.
 - A0 merge commit (PR #25): `033c270a568170863a52253ced1161ec14db20a0`; tree `49c07d6ff75e58ffc522860cc2955cf1ddede844`; parents `8ab7bae` + `6dbda5b`.
 - Incident-record merge commit (PR #27): `2c4d3dcfeda427e8bde1700bc20ef39332bd052c`; tree `8ed5cb86e8f99a7ff29755ff131fa64be8c8e09f`; parents `033c270` + `6919844`.
 - Both PRs were merged with ordinary merge commits; no squash, rebase or force push.
-- The workflow does not listen to `push main`, so neither merge commit created a workflow run. CI evidence for PR #25 and PR #27 is the 9/9 success recorded on each updated PR head before merge.
+- The workflow does not auto-listen to `push main`, so neither merge created an automatic run. CI evidence for PR #25 and PR #27 is the 9/9 success recorded on each updated PR head before merge.
+- After the A1 merge, `release-test-01-regression` was manually dispatched on `main` at `6b40f762251435e4bce6c60201347d274d3a31b8`: run `46819223859`, conclusion `success` (9/9).
 
 ## A1 branch
 
@@ -26,7 +27,7 @@ Values in this file are taken from Git and GitHub, not asserted from a plan.
 - URL: `https://github.com/CYG66/xikao1_-app/pull/26`
 - Base: `main` at `2c4d3dcfeda427e8bde1700bc20ef39332bd052c`.
 - Head: `scheme-a/a1-foundation-contracts-01`; final limited-check fix head `7e07130bd84970172d835d10defe291e85e79f74`.
-- State: Draft / open, not merged at the time of this file. The A1 line does not merge itself.
+- State at A1 close: merged into `main` as `6b40f762251435e4bce6c60201347d274d3a31b8`; the branch remains unwired.
 
 ## Remote CI
 
@@ -84,3 +85,11 @@ The raw job log is stored at `evidence/ci_a1_job.txt`.
 ```
 
 Every entry is a new file (`A`). No existing production module or existing test is modified; A1 remains additive and unwired.
+
+## Merge record
+
+- Final code commit `7e07130bd84970172d835d10defe291e85e79f74` (parent `3c27092`), CI `46817889593`, 9/9 success.
+- Documentation commit `9dbb0e5a0939b42a28b66505baa74525f45866d4`, tree `4f361e6778d5245c35e316cead16676d2c8b7e41`, CI `46818601724`, 9/9 success.
+- PR #26 was marked ready and merged by merge commit `6b40f762251435e4bce6c60201347d274d3a31b8`; parents `2c4d3dc` + `9dbb0e5`.
+- Method: merge commit. No squash, rebase, force push or direct main write.
+- A1 remains unwired; deployment remains `DEPLOY_NO_GO`.

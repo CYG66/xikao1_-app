@@ -1,0 +1,62 @@
+Scheme A / A2 full offline regression comparison
+Environment: Windows, Python 3.11.18, PYTHONUTF8=0 (repository baseline locale semantics), isolated XLINE_TEST_ISOLATION_ROOT
+Command: python -m pytest tests -q -m "not manual_field" --junitxml=.../a2-full-regression-final.xml
+A2 elapsed: 745.13 s (0:12:25)
+
+A1/main baseline (six shards, A1 merged tree):
+  tests=2569 failed=9 skipped=36
+
+A2 full run:
+  collected=2651 failed=9 passed=2605 skipped=37
+  The 80 non-baseline nodes are: 61 A1 scheme_a nodes, 13 A2 nodes, 8 pre-existing
+  tests/manual nodes that were not present in the six A1 baseline shards.
+
+Environment-control note:
+  A first final run under PYTHONUTF8=1 produced 11 failures: the same nine below plus
+  tests.test_auth_token_private_file::test_issue_cli_never_prints_the_token and
+  tests.test_auth_token_private_file::test_new_token_file_is_private_from_creation.
+  Both failed only because subprocess.check_output(["icacls", ...], text=True) decoded
+  localized icacls output with UTF-8 under UTF-8 mode. Rerunning the file and the full
+  suite with the repository baseline locale semantics (PYTHONUTF8=0) passes them.
+  No production code, test, assertion or tolerance was changed.
+
+Same-scope comparison, excluding tests/scheme_a and tests/manual:
+  main/A1=2569 failed=9 skipped=36
+  A2     =2569 failed=9 skipped=36
+  new failures=[]
+  fixed failures=[]
+  node-set symmetric difference=[]
+  => 0 new failures; 0 fixed failures; identical node set.
+
+A2-only suite (tests/scheme_a):
+  73 passed, 1 skipped
+  the skip is the PlaneGCS native test on a host without the native wheel.
+
+Preserved frozen failure:
+  tests.test_cad_construction::test_parametric_sampling_accounts_for_final_layout_amplification
+  Reproduced unchanged: ConstructionPlanError('保持形状的轮廓无法同时满足给定的宽高').
+  Assertion text and tolerances were not modified.
+
+Shared nine failures (identical before and after A2):
+  tests.test_c_round8_caller_wiring::test_A1_single_heart_uses_backend_binding_and_heart_channel
+  tests.test_c_round8_caller_wiring::test_A9_reconstructed_single_heart_fixture_is_not_history_replay
+  tests.test_c_round9_g1_summary_guard::test_A1_and_A9_heart_fixtures_still_not_accepted
+  tests.test_cad_construction::test_parametric_sampling_accounts_for_final_layout_amplification
+  tests.test_cad_final_source_contract::test_upper_bound_not_equality_and_local_size_not_whole_size
+  tests.test_cad_final_source_contract::test_multi_object_single_subject_size_is_not_measured_as_overall
+  tests.test_cad_final_source_contract::test_explicit_overall_size_still_measures_all_objects
+  tests.test_integration_m2m3_defaults::test_missing_environment_variables_default_to_off
+  tests.test_integration_m2m3_defaults::test_flags_are_independent
+
+A2-R close rerun (R01-R06):
+  Command: python -m pytest tests -q --junitxml=.../a2-r-full.xml
+           PYTHONUTF8=0, isolated XLINE_TEST_ISOLATION_ROOT
+  collected=2663 failed=9 passed=2616 skipped=38 in 737.69 s
+  tests/scheme_a: 84 passed, 2 skipped (new R counterexamples included)
+  Same-scope comparison against the pre-R A2 JUnit:
+    baseline failed=9; rerun failed=9
+    new failure node ids=0
+    fixed failure node ids=0
+    symmetric difference=[]
+  The nine failures are the frozen set listed above, matched by node id.
+  Evidence files: a2-full-regression.xml/.txt (latest), a2-full-regression-before-r.xml/.txt (pre-R baseline).

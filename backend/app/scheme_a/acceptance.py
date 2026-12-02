@@ -285,10 +285,23 @@ class AcceptanceVerifier:
                 continue
             if obligation.property == "geometry_exists":
                 passed = bool(actual >= 1.0) == bool(expected >= 1.0)
-            elif obligation.property == "geometry_count":
-                passed = abs(float(actual) - float(expected)) <= tolerance + 1e-12
             else:
-                passed = abs(float(actual) - float(expected)) <= tolerance + 1e-12
+                # ``error_bound_mm`` is the historical field name.  Its numeric
+                # value is expressed in the evidence/obligation unit (mm, deg,
+                # mm2 or count); it is never silently treated as millimetres.
+                bound = float(record.error_bound_mm or 0.0)
+                margin = abs(float(actual) - float(expected)) + bound
+                if bound > tolerance + 1e-12:
+                    # The evidence cannot decide this obligation at the
+                    # requested tolerance.  That is insufficient evidence, not
+                    # a demonstrated failure.
+                    obligation.status = "unverified"
+                    obligation.rejection_reasons = reasons + [
+                        f"measurement error bound {bound} {obligation.unit} exceeds "
+                        f"tolerance {tolerance} {obligation.unit}"
+                    ]
+                    continue
+                passed = margin <= tolerance + 1e-12
             obligation.verified_by = "verifier"
             if passed:
                 obligation.status = "verified"
@@ -296,7 +309,8 @@ class AcceptanceVerifier:
             else:
                 obligation.status = "failed"
                 obligation.rejection_reasons = reasons + [
-                    f"measured {actual} differs from expected {expected} beyond {tolerance} {obligation.unit}"
+                    f"measured {actual} differs from expected {expected} beyond {tolerance} "
+                    f"{obligation.unit} including its error bound"
                 ]
 
         statuses = [item.status for item in plan.obligations]
@@ -337,6 +351,15 @@ class AcceptanceVerifier:
             reasons.append("evidence property does not match the obligation")
         if record.unit != obligation.unit:
             reasons.append("evidence unit does not match the obligation")
+        if obligation.constraint_id:
+            payload = record.payload if isinstance(record.payload, dict) else {}
+            if payload.get("constraint_id") != obligation.constraint_id:
+                reasons.append("evidence is not bound to the requested constraint_id")
+            if obligation.property == "constraint_residual":
+                if payload.get("certified") is not True:
+                    reasons.append("constraint residual evidence is not independently certified")
+                if payload.get("residual") is None:
+                    reasons.append("constraint residual evidence has no actual residual")
         if record.status not in {"observed", "succeeded"}:
             reasons.append(f"evidence status {record.status} is not usable")
         if record.error_bound_mm is None:
@@ -443,6 +466,8 @@ class AcceptanceVerifier:
                         "unit": obligation.unit,
                         "tolerance_mm": obligation.tolerance_mm,
                         "error_bound_mm": record.error_bound_mm,
+                        "error_bound_unit": record.unit,
+                        "constraint_id": obligation.constraint_id,
                         "semantic": record.semantic,
                         "status": "passed",
                         "source": "verifier",

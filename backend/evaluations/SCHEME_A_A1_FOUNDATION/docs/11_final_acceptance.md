@@ -2,7 +2,7 @@
 
 ## Claimed status
 
-`A0_ARCHIVED / INCIDENT_RECORDED / A1_REWORK_READY / AUTHORITY_GATE_VERIFIED / EVIDENCE_BINDING_VERIFIED / LEGACY_PRESERVED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO`
+`A1_INTEGRATED / FOUNDATION_CONTRACTS_CLOSED / A2_AUTHORIZED / MODEL_FROZEN / DEPLOY_NO_GO`
 
 ## Evidence by acceptance area
 
@@ -21,24 +21,24 @@
 | Unsupported refusal | `edit.trim` and unsupported curve distance return `TOOL_UNSUPPORTED` / `unsupported`, no fallback certification. | Met. |
 | CAD/device separation | `device_authorization` rejected; device-prefixed tools rejected. | Met. |
 | Legacy preservation | No old route/default/solver/graph/OCP/SQLite change; selected regression run: `1 failed, 291 passed, 14 subtests passed`; only the known frozen baseline failure. | Met; one frozen baseline failure. |
-| Remote CI | Run `46692135061` on `0287d7d`: 9/9 success; `cad-acceptance-gate` collected 57 and passed 57. The final limited-check commit is recorded in `08_ci_and_pr.md`. | Met for the rework commit. |
+| Remote CI | Run `46817889593` on `7e07130`: 9/9 success; `cad-acceptance-gate` collected 61 and passed 61. Merge commit `6b40f76`; details in `08_ci_and_pr.md`. | Met and merged. |
 | Model freeze | Zero-model precheck and autouse guard; no live/replay/worker. | Met locally. |
 
 ## Known limits
 
 - A1 does not implement the full generation or verification Agent and is not wired into production routing.
 - Structured obligations do not prove natural-language completeness.
-- The 57 tests are not the whole repository suite.
+- The 61 tests are not the whole repository suite.
 - The selected legacy regression has one pre-existing failure that is also reproduced on the production-identical A0 baseline; its assertion and tolerance are unchanged.
 - Curve distance certification is limited to exact line/circle pairs; arcs and general/composite curves return `unsupported` rather than a sampled approximation.
 - Timeout handling detects overrun after the adapter returns and rolls the workspace back; it does not provide hard interruption of a running adapter.
-- Remote CI and the Draft PR are delivery-stage facts; their final values are recorded in `08_ci_and_pr.md` and the PR body.
+- Remote CI and PR #26 are recorded in `08_ci_and_pr.md` and the merge commit.
 
-## Decision requested from master
+## Master decision recorded
 
-1. Accept or revise the `cand:*` `version_id` / native variant split with candidate revision.
-2. Accept the 11 available tools as the minimal A1 set, or reduce/expand with a new review.
-3. Confirm that A1 remains a candidate capability and is not wired into production.
-4. Keep `DEPLOY_NO_GO` in force.
+1. The 11 available tools are accepted as the minimal A1 set.
+2. A1 is accepted and integrated; it remains unwired from production routing.
+3. A2 is authorized from the merged `main`.
+4. `DEPLOY_NO_GO` remains in force.
 
-No merge, no production switch and no model call is performed by A1.
+No production switch or model call was performed by A1.

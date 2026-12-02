@@ -338,14 +338,28 @@ class AcceptanceRequirement(_StrictModel):
         "diameter_mm",
         "length_mm",
         "distance_mm",
+        "center_distance_mm",
+        "boundary_distance_mm",
+        "angle_deg",
+        "width_mm",
+        "height_mm",
+        "area_mm2",
         "geometry_count",
         "geometry_exists",
+        "center_x_mm",
+        "center_y_mm",
+        "start_x_mm",
+        "start_y_mm",
+        "end_x_mm",
+        "end_y_mm",
+        "constraint_residual",
     ]
     expected_value: float | None = None
-    unit: Literal["mm", "count"] = "mm"
+    unit: Literal["mm", "count", "deg", "mm2"] = "mm"
     tolerance_mm: float = Field(default=DEFAULT_TOLERANCE_MM, ge=0.0)
     capability: str = Field(min_length=1, max_length=128)
     scene_version: str | None = Field(default=None, max_length=128)
+    constraint_id: str | None = Field(default=None, max_length=128)
 
     @model_validator(mode="after")
     def _expected_matches_property(self) -> "AcceptanceRequirement":
@@ -357,6 +371,31 @@ class AcceptanceRequirement(_StrictModel):
         elif self.property == "geometry_exists":
             if self.unit != "count":
                 raise ValueError("geometry_exists must use unit='count'")
+        elif self.property == "area_mm2":
+            if self.expected_value is None or self.expected_value < 0:
+                raise ValueError("area_mm2 needs a non-negative expected value")
+            if self.unit != "mm2":
+                raise ValueError("area_mm2 must use unit='mm2'")
+        elif self.property == "angle_deg":
+            if self.expected_value is None or self.expected_value < 0:
+                raise ValueError("angle_deg needs a non-negative expected value")
+            if self.unit != "deg":
+                raise ValueError("angle_deg must use unit='deg'")
+        elif self.property == "constraint_residual":
+            if self.expected_value is None or self.expected_value < 0:
+                raise ValueError("constraint_residual needs a non-negative expected value")
+            if self.unit not in {"mm", "deg"}:
+                raise ValueError("constraint_residual must use unit='mm' or 'deg'")
+            if not self.constraint_id:
+                raise ValueError("constraint_residual requires constraint_id")
+        elif self.property in {
+            "center_x_mm", "center_y_mm",
+            "start_x_mm", "start_y_mm", "end_x_mm", "end_y_mm",
+        }:
+            if self.expected_value is None:
+                raise ValueError(f"{self.property} needs an expected value")
+            if self.unit != "mm":
+                raise ValueError(f"{self.property} must use unit='mm'")
         else:
             if self.expected_value is None or self.expected_value < 0:
                 raise ValueError(f"{self.property} needs a non-negative expected value")

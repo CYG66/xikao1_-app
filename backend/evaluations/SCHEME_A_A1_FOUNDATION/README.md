@@ -1,8 +1,8 @@
 # Scheme A / A1 Foundation Contracts
 
-Status: `A0_ARCHIVED / INCIDENT_RECORDED / A1_REWORK_READY / AUTHORITY_GATE_VERIFIED / EVIDENCE_BINDING_VERIFIED / LEGACY_PRESERVED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO`
+Status: `A1_INTEGRATED / FOUNDATION_CONTRACTS_CLOSED / A2_AUTHORIZED / MODEL_FROZEN / DEPLOY_NO_GO`
 
-Baseline: `main` at `2c4d3dcfeda427e8bde1700bc20ef39332bd052c` (tree `8ed5cb86e8f99a7ff29755ff131fa64be8c8e09f`). The A1 branch is synchronized with that main by an ordinary merge commit; no force push is used.
+Baseline before merge: `main` at `2c4d3dcfeda427e8bde1700bc20ef39332bd052c` (tree `8ed5cb86e8f99a7ff29755ff131fa64be8c8e09f`). A1 final head `9dbb0e5a0939b42a28b66505baa74525f45866d4` (tree `4f361e6778d5245c35e316cead16676d2c8b7e41`) was merged by merge commit `6b40f762251435e4bce6c60201347d274d3a31b8`; parents are `2c4d3dc` and `9dbb0e5`.
 
 This directory is the review entry point for A1. It records what was added, how it maps to the existing production CAD system, which tools are actually executable, which permissions are enforced, and which checks were run offline. A1 is a candidate capability on an independent branch; it does not switch the production default path.
 

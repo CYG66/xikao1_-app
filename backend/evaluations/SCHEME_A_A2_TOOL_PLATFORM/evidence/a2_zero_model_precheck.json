@@ -1,0 +1,16 @@
+{
+  "status": "ZERO_MODEL_PRECHECK_OK",
+  "scope": "SCHEME-A/A2-GENERAL-CAD-TOOLS-01",
+  "checks": {
+    "model_keys_present": [],
+    "external_network_opt_in": "",
+    "offline_guard_file": "backend/tests/scheme_a/conftest.py",
+    "offline_guard_present": true,
+    "a2_tests_socket_guard": "non-loopback sockets raise OSError('zero-model guard')",
+    "a2_tests_model_double": "model_double raises RuntimeError('model double invoked')",
+    "python": "3.11.18"
+  },
+  "model_calls": 0,
+  "network_calls": 0,
+  "failures": []
+}

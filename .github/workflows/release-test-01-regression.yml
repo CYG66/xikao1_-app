@@ -383,6 +383,29 @@ jobs:
           -m "not manual_field"
           --junitxml=${{ runner.temp }}/junit/native-cad.xml
 
+      - name: Run A2 general CAD tools through the native solver
+        env:
+          XLINE_CONSTRAINT_GRAPH: "on"
+        run: >-
+          python -m pytest
+          tests/scheme_a/test_a2_tools.py::test_a2_native_planegcs_tool_executes_real_native_path
+          tests/scheme_a/test_a2_r_close.py::test_r06_native_graph_records_two_connected_components
+          --junitxml=${{ runner.temp }}/junit/a2-native-cad.xml
+
+      - name: Record A2 native solver execution evidence
+        env:
+          XLINE_CONSTRAINT_GRAPH: "on"
+        run: python evaluations/SCHEME_A_A2_TOOL_PLATFORM/build_native_evidence.py
+
+      - name: Upload A2 native solver evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a2-native-solver-evidence
+          path: backend/evaluations/SCHEME_A_A2_TOOL_PLATFORM/native_solver_evidence.json
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Run legacy PlaneGCS and D1/B3 authority geometry regressions
         env:
           XLINE_CONSTRAINT_GRAPH: ""

@@ -59,7 +59,7 @@ or persistence authority.
 | A4 offline tests | `34 passed` |
 | Full `tests/scheme_a` | `158 passed, 2 skipped` (A5 staged separately, not part of this branch) |
 | Native PlaneGCS gate | local env lacks `planegcs`; delegated to CI `native-cad-gate` |
-| Full offline regression | recorded in `a4-r01-full-regression.log/.xml` |
+| Full offline regression | `2737 collected / 9 failed / 2690 passed / 38 skipped / 1182.53s`; frozen node ids unchanged |
 | Failure node-id comparison | compared against the frozen A3 JUnit; no assertions/tolerances changed |
 | Real model calls | 0; every provider is `scripted` |
 | Production default entry | unchanged; A4 not wired |

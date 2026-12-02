@@ -46,7 +46,7 @@
     "a4": "34 passed",
     "scheme_a": "158 passed, 2 skipped",
     "native": "deferred to CI native-cad-gate (local xikao env lacks planegcs)",
-    "full": "A4-only full offline regression recorded"
+    "full": "2737 collected / 9 failed / 2690 passed / 38 skipped / 1182.53s"
   },
   "authority": {
     "generator_context_used": false,

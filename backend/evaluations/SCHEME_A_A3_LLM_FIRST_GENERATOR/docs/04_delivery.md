@@ -27,7 +27,7 @@ evaluation documents and a CI step only; no production entry imports it.
 | 8 | A4 independent acceptance interface | `cad.a4-generator-handoff.v1` with `read_only=true` and `acceptance_verdict=null`; `test_a3_a4_interface_is_read_only` |
 | 9 | Tests and legacy production regression | A3 `21 passed`; full `tests/scheme_a` `105 passed, 2 skipped`; full offline `2684 collected / 9 failed / 2637 passed / 38 skipped` |
 | 10 | Remote CI | run `46867237050` at `80df080`: 9/9 success; A3 step `21 passed in 0.80s` |
-| 11 | Head, tree, production diff | recorded above; `git diff --stat main...HEAD` is 11 files, +1849, no production import |
+| 11 | Head, tree, production diff | recorded above; the implementation commit `80df080` is 11 files / +1849 against main, with no production import. The documentation commit only adds evaluation records |
 | 12 | Unverified real-model capability | `docs/03_model_experiments.md`, explicit evidence-B non-claim |
 | 13 | Controlled model experiment proposal and budget | `docs/03_model_experiments.md`: 30 held-out requests, max 240 requests / USD 9.50 per run, not executed |
 | 14 | Sync-list record | `C:\Users\29924\Codes\xikao-recovery\后端最终同步清单.md` sections 79.4 and 79.5 |

@@ -97,3 +97,6 @@ a real model's natural-language obligation extraction, semantic completeness,
 tool-selection quality or production readiness. `semantic_completeness_proven`
 remains false in every A4 result. A4 is a Draft work item and is not merged by
 this record.
+
+| Remote CI on final A4 head | run `46927420271` @ `3addeb9`; 9/9 jobs success |
+

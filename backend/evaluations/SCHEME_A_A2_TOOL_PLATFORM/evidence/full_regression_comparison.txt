@@ -47,3 +47,16 @@ Shared nine failures (identical before and after A2):
   tests.test_cad_final_source_contract::test_explicit_overall_size_still_measures_all_objects
   tests.test_integration_m2m3_defaults::test_missing_environment_variables_default_to_off
   tests.test_integration_m2m3_defaults::test_flags_are_independent
+
+A2-R close rerun (R01-R06):
+  Command: python -m pytest tests -q --junitxml=.../a2-r-full.xml
+           PYTHONUTF8=0, isolated XLINE_TEST_ISOLATION_ROOT
+  collected=2663 failed=9 passed=2616 skipped=38 in 737.69 s
+  tests/scheme_a: 84 passed, 2 skipped (new R counterexamples included)
+  Same-scope comparison against the pre-R A2 JUnit:
+    baseline failed=9; rerun failed=9
+    new failure node ids=0
+    fixed failure node ids=0
+    symmetric difference=[]
+  The nine failures are the frozen set listed above, matched by node id.
+  Evidence files: a2-full-regression.xml/.txt (latest), a2-full-regression-before-r.xml/.txt (pre-R baseline).

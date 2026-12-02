@@ -26,7 +26,7 @@ Each entry keeps the full A2 contract: input/output schema, object types, precis
 | Non-uniform resize | must not be attempted | unsupported |
 | Curved-line angle | only line–line is certified | unsupported |
 | Line–Line boundary distance | diagnostic only, `unverified` | unsupported |
-| Bindable centre-point requirement | `measure.center` returns a point, but the requirement schema has no point property | gap |
+| Two-dimensional centre/endpoint vector | use scalar `axis` obligations (`center_x_mm`, `start_y_mm`, ...); a full point/count is query-only and cannot certify 2D position | handled as scalars |
 | Symmetry/repetition/path-relation predicates | not exposed as tools | deferred |
 | Preview/plan/apply as separate tools | A3 plans itself; there is no second preview authority | deferred |
 | Standalone acceptance-receipt or revision-verification tool | remains server-side | not exposed |
@@ -43,3 +43,4 @@ A3 may start only with the A2 branch reviewed and the master decision recorded. 
 - the trusted issuer boundary intact.
 
 A3 should consume `a3_tool_catalog.json` rather than re-declaring tools. If a tool is missing, A3 should report the gap and use a supported composition instead of inventing a generator or lowering the acceptance boundary.
+

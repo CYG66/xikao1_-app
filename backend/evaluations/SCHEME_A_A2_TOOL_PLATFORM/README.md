@@ -1,6 +1,6 @@
 # Scheme A / A2 General CAD Tool Platform
 
-Status: `A2_TOOL_PLATFORM_READY / COMPOSABLE_CAD_OPERATIONS_VERIFIED / NATIVE_SOLVER_TOOL_READY / INDEPENDENT_MEASUREMENT_READY / A3_LLM_FIRST_READY / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO`
+Status: `A2_R_CLOSE_CANDIDATE / COMPOSABLE_CAD_OPERATIONS_VERIFIED / NATIVE_SOLVER_TOOL_READY / INDEPENDENT_MEASUREMENT_READY / A3_AUTHORIZED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO`
 
 Baseline: formal `main` after A1 merge, `6b40f762251435e4bce6c60201347d274d3a31b8` (tree `4f361e6778d5245c35e316cead16676d2c8b7e41`). A2 works on branch `scheme-a/a2-general-cad-tools-01` in an independent worktree. It does not move `main`, the production route, the default solver, the graph flag or any model path.
 
@@ -24,9 +24,10 @@ The live registry contains **39** tools, of which **27** are A2 additions and 12
 
 - `tool_catalog.json` — live tool ids, input/output schema, object types, side effects, roles, precision contract, resource budget, error codes, status, per-tool adapter location, plus the complete A0 → A2 mapping.
 - `composition_evidence.json` — a real offline run that constructs eight native objects, performs translate/rotate/duplicate, measures all supported semantics, solves and re-verifies a constraint pair, and proves an untouched object is byte-identical after edits.
-- `evidence/a2_pytest.txt` — full `tests/scheme_a` output (`73 passed, 1 skipped`).
-- `evidence/a2-full-regression.xml` / `.txt` — full offline regression.
-- `evidence/full_regression_comparison.txt` — same-scope comparison with the A1 baseline: 2569 / 9 failed / 36 skipped on both sides, empty failure difference and empty node-set difference.
+- `evidence/a2_pytest.txt` — full `tests/scheme_a` output (`84 passed, 2 skipped`).
+- `evidence/a2-full-regression.xml` / `.txt` — latest full offline regression (2663 collected, 2616 passed, 9 failed, 38 skipped). The pre-R baseline is kept as `a2-full-regression-before-r.xml` / `.txt`.
+- `evidence/full_regression_comparison.txt` — same-scope comparison with the A1 baseline and the pre-R A2 run: 2569 / 9 failed / 36 skipped, empty failure and node-set differences.
+- `docs/05_a2_r_close.md` — R01–R06 semantics, counterexamples and the final regression/CI gate.
 - `evidence/a2_zero_model_precheck.json` — zero model keys, zero external calls, socket/model-double guards.
 - `native_solver_evidence.json` — downloaded from the successful CI `native-cad-gate` (run `46847489951`): PlaneGCS 0.9.6 actually executed, no builtin fallback, both residuals `0.0` and independently verified.
 - `evidence/a2_ci_summary.txt` — the 9/9 CI job matrix and native-job evidence.
@@ -43,7 +44,7 @@ Concrete composition values from `composition_evidence.json`:
 | Width / height after rotate | `43.81341396` / `29.67127832` mm |
 | Angle between perpendicular lines | acute `90`, directed `90` deg |
 | Centre distance | `30` mm |
-| Boundary distance (two circles) | `14` mm, certified, method `circle_boundary_net_distance`, bound `1e-9` mm |
+| Boundary distance (two circles) | `14` mm, certified minimum boundary distance, method `circle_boundary_min_distance`, signed net also `14`, bound `1e-9` mm |
 | Closure (open composite) | `closed=false`, gap `30` mm |
 | Constraint solve (builtin) | concentric and equal-radius residual `0.0`, both verified |
 | Independent verify | both constraints verified, no solving |
@@ -52,17 +53,17 @@ Concrete composition values from `composition_evidence.json`:
 ## Math semantics and precision
 
 - **Centre vs boundary vs area.** `measure.center_distance` is centre-to-centre. `measure.boundary_distance` is minimum boundary separation. `measure.area` is filled area. They are separate tools and separate evidence properties; none is derived from another.
-- **Boundary distance certification.** Only exact circle/arc/line pairs with an existing certified distance method are `certified=true`. Other pairs return `certified=false`, `error_bound_mm=null`, status `unverified`; acceptance cannot consume them.
+- **Boundary distance certification.** Circle–circle and line–circle use a non-negative minimum boundary distance. Signed external net distance is diagnostic only and can never be certified as the boundary minimum; a filled-region distance is reported separately. Line–line remains diagnostic (`certified=false`). Acceptance cannot consume diagnostic records.
 - **Angle.** Only two straight lines are certified. Both acute and directed values are returned; acceptance binds the acute value. Curved tangents are not silently approximated.
 - **Width/height.** Axis-aligned extents from authoritative bounds. `measure.width_height` reports both values; `measure.height` exists so a height requirement has its own evidence property `height_mm` rather than borrowing `width_mm`.
-- **Area.** Circle area is exact from radius; closed exact-vertex outlines use the shoelace formula; exact composites use their member sub-geometry. Open outlines are rejected.
+- **Area.** Circle area is exact from radius; closed exact-vertex outlines use the shoelace formula; exact composites use their member sub-geometry. A sampled closed curve is never certified by shoelace: it is `sampled_shoelace_diagnostic` with `certified=false`. Open outlines are rejected.
 - **Closure.** Uses authoritative vertices/endpoints, not display sampling. The gap is the distance between the first and last point; a tolerance can classify closure.
 - **Edits.** Coordinate transforms are exact at double precision. `preserved` excludes all targets and means the object hash did not change. `source_map` is required for duplicates; one-to-one moves record the modified source object and an empty map. Non-target objects are never rewritten by the edit executor.
 - **Constraints.** `constraint.solve` executes; `constraint.capabilities` only reports. Supported native kinds are `center_distance`, `concentric`, `equal_radius`, `equal_size`, `parallel`, `perpendicular`. `angle`, `coincident`, `tangent` and `symmetric` are explicitly reported unsupported, not approximated. A requested backend that is unavailable is rejected rather than silently replaced by builtin. `constraint.verify` only evaluates residuals against the current candidate.
 
 ## Deliberate A2 boundary
 
-Not included and not claimed: general trim/fillet/chamfer, rational NURBS, general curve Boolean, OCP, offset, non-uniform resize, coincident/tangent/symmetric constraints, curved-line angle, Line–Line certified boundary distance, a bindable centre-point acceptance property, and a public transaction/evidence/role issuer.
+Not included and not claimed: general trim/fillet/chamfer, rational NURBS, general curve Boolean, OCP, offset, non-uniform resize, coincident/tangent/symmetric constraints, curved-line angle, Line–Line certified boundary distance, a general two-dimensional vector acceptance contract (centre and endpoint positions are scalar obligations via `axis`), and a public transaction/evidence/role issuer.
 
 The following A0 draft entries stay deferred or unsupported: `construct.parametric_curve`, `construct.template`, `construct.execute_plan`, `edit.resize`, `edit.offset`, `edit.retain`, `edit.align`, `edit.chain`, `edit.plan`, `edit.verify_plan`, `edit.preview`, `edit.validate_preview`, `constraint.graph`, `measure.symmetry`, `measure.path_relations`, `measure.repetition`, `measure.requirement_coverage`, `transaction.bind_acceptance_receipt`, `transaction.verify_revision`. `scene.resolve_target`, `scene.get_requirement_ledger`, `transaction.commit` remain server-side aliases rather than model-visible tools.
 
@@ -80,5 +81,8 @@ This is the enforced precondition for A3: the future generation agent may submit
 4. `docs/02_composition_validation.md` — the ten A2 combination scenarios and results.
 5. `docs/03_regression_and_ci.md` — full regression comparison and CI wiring.
 6. `docs/04_a3_handoff.md` — A3-consumable catalog and remaining gaps.
+7. `docs/05_a2_r_close.md` — R01–R06 close-out and counterexamples.
 
 The status is a review-candidate status, not deployment approval. `MODEL_FROZEN` and `DEPLOY_NO_GO` remain in force.
+
+

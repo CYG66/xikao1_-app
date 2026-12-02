@@ -23,6 +23,32 @@
           "verified": true
         }
       ],
+      "execution": {
+        "all_verified": true,
+        "backend": "builtin",
+        "builtin_fallback_constraint_ids": [],
+        "component_count": 1,
+        "components": [],
+        "graph_mode": "pairwise",
+        "native_residuals": [
+          {
+            "constraint_id": "c1",
+            "kind": "concentric",
+            "residual": 0.0,
+            "tolerance": 0.001,
+            "unit": "mm"
+          },
+          {
+            "constraint_id": "c2",
+            "kind": "equal_radius",
+            "residual": 0.0,
+            "tolerance": 0.001,
+            "unit": "mm"
+          }
+        ],
+        "requested_backend": "builtin",
+        "solve_path": "pairwise_transport"
+      },
       "geometries": [
         {
           "end": {
@@ -569,16 +595,34 @@
           "constraint_id": "c1",
           "kind": "concentric",
           "metric": "center_distance_mm",
+          "reference_object_id": "11",
+          "reference_ref": "b",
           "residual": 0.0,
+          "target_object_id": "10",
+          "target_parameter": {
+            "center_distance_mm": 0.0,
+            "unit": "mm"
+          },
+          "target_ref": "a",
           "tolerance": 0.001,
+          "unit": "mm",
           "verified": true
         },
         {
           "constraint_id": "c2",
           "kind": "equal_radius",
           "metric": "radius_error_mm",
+          "reference_object_id": "11",
+          "reference_ref": "b",
           "residual": 0.0,
+          "target_object_id": "10",
+          "target_parameter": {
+            "radius_equal": true,
+            "unit": "mm"
+          },
+          "target_ref": "a",
           "tolerance": 0.001,
+          "unit": "mm",
           "verified": true
         }
       ],
@@ -691,13 +735,17 @@
     },
     "boundary_distance": {
       "certified": true,
+      "distance_semantics": "non_negative_minimum_boundary_distance",
       "error_bound_mm": 1e-09,
+      "filled_region_distance_mm": 14.0,
       "kind": "boundary_distance",
-      "method": "circle_boundary_net_distance",
+      "method": "circle_boundary_min_distance",
+      "signed_external_net_mm": 14.0,
       "unit": "mm",
       "value": 14.0
     },
     "center": {
+      "acceptance_scope": "query_only",
       "center_mm": [
         70.0,
         20.0
@@ -725,8 +773,9 @@
       "certified": true,
       "closed": false,
       "endpoint_gap_mm": 30.0,
+      "error_bound_mm": 0.04815273327803071,
       "kind": "closure",
-      "method": "exact_vertices",
+      "method": "certified_exact_member_sampling",
       "unit": "mm",
       "value": 30.0
     },
@@ -737,6 +786,7 @@
       "value": 16.0
     },
     "endpoints": {
+      "acceptance_scope": "query_only",
       "certified": true,
       "end_mm": [
         40.0,
@@ -757,6 +807,7 @@
       "value": 29.67127832
     },
     "width_height": {
+      "acceptance_property": "width_mm",
       "certified": true,
       "height_mm": 29.67127832,
       "kind": "size",

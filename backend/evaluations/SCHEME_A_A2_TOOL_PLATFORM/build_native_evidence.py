@@ -73,6 +73,7 @@ def main() -> None:
         report.update({
             "status": "NATIVE_PLANEGCS_EXECUTED",
             "solve_report": solved["solve_report"],
+            "execution": solved.get("execution"),
             "independent_verify": verify,
             "solved_geometry": solved_geometry,
         })

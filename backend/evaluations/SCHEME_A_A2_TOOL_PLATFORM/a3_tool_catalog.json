@@ -158,6 +158,9 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "constraint_id": {
+            "type": "string"
+          },
           "constraints": {
             "items": {
               "type": "object"
@@ -2153,7 +2156,7 @@
         "line",
         "polyline"
       ],
-      "capability": "authoritative centre of a circle, arc, line or outline",
+      "capability": "authoritative centre; axis='x'/'y' emits an acceptance-ready scalar, the full point is query-only",
       "error_codes": [
         "EXECUTION_REJECTED",
         "EXECUTION_ERROR"
@@ -2161,6 +2164,13 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "axis": {
+            "enum": [
+              "x",
+              "y"
+            ],
+            "type": "string"
+          },
           "geometry_id": {
             "type": "integer"
           }
@@ -2502,7 +2512,7 @@
         "line",
         "polyline"
       ],
-      "capability": "authoritative endpoints of a line or open outline",
+      "capability": "authoritative endpoints; end+axis emits an acceptance-ready scalar, the endpoint count is query-only",
       "error_codes": [
         "EXECUTION_REJECTED",
         "EXECUTION_ERROR"
@@ -2510,6 +2520,20 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "axis": {
+            "enum": [
+              "x",
+              "y"
+            ],
+            "type": "string"
+          },
+          "end": {
+            "enum": [
+              "start",
+              "end"
+            ],
+            "type": "string"
+          },
           "geometry_id": {
             "type": "integer"
           }

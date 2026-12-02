@@ -389,6 +389,7 @@ jobs:
         run: >-
           python -m pytest
           tests/scheme_a/test_a2_tools.py::test_a2_native_planegcs_tool_executes_real_native_path
+          tests/scheme_a/test_a2_r_close.py::test_r06_native_graph_records_two_connected_components
           --junitxml=${{ runner.temp }}/junit/a2-native-cad.xml
 
       - name: Record A2 native solver execution evidence

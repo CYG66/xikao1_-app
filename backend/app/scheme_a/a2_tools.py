@@ -682,24 +682,42 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
             raise ValueError(f"geometry {geometry_id} has no authoritative measurement")
         return item, measured
 
-    def evidence(tool_id, context, workspace, values, *, unit, semantic, certified, payload):
+    def evidence(
+        tool_id, context, workspace, values, *, unit, semantic, certified, payload,
+        error_bound=0.0,
+    ):
         value = float(values[0]) if isinstance(values, tuple) else float(values)
         return make_evidence(
             evidence_type="measurement",
             tool_id=tool_id,
             capability=tool_id,
             object_ids=[str(item) for item in payload.get("object_ids", [])],
-            object_roles=["measured"] * len(payload.get("object_ids", [])),
+            object_roles=payload.get("object_roles") or ["measured"] * len(payload.get("object_ids", [])),
             scene=workspace.scene(),
             property_name=payload.get("property", tool_id),
             actual_value=value,
             unit=unit,
-            error_bound_mm=0.0 if certified else None,
+            error_bound_mm=error_bound if certified else None,
             semantic=semantic,
             payload=payload,
             status="observed" if certified else "unverified",
             executed_at=utc_now_iso(),
         )
+
+    def precision_of(measured: dict[str, Any]) -> tuple[bool, float, dict[str, Any]]:
+        """Return whether the source coordinates are exact and their bound."""
+        precision = measured.get("precision")
+        if not isinstance(precision, dict):
+            # Primitive circle/arc/line coordinates are stored, not sampled.
+            return True, 0.0, {"method": "exact_primitive", "certified": True}
+        certified = (
+            precision.get("certified") is True
+            or precision.get("bounds_method") == "exact_member_extents"
+        )
+        bound = precision.get("position_error_bound_mm")
+        if bound is None:
+            bound = precision.get("max_chord_error_mm")
+        return certified, float(bound or 0.0), precision
 
     def center(params, context):
         workspace = platform._workspace(context)
@@ -708,13 +726,41 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
         point = _center(measured)
         if point is None:
             raise ValueError(f"geometry {geometry_id} has no centre")
-        payload = {"object_ids": [geometry_id], "property": "center_mm", "center_mm": list(point)}
+        certified, bound, precision = precision_of(measured)
+        axis = params.get("axis")
+        if axis in {"x", "y"}:
+            index = 0 if axis == "x" else 1
+            prop = f"center_{axis}_mm"
+            payload = {
+                "object_ids": [geometry_id], "property": prop,
+                "center_mm": list(point), "acceptance_scope": "scalar_component",
+                "precision": precision,
+            }
+            return {
+                "result": {"value": float(point[index]), "unit": "mm",
+                           "kind": f"center_{axis}", "certified": certified,
+                           "center_mm": list(point), "acceptance_property": prop},
+                "evidence": evidence(
+                    "measure.center", context, workspace, point[index], unit="mm",
+                    semantic=f"authoritative_geometry_center_{axis}", certified=certified,
+                    payload=payload, error_bound=bound,
+                ),
+            }
+        payload = {
+            "object_ids": [geometry_id], "property": "center_mm",
+            "center_mm": list(point), "acceptance_scope": "query_only",
+            "precision": precision,
+        }
         return {
             "result": {"value": point[0], "unit": "mm", "kind": "point",
-                       "certified": True, "center_mm": list(point)},
+                       "certified": certified, "center_mm": list(point),
+                       "acceptance_scope": "query_only"},
+            # The value is deliberately diagnostic: X alone must never certify
+            # a two-dimensional point.  Use axis='x'/'y' for scalar obligations.
             "evidence": evidence(
                 "measure.center", context, workspace, point[0], unit="mm",
-                semantic="authoritative_geometry_center", certified=True, payload=payload,
+                semantic="authoritative_geometry_center_query_only",
+                certified=False, payload=payload,
             ),
         }
 
@@ -729,14 +775,42 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
             start, end = points[0], points[-1]
         else:
             raise ValueError("endpoints are defined only for lines and open outlines")
+        certified, bound, precision = precision_of(measured)
+        end_name = params.get("end")
+        axis = params.get("axis")
+        if end_name in {"start", "end"} and axis in {"x", "y"}:
+            point = start if end_name == "start" else end
+            index = 0 if axis == "x" else 1
+            prop = f"{end_name}_{axis}_mm"
+            payload = {
+                "object_ids": [geometry_id], "property": prop,
+                "start_mm": start, "end_mm": end,
+                "acceptance_scope": "scalar_component", "precision": precision,
+            }
+            return {
+                "result": {"value": float(point[index]), "unit": "mm",
+                           "kind": f"{end_name}_point_{axis}", "certified": certified,
+                           "start_mm": start, "end_mm": end,
+                           "acceptance_property": prop},
+                "evidence": evidence(
+                    "measure.endpoints", context, workspace, point[index], unit="mm",
+                    semantic=f"authoritative_{end_name}_endpoint_{axis}",
+                    certified=certified, payload=payload, error_bound=bound,
+                ),
+            }
         payload = {"object_ids": [geometry_id], "property": "endpoints",
-                   "start_mm": start, "end_mm": end}
+                   "start_mm": start, "end_mm": end,
+                   "acceptance_scope": "query_only", "precision": precision}
         return {
             "result": {"value": float(len([start, end])), "unit": "count", "kind": "points",
-                       "certified": True, "start_mm": start, "end_mm": end},
+                       "certified": certified, "start_mm": start, "end_mm": end,
+                       "acceptance_scope": "query_only"},
+            # Count is not a position.  Callers needing acceptance must bind one
+            # endpoint/axis scalar at a time.
             "evidence": evidence(
                 "measure.endpoints", context, workspace, 2.0, unit="count",
-                semantic="authoritative_line_endpoints", certified=True, payload=payload,
+                semantic="authoritative_line_endpoints_query_only",
+                certified=False, payload=payload,
             ),
         }
 
@@ -763,16 +837,21 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
         bounds = measured.get("bounds")
         if not isinstance(bounds, dict):
             raise ValueError("geometry has no bounds")
+        certified, bound, precision = precision_of(measured)
         width = float(bounds["max_x"]) - float(bounds["min_x"])
         height = float(bounds["max_y"]) - float(bounds["min_y"])
         payload = {"object_ids": [geometry_id], "property": "width_mm",
-                   "width_mm": width, "height_mm": height}
+                   "width_mm": width, "height_mm": height,
+                   "acceptance_scope": "width_only" if certified else "query_only",
+                   "precision": precision}
         return {
-            "result": {"value": width, "unit": "mm", "kind": "size", "certified": True,
-                       "width_mm": width, "height_mm": height},
+            "result": {"value": width, "unit": "mm", "kind": "size", "certified": certified,
+                       "width_mm": width, "height_mm": height,
+                       "acceptance_property": "width_mm" if certified else None},
             "evidence": evidence(
                 "measure.width_height", context, workspace, width, unit="mm",
-                semantic="authoritative_axis_aligned_extent", certified=True, payload=payload,
+                semantic="authoritative_axis_aligned_extent" if certified else "unverified_axis_aligned_extent",
+                certified=certified, payload=payload, error_bound=bound,
             ),
         }
 
@@ -783,13 +862,17 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
         bounds = measured.get("bounds")
         if not isinstance(bounds, dict):
             raise ValueError("geometry has no bounds")
+        certified, bound, precision = precision_of(measured)
         height = float(bounds["max_y"]) - float(bounds["min_y"])
-        payload = {"object_ids": [geometry_id], "property": "height_mm"}
+        payload = {"object_ids": [geometry_id], "property": "height_mm",
+                   "acceptance_scope": "scalar" if certified else "query_only",
+                   "precision": precision}
         return {
-            "result": {"value": height, "unit": "mm", "kind": "height", "certified": True},
+            "result": {"value": height, "unit": "mm", "kind": "height", "certified": certified},
             "evidence": evidence(
                 "measure.height", context, workspace, height, unit="mm",
-                semantic="authoritative_axis_aligned_height", certified=True, payload=payload,
+                semantic="authoritative_axis_aligned_height" if certified else "unverified_axis_aligned_height",
+                certified=certified, payload=payload, error_bound=bound,
             ),
         }
 
@@ -816,6 +899,7 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
             "evidence": evidence(
                 "measure.angle", context, workspace, acute, unit="deg",
                 semantic="authoritative_line_angle", certified=True, payload=payload,
+                error_bound=1e-9,
             ),
         }
 
@@ -835,7 +919,9 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
             "evidence": evidence(
                 "measure.center_distance", context, workspace, distance, unit="mm",
                 semantic="authoritative_center_to_center_distance", certified=True,
-                payload={"object_ids": [first_id, second_id], "property": "center_distance_mm"},
+                payload={"object_ids": [first_id, second_id], "property": "center_distance_mm",
+                         "distance_semantics": "center_to_center"},
+                error_bound=1e-9,
             ),
         }
 
@@ -844,17 +930,29 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
         first_id, second_id = int(params["first_geometry_id"]), int(params["second_geometry_id"])
         first = _geom_by_id(workspace, first_id)
         second = _geom_by_id(workspace, second_id)
-        value, method, bound, certified = _boundary_distance(platform, first, second)
+        value, method, bound, certified, signed = _boundary_distance(platform, first, second)
+        filled = (
+            max(0.0, float(signed))
+            if str(first.get("type")) == "circle" and str(second.get("type")) == "circle"
+            else None
+        )
         payload = {"object_ids": [first_id, second_id], "property": "boundary_distance_mm",
-                   "method": method, "error_bound_mm": bound, "certified": certified}
+                   "method": method, "error_bound_mm": bound, "certified": certified,
+                   "distance_semantics": "non_negative_minimum_boundary_distance",
+                   "signed_external_net_mm": signed,
+                   "filled_region_distance_mm": filled}
         return {
             "result": {"value": value, "unit": "mm", "kind": "boundary_distance",
                        "certified": certified, "method": method,
-                       "error_bound_mm": bound},
+                       "error_bound_mm": bound,
+                       "distance_semantics": "non_negative_minimum_boundary_distance",
+                       "signed_external_net_mm": signed,
+                       "filled_region_distance_mm": filled},
             "evidence": evidence(
                 "measure.boundary_distance", context, workspace, value, unit="mm",
                 semantic="authoritative_boundary_distance" if certified else "unverified_boundary_distance",
                 certified=certified, payload=payload,
+                error_bound=bound if certified else 0.0,
             ),
         }
 
@@ -862,15 +960,19 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
         workspace = platform._workspace(context)
         geometry_id = int(params["geometry_id"])
         item = _geom_by_id(workspace, geometry_id)
-        value, method, certified = _area(item)
+        value, method, certified, bound = _area(item)
         return {
             "result": {"value": value, "unit": "mm2", "kind": "area",
-                       "certified": certified, "method": method},
+                       "certified": certified, "method": method,
+                       "error_bound_mm2": bound},
             "evidence": evidence(
                 "measure.area", context, workspace, value, unit="mm2",
                 semantic="authoritative_area" if certified else "unverified_area",
                 certified=certified,
-                payload={"object_ids": [geometry_id], "property": "area_mm2", "method": method},
+                payload={"object_ids": [geometry_id], "property": "area_mm2",
+                         "method": method, "error_bound_mm2": bound,
+                         "acceptance_scope": "area" if certified else "query_only"},
+                error_bound=bound,
             ),
         }
 
@@ -882,29 +984,47 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
         points, point_evidence = outline_points_with_evidence(item, keep_terminal_duplicate=True)
         if len(points) < 2:
             raise ValueError("closure needs at least two points")
-        gap = math.dist(points[-1], points[0])
+        certified = point_evidence.get("certified") is True
+        bound = float(point_evidence.get("position_error_bound_mm") or 0.0)
+        method = point_evidence.get("method") or "exact_vertices"
+        if measured.get("exact_closure_gap_mm") is not None:
+            gap = float(measured["exact_closure_gap_mm"])
+            certified, bound, method = True, 0.0, "exact_composite_closure"
+        else:
+            gap = math.dist(points[-1], points[0])
         closed = bool(item.get("closed")) and gap <= float(params.get("tolerance_mm", 1e-6))
         return {
             "result": {"value": gap, "unit": "mm", "kind": "closure",
-                       "certified": True, "closed": closed,
-                       "endpoint_gap_mm": gap, "method": "exact_vertices"},
+                       "certified": certified, "closed": closed,
+                       "endpoint_gap_mm": gap, "method": method,
+                       "error_bound_mm": bound},
             "evidence": evidence(
                 "measure.closure", context, workspace, gap, unit="mm",
-                semantic="authoritative_closure_gap", certified=True,
+                semantic="authoritative_closure_gap" if certified else "unverified_closure_gap",
+                certified=certified,
                 payload={"object_ids": [geometry_id], "property": "closure",
                          "closed": closed, "endpoint_gap_mm": gap,
-                         "point_authority": point_evidence},
+                         "method": method, "point_authority": point_evidence,
+                         "acceptance_scope": "closure" if certified else "query_only"},
+                error_bound=bound,
             ),
         }
 
     register(
-        "measure.center", "测量圆心或对象中心", "authoritative centre of a circle, arc, line or outline",
-        _obj({"geometry_id": {"type": "integer"}}, ["geometry_id"]),
+        "measure.center", "测量圆心或对象中心",
+        "authoritative centre; axis='x'/'y' emits an acceptance-ready scalar, "
+        "the full point is query-only",
+        _obj({"geometry_id": {"type": "integer"},
+              "axis": {"type": "string", "enum": ["x", "y"]}}, ["geometry_id"]),
         _MEASURE_RESULT, center, object_types=["circle", "arc", "line", "polyline"],
     )
     register(
-        "measure.endpoints", "测量线段端点", "authoritative endpoints of a line or open outline",
-        _obj({"geometry_id": {"type": "integer"}}, ["geometry_id"]),
+        "measure.endpoints", "测量线段端点",
+        "authoritative endpoints; end+axis emits an acceptance-ready scalar, "
+        "the endpoint count is query-only",
+        _obj({"geometry_id": {"type": "integer"},
+              "end": {"type": "string", "enum": ["start", "end"]},
+              "axis": {"type": "string", "enum": ["x", "y"]}}, ["geometry_id"]),
         _MEASURE_RESULT, endpoints, object_types=["line", "polyline"],
     )
     register(
@@ -966,21 +1086,51 @@ def _install_measures(platform, register: Callable[..., None]) -> None:
 
 
 def _boundary_distance(platform, first: dict[str, Any], second: dict[str, Any]):
-    """Use the existing exact pair distance where certified, else unverified.
+    """Return the non-negative minimum boundary distance.
 
-    The lower-bound value for a non-certified pair is still useful for a
-    verifier's diagnostics, but the evidence status is ``unverified`` and its
-    error bound is null, so acceptance cannot consume it.
+    The signed external net distance is returned separately as diagnostics.
+    It is never used as the boundary-distance value: negative values mean
+    overlap/containment, not a negative separation.
     """
-    first_m, second_m = measure_geometry(first), measure_geometry(second)
+    a = str(first.get("type") or "")
+    b = str(second.get("type") or "")
+    if a == "circle" and b == "circle":
+        c1, c2 = first.get("center") or {}, second.get("center") or {}
+        r1, r2 = float(first.get("radius") or 0.0), float(second.get("radius") or 0.0)
+        d = math.dist(
+            (float(c1.get("x") or 0.0), float(c1.get("y") or 0.0)),
+            (float(c2.get("x") or 0.0), float(c2.get("y") or 0.0)),
+        )
+        signed = d - r1 - r2
+        value = max(0.0, signed, abs(r1 - r2) - d)
+        return value, "circle_boundary_min_distance", 1e-9, True, signed
+    if {a, b} == {"circle", "line"}:
+        circle = first if a == "circle" else second
+        line = second if a == "circle" else first
+        center = circle.get("center") or {}
+        radius = float(circle.get("radius") or 0.0)
+        start = line.get("start") or {}
+        end = line.get("end") or {}
+        point = (float(center.get("x") or 0.0), float(center.get("y") or 0.0))
+        s = (float(start.get("x") or 0.0), float(start.get("y") or 0.0))
+        e = (float(end.get("x") or 0.0), float(end.get("y") or 0.0))
+        nearest = platform._point_segment_distance(point, s, e)
+        farthest = max(math.dist(point, s), math.dist(point, e))
+        signed = nearest - radius
+        if nearest <= radius <= farthest:
+            value = 0.0  # the segment crosses or touches the circle boundary
+        elif radius < nearest:
+            value = nearest - radius
+        else:
+            value = radius - farthest
+        return value, "line_circle_boundary_min_distance", 1e-9, True, signed
     exact = platform._exact_distance(first, second)
     if exact is not None:
         digits, method = exact[0], exact[1]
-        if digits is not None and method in {
-            "line_line", "circle_circle_net_distance", "circle_boundary_net_distance",
-            "circle_boundary_to_line_net_distance",
-        }:
-            return float(digits), method, 1e-9, True
+        if digits is not None and method in {"line_segment_min_distance"}:
+            # Line-line boundary separation is kept as the existing diagnostic
+            # path; R01 only certifies circle pairs and line-circle pairs.
+            return float(digits), "display_boundary_diagnostic", None, False, float(digits)
     # Shapely boundary distance is a diagnostic lower bound on the display
     # representation; it is never marked certified.
     try:
@@ -997,28 +1147,68 @@ def _boundary_distance(platform, first: dict[str, Any], second: dict[str, Any]):
                 points = [tuple(measured["start_mm"]), tuple(measured["end_mm"])]
             return LineString(points)
         value = shape(first).distance(shape(second))
-        return float(value), "display_boundary_diagnostic", None, False
+        return float(value), "display_boundary_diagnostic", None, False, None
     except Exception as exc:
         raise ValueError(f"boundary distance is unsupported for this pair: {exc}") from exc
 
 
-def _area(item: dict[str, Any]) -> tuple[float, str, bool]:
+def _area(item: dict[str, Any]) -> tuple[float, str, bool, float]:
     measured = measure_geometry(item)
     if measured is None:
         raise ValueError("geometry has no area measurement")
+    precision = measured.get("precision") if isinstance(measured.get("precision"), dict) else {}
     if measured["kind"] == "circle":
-        return math.pi * float(measured["radius_mm"]) ** 2, "exact_circle_area", True
+        return math.pi * float(measured["radius_mm"]) ** 2, "exact_circle_area", True, 0.0
     exact_area = measured.get("exact_area_mm2")
     if exact_area is not None:
-        return float(exact_area), "exact_composite_area", True
+        return float(exact_area), "exact_composite_area", True, 0.0
     if measured["kind"] == "outline" and measured.get("closed"):
         points = [tuple(point) for point in measured["points_mm"]]
         signed = 0.0
         for index, point in enumerate(points):
             nxt = points[(index + 1) % len(points)]
             signed += point[0] * nxt[1] - nxt[0] * point[1]
-        return abs(signed) / 2.0, "exact_vertex_shoelace", True
+        value = abs(signed) / 2.0
+        certified = precision.get("certified") is True
+        bound = float(precision.get("area_error_bound_mm2") or 0.0)
+        if certified and bound == 0.0:
+            return value, "exact_vertex_shoelace", True, 0.0
+        # Sampled curve points are not an exact polygon.  Keep the value as a
+        # diagnostic but never certify it as an exact area.
+        return value, "sampled_shoelace_diagnostic", False, bound
     raise ValueError("area is certified only for closed exact outlines and circles")
+
+
+def _solve_execution(report: dict[str, Any]) -> dict[str, Any]:
+    """Describe the path that actually ran, not just the requested backend."""
+    native = report.get("native_result") or {}
+    graph = report.get("constraint_graph") or {}
+    actual_mode = native.get("mode") or ("constraint_graph" if graph.get("enabled") else "pairwise")
+    return {
+        "requested_backend": report.get("requested_backend"),
+        "backend": report.get("backend"),
+        "graph_mode": actual_mode,
+        "solve_path": (
+            "whole_sketch_constraint_graph"
+            if actual_mode == "constraint_graph" else "pairwise_transport"
+        ),
+        "component_count": graph.get("component_count", 1 if actual_mode != "constraint_graph" else 0),
+        "components": graph.get("components") or [],
+        "builtin_fallback_constraint_ids": list(
+            report.get("builtin_fallback_constraint_ids") or []
+        ),
+        "native_residuals": [
+            {
+                "constraint_id": item.get("constraint_id"),
+                "kind": item.get("kind"),
+                "residual": item.get("residual"),
+                "tolerance": item.get("tolerance"),
+                "unit": item.get("unit") or ("deg" if item.get("metric") == "angle_error_deg" else "mm"),
+            }
+            for item in report.get("constraints") or []
+        ],
+        "all_verified": bool(report.get("verified")),
+    }
 
 
 def _install_constraints(platform, register: Callable[..., None]) -> None:
@@ -1067,6 +1257,7 @@ def _install_constraints(platform, register: Callable[..., None]) -> None:
         affected = sorted({
             int(value) for ids in symbol_table.values() for value in ids
         })
+        execution = _solve_execution(report)
         evidence = make_evidence(
             evidence_type="execution",
             tool_id="constraint.solve",
@@ -1079,7 +1270,8 @@ def _install_constraints(platform, register: Callable[..., None]) -> None:
             unit="count",
             error_bound_mm=0.0,
             semantic="native_constraint_solve_with_residuals",
-            payload={"solve_report": report, "geometry_hash": geometry_evidence_hash(solved)},
+            payload={"solve_report": report, "execution": execution,
+                     "geometry_hash": geometry_evidence_hash(solved)},
             status="succeeded",
             executed_at=utc_now_iso(),
         )
@@ -1089,6 +1281,7 @@ def _install_constraints(platform, register: Callable[..., None]) -> None:
                 "geometries": solved,
                 "scene_version": workspace.scene().version_id,
                 "solve_report": report,
+                "execution": execution,
                 "constraints": report.get("constraints") or [],
             },
             "evidence": evidence,
@@ -1099,6 +1292,7 @@ def _install_constraints(platform, register: Callable[..., None]) -> None:
         constraints = list(params.get("constraints") or [])
         if not constraints:
             raise ValueError("constraint.verify requires at least one constraint")
+        requested_id = params.get("constraint_id")
         reports = []
         raw_symbols = params.get("symbol_table") or {}
         from pydantic import TypeAdapter
@@ -1115,33 +1309,86 @@ def _install_constraints(platform, register: Callable[..., None]) -> None:
                 if constraint.kind in {"parallel", "perpendicular"}
                 else constraint.tolerance
             )
+            unit = "deg" if metric == "angle_error_deg" else "mm"
             reports.append({
                 "constraint_id": constraint.constraint_id,
                 "kind": constraint.kind,
+                "target_ref": constraint.target_ref,
+                "reference_ref": constraint.reference_ref,
+                "target_object_id": str(target_id),
+                "reference_object_id": str(reference_id),
+                "target_parameter": _constraint_target_parameter(constraint),
                 "verified": math.isfinite(residual) and residual <= tolerance,
                 "residual": residual,
                 "tolerance": tolerance,
+                "unit": unit,
                 "metric": metric,
             })
+        if requested_id is not None:
+            selected = [item for item in reports if item["constraint_id"] == requested_id]
+            if len(selected) != 1:
+                raise ValueError(
+                    "constraint.verify constraint_id must identify exactly one supplied constraint"
+                )
+            report = selected[0]
+            reports = [report]
         all_verified = all(item["verified"] for item in reports)
         affected = sorted({
             _resolve_ref(value, raw_symbols)
             for item in constraints
             for value in (item.get("target_ref"), item.get("reference_ref"))
         })
-        evidence = make_evidence(
+        if requested_id is not None:
+            report = reports[0]
+            unit = report["unit"]
+            value = float(report["residual"])
+            payload = {
+                "constraints": reports, "all_verified": all_verified,
+                "constraint_id": report["constraint_id"], "kind": report["kind"],
+                "target_ref": report["target_ref"], "reference_ref": report["reference_ref"],
+                "target_object_id": report["target_object_id"],
+                "reference_object_id": report["reference_object_id"],
+                "target_parameter": report["target_parameter"],
+                "residual": value, "tolerance": report["tolerance"],
+                "unit": unit, "certified": bool(math.isfinite(value)),
+                "acceptance_scope": "single_constraint",
+            }
+            evidence_record = make_evidence(
+                evidence_type="measurement",
+                tool_id="constraint.verify",
+                capability="constraint.verify",
+                object_ids=[report["target_object_id"], report["reference_object_id"]],
+                object_roles=["target", "reference"],
+                scene=workspace.scene(),
+                property_name="constraint_residual",
+                actual_value=value,
+                unit=unit,
+                error_bound_mm=1e-9,
+                semantic="independent_single_constraint_residual_check",
+                payload=payload,
+                status="observed" if math.isfinite(value) else "unverified",
+                executed_at=utc_now_iso(),
+            )
+            return {
+                "result": {"value": value, "unit": unit, "kind": "constraint_residual",
+                           "certified": bool(math.isfinite(value) and report["verified"]),
+                           "constraints": reports, "all_verified": all_verified},
+                "evidence": evidence_record,
+            }
+        evidence_record = make_evidence(
             evidence_type="measurement",
             tool_id="constraint.verify",
             capability="constraint.verify",
             object_ids=[str(item) for item in affected],
             object_roles=["measured"] * len(affected),
             scene=workspace.scene(),
-            property_name="constraint_residuals",
+            property_name="constraint_count",
             actual_value=float(len(reports)),
             unit="count",
             error_bound_mm=0.0,
-            semantic="independent_constraint_residual_check",
-            payload={"constraints": reports, "all_verified": all_verified},
+            semantic="independent_constraint_residual_summary",
+            payload={"constraints": reports, "all_verified": all_verified,
+                     "acceptance_scope": "summary_only"},
             status="observed" if all_verified else "unverified",
             executed_at=utc_now_iso(),
         )
@@ -1149,7 +1396,7 @@ def _install_constraints(platform, register: Callable[..., None]) -> None:
             "result": {"value": float(len(reports)), "unit": "count",
                        "kind": "constraint_residuals", "certified": all_verified,
                        "constraints": reports, "all_verified": all_verified},
-            "evidence": evidence,
+            "evidence": evidence_record,
         }
 
     register(
@@ -1173,10 +1420,28 @@ def _install_constraints(platform, register: Callable[..., None]) -> None:
     register(
         "constraint.verify", "独立验证约束残差", "independently evaluate residuals without solving",
         _obj({"constraints": {"type": "array", "items": {"type": "object"}, "minItems": 1},
-              "symbol_table": {"type": "object"}},
+              "symbol_table": {"type": "object"},
+              "constraint_id": {"type": "string"}},
              ["constraints"]),
         _MEASURE_RESULT, verify, object_types=["constraint"],
     )
+
+
+def _constraint_target_parameter(constraint) -> dict[str, Any]:
+    """Expose the exact normalized target parameter used by the residual."""
+    if constraint.kind == "center_distance":
+        return {"distance_mm": float(constraint.distance), "unit": "mm"}
+    if constraint.kind == "parallel":
+        return {"angle_deg": 0.0, "unit": "deg"}
+    if constraint.kind == "perpendicular":
+        return {"angle_deg": 90.0, "unit": "deg"}
+    if constraint.kind == "equal_radius":
+        return {"radius_equal": True, "unit": "mm"}
+    if constraint.kind == "equal_size":
+        return {"width_equal": True, "height_equal": True, "unit": "mm"}
+    if constraint.kind == "concentric":
+        return {"center_distance_mm": 0.0, "unit": "mm"}
+    return {"kind": constraint.kind}
 
 
 def _residual(target: dict[str, Any], reference: dict[str, Any], constraint) -> tuple[float, str]:

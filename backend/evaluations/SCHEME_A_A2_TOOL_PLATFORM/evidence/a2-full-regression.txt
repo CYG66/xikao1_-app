@@ -1,39 +1,39 @@
-..........................................s............................. [  2%]
+..............................................s.......s................. [  2%]
 ........................................................................ [  5%]
 ........................................................................ [  8%]
 ........................................................................ [ 10%]
-................................................................................................................................ [ 15%]
+........................................................................ [ 13%]
+........................................................ [ 15%]
 ........................................................................ [ 18%]
-....................................................FF.................. [ 21%]
-...F...................................................sssssssssssssssss [ 23%]
-ssssssssssss......................................................ss.ss. [ 26%]
-....F................................................................... [ 29%]
+................................................................FF...... [ 21%]
+...............F...................................................sssss [ 23%]
+ssssssssssssssssssssssss................................................ [ 26%]
+......ss.ss.....F....................................................... [ 29%]
 ........................................................................ [ 31%]
 ........................................................................ [ 34%]
 ........................................................................ [ 37%]
-.................F....FF................................................ [ 40%]
+.............................F....FF.................................... [ 39%]
 ........................................................................ [ 42%]
 ........................................................................ [ 45%]
 ........................................................................ [ 48%]
 ........................................................................ [ 50%]
 ........................................................................ [ 53%]
 ........................................................................ [ 56%]
-........................................................................ [ 59%]
+........................................................................ [ 58%]
 ........................................................................ [ 61%]
 ........................................................................ [ 64%]
-..................................................................... [ 67%]
+..................................................................... [ 66%]
 ........................................................................ [ 69%]
 ................................................................... [ 72%]
 ................................................................... [ 74%]
 ........................................................................ [ 77%]
 ........................................................................ [ 80%]
-........................................FF........................ [ 82%]
+....................................................FF............ [ 82%]
 ........................................................................ [ 85%]
-........................................................................ [ 88%]
-........................................................................ [ 91%]
-....................................................................................ss..s............................... [ 95%]
-..................................................................... [ 98%]
-.................................................                        [100%]
+........................................................................ [ 87%]
+........................................................................ [ 90%]
+................................................................................................ss..s................... [ 95%]
+..................................................................................................................................            [100%]
 ================================== FAILURES ===================================
 _________ test_A1_single_heart_uses_backend_binding_and_heart_channel _________
 
@@ -44,7 +44,7 @@ _________ test_A1_single_heart_uses_backend_binding_and_heart_channel _________
         assert proof["binding"]["model_declared_object_id_trusted"] is False
 >       assert proof["status"] == "partial"
 E       AssertionError: assert 'passed' == 'partial'
-E
+E         
 E         - partial
 E         + passed
 
@@ -58,7 +58,7 @@ ______ test_A9_reconstructed_single_heart_fixture_is_not_history_replay _______
 >       proof = _verify_semantic_requirements_bound(HEART_RECON_TEXT, result)
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-tests\test_c_round8_caller_wiring.py:92:
+tests\test_c_round8_caller_wiring.py:92: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 app\cad_construction_interpreter.py:661: in _verify_semantic_requirements_bound
     proof = dict(verify_semantic_requirements(original_requirement, geometries, **kwargs))
@@ -78,7 +78,7 @@ topology = {'schema_version': 'cad.topology.v1', 'shared_geometries': [], 'relat
 
     def _verify_heart_channel(geometries,requirements,logical_objects=None,topology=None):
         """Per-object heart acceptance.
-
+    
         The heart requirement is bound to one backend-resolved target object;
         feature measurement only reads that object's own outline.  A star
         profile is rejected by the negative gate and never counted as a heart
@@ -212,7 +212,7 @@ ______________ test_A1_and_A9_heart_fixtures_still_not_accepted _______________
             assert summary["review_required"] is True
 >           assert summary["semantic_requirement_state"] == "unverified_or_partial"
 E           AssertionError: assert 'fully_verified' == 'unverified_or_partial'
-E
+E             
 E             - unverified_or_partial
 E             + fully_verified
 
@@ -228,7 +228,7 @@ ______ test_parametric_sampling_accounts_for_final_layout_amplification _______
 >       result=execute_construction_plan(plan)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-tests\test_cad_construction.py:95:
+tests\test_cad_construction.py:95: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 app\cad_construction.py:861: in execute_construction_plan
     layout_diagnostics = _apply_free_outline_layout(
@@ -313,7 +313,7 @@ _________ test_upper_bound_not_equality_and_local_size_not_whole_size _________
 >       result=verify_final_source_contract('���������Σ���߾��ο�1�ף��ұ߾��ο�2��',[rectangle()])
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-tests\test_cad_final_source_contract.py:31:
+tests\test_cad_final_source_contract.py:31: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 text = '���������Σ���߾��ο�1�ף��ұ߾��ο�2��'
@@ -455,7 +455,7 @@ ______ test_multi_object_single_subject_size_is_not_measured_as_overall _______
         result=verify_final_source_contract('���������β��ţ���2�׸�2��',_two_rectangles(),objects)
 >       assert result['status']=='unverified' and not result['checks']
 E       AssertionError: assert ('partial' == 'unverified'
-E
+E         
 E         - unverified
 E         + partial)
 
@@ -474,13 +474,13 @@ E        +  where 3 = len([{'field': 'width', 'actual_mm': 5000.0, 'expected_mm'
 tests\test_cad_final_source_contract.py:103: AssertionError
 ______________ test_missing_environment_variables_default_to_off ______________
 
-monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001F3F87BF550>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000027C4BFA7150>
 
     def test_missing_environment_variables_default_to_off(monkeypatch):
         flags = _read_flags(monkeypatch, m2=None, m3=None)
 >       assert flags == {"m2": False, "m3": False}
 E       AssertionError: assert {'m2': False, 'm3': True} == {'m2': False, 'm3': False}
-E
+E         
 E         Omitting 1 identical items, use -vv to show
 E         Differing items:
 E         {'m3': True} != {'m3': False}
@@ -489,13 +489,13 @@ E         Use -v to get more diff
 tests\test_integration_m2m3_defaults.py:64: AssertionError
 _________________________ test_flags_are_independent __________________________
 
-monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001F3EFF8A5D0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000027C4995AF10>
 
     def test_flags_are_independent(monkeypatch):
         flags = _read_flags(monkeypatch, m2="on", m3=None)
 >       assert flags == {"m2": True, "m3": False}
 E       AssertionError: assert {'m2': True, 'm3': True} == {'m2': True, 'm3': False}
-E
+E         
 E         Omitting 1 identical items, use -vv to show
 E         Differing items:
 E         {'m3': True} != {'m3': False}
@@ -546,4 +546,4 @@ FAILED tests/test_cad_final_source_contract.py::test_multi_object_single_subject
 FAILED tests/test_cad_final_source_contract.py::test_explicit_overall_size_still_measures_all_objects
 FAILED tests/test_integration_m2m3_defaults.py::test_missing_environment_variables_default_to_off
 FAILED tests/test_integration_m2m3_defaults.py::test_flags_are_independent - ...
-9 failed, 2605 passed, 37 skipped, 8 warnings, 62 subtests passed in 745.13s (0:12:25)
+9 failed, 2616 passed, 38 skipped, 8 warnings, 62 subtests passed in 737.69s (0:12:17)

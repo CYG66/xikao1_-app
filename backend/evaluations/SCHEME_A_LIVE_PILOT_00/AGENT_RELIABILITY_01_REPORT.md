@@ -208,3 +208,10 @@ L0-04 暴露的是四个相互独立的生产缺陷，而不是单题补丁问�
 `AGENT_RELIABILITY_READY / SOURCE_RESOLUTION_VERIFIED / TASK_STATE_VERIFIED / FAILURE_ROUTING_VERIFIED / PHASE_BUDGET_VERIFIED / OFFLINE_DEVELOPMENT_CASES_VERIFIED / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO`
 
 PR #32 保持 Draft；未合并、未强推、未进入 L1/L2。
+
+## 9. 提交、推送与远端 CI
+
+- 代码与证据提交：`9c55c6c775aa494ab85f463ea9a6b3a70effd9f1`，tree `861f2666f013422c3bb05bfe078ebbb5f20fb45c`。
+- 普通推送两次均失败：HTTPS 首次 `Recv failure: Connection was reset`，HTTP/1.1 重试 `Failed to connect to github.com:443 after 21070 ms`；SSH 无公钥，返回 `Permission denied (publickey)`。
+- 未执行强制推送、未合并 PR #32；远端 CI 未触发，因此本轮无新 CI 结论。
+- 本地提交完整保留；网络恢复后仅需普通推送该提交，不得改写历史。

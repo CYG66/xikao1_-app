@@ -152,6 +152,25 @@ def _require_sha256(value: str, name: str) -> str:
     return value
 
 
+def _prompt_pins(
+    raw: str, case_ids: frozenset[str]
+) -> tuple[str, dict[str, str]]:
+    """Parse one global prompt hash or per-case ``case=sha`` pins."""
+    text = str(raw or "").strip()
+    if "=" not in text:
+        return _require_sha256(text, PROMPT_SHA_ENV), {}
+    pins: dict[str, str] = {}
+    for item in text.split(","):
+        case_id, separator, digest = item.partition("=")
+        case_id = case_id.strip()
+        if not separator or not case_id or case_id in pins:
+            raise LiveSendBlocked("invalid_live_pin", PROMPT_SHA_ENV)
+        pins[case_id] = _require_sha256(digest.strip(), PROMPT_SHA_ENV)
+    if set(pins) != set(case_ids):
+        raise LiveSendBlocked("invalid_live_pin", PROMPT_SHA_ENV)
+    return "", pins
+
+
 @dataclass(frozen=True)
 class LivePilotPolicy:
     send_enabled: bool = False
@@ -159,6 +178,7 @@ class LivePilotPolicy:
     model: str = ""
     code_version: str = ""
     prompt_sha256: str = ""
+    prompt_sha256_by_case: Mapping[str, str] = field(default_factory=dict)
     tools_sha256: str = ""
     case_ids: frozenset[str] = field(default_factory=frozenset)
     request_limit: int = 0
@@ -182,14 +202,16 @@ class LivePilotPolicy:
         )
         if not case_ids:
             raise LiveSendBlocked("invalid_live_pin", CASE_IDS_ENV)
+        prompt_sha256, prompt_by_case = _prompt_pins(
+            _required(env, PROMPT_SHA_ENV), case_ids
+        )
         return cls(
             send_enabled=True,
             run_id=_required(env, RUN_ID_ENV),
             model=_required(env, MODEL_ENV),
             code_version=_required(env, CODE_VERSION_ENV),
-            prompt_sha256=_require_sha256(
-                _required(env, PROMPT_SHA_ENV), PROMPT_SHA_ENV
-            ),
+            prompt_sha256=prompt_sha256,
+            prompt_sha256_by_case=prompt_by_case,
             tools_sha256=_require_sha256(
                 _required(env, TOOLS_SHA_ENV), TOOLS_SHA_ENV
             ),
@@ -207,6 +229,11 @@ class LivePilotPolicy:
     def provider(self) -> str:
         return PROVIDER
 
+    def prompt_pin(self, case_id: str) -> str:
+        if self.prompt_sha256_by_case:
+            return str(self.prompt_sha256_by_case.get(case_id) or "")
+        return self.prompt_sha256
+
     def describe(self) -> dict[str, Any]:
         return {
             "send_enabled": self.send_enabled,
@@ -215,6 +242,7 @@ class LivePilotPolicy:
             "model": self.model,
             "code_version": self.code_version,
             "prompt_sha256": self.prompt_sha256,
+            "prompt_sha256_by_case": dict(self.prompt_sha256_by_case),
             "tools_sha256": self.tools_sha256,
             "case_ids": sorted(self.case_ids),
             "request_limit": self.request_limit,
@@ -387,7 +415,7 @@ class LiveUsageLedger:
             raise LiveSendBlocked("model_not_authorized", model)
         if code_version != policy.code_version:
             raise LiveSendBlocked("code_version_mismatch")
-        if not hmac.compare_digest(prompt_sha256, policy.prompt_sha256):
+        if not hmac.compare_digest(prompt_sha256, policy.prompt_pin(case_id)):
             raise LiveSendBlocked("prompt_hash_mismatch")
         if not hmac.compare_digest(tools_sha256, policy.tools_sha256):
             raise LiveSendBlocked("tools_hash_mismatch")

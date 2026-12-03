@@ -262,6 +262,34 @@ def test_request_quota_and_cost_are_hard(tmp_path):
     assert transport.calls == 1
 
 
+def test_per_case_prompt_pins_are_required_and_enforced(tmp_path):
+    other = canonical_hash([{"role": "user", "content": "other case"}])
+    env = _env(
+        **{
+            "SCHEME_A_LIVE_CASE_IDS": "L0-01,L1-01",
+            "SCHEME_A_LIVE_PROMPT_SHA256": f"L0-01={PROMPT_SHA},L1-01={other}",
+        }
+    )
+    adapter, ledger = _adapter(tmp_path, _FakeTransport(_success_response()), env=env)
+    assert adapter.policy.prompt_pin("L0-01") == PROMPT_SHA
+    _send(adapter)
+    with pytest.raises(LiveSendBlocked, match="prompt_hash_mismatch"):
+        _send(adapter, case_id="L1-01", context_id="generation:L1-01")
+    assert len(ledger.snapshot()["records"]) == 1
+
+
+def test_per_case_prompt_pins_must_cover_every_authorized_case(tmp_path):
+    with pytest.raises(LiveSendBlocked, match="invalid_live_pin"):
+        LivePilotPolicy.from_env(
+            _env(
+                **{
+                    "SCHEME_A_LIVE_CASE_IDS": "L0-01,L1-01",
+                    "SCHEME_A_LIVE_PROMPT_SHA256": f"L0-01={PROMPT_SHA}",
+                }
+            )
+        )
+
+
 def test_adapter_transport_disables_invisible_retry(tmp_path, monkeypatch):
     captured = {}
 

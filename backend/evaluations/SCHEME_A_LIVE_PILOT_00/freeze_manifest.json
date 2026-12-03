@@ -18,6 +18,7 @@
     "prompt_source": "experiment runner builds one immutable message list per case and role",
     "hash_algorithm": "sha256 over canonical JSON (UTF-8, sorted keys, compact separators)",
     "env_pin": "SCHEME_A_LIVE_PROMPT_SHA256",
+    "pin_format": "case_id=sha256,case_id=sha256 for every authorized case; one global sha256 is accepted only for a single-case run",
     "prompts_may_share_messages": false,
     "generator_and_verifier_contexts_are_separate": true,
     "status": "PROMPT_TEXT_NOT_FROZEN"

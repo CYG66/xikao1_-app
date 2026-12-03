@@ -20,7 +20,7 @@
       "fixed run_id",
       "fixed provider and model",
       "fixed code version",
-      "fixed prompt SHA-256",
+      "fixed prompt SHA-256 per authorized case",
       "fixed tools schema SHA-256",
       "authorized case id",
       "remaining request quota",

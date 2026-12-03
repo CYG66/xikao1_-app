@@ -13,10 +13,10 @@
 
 ## 离线验证结果
 
-- `test_live_pilot_gate.py`：17 passed。
+- `test_live_pilot_gate.py`：19 passed。
 - `test_live_pilot_cases.py`：5 passed。
-- LIVE 定向合计：22 passed。
-- LIVE 分支完整 `tests/scheme_a`：214 passed / 2 skipped（194 项合并后 main 基线 + 22 项 LIVE，另 2 skipped）。
+- LIVE 定向合计：24 passed。
+- LIVE 分支完整 `tests/scheme_a`：216 passed / 2 skipped（194 项合并后 main 基线 + 24 项 LIVE，另 2 skipped）。
 - 真实模型调用：0；真实网络请求：0。
 - `zero_network_evidence.json` 记录默认 `off`、进程内存在合成 key、transport open 调用 0、账本记录 0。
 

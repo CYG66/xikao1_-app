@@ -22,7 +22,12 @@ import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from .acceptance import AcceptancePlanner, AcceptanceVerifier
+from .acceptance import (
+    CANONICAL_PROPERTIES,
+    PROPERTY_SPECS,
+    AcceptancePlanner,
+    AcceptanceVerifier,
+)
 from .agent_control import ControlSchemaError, validate_control_call
 
 
@@ -51,6 +56,11 @@ VERIFIER_SYSTEM_PROMPT = (
     "budget. An acceptance_plan must contain obligations with requirement_id, "
     "text_span [start,end], source (user|history), source_text, property, "
     "expected_value, unit, tolerance, object_ids, and candidate_revision. "
+    "The property string must be one of these canonical read-only values: "
+    + ", ".join(CANONICAL_PROPERTIES)
+    + ". "
+    "Do not invent aliases such as line_start_x or endpoints.x; an unknown "
+    "property is recorded as unsupported and cannot pass. "
     "After the plan and measurements, submit coverage_review with semantic "
     "units that decompose the whole request and map every unit to obligation "
     "ids or explicitly mark it unsupported/ambiguous. A single obligation "
@@ -148,27 +158,7 @@ _FORBIDDEN_PREFIXES = ("construct.", "edit.", "transaction.", "device.")
 # Public read-only view for the live role catalogue: the verifier may only ever
 # be offered tools the A4 runtime itself would accept.
 READONLY_TOOL_IDS = frozenset(_ALLOWED_READONLY)
-_PROPERTY_SPECS: dict[str, dict[str, Any]] = {
-    "radius_mm": {"unit": "mm", "tools": ("measure.radius",), "args": "object_id"},
-    "diameter_mm": {"unit": "mm", "tools": ("measure.diameter",), "args": "object_id"},
-    "length_mm": {"unit": "mm", "tools": ("measure.length",), "args": "object_id"},
-    "distance_mm": {"unit": "mm", "tools": ("measure.distance",), "args": "object_id"},
-    "center_distance_mm": {"unit": "mm", "tools": ("measure.center_distance",), "args": "pair"},
-    "boundary_distance_mm": {"unit": "mm", "tools": ("measure.boundary_distance",), "args": "pair"},
-    "angle_deg": {"unit": "deg", "tools": ("measure.angle",), "args": "pair"},
-    "width_mm": {"unit": "mm", "tools": ("measure.width_height",), "args": "geometry_id"},
-    "height_mm": {"unit": "mm", "tools": ("measure.height",), "args": "geometry_id"},
-    "area_mm2": {"unit": "mm2", "tools": ("measure.area",), "args": "object_id"},
-    "geometry_count": {"unit": "count", "tools": ("scene.get",), "args": "count"},
-    "geometry_exists": {"unit": "count", "tools": ("scene.get",), "args": "exists"},
-    "center_x_mm": {"unit": "mm", "tools": ("measure.center",), "args": "center_x"},
-    "center_y_mm": {"unit": "mm", "tools": ("measure.center",), "args": "center_y"},
-    "start_x_mm": {"unit": "mm", "tools": ("measure.endpoints",), "args": "start_x"},
-    "start_y_mm": {"unit": "mm", "tools": ("measure.endpoints",), "args": "start_y"},
-    "end_x_mm": {"unit": "mm", "tools": ("measure.endpoints",), "args": "end_x"},
-    "end_y_mm": {"unit": "mm", "tools": ("measure.endpoints",), "args": "end_y"},
-    "constraint_residual": {"unit": None, "tools": ("constraint.verify",), "args": "constraint"},
-}
+_PROPERTY_SPECS = PROPERTY_SPECS
 _TOLERANCE_RE = re.compile(
     r"(?:\u00b1|\+/-|\u6b63\u8d1f)\s*([0-9]+(?:\.[0-9]+)?)\s*"
     r"(mm|\u6beb\u7c73|deg|\u00b0|\u5ea6|mm2|mm\u00b2|\u5e73\u65b9\u6beb\u7c73)"
@@ -256,6 +246,12 @@ class IndependentAcceptanceVerifier:
             "diagnostics": [],
             "unresolved_failures": [],
             "coverage_review": None,
+            "plan_status": "none",
+            "plan_revision": 0,
+            "plan_locked": False,
+            "plan_history": [],
+            "plan_proposals": [],
+            "superseded_unresolved": [],
             "authoritative_history": list(preflight.get("history", [])),
             "authoritative_selected_object_ids": list(preflight.get("selected", [])),
             "authoritative_base_version_id": preflight.get("base_version_id"),
@@ -438,26 +434,114 @@ class IndependentAcceptanceVerifier:
                         "failed", str(response.get("reason") or "verifier model reported failure"),
                     )
                 if action == "acceptance_plan":
-                    if plan is not None:
-                        raise _A4Stop("failed", "acceptance plan was submitted more than once")
-                    plan, unsupported, plan_errors = self._build_plan(request, scene, response, state)
+                    # Only an accepted plan is final.  A pending proposal may be
+                    # replaced before measurement starts; any revision is kept
+                    # in plan_history so unresolved obligations cannot disappear
+                    # silently.
+                    previous_plan = plan
+                    previous_unsupported = list(unsupported)
+                    previous_revision = state["plan_revision"]
+                    previous_status = state["plan_status"]
+                    if previous_plan is not None:
+                        if state["plan_locked"]:
+                            raise _A4Stop(
+                                "failed",
+                                "acceptance plan cannot change after measurement started",
+                            )
+                        if previous_status == "accepted":
+                            raise _A4Stop(
+                                "failed",
+                                "acceptance plan was submitted more than once",
+                            )
+                        state["plan_history"].append({
+                            "revision": previous_revision,
+                            "status": previous_status,
+                            "obligations": self._plan_obligations(previous_plan),
+                            "unsupported": previous_unsupported,
+                        })
+                    new_plan, new_unsupported, plan_errors = self._build_plan(
+                        request, scene, response, state
+                    )
+                    state["plan_proposals"].append({
+                        "revision": previous_revision,
+                        "requested_after_revision": previous_revision,
+                        "raw_obligations": response.get("obligations"),
+                        "accepted_as_revision": None,
+                        "diagnostics": list(plan_errors),
+                    })
                     state["diagnostics"].extend(plan_errors)
+                    if new_plan is None:
+                        observation = {
+                            "observation": "acceptance_plan_rejected",
+                            "plan_revision": previous_revision,
+                            "plan_status": previous_status,
+                            "obligation_count": 0,
+                            "unsupported": new_unsupported,
+                            "supported_properties": list(CANONICAL_PROPERTIES),
+                            "diagnostics": plan_errors,
+                            "replaceable": True,
+                        }
+                        state["observations"].append(observation)
+                        self._append_observation(
+                            messages, provider_message,
+                            json.dumps(observation, ensure_ascii=False),
+                        )
+                        continue
+                    revision_violations = self._plan_revision_violations(
+                        previous_plan, previous_unsupported, new_plan, new_unsupported
+                    )
+                    if revision_violations:
+                        observation = {
+                            "observation": "acceptance_plan_rejected",
+                            "plan_revision": previous_revision,
+                            "plan_status": previous_status,
+                            "violations": revision_violations,
+                            "diagnostics": plan_errors + [
+                                item["detail"] for item in revision_violations
+                            ],
+                            "replaceable": True,
+                            "previous_plan_preserved": True,
+                        }
+                        state["superseded_unresolved"].extend(revision_violations)
+                        state["diagnostics"].extend(
+                            item["detail"] for item in revision_violations
+                        )
+                        state["observations"].append(observation)
+                        self._append_observation(
+                            messages, provider_message,
+                            json.dumps(observation, ensure_ascii=False),
+                        )
+                        continue
+                    plan, unsupported = new_plan, new_unsupported
+                    state["plan_revision"] = previous_revision + 1
+                    state["plan_proposals"][-1]["accepted_as_revision"] = state["plan_revision"]
+                    state["plan_proposals"][-1]["plan_status"] = (
+                        "accepted" if plan.obligations and not unsupported else "pending"
+                    )
+                    state["plan_status"] = (
+                        "accepted" if plan.obligations and not unsupported else "pending"
+                    )
                     state["observations"].append({
-                        "observation": "acceptance_plan",
+                        "observation": f"acceptance_plan_{state['plan_status']}",
                         "obligation_count": len(plan.obligations) if plan else 0,
                         "unsupported_count": len(unsupported),
                         "candidate_revision": scene.candidate_revision,
                         "geometry_hash": scene.geometry_hash,
+                        "plan_revision": state["plan_revision"],
+                        "replaceable": state["plan_status"] != "accepted",
                     })
                     self._append_observation(
                         messages, provider_message,
                         json.dumps({
-                            "observation": "acceptance_plan_accepted",
+                            "observation": f"acceptance_plan_{state['plan_status']}",
                             "obligations": [
                                 item.model_dump(mode="json") for item in plan.obligations
                             ] if plan else [],
                             "unsupported": unsupported,
+                            "supported_properties": list(CANONICAL_PROPERTIES),
                             "diagnostics": plan_errors,
+                            "plan_revision": state["plan_revision"],
+                            "replaceable": state["plan_status"] != "accepted",
                         }, ensure_ascii=False),
                     )
                     continue
@@ -480,6 +564,30 @@ class IndependentAcceptanceVerifier:
                 if action == "measure":
                     if plan is None:
                         raise _A4Stop("failed", "measurement requested before an acceptance plan")
+                    if state["plan_status"] != "accepted":
+                        observation = {
+                            "observation": "measurement_blocked",
+                            "status": "rejected",
+                            "error_code": "PLAN_NOT_ACCEPTED",
+                            "plan_status": state["plan_status"],
+                            "plan_revision": state["plan_revision"],
+                            "unsupported": list(unsupported),
+                            "diagnostics": [
+                                "replace the pending proposal with a fully supported "
+                                "acceptance_plan before measuring"
+                            ],
+                            "executed": False,
+                        }
+                        state["observations"].append(observation)
+                        self._append_observation(
+                            messages, provider_message,
+                            json.dumps(observation, ensure_ascii=False),
+                        )
+                        continue
+                    # Any accepted measurement attempt locks the plan revision;
+                    # later plan replacement cannot reuse the previous plan's
+                    # evidence or authority.
+                    state["plan_locked"] = True
                     measurements = response.get("measurements")
                     if not isinstance(measurements, list) or not measurements:
                         raise _A4Stop("failed", "measure must carry a non-empty measurements list")
@@ -713,21 +821,157 @@ class IndependentAcceptanceVerifier:
         ]
 
     # --------------------------------------------------------------- plan parse
+    @staticmethod
+    def _texts_overlap(left: str, right: str) -> bool:
+        return bool(left and right and (left in right or right in left))
+
+    def _plan_revision_violations(
+        self, previous_plan, previous_unsupported, new_plan, new_unsupported
+    ) -> list[dict[str, Any]]:
+        """Refuse a revision that silently drops an unresolved obligation or
+        widens a tolerance that the previous proposal had already established."""
+        previous_items: list[dict[str, Any]] = []
+        if previous_plan is not None:
+            previous_items.extend(
+                {
+                    "requirement_id": item.requirement_id,
+                    "source_text": item.source_text,
+                    "property": item.property,
+                    "tolerance_mm": item.tolerance_mm,
+                    "unsupported": False,
+                }
+                for item in previous_plan.obligations
+            )
+        previous_items.extend(
+            {
+                "requirement_id": str(item.get("requirement_id") or ""),
+                "source_text": str(item.get("source_text") or ""),
+                "property": str(item.get("property") or ""),
+                "tolerance_mm": None,
+                "unsupported": True,
+            }
+            for item in previous_unsupported
+        )
+        new_items: list[dict[str, Any]] = []
+        if new_plan is not None:
+            new_items.extend(
+                {
+                    "requirement_id": item.requirement_id,
+                    "source_text": item.source_text,
+                    "property": item.property,
+                    "tolerance_mm": item.tolerance_mm,
+                    "unsupported": False,
+                }
+                for item in new_plan.obligations
+            )
+        new_items.extend(
+            {
+                "requirement_id": str(item.get("requirement_id") or ""),
+                "source_text": str(item.get("source_text") or ""),
+                "property": str(item.get("property") or ""),
+                "tolerance_mm": None,
+                "unsupported": True,
+            }
+            for item in new_unsupported
+        )
+        violations: list[dict[str, Any]] = []
+        seen: set[tuple[str, str]] = set()
+        for old in previous_items:
+            source = old["source_text"]
+            matches = [
+                item for item in new_items
+                if (
+                    (old["requirement_id"] and item["requirement_id"] == old["requirement_id"])
+                    or (
+                        old["unsupported"]
+                        and self._texts_overlap(source, item["source_text"])
+                    )
+                    or (
+                        item["property"] == old["property"]
+                        and self._texts_overlap(source, item["source_text"])
+                    )
+                    or (
+                        not old["requirement_id"]
+                        and self._texts_overlap(source, item["source_text"])
+                    )
+                )
+            ]
+            if not matches:
+                key = ("UNRESOLVED_OBLIGATION_DROPPED", source)
+                if key not in seen:
+                    seen.add(key)
+                    violations.append({
+                        "code": "UNRESOLVED_OBLIGATION_DROPPED",
+                        "requirement_id": old["requirement_id"],
+                        "source_text": source,
+                        "detail": (
+                            f"UNRESOLVED_OBLIGATION_DROPPED: plan revision dropped "
+                            f"unresolved obligation {old['requirement_id'] or source!r}"
+                        ),
+                    })
+                continue
+            if old["tolerance_mm"] is None:
+                continue
+            for item in matches:
+                if item["tolerance_mm"] is None:
+                    continue
+                if item["tolerance_mm"] > float(old["tolerance_mm"]) + 1e-12:
+                    key = ("TOLERANCE_WIDENED", old["requirement_id"] or source)
+                    if key not in seen:
+                        seen.add(key)
+                        violations.append({
+                            "code": "TOLERANCE_WIDENED",
+                            "requirement_id": old["requirement_id"],
+                            "previous_tolerance": float(old["tolerance_mm"]),
+                            "new_tolerance": float(item["tolerance_mm"]),
+                            "detail": (
+                                f"TOLERANCE_WIDENED: plan revision widened tolerance for "
+                                f"{old['requirement_id'] or source!r} from "
+                                f"{old['tolerance_mm']} to {item['tolerance_mm']}"
+                            ),
+                        })
+                    break
+        return violations
+
     def _build_plan(self, request, scene, response, state=None):
         state = state if state is not None else {"tolerance_ambiguities": []}
-        raw = response.get("obligations")
-        if not isinstance(raw, list) or not raw:
-            raise _A4Stop("failed", "acceptance_plan needs a non-empty obligations list")
         requirements: list[AcceptanceRequirement] = []
         unsupported: list[dict[str, Any]] = []
         diagnostics: list[str] = []
+
+        def reject(code: str, detail: str, item: dict[str, Any] | None = None):
+            requirement_id = str((item or {}).get("requirement_id") or "plan")
+            diagnostics.append(f"{code}: {detail}")
+            unsupported.append({
+                "requirement_id": requirement_id,
+                "source_text": str((item or {}).get("source_text") or ""),
+                "property": str((item or {}).get("property") or ""),
+                "status": "rejected",
+                "error_code": code,
+                "reason": detail,
+            })
+            return None, unsupported, diagnostics
+
+        raw = response.get("obligations")
+        if not isinstance(raw, list) or not raw:
+            return reject(
+                "PLAN_OBLIGATIONS_INVALID",
+                "acceptance_plan needs a non-empty obligations list",
+            )
         seen: set[str] = set()
         for index, item in enumerate(raw):
             if not isinstance(item, dict):
-                raise _A4Stop("failed", "each obligation must be an object")
+                return reject(
+                    "PLAN_OBLIGATION_INVALID",
+                    f"obligation #{index + 1} must be an object",
+                )
             requirement_id = str(item.get("requirement_id") or f"r{index + 1}")
             if requirement_id in seen:
-                raise _A4Stop("failed", f"duplicate requirement_id {requirement_id}")
+                return reject(
+                    "DUPLICATE_REQUIREMENT_ID",
+                    f"duplicate requirement_id {requirement_id}",
+                    item,
+                )
             seen.add(requirement_id)
             prop = str(item.get("property") or "")
             if prop not in _PROPERTY_SPECS:
@@ -743,10 +987,18 @@ class IndependentAcceptanceVerifier:
             if not isinstance(source_text, str) or not source_text.strip():
                 source_text = self._span_text(request, item.get("text_span"))
             if not source_text:
-                raise _A4Stop("failed", f"obligation {requirement_id} has no source text")
+                return reject(
+                    "SOURCE_TEXT_MISSING",
+                    f"obligation {requirement_id} has no source text",
+                    item,
+                )
             source_kind = str(item.get("source") or "user")
             if source_kind not in {"user", "history"}:
-                raise _A4Stop("failed", f"obligation {requirement_id} has an invalid source")
+                return reject(
+                    "SOURCE_KIND_INVALID",
+                    f"obligation {requirement_id} has an invalid source",
+                    item,
+                )
             claimed_revision = item.get("candidate_revision")
             if claimed_revision is not None and str(claimed_revision) != str(scene.candidate_revision):
                 raise _A4Stop(
@@ -756,17 +1008,30 @@ class IndependentAcceptanceVerifier:
                 )
             span_text = self._span_text(request, item.get("text_span"))
             if span_text and span_text != source_text:
-                raise _A4Stop(
-                    "failed",
+                return reject(
+                    "SOURCE_SPAN_MISMATCH",
                     f"obligation {requirement_id} source_text does not match its text_span",
+                    item,
                 )
             if source_kind == "history" and source_text not in state["authoritative_history"]:
-                raise _A4Stop("failed", f"obligation {requirement_id} cites text absent from authoritative history")
+                return reject(
+                    "SOURCE_NOT_AUTHORITATIVE",
+                    f"obligation {requirement_id} cites text absent from authoritative history",
+                    item,
+                )
             if source_kind == "user" and source_text not in request.user_text:
-                raise _A4Stop("failed", f"obligation {requirement_id} cites text absent from the user request")
+                return reject(
+                    "SOURCE_NOT_IN_REQUEST",
+                    f"obligation {requirement_id} cites text absent from the user request",
+                    item,
+                )
             object_ids = item.get("object_ids") or []
             if not isinstance(object_ids, list):
-                raise _A4Stop("failed", f"obligation {requirement_id} object_ids must be a list")
+                return reject(
+                    "OBJECT_IDS_INVALID",
+                    f"obligation {requirement_id} object_ids must be a list",
+                    item,
+                )
             expected = item.get("expected_value", item.get("expected"))
             if expected is None:
                 unsupported.append({
@@ -780,16 +1045,39 @@ class IndependentAcceptanceVerifier:
             try:
                 expected_value = float(expected)
             except (TypeError, ValueError):
-                raise _A4Stop("failed", f"obligation {requirement_id} has a non-numeric expected value")
+                return reject(
+                    "EXPECTED_VALUE_INVALID",
+                    f"obligation {requirement_id} has a non-numeric expected value",
+                    item,
+                )
             spec = _PROPERTY_SPECS[prop]
             unit = str(item.get("unit") or spec["unit"] or "mm")
             if spec["unit"] is not None and unit != spec["unit"]:
-                raise _A4Stop("failed", f"obligation {requirement_id} has the wrong unit")
-            tolerance = self._tolerance(request, item, source_text, prop, state)
+                return reject(
+                    "UNIT_MISMATCH",
+                    f"obligation {requirement_id} has the wrong unit",
+                    item,
+                )
+            try:
+                tolerance = self._tolerance(request, item, source_text, prop, state)
+            except _A4Stop as exc:
+                return reject(
+                    "TOLERANCE_INVALID",
+                    f"obligation {requirement_id}: {exc.reason}",
+                    item,
+                )
             if prop == "geometry_exists" and len(object_ids) != 1:
-                raise _A4Stop("failed", "geometry_exists needs exactly one object id")
+                return reject(
+                    "GEOMETRY_EXISTS_OBJECTS_INVALID",
+                    "geometry_exists needs exactly one object id",
+                    item,
+                )
             if prop == "geometry_count" and not object_ids and expected_value < 0:
-                raise _A4Stop("failed", "geometry_count cannot be negative")
+                return reject(
+                    "GEOMETRY_COUNT_NEGATIVE",
+                    "geometry_count cannot be negative",
+                    item,
+                )
             requirements.append(AcceptanceRequirement(
                 requirement_id=requirement_id,
                 source_text=source_text[:4000],
@@ -810,6 +1098,10 @@ class IndependentAcceptanceVerifier:
                     ambiguity["applied_tolerance"] = tolerance
         if unsupported:
             diagnostics.append("unsupported obligations were retained and cannot pass")
+        if not requirements:
+            diagnostics.append(
+                "plan has no supported obligations; replace it before measurement"
+            )
         try:
             plan = AcceptancePlanner().build(
                 task_id=f"a4:{secrets.token_hex(8)}",
@@ -1391,6 +1683,8 @@ class IndependentAcceptanceVerifier:
             and coverage["status"] == "complete"
             and not uncovered_history
             and not state.get("tolerance_ambiguities")
+            and state.get("plan_status") == "accepted"
+            and not state.get("superseded_unresolved")
         )
         if full_task_verified is False and status == "verified":
             status = "unverified"
@@ -1431,6 +1725,12 @@ class IndependentAcceptanceVerifier:
             "scene_version": scene.version_id,
             "candidate_id": scene.candidate_id,
             "acceptance_plan": plan.model_dump(mode="json") if plan is not None else None,
+            "plan_status": state.get("plan_status", "none"),
+            "plan_revision": state.get("plan_revision", 0),
+            "plan_locked": bool(state.get("plan_locked")),
+            "plan_history": list(state.get("plan_history") or []),
+            "plan_proposals": list(state.get("plan_proposals") or []),
+            "superseded_unresolved": list(state.get("superseded_unresolved") or []),
             "requirements": obligations,
             "requirement_coverage": coverage,
             "coverage_status": coverage["status"],
@@ -1446,6 +1746,7 @@ class IndependentAcceptanceVerifier:
             "unverified_obligations": unverified,
             "unsupported_obligations": unsupported_items,
             "clarifications": clarifications,
+            "diagnostics": list(state.get("diagnostics") or []),
             "suggested_repair_targets": [
                 item.get("requirement_id") for item in failed
             ],

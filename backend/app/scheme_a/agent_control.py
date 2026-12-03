@@ -19,6 +19,8 @@ import hashlib
 import json
 from typing import Any, Mapping
 
+from .acceptance import CANONICAL_PROPERTIES
+
 PROVIDER_PREFIX = "agent__"
 INTERNAL_PREFIX = "agent."
 
@@ -104,7 +106,18 @@ _GENERATOR_TASK = _object(
 _OBLIGATION = _object(
     {
         "requirement_id": _string(128),
-        "property": _string(128),
+        "property": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": (
+                "Canonical read-only property, derived from PROPERTY_SPECS. "
+                "Use exactly one of: "
+                + ", ".join(CANONICAL_PROPERTIES)
+                + ". Unknown aliases are recorded as unsupported and cannot "
+                "pass acceptance."
+            ),
+        },
         "source": {"type": "string", "enum": ["user", "history"]},
         "source_text": {"type": "string", "maxLength": 4000},
         "text_span": _SPAN,

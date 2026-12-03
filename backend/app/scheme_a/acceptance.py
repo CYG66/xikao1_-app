@@ -21,6 +21,31 @@ from .contracts import (
 )
 from .evidence import EvidenceLedger, EvidenceRecord, verify_evidence_binding
 
+# Single authoritative property contract shared by the verifier prompt, the
+# model-visible control schema and the deterministic acceptance implementation.
+PROPERTY_SPECS: dict[str, dict[str, Any]] = {
+    "radius_mm": {"unit": "mm", "tools": ("measure.radius",), "args": "object_id"},
+    "diameter_mm": {"unit": "mm", "tools": ("measure.diameter",), "args": "object_id"},
+    "length_mm": {"unit": "mm", "tools": ("measure.length",), "args": "object_id"},
+    "distance_mm": {"unit": "mm", "tools": ("measure.distance",), "args": "object_id"},
+    "center_distance_mm": {"unit": "mm", "tools": ("measure.center_distance",), "args": "pair"},
+    "boundary_distance_mm": {"unit": "mm", "tools": ("measure.boundary_distance",), "args": "pair"},
+    "angle_deg": {"unit": "deg", "tools": ("measure.angle",), "args": "pair"},
+    "width_mm": {"unit": "mm", "tools": ("measure.width_height",), "args": "geometry_id"},
+    "height_mm": {"unit": "mm", "tools": ("measure.height",), "args": "geometry_id"},
+    "area_mm2": {"unit": "mm2", "tools": ("measure.area",), "args": "object_id"},
+    "geometry_count": {"unit": "count", "tools": ("scene.get",), "args": "count"},
+    "geometry_exists": {"unit": "count", "tools": ("scene.get",), "args": "exists"},
+    "center_x_mm": {"unit": "mm", "tools": ("measure.center",), "args": "center_x"},
+    "center_y_mm": {"unit": "mm", "tools": ("measure.center",), "args": "center_y"},
+    "start_x_mm": {"unit": "mm", "tools": ("measure.endpoints",), "args": "start_x"},
+    "start_y_mm": {"unit": "mm", "tools": ("measure.endpoints",), "args": "start_y"},
+    "end_x_mm": {"unit": "mm", "tools": ("measure.endpoints",), "args": "end_x"},
+    "end_y_mm": {"unit": "mm", "tools": ("measure.endpoints",), "args": "end_y"},
+    "constraint_residual": {"unit": None, "tools": ("constraint.verify",), "args": "constraint"},
+}
+CANONICAL_PROPERTIES = tuple(PROPERTY_SPECS)
+
 _MEASUREMENT_PROPERTIES = {
     "radius_mm",
     "diameter_mm",

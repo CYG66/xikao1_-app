@@ -117,6 +117,9 @@ def test_a5_first_generation_commits_and_reads_back(tmp_path) -> None:
     assert result["formal_submission"] is True
     assert result["readback"]["ok"] is True
     assert result["readback"]["geometry_hash"] == result["transaction"]["geometry_hash"]
+    assert result["readback"]["logical_object_ids"] == ["obj_circle_1"]
+    assert result["readback"]["acceptance_status"] == "passed"
+    assert result["readback"]["logical_validation_verified"] is True
     variants = platform.store.get(project["id"])["variants"]
     assert len(variants) == 1
     assert variants[0]["id"] == result["transaction"]["variant_id"]
@@ -189,6 +192,10 @@ def test_a5_verification_omission_blocks_delivery(tmp_path) -> None:
     assert result["status"] == "repair_exhausted", result
     assert result["formal_submission"] is False
     assert any(item["category"] == "requirement_regression" for item in result["failures"])
+    regression = next(item for item in result["failures"] if item["category"] == "requirement_regression")
+    assert regression["feedback"]["schema"] == "cad.a5-repair-feedback.v1"
+    assert regression["feedback"]["requirements"]
+    assert regression["feedback"]["requirements"][0]["allowed_scope"]["must_not_modify_object_ids"] == []
     assert platform.store.get(project["id"])["variants"] == []
 
 

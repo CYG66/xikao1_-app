@@ -179,14 +179,11 @@ class DualAgentOrchestrator:
                         state["failures"].append({
                             "category": "requirement_regression",
                             "reason": regression,
-                            "feedback": {
-                                "category": "requirement_regression",
-                                "reason": regression,
-                                "missing_obligations": regression,
-                                "candidate_ref": candidate_ref,
-                                "revision": verification.get("candidate_revision"),
-                                "protected_object_ids": list(request.protected_object_ids),
-                            },
+                            "feedback": self._regression_feedback(
+                                regression,
+                                verification,
+                                request,
+                            ),
                         })
                         if state["repairs"] >= budget.max_repairs:
                             return self._result(
@@ -319,12 +316,20 @@ class DualAgentOrchestrator:
             "category": "generation_failed",
             "reason": str(result.get("reason") or result.get("status") or "generation failed"),
             "feedback": {
+                "schema": "cad.a5-repair-feedback.v1",
                 "category": "generation_failed",
                 "reason": str(result.get("reason") or result.get("status")),
+                "requirements": [],
                 "previous_feedback": repair_feedback,
                 "failed_tasks": list(result.get("failed_tasks") or []),
                 "diagnostics": list(result.get("diagnostics") or []),
-                "protected_object_ids": [],
+                "candidate_ref": None,
+                "revision": None,
+                "geometry_hash": None,
+                "coverage_status": None,
+                "uncovered": [],
+                "must_protect_object_ids": [],
+                "repair_round_limit": 2,
             },
         })
 
@@ -419,6 +424,44 @@ class DualAgentOrchestrator:
                 "must_protect_object_ids": list(request.protected_object_ids),
                 "repair_round_limit": 2,
             },
+        }
+
+    def _regression_feedback(self, regression, verification, request) -> dict[str, Any]:
+        requirements = []
+        for item in regression:
+            object_ids = list(item.get("object_ids") or [])
+            requirements.append({
+                "requirement_id": item.get("requirement_id"),
+                "original_requirement": item.get("source_text"),
+                "target_object_ids": object_ids,
+                "property": item.get("property"),
+                "expected_value": item.get("expected_value"),
+                "unit": item.get("unit"),
+                "tolerance": item.get("tolerance"),
+                "actual_measurement": None,
+                "failure_category": "requirement_regression",
+                "candidate_revision": verification.get("candidate_revision"),
+                "allowed_scope": {
+                    "modify_object_ids": object_ids,
+                    "must_not_modify_object_ids": list(request.protected_object_ids),
+                },
+                "must_protect_object_ids": list(request.protected_object_ids),
+            })
+        return {
+            "schema": "cad.a5-repair-feedback.v1",
+            "category": "requirement_regression",
+            "reason": "previously verified obligations are absent from the new verifier result",
+            "requirements": requirements,
+            "missing_obligation_ids": [
+                item.get("requirement_id") for item in regression
+            ],
+            "candidate_ref": verification.get("candidate_ref"),
+            "revision": verification.get("candidate_revision"),
+            "geometry_hash": verification.get("geometry_hash"),
+            "coverage_status": verification.get("coverage_status"),
+            "uncovered": [],
+            "must_protect_object_ids": list(request.protected_object_ids),
+            "repair_round_limit": 2,
         }
 
     def _record_verified(self, state, result) -> None:
@@ -544,7 +587,12 @@ class DualAgentOrchestrator:
         variant_id = str(variant.get("id") or "")
         if payload.get("ok") is not True or payload.get("persisted") is not True or not variant_id:
             return {"ok": False, "reason": str(payload.get("message") or "candidate store did not confirm a write")}
-        readback = self._readback(request.project_id, variant_id, acceptance.session.geometry_hash)
+        readback = self._readback(
+            request.project_id,
+            variant_id,
+            acceptance.session.geometry_hash,
+            workspace.logical_objects,
+        )
         if not readback.get("ok"):
             return {"ok": False, "reason": readback.get("reason"), "variant_id": variant_id}
         if str(variant.get("parent_id") or variant.get("parent_variant_id") or "") not in {
@@ -565,7 +613,13 @@ class DualAgentOrchestrator:
             "readback": readback,
         }
 
-    def _readback(self, project_id: str, variant_id: str, expected_hash: str) -> dict[str, Any]:
+    def _readback(
+        self,
+        project_id: str,
+        variant_id: str,
+        expected_hash: str,
+        expected_logical_objects=None,
+    ) -> dict[str, Any]:
         project = self.platform.store.get(project_id)
         if not isinstance(project, dict):
             return {"ok": False, "reason": "committed project cannot be read back"}
@@ -584,11 +638,43 @@ class DualAgentOrchestrator:
                 "reason": "persisted geometry hash differs from the accepted candidate",
                 "actual_geometry_hash": actual,
             }
+        expected_ids = sorted(
+            str(item.get("object_id") or item.get("id") or "")
+            for item in (expected_logical_objects or [])
+            if isinstance(item, dict)
+        )
+        actual_ids = sorted(
+            str(item.get("object_id") or item.get("id") or "")
+            for item in (variant.get("logical_objects") or [])
+            if isinstance(item, dict)
+        )
+        if expected_ids and expected_ids != actual_ids:
+            return {
+                "ok": False,
+                "reason": "persisted logical objects differ from the accepted candidate",
+                "expected_object_ids": expected_ids,
+                "actual_object_ids": actual_ids,
+            }
+        acceptance_summary = variant.get("acceptance_summary") or {}
+        if acceptance_summary.get("status") != "passed":
+            return {
+                "ok": False,
+                "reason": "persisted variant does not carry a passed acceptance summary",
+            }
+        logical_validation = variant.get("logical_object_validation") or {}
+        if logical_validation.get("verified") is not True:
+            return {
+                "ok": False,
+                "reason": "persisted variant failed logical-object validation",
+            }
         return {
             "ok": True,
             "variant_id": variant_id,
             "variant_ids": [item.get("id") for item in project.get("variants") or []],
             "geometry_hash": actual,
+            "logical_object_ids": actual_ids,
+            "acceptance_status": acceptance_summary.get("status"),
+            "logical_validation_verified": True,
             "geometry_count": len(variant.get("geometries") or []),
             "parent_version_id": variant.get("parent_id") or variant.get("parent_variant_id"),
             "logical_object_count": len(variant.get("logical_objects") or []),

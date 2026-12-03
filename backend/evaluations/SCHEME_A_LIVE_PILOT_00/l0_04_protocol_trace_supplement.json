@@ -1,0 +1,542 @@
+{
+  "schema": "cad.l0-04-protocol-trace-supplement.v1",
+  "run_id": "SCHEME-A-L0-20261203-04",
+  "source_record_sha256": "de1a5be4c5a41aa6e613398178be10900eaf8ff5ab539862de63315f2e6f851d",
+  "source_trace_sha256": "ff58380ee0b18dc16a8889d00ed11a693d84c3329b68bb3aaa25e0451a2abcba",
+  "case_id": "L0-01",
+  "case_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 100 mm；只创建这一条直线，不要添加其他对象。",
+  "case_text_length": 64,
+  "verifier_plan_submissions": [
+    {
+      "verifier_turn": 2,
+      "trace_seq": 117,
+      "raw_obligations": [
+        {
+          "candidate_revision": 3,
+          "expected_value": 1,
+          "object_ids": [],
+          "property": "geometry_count",
+          "requirement_id": "R_count_one",
+          "source": "user",
+          "source_text": "只创建这一条直线，不要添加其他对象",
+          "text_span": [
+            0,
+            40
+          ],
+          "tolerance": 0,
+          "unit": "count"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 100.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "length_mm",
+          "requirement_id": "R_length_100",
+          "source": "user",
+          "source_text": "长度 100 mm",
+          "text_span": [
+            0,
+            40
+          ],
+          "tolerance": 0.1,
+          "unit": "mm"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 0.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "start_x_mm",
+          "requirement_id": "R_start_origin_x",
+          "source": "user",
+          "source_text": "从原点 (0,0)",
+          "text_span": [
+            0,
+            40
+          ],
+          "tolerance": 0.1,
+          "unit": "mm"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 0.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "start_y_mm",
+          "requirement_id": "R_start_origin_y",
+          "source": "user",
+          "source_text": "从原点 (0,0)",
+          "text_span": [
+            0,
+            40
+          ],
+          "tolerance": 0.1,
+          "unit": "mm"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 100.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "end_x_mm",
+          "requirement_id": "R_end_x",
+          "source": "user",
+          "source_text": "到 (100,0)",
+          "text_span": [
+            0,
+            40
+          ],
+          "tolerance": 0.1,
+          "unit": "mm"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 0.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "end_y_mm",
+          "requirement_id": "R_end_y",
+          "source": "user",
+          "source_text": "到 (100,0)",
+          "text_span": [
+            0,
+            40
+          ],
+          "tolerance": 0.1,
+          "unit": "mm"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 0.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "angle_deg",
+          "requirement_id": "R_horizontal",
+          "source": "user",
+          "source_text": "水平直线",
+          "text_span": [
+            0,
+            40
+          ],
+          "tolerance": 0.01,
+          "unit": "deg"
+        }
+      ],
+      "span_checks": [
+        {
+          "requirement_id": "R_count_one",
+          "property": "geometry_count",
+          "source_text": "只创建这一条直线，不要添加其他对象",
+          "text_span": [
+            0,
+            40
+          ],
+          "actual_slice": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 1",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_length_100",
+          "property": "length_mm",
+          "source_text": "长度 100 mm",
+          "text_span": [
+            0,
+            40
+          ],
+          "actual_slice": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 1",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_start_origin_x",
+          "property": "start_x_mm",
+          "source_text": "从原点 (0,0)",
+          "text_span": [
+            0,
+            40
+          ],
+          "actual_slice": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 1",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_start_origin_y",
+          "property": "start_y_mm",
+          "source_text": "从原点 (0,0)",
+          "text_span": [
+            0,
+            40
+          ],
+          "actual_slice": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 1",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_end_x",
+          "property": "end_x_mm",
+          "source_text": "到 (100,0)",
+          "text_span": [
+            0,
+            40
+          ],
+          "actual_slice": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 1",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_end_y",
+          "property": "end_y_mm",
+          "source_text": "到 (100,0)",
+          "text_span": [
+            0,
+            40
+          ],
+          "actual_slice": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 1",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_horizontal",
+          "property": "angle_deg",
+          "source_text": "水平直线",
+          "text_span": [
+            0,
+            40
+          ],
+          "actual_slice": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 1",
+          "matches": false
+        }
+      ],
+      "first_mismatch": "R_count_one",
+      "recorded_diagnostics": [
+        "SOURCE_SPAN_MISMATCH: obligation R_count_one source_text does not match its text_span"
+      ],
+      "structured_record_present": true
+    },
+    {
+      "verifier_turn": 3,
+      "trace_seq": 126,
+      "raw_obligations": [
+        {
+          "candidate_revision": 3,
+          "expected_value": 1,
+          "object_ids": [],
+          "property": "geometry_count",
+          "requirement_id": "R_count_one",
+          "source": "user",
+          "source_text": "只创建这一条直线，不要添加其他对象",
+          "text_span": [
+            51,
+            69
+          ],
+          "tolerance": 0,
+          "unit": "count"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 100.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "length_mm",
+          "requirement_id": "R_length_100",
+          "source": "user",
+          "source_text": "长度 100 mm",
+          "text_span": [
+            40,
+            50
+          ],
+          "tolerance": 0.1,
+          "unit": "mm"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 0.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "start_x_mm",
+          "requirement_id": "R_start_origin_x",
+          "source": "user",
+          "source_text": "从原点 (0,0)",
+          "text_span": [
+            16,
+            26
+          ],
+          "tolerance": 0.1,
+          "unit": "mm"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 0.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "start_y_mm",
+          "requirement_id": "R_start_origin_y",
+          "source": "user",
+          "source_text": "从原点 (0,0)",
+          "text_span": [
+            16,
+            26
+          ],
+          "tolerance": 0.1,
+          "unit": "mm"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 100.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "end_x_mm",
+          "requirement_id": "R_end_x",
+          "source": "user",
+          "source_text": "到 (100,0)",
+          "text_span": [
+            27,
+            36
+          ],
+          "tolerance": 0.1,
+          "unit": "mm"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 0.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "end_y_mm",
+          "requirement_id": "R_end_y",
+          "source": "user",
+          "source_text": "到 (100,0)",
+          "text_span": [
+            27,
+            36
+          ],
+          "tolerance": 0.1,
+          "unit": "mm"
+        },
+        {
+          "candidate_revision": 3,
+          "expected_value": 0.0,
+          "object_ids": [
+            "obj_line_1",
+            "obj_line_2",
+            "obj_line_3"
+          ],
+          "property": "angle_deg",
+          "requirement_id": "R_horizontal",
+          "source": "user",
+          "source_text": "水平直线",
+          "text_span": [
+            37,
+            41
+          ],
+          "tolerance": 0.01,
+          "unit": "deg"
+        }
+      ],
+      "span_checks": [
+        {
+          "requirement_id": "R_count_one",
+          "property": "geometry_count",
+          "source_text": "只创建这一条直线，不要添加其他对象",
+          "text_span": [
+            51,
+            69
+          ],
+          "actual_slice": null,
+          "matches": false
+        },
+        {
+          "requirement_id": "R_length_100",
+          "property": "length_mm",
+          "source_text": "长度 100 mm",
+          "text_span": [
+            40,
+            50
+          ],
+          "actual_slice": "00 mm；只创建这",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_start_origin_x",
+          "property": "start_x_mm",
+          "source_text": "从原点 (0,0)",
+          "text_span": [
+            16,
+            26
+          ],
+          "actual_slice": ",0) 到 (100",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_start_origin_y",
+          "property": "start_y_mm",
+          "source_text": "从原点 (0,0)",
+          "text_span": [
+            16,
+            26
+          ],
+          "actual_slice": ",0) 到 (100",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_end_x",
+          "property": "end_x_mm",
+          "source_text": "到 (100,0)",
+          "text_span": [
+            27,
+            36
+          ],
+          "actual_slice": "0) 的水平直线，",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_end_y",
+          "property": "end_y_mm",
+          "source_text": "到 (100,0)",
+          "text_span": [
+            27,
+            36
+          ],
+          "actual_slice": "0) 的水平直线，",
+          "matches": false
+        },
+        {
+          "requirement_id": "R_horizontal",
+          "property": "angle_deg",
+          "source_text": "水平直线",
+          "text_span": [
+            37,
+            41
+          ],
+          "actual_slice": "度 10",
+          "matches": false
+        }
+      ],
+      "first_mismatch": "R_count_one",
+      "recorded_diagnostics": [
+        "SOURCE_SPAN_MISMATCH: obligation R_length_100 source_text does not match its text_span"
+      ],
+      "structured_record_present": true
+    }
+  ],
+  "plan_submission_count": 2,
+  "recorded_plan_proposal_count": 2,
+  "record_audit_gap": false,
+  "candidate_geometry_count": 3,
+  "candidate_lines": [
+    {
+      "id": 1,
+      "type": "line",
+      "start": [
+        0.0,
+        0.0
+      ],
+      "end": [
+        100.0,
+        0.0
+      ],
+      "start_ok": true,
+      "end_ok": true,
+      "horizontal_ok": true,
+      "length_mm": 100.0,
+      "length_ok": true,
+      "type_ok": true
+    },
+    {
+      "id": 2,
+      "type": "line",
+      "start": [
+        0.0,
+        0.0
+      ],
+      "end": [
+        100.0,
+        0.0
+      ],
+      "start_ok": true,
+      "end_ok": true,
+      "horizontal_ok": true,
+      "length_mm": 100.0,
+      "length_ok": true,
+      "type_ok": true
+    },
+    {
+      "id": 3,
+      "type": "line",
+      "start": [
+        0.0,
+        0.0
+      ],
+      "end": [
+        100.0,
+        0.0
+      ],
+      "start_ok": true,
+      "end_ok": true,
+      "horizontal_ok": true,
+      "length_mm": 100.0,
+      "length_ok": true,
+      "type_ok": true
+    }
+  ],
+  "candidate_independent_assessment": {
+    "each_line_endpoints_ok": true,
+    "each_line_horizontal_ok": true,
+    "each_line_length_ok": true,
+    "each_line_type_ok": true,
+    "object_count_actual": 3,
+    "object_count_expected": 1,
+    "object_count_ok": false,
+    "draft_geometry_matches_user_intent": false,
+    "note": "All three geometries are identical correct 100 mm lines from (0,0) to (100,0); the draft violates the explicit single-object requirement."
+  },
+  "request_accounting": {
+    "requests": 12,
+    "successful_responses": 12,
+    "failed_responses": 0,
+    "generator_requests": 9,
+    "verifier_requests": 3,
+    "input_tokens": 94029,
+    "output_tokens": 2692,
+    "total_tokens": 96721,
+    "cost_usd": 0.0314391,
+    "elapsed_seconds": 14.389519453048706
+  },
+  "result": {
+    "status": "budget_exhausted",
+    "failure_class": "request_budget_exhausted",
+    "formal_submission": false,
+    "transaction": {},
+    "readback": null,
+    "verification_status": "budget_exhausted",
+    "measurements_executed": 0,
+    "plan_status": "none"
+  }
+}

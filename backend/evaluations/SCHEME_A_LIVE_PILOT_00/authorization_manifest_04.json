@@ -1,9 +1,9 @@
 {
   "schema": "cad.live-pilot-authorization-manifest.v1",
-  "status": "AUTH_MANIFEST_READY",
+  "status": "L0_04_EXECUTED_AND_SUPERSEDED",
   "model_frozen": true,
   "deploy": "NO_GO",
-  "send_enabled": true,
+  "send_enabled": false,
   "run_id": "SCHEME-A-L0-20261203-04",
   "case_id": "L0-01",
   "case_text_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
@@ -954,12 +954,12 @@
     "forced_equal_messages_sha256": false
   },
   "authorization": {
-    "L0": "AUTHORIZED_SINGLE_RUN_CONDITIONAL",
+    "L0": "CONSUMED",
     "L1": "NOT_AUTHORIZED",
     "L2": "NOT_AUTHORIZED"
   },
-  "real_send_authorized": true,
-  "preflight_required": true,
+  "real_send_authorized": false,
+  "preflight_required": false,
   "experiment_runs": 1,
   "auto_retry": 0,
   "code_sha256": "b8b2c08f01b570e11a7969501dec6fbefca3e950f15beadc4a0186eb5aeb307f",
@@ -1039,16 +1039,26 @@
       "run_id_consumed": true,
       "outcome": "budget_exhausted",
       "formal_submission": false
+    },
+    {
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "real_send_attempts": 12,
+      "confirmed_token_usage": 96721,
+      "confirmed_cost_usd": 0.0314391,
+      "retained_risk_exposure_usd": 0.0,
+      "run_id_consumed": true,
+      "outcome": "budget_exhausted",
+      "formal_submission": false
     }
   ],
   "cumulative_experiment_accounting": {
     "prior_costs_reset": false,
     "prior_included": true,
-    "prior_confirmed_cost_usd": 0.0377712,
+    "prior_confirmed_cost_usd": 0.0692103,
     "prior_retained_risk_usd": 0.0144711,
-    "prior_total_known_plus_risk_usd": 0.0522423,
-    "prior_send_attempts": 17,
-    "prior_confirmed_token_usage": 116706
+    "prior_total_known_plus_risk_usd": 0.0836814,
+    "prior_send_attempts": 29,
+    "prior_confirmed_token_usage": 213427
   },
   "experiment_sequence": {
     "run_index": 4,
@@ -1062,8 +1072,55 @@
     "same_case_id": "L0-01",
     "case_pin_changed": false,
     "l0_03_executed": true,
-    "l0_04_is_fourth_real_experiment": true
+    "l0_04_is_fourth_real_experiment": true,
+    "l0_04_executed": true,
+    "l0_04_run_id": "SCHEME-A-L0-20261203-04",
+    "l0_04_run_id_consumed": true,
+    "l0_04_was_fourth_real_experiment": true
   },
-  "blocking_issues": [],
-  "final_state": "L0_FOURTH_RUN_ENTRY_READY / ACCEPTANCE_PROTOCOL_REWORKED / SINGLE_PROPERTY_AUTHORITY / MODEL_FROZEN / AUTHORIZED_SINGLE_RUN_CONDITIONAL / DEPLOY_NO_GO"
+  "blocking_issues": [
+    "L0-04 real run exhausted the 12-request shared budget before an accepted plan, any measurement, coverage review, transaction, or readback.",
+    "Generator handed off candidate rev 3 containing three identical lines while claiming a single unique line; the explicit single-object requirement fails.",
+    "Verifier source_text/text_span pairs were wrong in both plan submissions; the safe SOURCE_SPAN_MISMATCH diagnostic repeated and consumed the remaining three verifier turns."
+  ],
+  "final_state": "L0_04_EXECUTED / REAL_SEND_CONSUMED / ACCEPTANCE_PROTOCOL_REWORKED / MODEL_REFROZEN / DEPLOY_NO_GO",
+  "experiment_runs_consumed": 1,
+  "executed_run": {
+    "run_id": "SCHEME-A-L0-20261203-04",
+    "status": "budget_exhausted",
+    "reason": "shared generator capacity exhausted at the exact boundary: max_model_requests",
+    "failure_class": "request_budget_exhausted",
+    "network_used": true,
+    "formal_submission": false,
+    "transaction": {},
+    "readback": null,
+    "requests": 12,
+    "generator_requests": 9,
+    "verifier_requests": 3,
+    "input_tokens": 94029,
+    "output_tokens": 2692,
+    "total_tokens": 96721,
+    "cost_usd": 0.0314391,
+    "elapsed_seconds": 14.389519453048706,
+    "candidate_id": "cand:a3:a000fe023941",
+    "candidate_revision": 3,
+    "geometry_hash": "13179d3449025a106f9ae0003ffd92d8fb7ac0c26b85be135d0ced475e2158f3",
+    "geometry_count": 3,
+    "verification_status": "budget_exhausted",
+    "measurements_executed": 0,
+    "plan_status": "none",
+    "record_sha256": "de1a5be4c5a41aa6e613398178be10900eaf8ff5ab539862de63315f2e6f851d",
+    "trace_sha256": "ff58380ee0b18dc16a8889d00ed11a693d84c3329b68bb3aaa25e0451a2abcba",
+    "ledger_sha256": "c8d4d7b41f99ce4e7ab970d1f6ee437caa546c3d44ab4b52cec516564af9e057",
+    "preflight_sha256": "97b98398dcd659de60f84b795e05ea8bfe15ff960a71b156ea058d7d723a51d3",
+    "pre_run_manifest_sha256": "80e52f551a48524f5c169aade11ffddf66a74814bf51f94891c20cc29b93a86f",
+    "protocol_supplement_sha256": "bf7b4a4b4788945ab19c99cd5707de1fb315e2e86a02ce1d3ed8d9de8e463501"
+  },
+  "refrozen": {
+    "send_switch_after": "off",
+    "run_id_consumed": true,
+    "second_run_performed": false,
+    "model_state": "MODEL_REFROZEN",
+    "deploy": "NO_GO"
+  }
 }

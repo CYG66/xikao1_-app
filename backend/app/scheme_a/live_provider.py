@@ -625,6 +625,8 @@ class LiveUsageLedger:
             raise LiveUsageError("usage_total_mismatch")
         if values["completion_tokens"] > reservation.max_output_tokens:
             raise LiveUsageError("usage_completion_over_reservation")
+        if values["prompt_tokens"] > reservation.input_upper_bound:
+            raise LiveUsageError("usage_prompt_over_reservation")
         cached = usage.get("prompt_cache_hit_tokens")
         if cached is not None and (
             not isinstance(cached, int)

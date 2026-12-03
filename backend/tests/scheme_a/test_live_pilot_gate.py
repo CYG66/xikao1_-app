@@ -325,6 +325,16 @@ def test_adapter_rejects_non_allowlisted_tool_before_any_cad_execution(tmp_path)
     assert ledger.snapshot()["records"][0]["status"] == "output_rejected"
 
 
+def test_prompt_usage_over_reservation_stops_ledger(tmp_path):
+    response = _success_response(
+        {"prompt_tokens": 10**9, "completion_tokens": 40, "total_tokens": 10**9 + 40}
+    )
+    adapter, ledger = _adapter(tmp_path, _FakeTransport(response))
+    with pytest.raises(LiveUsageError, match="usage_prompt_over_reservation"):
+        _send(adapter)
+    assert ledger.stopped is True
+
+
 def test_response_model_mismatch_stops_ledger(tmp_path):
     response = _success_response()
     response["model"] = "deepseek-chat"

@@ -23,6 +23,7 @@ real model, device, OCP or production entry is used.
 | 13 | History requirement cannot be ignored | `repair_exhausted`; no commit | `test_a5_history_requirement_cannot_be_ignored` |
 | 14 | Unsupported property cannot be deleted | `repair_exhausted`; no commit | `test_a5_unsupported_property_cannot_be_deleted` |
 | 15 | Transaction failure | `transaction_failed`; no variant | `test_a5_transaction_failure_is_not_mocked_as_success` |
+| 15b | Stale parent after a newer head | `transaction_failed`; no third variant; new head preserved | `test_a5_stale_parent_cannot_overwrite_new_head` |
 | 16 | Global budget exhaustion | `budget_exhausted`; no commit | `test_a5_global_budget_exhaustion_is_controlled` |
 | 17 | CAD/device authorization separated | `preflight_rejected` | `test_a5_device_authorization_is_separate` |
 | 18 | Generator/verifier context isolation | no generator artifact/log/completion in verifier messages | `test_a5_agent_contexts_are_isolated` |
@@ -31,8 +32,8 @@ real model, device, OCP or production entry is used.
 ## Results
 
 ```text
-tests/scheme_a/test_a5_orchestrator.py: 19 passed
-tests/scheme_a: 177 passed, 2 skipped
+tests/scheme_a/test_a5_orchestrator.py: 20 passed
+tests/scheme_a: 178 passed, 2 skipped
 ```
 
 The test suite validates the protocol and gate. It does not claim that a real

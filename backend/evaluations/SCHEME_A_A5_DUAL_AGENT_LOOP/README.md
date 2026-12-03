@@ -35,10 +35,12 @@ device, OCP or SQLite Phase 5 is activated.
 - Every new revision is independently re-verified. Old acceptance evidence
   cannot authorize a new candidate.
 - The orchestrator detects a verifier that silently drops a previously verified
-  obligation and blocks delivery.
+  obligation and blocks delivery, and rejects a candidate whose parent is no
+  longer the project head.
 - The transaction uses the existing `transaction.persist_candidate` and
   `CreativeProjectStore`; it is not mocked. Read-back compares the accepted and
   persisted geometry hash and parent.
 
 See `docs/01_orchestration_protocol.md`, `docs/02_offline_validation.md`,
-`docs/03_boundaries_and_live_pilot.md` and `docs/04_delivery.md`.
+`docs/03_boundaries_and_live_pilot.md`, `docs/04_delivery.md` and
+`docs/05_live_pilot_plan.md`.

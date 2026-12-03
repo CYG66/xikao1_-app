@@ -330,6 +330,36 @@ def test_a5_second_edit_after_commit_readback(tmp_path) -> None:
     assert variants[-1]["parent_version_id"] == first_variant
 
 
+# 15b. A stale candidate based on an older parent cannot overwrite the new head.
+def test_a5_stale_parent_cannot_overwrite_new_head(tmp_path) -> None:
+    project, platform, orchestrator = _setup(tmp_path)
+    first = orchestrator.run(_request(project), Scripted(_generate(5)), Scripted(_accept(5)))
+    assert first["status"] == "committed", first
+    first_variant = first["transaction"]["variant_id"]
+    moved = [
+        {"action": "tool_calls", "calls": [{
+            "tool_id": "edit.translate",
+            "arguments": {"geometry_ids": [1], "dx_mm": 10, "dy_mm": 0},
+        }]},
+        {"action": "output_candidate"},
+    ]
+    second = orchestrator.run(
+        _request(project, version_id=first_variant),
+        Scripted(moved),
+        Scripted(_accept(5)),
+    )
+    assert second["status"] == "committed", second
+    # A third turn still bound to the first version is now stale.
+    stale = orchestrator.run(
+        _request(project, version_id=first_variant),
+        Scripted(moved),
+        Scripted(_accept(5)),
+    )
+    assert stale["status"] == "transaction_failed", stale
+    assert "parent version moved" in stale["reason"]
+    assert len(platform.store.get(project["id"])["variants"]) == 2
+
+
 # 14. An unsupported property cannot be dropped to manufacture a pass.
 def test_a5_unsupported_property_cannot_be_deleted(tmp_path) -> None:
     project, platform, orchestrator = _setup(tmp_path)

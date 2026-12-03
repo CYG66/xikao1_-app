@@ -487,6 +487,28 @@ class DualAgentOrchestrator:
             return {"ok": False, "reason": f"trusted handoff rejected before commit: {exc}"}
         scene = workspace.scene()
         plan = acceptance.plan()
+        project = self.platform.store.get(request.project_id)
+        if not isinstance(project, dict):
+            return {"ok": False, "reason": "project head cannot be read before commit"}
+        variants = [item for item in (project.get("variants") or []) if isinstance(item, dict)]
+        head_variant = str(project.get("selected_variant_id") or project.get("design_base_variant_id") or "")
+        if not head_variant and variants:
+            head_variant = str(variants[-1].get("id") or "")
+        base_version = str(workspace.base_version_id or "")
+        if base_version:
+            if head_variant and head_variant != base_version:
+                return {
+                    "ok": False,
+                    "reason": "project parent version moved after generation; stale candidate cannot overwrite the new head",
+                    "base_version_id": base_version,
+                    "head_variant_id": head_variant,
+                }
+        elif variants:
+            return {
+                "ok": False,
+                "reason": "project already has a committed version; a root candidate cannot replace its head",
+                "head_variant_id": head_variant,
+            }
         if (
             plan.candidate_id != scene.candidate_id
             or plan.candidate_revision != scene.candidate_revision

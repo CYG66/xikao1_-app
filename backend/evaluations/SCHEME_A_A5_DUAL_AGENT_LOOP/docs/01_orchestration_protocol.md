@@ -92,7 +92,10 @@ The coordinator obtains the live candidate workspace from
 - candidate id/revision/scene version/geometry hash;
 - base version and parent;
 - acceptance plan identity;
-- complete coverage and all obligation statuses.
+- complete coverage and all obligation statuses;
+- the candidate base version is still the live project head. A candidate whose
+  parent has been superseded is rejected before the transaction; a stale
+  candidate never overwrites a newer version.
 
 It then calls the existing `transaction.persist_candidate` with
 `candidate_id`, `acceptance_plan_id`, `expected_geometry_hash`,

@@ -86,9 +86,29 @@ class TrustedCandidate:
 
     session: CandidateSession
     ledger: EvidenceLedger
+    _workspace: CandidateWorkspace | None = None
 
     def view(self, service: SceneContextService) -> "ReadOnlyCandidateView":
         return ReadOnlyCandidateView(self.session, service)
+
+    def commit_workspace(self) -> CandidateWorkspace:
+        """Return the live workspace only for a trusted server-side transaction.
+
+        This is deliberately a method, not a public field: the caller still has
+        to pass the live workspace through the transaction role gate, and the
+        snapshot is re-checked immediately before it is handed over.
+        """
+        if self._workspace is None:
+            raise CandidateReferenceError("candidate workspace is not available for commit")
+        current = self._workspace.scene()
+        if (
+            current.candidate_id != self.session.candidate_id
+            or current.candidate_revision != self.session.candidate_revision
+            or current.version_id != self.session.scene_version
+            or current.geometry_hash != self.session.geometry_hash
+        ):
+            raise StaleCandidateReference("candidate changed before commit handoff")
+        return self._workspace
 
 
 class ReadOnlyCandidateView:
@@ -217,11 +237,12 @@ class TrustedCandidateRegistry:
             current.geometry_hash != session.geometry_hash
             or current.candidate_revision != session.candidate_revision
             or current.candidate_id != session.candidate_id
+            or current.version_id != session.scene_version
         ):
             raise StaleCandidateReference(
                 "candidate geometry/revision changed after registration"
             )
-        return TrustedCandidate(session=session, ledger=ledger)
+        return TrustedCandidate(session=session, ledger=ledger, _workspace=live_workspace)
 
     def invalidate(self, reference: str) -> None:
         self._entries.pop(str(reference), None)

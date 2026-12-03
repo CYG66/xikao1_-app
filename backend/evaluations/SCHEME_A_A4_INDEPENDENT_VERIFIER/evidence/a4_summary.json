@@ -1,0 +1,72 @@
+{
+  "task": "SCHEME-A / A4-INDEPENDENT-VERIFIER-01 + A4-R01..R04",
+  "branch": "scheme-a/a4-independent-verifier-01",
+  "base": {
+    "head": "71b6effc3d454eaa4116c2ba4e9f143c237e94f3",
+    "tree": "feacc14ad5695c710cba7f40301efd673166379d",
+    "parents": [
+      "af5907edcbd970ba7aee6c5a2949512d55890673",
+      "c0d9a46f831db1144c5548ed8d91f8850ba5e3b8"
+    ]
+  },
+  "a4_initial": {
+    "head": "109f16502eb6775c53095e807844bd8614ff93f5",
+    "tree": "801abb1a335eb30a70534f5cc94130655a12fcaf",
+    "parent": "58d75b23bf78d97b9ab68e57ecda0da1a1c64e93"
+  },
+  "a4_r01_r04": {
+    "requirement_coverage_grading": "text_range_complete / structured_obligations_complete / extracted_obligations_all_verified / full_task_verified",
+    "semantic_completeness_proven": false,
+    "authoritative_context": [
+      "CandidateSession.effective_requirements",
+      "CandidateSession.selected_object_ids",
+      "CandidateSession.base_version_id",
+      "CandidateSession.base_geometry_hash",
+      "authoritative object-level diff"
+    ],
+    "tolerance_scope": [
+      "mm only for millimetre properties",
+      "deg only for angular properties",
+      "mm2 only for area properties",
+      "count/existence fixed at zero",
+      "outside-clause tolerance becomes unverified"
+    ],
+    "queries": [
+      "scene",
+      "parent",
+      "object",
+      "selection",
+      "history",
+      "tools",
+      "diff"
+    ],
+    "trusted_acceptance": "accref: with plan/ledger/candidate/context freeze"
+  },
+  "tests": {
+    "a4": "34 passed",
+    "scheme_a": "158 passed, 2 skipped",
+    "native": "deferred to CI native-cad-gate (local xikao env lacks planegcs)",
+    "full": "2737 collected / 9 failed / 2690 passed / 38 skipped / 1182.53s"
+  },
+  "authority": {
+    "generator_context_used": false,
+    "generator_completion_claimed": false,
+    "model_can_write_verified": false,
+    "read_only_authority": true,
+    "candidate_mutated": false,
+    "formal_submission": false,
+    "auto_repair": false
+  },
+  "frozen": {
+    "model": "MODEL_FROZEN",
+    "deploy": "DEPLOY_NO_GO",
+    "real_model_calls": 0,
+    "production_entry_wired": false,
+    "reserved_set_touched": false,
+    "oracle_touched": false,
+    "device_started": false,
+    "ocp_activated": false,
+    "sqlite_phase5_started": false
+  },
+  "status": "A4_R01_R04_READY / REQUIREMENT_COVERAGE_GRADED / AUTHORITATIVE_CONTEXT_BOUND / TRUSTED_ACCEPTANCE_REFERENCE / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO"
+}

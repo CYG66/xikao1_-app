@@ -125,13 +125,20 @@ def role_catalog_sha256(tools: list[dict[str, Any]]) -> str:
 
 
 def _role_descriptors(platform, role: str) -> list[Mapping[str, Any]]:
-    from .a4_verifier import READONLY_TOOL_IDS
+    """Return model-callable CAD descriptors for a role.
 
+    The verifier has no independent CAD function surface.  Its read-only
+    capabilities are invoked through ``agent__measure``/``agent__query`` so
+    that requirement binding is part of the declared control schema and the
+    A2 registry still validates every inner argument against the real tool
+    schema.
+    """
+    if role == "verifier":
+        return []
     return [
         item for item in platform.registry.descriptors_json()
         if item.get("status") == "available"
         and role in (item.get("allowed_roles") or [])
-        and (role != "verifier" or item.get("tool_id") in READONLY_TOOL_IDS)
     ]
 
 
@@ -205,6 +212,7 @@ class LiveModelAdapter:
             transport=transport,
             offline=offline,
             environ=environ,
+            trace=trace,
         )
 
     # ------------------------------------------------------------- authority

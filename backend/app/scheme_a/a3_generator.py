@@ -1472,6 +1472,7 @@ class LLMFirstGenerator:
         response: dict[str, Any],
     ) -> dict[str, Any]:
         claimed = response.get("task_kind")
+        state["lifecycle"]["finish_reason"] = str(response.get("reason") or "")
         if claimed is not None and claimed not in _ALLOWED_TASK_KINDS:
             result = self._terminal(
                 request, state, preflight, "incomplete",
@@ -1487,6 +1488,27 @@ class LLMFirstGenerator:
         artifact = workspace.artifact(ledger=ledger, status="draft")
         records = ledger.to_records()
         status = "completed" if candidate_ready else "incomplete"
+        trace = state.get("_trace")
+        if trace is not None:
+            trace.record(
+                "candidate_draft",
+                agent_role="generator",
+                turn=state.get("model_requests"),
+                provider_tool_call_id=response.get("provider_call_id"),
+                action="candidate_draft",
+                tool_id="output_candidate",
+                status=artifact.status,
+                result={
+                    "candidate_id": artifact.candidate_id,
+                    "candidate_revision": artifact.candidate_revision,
+                    "geometry_hash": artifact.geometry_hash,
+                    "geometry_count": len(artifact.geometries),
+                    "candidate_ready": candidate_ready,
+                    "finish_reason": state["lifecycle"].get("finish_reason"),
+                },
+                workspace_revision=artifact.candidate_revision,
+                geometry_hash=artifact.geometry_hash,
+            )
         reason = (
             "read-only candidate produced"
             if candidate_ready
@@ -1561,6 +1583,24 @@ class LLMFirstGenerator:
                 "geometry_hash": artifact.geometry_hash,
                 "issuer": "server_candidate_registry",
             }
+            if trace is not None:
+                trace.record(
+                    "candidate_handoff",
+                    agent_role="generator",
+                    turn=state.get("model_requests"),
+                    provider_tool_call_id=response.get("provider_call_id"),
+                    action="trusted_candidate_handoff",
+                    tool_id="output_candidate",
+                    status="issued",
+                    result={
+                        "reference": reference,
+                        "candidate_revision": artifact.candidate_revision,
+                        "geometry_hash": artifact.geometry_hash,
+                        "issuer": "server_candidate_registry",
+                    },
+                    workspace_revision=artifact.candidate_revision,
+                    geometry_hash=artifact.geometry_hash,
+                )
             result["a4_interface"]["trusted_candidate_ref"] = reference
         return result
 

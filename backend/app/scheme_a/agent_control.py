@@ -113,7 +113,6 @@ _OBLIGATION = _object(
         "unit": {"type": "string", "maxLength": 32},
         "tolerance": {"type": "number"},
         "tolerance_mm": {"type": "number"},
-        "tolerance_span": _SPAN,
         "object_ids": _STRING_LIST,
         "candidate_revision": {"type": ["integer", "string", "null"]},
     },

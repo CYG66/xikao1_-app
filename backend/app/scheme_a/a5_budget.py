@@ -16,16 +16,16 @@ from typing import Any
 
 @dataclass(frozen=True)
 class BudgetLimits:
-    max_model_requests: int = 40
+    max_model_requests: int = 12
     max_generation_requests: int = 12
-    max_verification_requests: int = 20
+    max_verification_requests: int = 12
     max_tool_calls: int = 80
     max_candidate_operations: int = 80
-    max_input_tokens: int = 600000
-    max_output_tokens: int = 600000
-    max_total_tokens: int = 600000
-    max_cost_usd: float = 3.0
-    max_elapsed_seconds: float = 120.0
+    max_input_tokens: int = 200000
+    max_output_tokens: int = 24000
+    max_total_tokens: int = 224000
+    max_cost_usd: float = 0.30
+    max_elapsed_seconds: float = 300.0
     max_repairs: int = 2
 
 

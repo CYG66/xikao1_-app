@@ -31,14 +31,17 @@ VERIFIER_SYSTEM_PROMPT = (
     "this candidate and you must not trust any generator claim. Extract "
     "acceptance obligations from the user's original wording and the "
     "authoritative history requirements only. "
-    "The provider exposes two tool layers. (1) Read-only measurement tools "
-    "use their native names and arguments. (2) Agent control tools use the "
-    "native names agent__query, agent__acceptance_plan, agent__measure, "
+    "The provider exposes one model-callable control layer and no direct CAD "
+    "function. Use agent__query for every authoritative read-only query and "
+    "agent__measure for every measurement. agent__measure carries "
+    "requirement_id, tool_id, arguments and optional provider_call_id; its "
+    "arguments are validated by the same A2 registry as the read-only tool. "
+    "The control tools are agent__query, agent__acceptance_plan, agent__measure, "
     "agent__coverage_review, agent__finish, agent__clarify and "
     "agent__failure. Never invent or suffix-match a tool name. "
     "agent__finish only requests the end of verification; the deterministic "
     "AcceptanceVerifier and A5 transaction gate decide the verdict. "
-    "Do not mix a control tool and measurement tools in one turn. "
+    "Do not mix a control tool with another control tool or a CAD call in one turn. "
     "If the client cannot issue native function calls, one JSON action per "
     "turn remains supported for compatibility: query, acceptance_plan, "
     "measure, coverage_review, finish, clarify, failure. "
@@ -53,8 +56,9 @@ VERIFIER_SYSTEM_PROMPT = (
     "ids or explicitly mark it unsupported/ambiguous. A single obligation "
     "quoting the whole request does not prove that every requirement was "
     "extracted. Never lower a user-specified tolerance or apply a "
-    "millimetre tolerance to degrees, area or counts. Use only the "
-    "read-only tools shown. You cannot construct, edit, solve, persist, "
+    "millimetre tolerance to degrees, area or counts. Use only the control "
+    "tools shown; measurement tool ids are passed inside agent__measure. "
+    "You cannot construct, edit, solve, persist, "
     "issue evidence, issue roles, or execute code. A prose assertion that "
     "something passed is never evidence."
 )
@@ -207,6 +211,11 @@ class IndependentAcceptanceVerifier:
             for item in platform.registry.descriptors_json()
             if item["tool_id"] in _ALLOWED_READONLY and item.get("status") == "available"
         ]
+        # Read-only CAD tools remain internal capabilities.  They are never
+        # exposed as independent provider functions: every measurement must
+        # pass through agent__measure so requirement binding is declared in
+        # the public schema rather than smuggled into an undeclared field.
+        self._model_catalog: list[dict[str, Any]] = []
 
     # ------------------------------------------------------------------ public
     def verify(
@@ -269,7 +278,7 @@ class IndependentAcceptanceVerifier:
                 budget_state = self._budget_state(request.budget, state)
                 payload = {
                     "messages": messages,
-                    "tools": self._catalog,
+                    "tools": self._model_catalog,
                     "candidate": candidate,
                     "budget_state": budget_state,
                 }
@@ -285,7 +294,7 @@ class IndependentAcceptanceVerifier:
                 try:
                     response = model.respond(
                         messages=copy.deepcopy(messages),
-                        tools=copy.deepcopy(self._catalog),
+                        tools=copy.deepcopy(self._model_catalog),
                         candidate=copy.deepcopy(candidate),
                         budget_state=copy.deepcopy(budget_state),
                     )
@@ -406,6 +415,7 @@ class IndependentAcceptanceVerifier:
                         **response,
                         **arguments,
                         "action": control_action,
+                        "control_provider_call_id": control.get("provider_call_id"),
                     }
                     self._trace_control(
                         state, "control_execution", control_calls,
@@ -476,6 +486,15 @@ class IndependentAcceptanceVerifier:
                     observations = []
                     for item in measurements:
                         self._check_time(request.budget, state)
+                        if (
+                            isinstance(item, dict)
+                            and not item.get("provider_call_id")
+                            and response.get("control_provider_call_id")
+                        ):
+                            item = {
+                                **item,
+                                "provider_call_id": response["control_provider_call_id"],
+                            }
                         observation = self._measure(view, ledger, plan, item, state, request.budget)
                         if state.get("_trace") is not None:
                             state["_trace"].record(
@@ -532,6 +551,7 @@ class IndependentAcceptanceVerifier:
                     )
                     continue
                 if action == "finish":
+                    state["finish_reason"] = str(response.get("reason") or "")
                     finished = True
                     break
                 raise _A4Stop("failed", f"unsupported verifier action {action!r}")
@@ -1104,6 +1124,8 @@ class IndependentAcceptanceVerifier:
                             "tool_id": entry["tool_id"],
                             "title": entry["title"],
                             "capability": entry["capability"],
+                            "model_callable": False,
+                            "call_via": "agent__measure",
                         }
                         for entry in self._catalog
                     ],
@@ -1380,6 +1402,7 @@ class IndependentAcceptanceVerifier:
             "schema": "cad.a4-independent-verification.v1",
             "status": status,
             "reason": reason,
+            "finish_reason": str(state.get("finish_reason") or ""),
             "verification_scope": "full_task" if full_task_verified else "obligation_subset",
             "extracted_obligations_all_verified": extracted_all_verified,
             "full_task_verified": full_task_verified,

@@ -8,6 +8,7 @@ enters either agent's context.
 """
 from __future__ import annotations
 
+import copy
 import json
 import pathlib
 
@@ -64,6 +65,11 @@ def _text(content: str) -> dict:
     }
 
 
+import itertools
+
+_CALL_SEQ = itertools.count()
+
+
 def _calls(calls: list[tuple[str, dict]]) -> dict:
     return {
         "choices": [{
@@ -72,7 +78,7 @@ def _calls(calls: list[tuple[str, dict]]) -> dict:
                 "content": "",
                 "tool_calls": [
                     {
-                        "id": f"call-{index}",
+                        "id": f"call-{next(_CALL_SEQ)}",
                         "type": "function",
                         "function": {
                             "name": name,
@@ -126,15 +132,21 @@ def _plan() -> dict:
 
 
 def _measurements() -> dict:
-    calls = [
-        ("measure__endpoints", {"requirement_id": "r-start-x", "geometry_id": 1, "end": "start", "axis": "x"}),
-        ("measure__endpoints", {"requirement_id": "r-start-y", "geometry_id": 1, "end": "start", "axis": "y"}),
-        ("measure__endpoints", {"requirement_id": "r-end-x", "geometry_id": 1, "end": "end", "axis": "x"}),
-        ("measure__endpoints", {"requirement_id": "r-end-y", "geometry_id": 1, "end": "end", "axis": "y"}),
-        ("measure__length", {"requirement_id": "r-length", "object_id": "1"}),
-        ("scene__get", {"requirement_id": "r-count"}),
+    measurements = [
+        {"requirement_id": "r-start-x", "tool_id": "measure.endpoints",
+         "arguments": {"geometry_id": 1, "end": "start", "axis": "x"}},
+        {"requirement_id": "r-start-y", "tool_id": "measure.endpoints",
+         "arguments": {"geometry_id": 1, "end": "start", "axis": "y"}},
+        {"requirement_id": "r-end-x", "tool_id": "measure.endpoints",
+         "arguments": {"geometry_id": 1, "end": "end", "axis": "x"}},
+        {"requirement_id": "r-end-y", "tool_id": "measure.endpoints",
+         "arguments": {"geometry_id": 1, "end": "end", "axis": "y"}},
+        {"requirement_id": "r-length", "tool_id": "measure.length",
+         "arguments": {"object_id": "1"}},
+        {"requirement_id": "r-count", "tool_id": "scene.get",
+         "arguments": {}},
     ]
-    return _calls(calls)
+    return _calls([("agent__measure", {"measurements": measurements})])
 
 
 def _coverage() -> dict:
@@ -180,10 +192,79 @@ VERIFIER_SCRIPT = [
 ]
 
 
-class _ScriptedTransport:
-    """Offline provider transport producing real provider-format responses."""
+def _validate_schema(value, schema, path="$"):
+    """Small closed-schema validator for the rehearsed provider payloads.
 
-    def __init__(self, generator_script, verifier_script):
+    It intentionally covers the JSON-Schema subset used by the frozen tool
+    catalogue.  Unknown object properties are rejected, so a fake model can
+    never pass by supplying a field the public schema does not declare.
+    """
+    if not isinstance(schema, dict):
+        return
+    if "anyOf" in schema:
+        errors = []
+        for branch in schema["anyOf"]:
+            merged = dict(branch)
+            for key in ("type", "properties", "additionalProperties"):
+                if key not in merged and key in schema:
+                    merged[key] = schema[key]
+            try:
+                _validate_schema(value, merged, path)
+                break
+            except AssertionError as error:
+                errors.append(str(error))
+        else:
+            raise AssertionError(f"{path}: no anyOf branch matched: {errors}")
+    if "enum" in schema and value not in schema["enum"]:
+        raise AssertionError(f"{path}: {value!r} not in enum {schema['enum']!r}")
+    kind = schema.get("type")
+    if kind is not None:
+        kinds = kind if isinstance(kind, list) else [kind]
+        matched = False
+        for item in kinds:
+            if item == "null" and value is None:
+                matched = True
+            elif item == "object" and isinstance(value, dict):
+                matched = True
+            elif item == "array" and isinstance(value, list):
+                matched = True
+            elif item == "string" and isinstance(value, str):
+                matched = True
+            elif item == "integer" and isinstance(value, int) and not isinstance(value, bool):
+                matched = True
+            elif item == "number" and isinstance(value, (int, float)) and not isinstance(value, bool):
+                matched = True
+            elif item == "boolean" and isinstance(value, bool):
+                matched = True
+        if not matched:
+            raise AssertionError(f"{path}: expected type {kind!r}, got {type(value).__name__}")
+    if isinstance(value, dict):
+        properties = schema.get("properties") or {}
+        required = schema.get("required") or []
+        for key in required:
+            if key not in value:
+                raise AssertionError(f"{path}: missing required property {key!r}")
+        if schema.get("additionalProperties") is not True:
+            unknown = sorted(set(value) - set(properties))
+            if unknown:
+                raise AssertionError(f"{path}: undeclared properties {unknown}")
+        for key, item in value.items():
+            if key in properties:
+                _validate_schema(item, properties[key], f"{path}.{key}")
+    if isinstance(value, list) and isinstance(schema.get("items"), dict):
+        for index, item in enumerate(value):
+            _validate_schema(item, schema["items"], f"{path}[{index}]")
+
+
+class _ScriptedTransport:
+    """Offline provider transport producing real provider-format responses.
+
+    Every response is checked against the exact tool schemas sent in that
+    request.  This is the rehearsal guard against a fake model succeeding with
+    an undeclared parameter such as a direct ``measure__*`` requirement_id.
+    """
+
+    def __init__(self, generator_script, verifier_script, *, usage_factory=None):
         self.payloads: list[dict] = []
         self.roles: list[str] = []
         self._counts = {"generator": 0, "verifier": 0}
@@ -191,6 +272,7 @@ class _ScriptedTransport:
             "generator": list(generator_script),
             "verifier": list(verifier_script),
         }
+        self._usage_factory = usage_factory
 
     def open(self, payload):
         self.payloads.append(payload)
@@ -201,7 +283,20 @@ class _ScriptedTransport:
         self.roles.append(role)
         script = self._scripts[role]
         assert index < len(script), f"{role} requested an unscripted turn {index}"
-        body = script[index]
+        body = copy.deepcopy(script[index])
+        if self._usage_factory is not None:
+            body["usage"] = self._usage_factory(role, index)
+        schemas = {
+            item["function"]["name"]: item["function"].get("parameters") or {}
+            for item in payload.get("tools") or []
+        }
+        for call in body["choices"][0]["message"].get("tool_calls") or []:
+            name = call["function"]["name"]
+            assert name in schemas, f"fake model called undeclared function {name!r}"
+            arguments = call["function"].get("arguments") or "{}"
+            if isinstance(arguments, str):
+                arguments = json.loads(arguments)
+            _validate_schema(arguments, schemas[name], path=f"$.{name}")
         return (object(), body)
 
     @staticmethod
@@ -232,13 +327,13 @@ def _live_policy(platform: CadToolPlatform) -> LivePilotPolicy:
         VERIFIER_TOOLS_SHA_ENV: verifier_tools,
         MESSAGE_BUILDER_ENV: MESSAGE_BUILDER_VERSION,
         "SCHEME_A_LIVE_CASE_IDS": CASE_ID,
-        "SCHEME_A_LIVE_REQUEST_LIMIT": "8",
-        "SCHEME_A_LIVE_INPUT_TOKENS": "100000",
-        "SCHEME_A_LIVE_OUTPUT_TOKENS": "20000",
+        "SCHEME_A_LIVE_REQUEST_LIMIT": "12",
+        "SCHEME_A_LIVE_INPUT_TOKENS": "200000",
+        "SCHEME_A_LIVE_OUTPUT_TOKENS": "24000",
         "SCHEME_A_LIVE_COST_USD": "0.30",
         "SCHEME_A_LIVE_WALL_SECONDS": "300",
-        "SCHEME_A_LIVE_INPUT_USD_PER_MTOK": "1.00",
-        "SCHEME_A_LIVE_OUTPUT_USD_PER_MTOK": "2.00",
+        "SCHEME_A_LIVE_INPUT_USD_PER_MTOK": "0.30",
+        "SCHEME_A_LIVE_OUTPUT_USD_PER_MTOK": "1.20",
     }
     return LivePilotPolicy.from_env(env)
 
@@ -267,12 +362,12 @@ def test_l0_01_full_loop_through_a5_with_offline_transport(tmp_path):
         user_text=CASE_TEXT,
         authorized_project_ids=frozenset({project["id"]}),
         budget=DualAgentBudget(
-            max_model_requests=8,
-            max_generation_requests=4,
-            max_verification_requests=4,
-            max_input_tokens=100000,
-            max_output_tokens=20000,
-            max_total_tokens=120000,
+            max_model_requests=12,
+            max_generation_requests=12,
+            max_verification_requests=12,
+            max_input_tokens=200000,
+            max_output_tokens=24000,
+            max_total_tokens=224000,
             max_cost_usd=0.30,
             max_elapsed_seconds=300,
             max_repairs=2,
@@ -345,12 +440,12 @@ def _run_negative(tmp_path, generator_script, verifier_script):
             user_text=CASE_TEXT,
             authorized_project_ids=frozenset({project["id"]}),
             budget=DualAgentBudget(
-                max_model_requests=8,
-                max_generation_requests=4,
-                max_verification_requests=4,
-                max_input_tokens=100000,
-                max_output_tokens=20000,
-                max_total_tokens=120000,
+                max_model_requests=12,
+                max_generation_requests=12,
+                max_verification_requests=12,
+                max_input_tokens=200000,
+                max_output_tokens=24000,
+                max_total_tokens=224000,
                 max_cost_usd=0.30,
                 max_elapsed_seconds=300,
                 max_repairs=2,

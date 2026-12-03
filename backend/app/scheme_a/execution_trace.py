@@ -196,6 +196,24 @@ class ExecutionTrace:
         candidate_operations = [
             event for event in events if event.get("event_type") == "candidate_operation"
         ]
+        preflights = [
+            event for event in events if event.get("event_type") == "send_preflight"
+        ]
+        budget_reservations = [
+            event for event in events if event.get("event_type") == "budget_reserved"
+        ]
+        send_attempts = [
+            event for event in events if event.get("event_type") == "send_attempt"
+        ]
+        response_settlements = [
+            event for event in events if event.get("event_type") == "response_settled"
+        ]
+        send_blocks = [
+            event for event in events if event.get("event_type") == "send_blocked"
+        ]
+        send_exceptions = [
+            event for event in events if event.get("event_type") == "send_exception"
+        ]
         return {
             "schema": "cad.live-execution-summary.v1",
             "run_id": self.run_id,
@@ -224,6 +242,13 @@ class ExecutionTrace:
             "control_executions": len(control_executions),
             "control_rejections": len(control_rejections),
             "candidate_operations": len(candidate_operations),
+            "send_preflights": len(preflights),
+            "budget_reservations": len(budget_reservations),
+            "send_attempts": len(send_attempts),
+            "responses_settled": len(response_settlements),
+            "send_blocks": len(send_blocks),
+            "send_exceptions": len(send_exceptions),
+            "requests_sent": len(send_attempts),
             "provider_tool_call_pairs": self._call_pairs(events),
             "trace_path": str(self.path),
             "trace_sha256": self._file_sha256(),

@@ -1,0 +1,11 @@
+{
+  "schema": "cad.live-pilot-l0-live-preflight.v1",
+  "run_id": "SCHEME-A-L0-20261203-03",
+  "case_id": "L0-01",
+  "mode": "real_deepseek_official_direct_non_thinking",
+  "status": "blocked",
+  "blocking_issue": "provider_credential_missing",
+  "real_request_sent": false,
+  "run_id_consumed": false,
+  "checked_at": 1796308885.9265409
+}

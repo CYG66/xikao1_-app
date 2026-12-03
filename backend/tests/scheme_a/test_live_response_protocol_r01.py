@@ -291,11 +291,12 @@ def test_parse_preserves_native_message_and_provider_call_id():
         tool_names={"construct__line": "construct.line"},
     )
     action = parsed["actions"][0]
-    assert action["provider_call_id"] == "call-0"
+    native_call_id = response["choices"][0]["message"]["tool_calls"][0]["id"]
+    assert action["provider_call_id"] == native_call_id
     assert action["provider_function_name"] == "construct__line"
     assistant = parsed["assistant_message"]
     assert assistant["role"] == "assistant"
-    assert assistant["tool_calls"][0]["id"] == "call-0"
+    assert assistant["tool_calls"][0]["id"] == native_call_id
     assert assistant["tool_calls"][0]["function"]["name"] == "construct__line"
     assert json.loads(assistant["tool_calls"][0]["function"]["arguments"]) == {
         "start": {"x": 0, "y": 0}, "end": {"x": 100, "y": 0},

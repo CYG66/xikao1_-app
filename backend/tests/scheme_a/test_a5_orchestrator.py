@@ -103,7 +103,11 @@ def _request(project, **overrides):
         "project_id": project["id"],
         "user_text": "画一个半径五毫米的圆",
         "authorized_project_ids": frozenset({project["id"]}),
-        "budget": DualAgentBudget(),
+        "budget": DualAgentBudget(
+            max_model_requests=24,
+            max_generation_requests=24,
+            max_verification_requests=24,
+        ),
     }
     data.update(overrides)
     return DualAgentRequest(**data)

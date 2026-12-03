@@ -206,13 +206,13 @@ def _policy(platform: CadToolPlatform) -> LivePilotPolicy:
         VERIFIER_TOOLS_SHA_ENV: verifier_tools,
         MESSAGE_BUILDER_ENV: MESSAGE_BUILDER_VERSION,
         "SCHEME_A_LIVE_CASE_IDS": CASE_ID,
-        "SCHEME_A_LIVE_REQUEST_LIMIT": "8",
-        "SCHEME_A_LIVE_INPUT_TOKENS": "100000",
-        "SCHEME_A_LIVE_OUTPUT_TOKENS": "20000",
+        "SCHEME_A_LIVE_REQUEST_LIMIT": "12",
+        "SCHEME_A_LIVE_INPUT_TOKENS": "200000",
+        "SCHEME_A_LIVE_OUTPUT_TOKENS": "24000",
         "SCHEME_A_LIVE_COST_USD": "0.30",
         "SCHEME_A_LIVE_WALL_SECONDS": "300",
-        "SCHEME_A_LIVE_INPUT_USD_PER_MTOK": "1.00",
-        "SCHEME_A_LIVE_OUTPUT_USD_PER_MTOK": "2.00",
+        "SCHEME_A_LIVE_INPUT_USD_PER_MTOK": "0.30",
+        "SCHEME_A_LIVE_OUTPUT_USD_PER_MTOK": "1.20",
     }
     return LivePilotPolicy.from_env(env)
 
@@ -424,12 +424,12 @@ def _dual_request(project_id: str) -> DualAgentRequest:
         user_text=CASE_TEXT,
         authorized_project_ids=frozenset({project_id}),
         budget=DualAgentBudget(
-            max_model_requests=8,
-            max_generation_requests=4,
-            max_verification_requests=4,
-            max_input_tokens=100000,
-            max_output_tokens=20000,
-            max_total_tokens=120000,
+            max_model_requests=12,
+            max_generation_requests=12,
+            max_verification_requests=12,
+            max_input_tokens=200000,
+            max_output_tokens=24000,
+            max_total_tokens=224000,
             max_cost_usd=0.30,
             max_elapsed_seconds=300,
             max_repairs=2,
@@ -465,12 +465,24 @@ def test_native_control_happy_path_rehearsal(tmp_path):
                 "arguments": {"geometry_id": 1, "end": "start", "axis": "y"},
             },
         ]})], prefix="v2"),
-        _native([
-            ("measure__endpoints", {"requirement_id": "r-end-x", "geometry_id": 1, "end": "end", "axis": "x"}),
-            ("measure__endpoints", {"requirement_id": "r-end-y", "geometry_id": 1, "end": "end", "axis": "y"}),
-            ("measure__length", {"requirement_id": "r-length", "object_id": "1"}),
-            ("scene__get", {"requirement_id": "r-count"}),
-        ], prefix="v3"),
+        _native([("agent__measure", {"measurements": [
+            {
+                "requirement_id": "r-end-x", "tool_id": "measure.endpoints",
+                "arguments": {"geometry_id": 1, "end": "end", "axis": "x"},
+            },
+            {
+                "requirement_id": "r-end-y", "tool_id": "measure.endpoints",
+                "arguments": {"geometry_id": 1, "end": "end", "axis": "y"},
+            },
+            {
+                "requirement_id": "r-length", "tool_id": "measure.length",
+                "arguments": {"object_id": "1"},
+            },
+            {
+                "requirement_id": "r-count", "tool_id": "scene.get",
+                "arguments": {},
+            },
+        ]})], prefix="v3"),
         _native([("agent__coverage_review", _coverage())], prefix="v4"),
         _native([("agent__finish", {})], prefix="v5"),
     ]
@@ -490,12 +502,12 @@ def test_native_control_happy_path_rehearsal(tmp_path):
         user_text=CASE_TEXT,
         authorized_project_ids=frozenset({project["id"]}),
         budget=DualAgentBudget(
-            max_model_requests=8,
-            max_generation_requests=4,
-            max_verification_requests=4,
-            max_input_tokens=100000,
-            max_output_tokens=20000,
-            max_total_tokens=120000,
+            max_model_requests=12,
+            max_generation_requests=12,
+            max_verification_requests=12,
+            max_input_tokens=200000,
+            max_output_tokens=24000,
+            max_total_tokens=224000,
             max_cost_usd=0.30,
             max_elapsed_seconds=300,
             max_repairs=2,
@@ -509,16 +521,16 @@ def test_native_control_happy_path_rehearsal(tmp_path):
     assert result["formal_submission"] is True
     assert result["execution_trace"]["model_requests"] == 8
     assert summary["model_requests"] == 8
-    assert summary["control_attempts"] == 6
-    assert summary["control_executions"] == 6
+    assert summary["control_attempts"] == 7
+    assert summary["control_executions"] == 7
     assert summary["tool_attempts"] == 8
     assert summary["tool_executions"] == 8
     pairs = summary["provider_tool_call_pairs"]
-    assert len(pairs) == 11
+    assert len(pairs) == 8
     assert all(item["attempted"] for item in pairs)
     assert all(item["executed"] for item in pairs)
     assert all(item["observation_event_seq"] is not None for item in pairs)
-    assert len({item["provider_tool_call_id"] for item in pairs}) == 11
+    assert len({item["provider_tool_call_id"] for item in pairs}) == 8
 
 
 def test_no_geometry_output_candidate_is_rejected_as_incomplete(tmp_path):
@@ -686,6 +698,18 @@ def test_catalogs_separate_cad_and_control_layers(tmp_path):
         "query_scene", "query_tools", "execute_plan", "output_candidate",
         "regenerate_candidate", "clarify", "unsupported", "failure",
     )}
+    verifier_cad, verifier_cad_names, _ = cad_tool_provider_payload(
+        platform, "verifier"
+    )
+    verifier_full, verifier_names, _ = tool_provider_payload(platform, "verifier")
+    assert verifier_cad == []
+    assert verifier_cad_names == {}
+    assert len(verifier_full) == 7
+    assert set(verifier_names) == {provider_name(action) for action in (
+        "query", "acceptance_plan", "measure", "coverage_review",
+        "finish", "clarify", "failure",
+    )}
+    assert all(name.startswith("agent__") for name in verifier_names)
     build_role_catalog([], "verifier")
 
 

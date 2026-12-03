@@ -1,0 +1,39 @@
+{
+  "schema": "cad.l0-03-test-results.v1",
+  "generated_at": "2026-12-03T22:34:05+08:00",
+  "environment": "isolated test workspace; XLINE_TEST_ISOLATION_ROOT set",
+  "targeted": {
+    "command": "python -m pytest tests/scheme_a/test_live_l0_e2e.py tests/scheme_a/test_live_control_protocol_r02.py -q",
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0
+  },
+  "full_scheme_a": {
+    "command": "python -m pytest tests/scheme_a -q",
+    "passed": 260,
+    "failed": 0,
+    "skipped": 2
+  },
+  "frozen_failure_controls": {
+    "expected_failed": 9,
+    "observed_failed": 9,
+    "node_ids_match_recorded_baseline": true,
+    "failure_text_verbatim_match_claimed": false,
+    "node_ids": [
+      "tests/test_c_round8_caller_wiring.py::test_A1_single_heart_uses_backend_binding_and_heart_channel",
+      "tests/test_c_round8_caller_wiring.py::test_A9_reconstructed_single_heart_fixture_is_not_history_replay",
+      "tests/test_c_round9_g1_summary_guard.py::test_A1_and_A9_heart_fixtures_still_not_accepted",
+      "tests/test_cad_construction.py::test_parametric_sampling_accounts_for_final_layout_amplification",
+      "tests/test_cad_final_source_contract.py::test_upper_bound_not_equality_and_local_size_not_whole_size",
+      "tests/test_cad_final_source_contract.py::test_multi_object_single_subject_size_is_not_measured_as_overall",
+      "tests/test_cad_final_source_contract.py::test_explicit_overall_size_still_measures_all_objects",
+      "tests/test_integration_m2m3_defaults.py::test_missing_environment_variables_default_to_off",
+      "tests/test_integration_m2m3_defaults.py::test_flags_are_independent"
+    ]
+  },
+  "notes": [
+    "Full-suite results are a local isolated run, not yet a remote CI result.",
+    "The nine frozen controls are expected to fail; 9 failed is the pass condition for the control set.",
+    "Failure node-ids match the recorded baseline; failure messages are not claimed to be byte-identical."
+  ]
+}

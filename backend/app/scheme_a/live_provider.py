@@ -45,6 +45,9 @@ CASE_IDS_ENV = "SCHEME_A_LIVE_CASE_IDS"
 REQUEST_LIMIT_ENV = "SCHEME_A_LIVE_REQUEST_LIMIT"
 INPUT_TOKENS_ENV = "SCHEME_A_LIVE_INPUT_TOKENS"
 OUTPUT_TOKENS_ENV = "SCHEME_A_LIVE_OUTPUT_TOKENS"
+MAX_TOTAL_TOKENS_ENV = "SCHEME_A_LIVE_MAX_TOTAL_TOKENS"
+MAX_REPAIRS_ENV = "SCHEME_A_LIVE_MAX_REPAIRS"
+AUTO_RETRY_ENV = "SCHEME_A_LIVE_AUTO_RETRY"
 COST_USD_ENV = "SCHEME_A_LIVE_COST_USD"
 WALL_SECONDS_ENV = "SCHEME_A_LIVE_WALL_SECONDS"
 INPUT_PRICE_ENV = "SCHEME_A_LIVE_INPUT_USD_PER_MTOK"
@@ -331,6 +334,26 @@ def _positive_int(env: Mapping[str, str], name: str) -> int:
     return value
 
 
+def _non_negative_int(
+    env: Mapping[str, str], name: str, default: int = 0
+) -> int:
+    raw = str(env.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise LiveSendBlocked("invalid_live_pin", name) from error
+    if value < 0:
+        raise LiveSendBlocked("invalid_live_pin", name)
+    return value
+
+
+def _optional_positive_int(env: Mapping[str, str], name: str) -> int:
+    value = _non_negative_int(env, name, default=0)
+    return value if value > 0 else 0
+
+
 def _positive_float(env: Mapping[str, str], name: str) -> float:
     raw = _required(env, name)
     try:
@@ -391,6 +414,9 @@ class LivePilotPolicy:
     request_limit: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    max_total_tokens: int = 0
+    max_repairs: int = 0
+    automatic_retries: int = 0
     cost_usd: float = 0.0
     wall_seconds: float = 0.0
     input_usd_per_mtok: float = 0.0
@@ -447,6 +473,13 @@ class LivePilotPolicy:
             request_limit=_positive_int(env, REQUEST_LIMIT_ENV),
             input_tokens=_positive_int(env, INPUT_TOKENS_ENV),
             output_tokens=_positive_int(env, OUTPUT_TOKENS_ENV),
+            max_total_tokens=(
+                _optional_positive_int(env, MAX_TOTAL_TOKENS_ENV)
+                or _positive_int(env, INPUT_TOKENS_ENV)
+                + _positive_int(env, OUTPUT_TOKENS_ENV)
+            ),
+            max_repairs=_non_negative_int(env, MAX_REPAIRS_ENV, default=2),
+            automatic_retries=_non_negative_int(env, AUTO_RETRY_ENV, default=0),
             cost_usd=_positive_float(env, COST_USD_ENV),
             wall_seconds=_positive_float(env, WALL_SECONDS_ENV),
             input_usd_per_mtok=_positive_float(env, INPUT_PRICE_ENV),
@@ -495,6 +528,9 @@ class LivePilotPolicy:
             "request_limit": self.request_limit,
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
+            "max_total_tokens": self.max_total_tokens,
+            "max_repairs": self.max_repairs,
+            "automatic_retries": self.automatic_retries,
             "cost_usd": self.cost_usd,
             "wall_seconds": self.wall_seconds,
             "input_usd_per_mtok": self.input_usd_per_mtok,
@@ -1251,6 +1287,7 @@ class DeepSeekLiveAdapter:
         api_key: str | None = None,
         environ: Mapping[str, str] | None = None,
         offline: bool = False,
+        trace: Any = None,
     ) -> None:
         if transport is not None and not offline:
             raise ValueError("an injected transport requires offline=True")
@@ -1260,6 +1297,7 @@ class DeepSeekLiveAdapter:
         self._api_key = api_key
         self._env = os.environ if environ is None else environ
         self.offline = bool(offline)
+        self.trace = trace
         self.last_usage: dict[str, Any] | None = None
         self.last_diagnostic: dict[str, Any] | None = None
         self.last_request_id: str | None = None
@@ -1282,6 +1320,14 @@ class DeepSeekLiveAdapter:
             max_attempts=1,
         )
         return self._transport
+
+    def _trace_event(self, event_type: str, **kwargs: Any) -> None:
+        if self.trace is not None:
+            try:
+                self.trace.record(event_type, **kwargs)
+            except Exception:
+                # A trace failure must never change the experiment verdict.
+                pass
 
     def send(
         self,
@@ -1331,6 +1377,22 @@ class DeepSeekLiveAdapter:
             + max_output_tokens * self.policy.output_usd_per_mtok
         ) / 1_000_000.0
         shared_reservation = None
+        self._trace_event(
+            "send_preflight",
+            agent_role=agent_role,
+            turn=turn,
+            action="send_preflight",
+            status="evaluated",
+            result={
+                "payload_sha256": payload_sha,
+                "input_upper_bound": bound,
+                "max_output_tokens": max_output_tokens,
+                "reserved_cost_usd": reserved_cost,
+                "shared_budget_present": budget is not None,
+                "provider": self.policy.provider,
+                "model": self.policy.model,
+            },
+        )
         if budget is not None:
             shared_reservation, admission = budget.admit_request(
                 role=agent_role,
@@ -1339,9 +1401,41 @@ class DeepSeekLiveAdapter:
                 cost_usd=reserved_cost,
             )
             if shared_reservation is None:
+                self._trace_event(
+                    "send_blocked",
+                    agent_role=agent_role,
+                    turn=turn,
+                    action="send_blocked",
+                    status="budget_denied",
+                    error_code="shared_budget_"
+                    + str(admission.get("boundary") or "refused"),
+                    result={
+                        "admission": admission,
+                        "payload_sha256": payload_sha,
+                        "input_upper_bound": bound,
+                        "max_output_tokens": max_output_tokens,
+                        "reserved_cost_usd": reserved_cost,
+                        "sent": False,
+                    },
+                )
                 raise LiveSendBlocked(
                     "shared_budget_" + str(admission.get("boundary") or "refused")
                 )
+            self._trace_event(
+                "budget_reserved",
+                agent_role=agent_role,
+                turn=turn,
+                action="budget_reserved",
+                status="reserved",
+                result={
+                    "reservation_id": shared_reservation.reservation_id,
+                    "payload_sha256": payload_sha,
+                    "input_upper_bound": bound,
+                    "max_output_tokens": max_output_tokens,
+                    "reserved_cost_usd": reserved_cost,
+                    "admission": admission,
+                },
+            )
         try:
             reservation = self.ledger.start_request(
                 agent_role=agent_role,
@@ -1360,9 +1454,18 @@ class DeepSeekLiveAdapter:
                 input_upper_bound=bound,
                 max_output_tokens=max_output_tokens,
             )
-        except BaseException:
+        except BaseException as error:
             if shared_reservation is not None and budget is not None:
                 budget.settle(shared_reservation, outcome="not_sent")
+            self._trace_event(
+                "send_blocked",
+                agent_role=agent_role,
+                turn=turn,
+                action="ledger_start",
+                status="not_sent",
+                error_code=getattr(error, "code", None) or type(error).__name__,
+                result={"sent": False, "message": str(error)[:800]},
+            )
             raise
         # The durable ledger start is the authoritative send attempt.  Count it
         # in the shared budget immediately so a later failure cannot erase it.
@@ -1370,6 +1473,26 @@ class DeepSeekLiveAdapter:
             budget.record_send_attempt(shared_reservation)
         self.last_request_id = reservation.request_id
         self.last_payload_sha256 = payload_sha
+        self._trace_event(
+            "send_attempt",
+            agent_role=agent_role,
+            turn=turn,
+            provider_request_id=reservation.request_id,
+            action="provider_send",
+            status="sent",
+            result={
+                "payload_sha256": payload_sha,
+                "input_upper_bound": bound,
+                "max_output_tokens": max_output_tokens,
+                "reserved_cost_usd": reserved_cost,
+                "shared_budget_reservation_id": (
+                    shared_reservation.reservation_id
+                    if shared_reservation is not None else None
+                ),
+                "provider": self.policy.provider,
+                "model": self.policy.model,
+            },
+        )
         transport: ProviderTransport | None = None
         connection: Any = None
         response: Any = None
@@ -1409,6 +1532,24 @@ class DeepSeekLiveAdapter:
                     diagnostic=diagnostic,
                     finish_reason=diagnostic.get("finish_reason"),
                 )
+                self._trace_event(
+                    "response_settled",
+                    agent_role=agent_role,
+                    turn=turn,
+                    provider_request_id=reservation.request_id,
+                    action="response_settled",
+                    status=str(diagnostic["classification"]),
+                    error_code=str(
+                        _CLASSIFICATION_REASON[diagnostic["classification"]]
+                    ),
+                    result={
+                        "usage": data.get("usage")
+                        if isinstance(data, dict) else None,
+                        "elapsed_seconds": elapsed,
+                        "response_classification": diagnostic["classification"],
+                        "response_sha256": body_sha,
+                    },
+                )
                 raise LiveUsageError(_CLASSIFICATION_REASON[
                     diagnostic["classification"]
                 ])
@@ -1443,6 +1584,30 @@ class DeepSeekLiveAdapter:
                         "output_rejected" if rejection else "succeeded"
                     ),
                 )
+            self._trace_event(
+                "response_settled",
+                agent_role=agent_role,
+                turn=turn,
+                provider_request_id=reservation.request_id,
+                action="response_settled",
+                status=(
+                    "output_rejected" if rejection else "ok"
+                ),
+                error_code=(
+                    getattr(rejection, "code", None) if rejection else None
+                ),
+                result={
+                    "usage": {
+                        "input_tokens": int(record["prompt_tokens"] or 0),
+                        "output_tokens": int(record["completion_tokens"] or 0),
+                        "total_tokens": int(record["total_tokens"] or 0),
+                        "cost_usd": float(record["cost_usd"] or 0.0),
+                    },
+                    "elapsed_seconds": elapsed,
+                    "response_classification": record.get("response_classification"),
+                    "response_sha256": diagnostic.get("body_sha256"),
+                },
+            )
             self.last_usage = {
                 "input_tokens": int(record["prompt_tokens"] or 0),
                 "output_tokens": int(record["completion_tokens"] or 0),
@@ -1479,6 +1644,16 @@ class DeepSeekLiveAdapter:
                 budget.retain_risk_reservation(
                     shared_reservation, reason="transport_error"
                 )
+            self._trace_event(
+                "send_exception",
+                agent_role=agent_role,
+                turn=turn,
+                provider_request_id=reservation.request_id,
+                action="send_exception",
+                status="transport_error",
+                error_code=getattr(error, "code", None) or type(error).__name__,
+                result={"elapsed_seconds": elapsed, "message": str(error)[:800]},
+            )
             self.ledger.stop("transport_error")
             raise
         finally:

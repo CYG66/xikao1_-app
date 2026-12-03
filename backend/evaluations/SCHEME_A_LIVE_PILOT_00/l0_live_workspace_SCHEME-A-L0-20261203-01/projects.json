@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "projects": [
+    {
+      "id": "ee2abf46-439a-4933-8893-7e852a79de4a",
+      "name": "A1 project",
+      "owner_conversation_id": null,
+      "original_prompt": "画一个半径25毫米的圆",
+      "requirements": {},
+      "constraints": {},
+      "missing_parameters": [],
+      "status": "ready_for_design",
+      "variants": [],
+      "created_at": "2026-12-03T09:22:14.991978+00:00",
+      "updated_at": "2026-12-03T09:22:14.991978+00:00",
+      "events": [
+        {
+          "at": "2026-12-03T09:22:14.991978+00:00",
+          "type": "created",
+          "message": "项目已创建，状态为 ready_for_design"
+        }
+      ],
+      "requirement_state": {
+        "schema": "cad.requirement-state.v1",
+        "status": "ready",
+        "missing": [],
+        "conflicts": [],
+        "revision": "08591520f94525eaadb9f75ae9fd84a2bce9f062efd0c10694a892067eb431e1"
+      }
+    }
+  ]
+}

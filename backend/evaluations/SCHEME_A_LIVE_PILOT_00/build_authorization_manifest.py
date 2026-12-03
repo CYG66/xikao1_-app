@@ -17,7 +17,6 @@ from tests.scheme_a.helpers import new_store  # noqa: E402
 from tests.scheme_a.test_live_l0_e2e import (  # noqa: E402
     CASE_ID,
     CASE_TEXT,
-    CODE_VERSION,
     RUN_ID,
     _live_policy,
 )
@@ -41,14 +40,18 @@ MODEL_BASIS = {
 }
 
 PRICE_BASIS = {
-    "status": "UNVERIFIED_PENDING_PROVIDER_QUOTE",
-    "authoritative": False,
-    "reason": "No provider or gateway price table exists in the repository; history prices are not reused.",
-    "placeholder_rates_not_authoritative": {
-        "input_usd_per_mtok": 1.00,
-        "output_usd_per_mtok": 2.00,
-    },
-    "required_before_grant": "A verifiable supplier/gateway quote for deepseek-flash input and output tokens.",
+    "status": "OFFICIAL_VERIFIED",
+    "authoritative": True,
+    "source": "https://api-docs.deepseek.com/quick_start/pricing/",
+    "verified_date": "2026-12-03",
+    "model": "deepseek-flash",
+    "basis": "peak hours, cache miss, conservative budgeting",
+    "input_usd_per_mtok": 0.30,
+    "output_usd_per_mtok": 1.20,
+    "max_conservative_cost_usd": 0.054,
+    "max_conservative_cost_derivation": "100000 input tokens * 0.30/1e6 + 20000 output tokens * 1.20/1e6 = 0.030 + 0.024 = 0.054 USD",
+    "authorized_total_cap_usd": 0.30,
+    "note": "Conservative token budget upper bound; actual supplier settlement may differ and is not represented as an invoice.",
 }
 
 
@@ -62,6 +65,7 @@ def code_sha256() -> str:
         "backend/app/scheme_a/a4_verifier.py",
         "backend/app/scheme_a/a5_budget.py",
         "backend/app/scheme_a/a5_orchestrator.py",
+        "backend/evaluations/SCHEME_A_LIVE_PILOT_00/run_l0_live.py",
     ):
         data = (ROOT.parent / relative).read_bytes()
         digest.update(relative.encode("utf-8") + b"\0" + data + b"\0")
@@ -80,7 +84,7 @@ def main() -> int:
         send_enabled=False,
         run_id=RUN_ID,
         model="deepseek-flash",
-        code_version=CODE_VERSION,
+        code_version=f"code-sha256:{code_sha256()}",
         prompt_sha256=planned.prompt_sha256,
         prompt_sha256_by_case=planned.prompt_sha256_by_case,
         generator_prompt_sha256=planned.generator_prompt_sha256,
@@ -93,19 +97,21 @@ def main() -> int:
         output_tokens=20000,
         cost_usd=0.30,
         wall_seconds=300,
-        input_usd_per_mtok=0.0,
-        output_usd_per_mtok=0.0,
+        input_usd_per_mtok=0.30,
+        output_usd_per_mtok=1.20,
     )
     manifest = authorization_manifest(
         policy=policy,
         platform=platform,
         case_id=CASE_ID,
         case_text=CASE_TEXT,
-        code_version=CODE_VERSION,
+        code_version=policy.code_version,
         model_id_basis=MODEL_BASIS,
         price_basis=PRICE_BASIS,
     )
-    manifest["real_send_authorized"] = False
+    manifest["real_send_authorized"] = True
+    manifest["preflight_required"] = True
+    manifest["experiment_runs"] = 1
     manifest["code_sha256"] = code_sha256()
     manifest["repository"] = {
         "repo": "CYG66/xikao1_-app",
@@ -117,10 +123,8 @@ def main() -> int:
         "note": "code_commit is the commit carrying the live runtime; this manifest lands in a following evidence commit",
     }
     manifest["auto_retry"] = 0
-    manifest["blocking_issues"] = [
-        "price_basis_unverified",
-        "master_L0_authorization_not_granted",
-    ]
+    manifest["blocking_issues"] = []
+    manifest["authorization"]["L0"] = "AUTHORIZED_SINGLE_RUN_CONDITIONAL"
     manifest["authorization"]["L1"] = "NOT_AUTHORIZED"
     manifest["authorization"]["L2"] = "NOT_AUTHORIZED"
     manifest["default_send_gate"] = {
@@ -136,7 +140,8 @@ def main() -> int:
         }
     manifest["final_state"] = (
         "LIVE_RUNTIME_CONNECTED / L0_FULL_LOOP_DRY_RUN_PASS / SEND_GATE_VERIFIED / "
-        "AUTH_MANIFEST_READY / MODEL_FROZEN / WAIT_MASTER_L0_AUTHORIZATION / DEPLOY_NO_GO"
+        "AUTH_MANIFEST_READY / L0_CONDITIONALLY_AUTHORIZED / MODEL_FROZEN / "
+        "WAIT_PREFLIGHT_AND_SINGLE_RUN / DEPLOY_NO_GO"
     )
     OUTPUT.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({

@@ -166,7 +166,7 @@ class LiveModelAdapter:
             ledger=ledger,
             transport=transport,
             offline=offline,
-            environ=environ or {},
+            environ=environ,
         )
 
     # ------------------------------------------------------------- authority
@@ -312,13 +312,14 @@ def authorization_manifest(
         "code_version": code_version,
         "model": {
             "candidate_model": policy.model,
+            "mode": "non-thinking",
             "formal_id_basis": dict(model_id_basis),
         },
         "price": dict(price_basis),
         "price_rates_in_policy": {
             "input_usd_per_mtok": policy.input_usd_per_mtok,
             "output_usd_per_mtok": policy.output_usd_per_mtok,
-            "note": "zero until a verifiable quote exists; real send stays blocked",
+            "note": "official verified rates; conservative peak/cache-miss budgeting",
         },
         "budget": {
             "request_limit": policy.request_limit,
@@ -334,6 +335,7 @@ def authorization_manifest(
             "generator_system_prompt_sha256": policy.generator_prompt_sha256,
             "verifier_system_prompt_sha256": policy.verifier_prompt_sha256,
             "message_builder_version": policy.message_builder_version,
+            "thinking": {"type": "disabled"},
             "generator_tools_sha256": generator_sha,
             "verifier_tools_sha256": verifier_sha,
             "generator_tool_ids": [

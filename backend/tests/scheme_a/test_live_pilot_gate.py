@@ -261,6 +261,8 @@ def test_success_records_request_level_usage_cost_and_dynamic_hash(tmp_path):
     assert ledger.snapshot()["remaining"]["requests"] == 7
     assert transport.payloads[0]["model"] == "deepseek-flash"
     assert transport.payloads[0]["stream"] is False
+    assert transport.payloads[0]["thinking"] == {"type": "disabled"}
+    assert "reasoning_effort" not in transport.payloads[0]
 
 
 def test_dynamic_payloads_differ_but_frozen_pins_do_not(tmp_path):

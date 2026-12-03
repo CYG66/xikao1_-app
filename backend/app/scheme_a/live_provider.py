@@ -865,6 +865,10 @@ def build_request_payload(
         "messages": messages,
         "stream": False,
         "max_tokens": max_output_tokens,
+        # L0 is an interface calibration: no hidden chain-of-thought is
+        # requested, stored or billed.  This flag is part of the frozen
+        # payload and therefore part of every payload hash.
+        "thinking": {"type": "disabled"},
     }
     if tools:
         payload["tools"] = tools

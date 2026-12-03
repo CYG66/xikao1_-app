@@ -1,0 +1,12 @@
+{
+  "schema": "cad.live-pilot-zero-network-evidence.v1",
+  "policy_send_enabled": false,
+  "credential_present_in_process": true,
+  "attempt_result": "send_disabled",
+  "transport_open_calls": 0,
+  "ledger_records": 0,
+  "real_model_calls": 0,
+  "real_network_requests": 0,
+  "provider_default": "frozen",
+  "conclusion": "Default-off gate blocks before credential lookup, transport construction or socket open."
+}

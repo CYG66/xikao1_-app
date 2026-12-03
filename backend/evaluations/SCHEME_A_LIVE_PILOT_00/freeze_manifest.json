@@ -1,0 +1,68 @@
+{
+  "schema": "cad.live-pilot-freeze.v1",
+  "experiment": "SCHEME-A / LIVE-PILOT-00-SEND-GATE",
+  "status": "DRAFT_PENDING_MASTER_AUTHORIZATION",
+  "provider": {
+    "id": "deepseek",
+    "endpoint": "https://api.deepseek.com/chat/completions",
+    "candidate_model": "deepseek-flash",
+    "formal_model_id": null,
+    "formal_model_id_required_before_send": true,
+    "automatic_model_fallback": false,
+    "streaming": false,
+    "hidden_reasoning_requested": false
+  },
+  "prompt": {
+    "generation_context_prefix": "generation:",
+    "verification_context_prefix": "verification:",
+    "prompt_source": "experiment runner builds one immutable message list per case and role",
+    "hash_algorithm": "sha256 over canonical JSON (UTF-8, sorted keys, compact separators)",
+    "env_pin": "SCHEME_A_LIVE_PROMPT_SHA256",
+    "prompts_may_share_messages": false,
+    "generator_and_verifier_contexts_are_separate": true,
+    "status": "PROMPT_TEXT_NOT_FROZEN"
+  },
+  "tools": {
+    "source": "CadToolPlatform.registry.descriptors_json()",
+    "hash_algorithm": "sha256 over canonical JSON (UTF-8, sorted keys, compact separators)",
+    "env_pin": "SCHEME_A_LIVE_TOOLS_SHA256",
+    "generator_tool_ids": [
+      "scene.get",
+      "scene.get_object",
+      "construct.line",
+      "construct.circle",
+      "edit.translate",
+      "measure.radius",
+      "measure.length",
+      "measure.distance",
+      "version.diff",
+      "constraint.capabilities"
+    ],
+    "verifier_tool_ids": [
+      "scene.get",
+      "scene.get_object",
+      "measure.radius",
+      "measure.length",
+      "measure.distance",
+      "version.diff",
+      "constraint.capabilities"
+    ],
+    "excluded": [
+      "edit.trim (registered unsupported)",
+      "transaction.persist_candidate (orchestrator authority only, never model-callable)"
+    ],
+    "status": "TOOL_SCHEMA_HASH_MUST_BE_RECORDED_AT_RUN_START"
+  },
+  "code": {
+    "env_pin": "SCHEME_A_LIVE_CODE_VERSION",
+    "value": "9dd48d0853423c3eece837a9797013d2093a2b6b",
+    "note": "Must equal the actual checked-out main commit at send time."
+  },
+  "prohibitions": [
+    "no provider alias may bypass the live switch",
+    "no scripted-provider name may be used for a real transport",
+    "no automatic fallback or provider reopen",
+    "no request without a complete usage record",
+    "no hidden chain-of-thought capture"
+  ]
+}

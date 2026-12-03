@@ -1,0 +1,41 @@
+{
+  "schema": "cad.l0-cumulative-cost.v1",
+  "prior_runs": [
+    {
+      "run_id": "SCHEME-A-L0-20261203-01",
+      "real_send_attempts": 2,
+      "confirmed_token_usage": 5273,
+      "confirmed_cost_usd": 0.00168,
+      "retained_risk_exposure_usd": 0.0144711,
+      "run_id_consumed": true
+    },
+    {
+      "run_id": "SCHEME-A-L0-20261203-02",
+      "real_send_attempts": 3,
+      "confirmed_token_usage": 21578,
+      "confirmed_cost_usd": 0.006891,
+      "retained_risk_exposure_usd": 0.0,
+      "run_id_consumed": true
+    }
+  ],
+  "cumulative_confirmed": {
+    "real_send_attempts": 5,
+    "confirmed_token_usage": 26851,
+    "confirmed_cost_usd": 0.008571,
+    "retained_risk_exposure_usd": 0.0144711,
+    "known_cost_plus_risk_usd": 0.0230421
+  },
+  "third_run_budget": {
+    "request_limit": 8,
+    "input_tokens": 100000,
+    "output_tokens": 20000,
+    "max_total_tokens": 120000,
+    "cost_usd": 0.3,
+    "wall_seconds": 300,
+    "max_repairs": 2,
+    "automatic_retries": 0,
+    "max_conservative_cost_usd": 0.054
+  },
+  "prior_costs_reset": false,
+  "note": "The third run budget is additive to the 0.0230421 USD known cost plus retained risk."
+}

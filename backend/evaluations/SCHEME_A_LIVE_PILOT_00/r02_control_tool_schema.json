@@ -1,0 +1,627 @@
+{
+  "schema": "cad.agent-control-tool-schema.v1",
+  "provider_prefix": "agent__",
+  "internal_prefix": "agent.",
+  "generator": [
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__clarify",
+        "description": "Stop generation and ask the user a clarification question.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__execute_plan",
+        "description": "Execute a bounded, ordered CAD task plan. Each inner call remains subject to the A2 CAD registry and the A3 tool budget.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "task_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "depends_on": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "minItems": 0,
+                    "maxItems": 200
+                  },
+                  "calls": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tool_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "arguments": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "provider_call_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 256
+                        }
+                      },
+                      "required": [
+                        "tool_id",
+                        "arguments"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "task_id",
+                  "calls"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 20
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__failure",
+        "description": "Stop generation and report a controlled failure.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__output_candidate",
+        "description": "Request the end of the generation phase. The server, not the model, decides whether a candidate is complete and ready for handoff.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "task_kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "modify",
+                "query",
+                "delete_all",
+                "no_change",
+                null
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "maxLength": 4000
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__query_scene",
+        "description": "Read the authoritative current candidate scene. This is a control request; it does not mutate geometry.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "selected_object_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "minItems": 0,
+              "maxItems": 200
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__query_tools",
+        "description": "Read the generator CAD tool catalogue, optionally filtered by id.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "tool_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "minItems": 0,
+              "maxItems": 200
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__regenerate_candidate",
+        "description": "Explicitly abandon local repair and rebuild the candidate from the base scene. Allowed at most once.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__unsupported",
+        "description": "Stop generation because the request is outside the CAD tool capability.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ],
+  "verifier": [
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__acceptance_plan",
+        "description": "Submit the independent acceptance plan. It is parsed and bounded by A4; it cannot itself certify any measurement.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "obligations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "requirement_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "property": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "history"
+                    ]
+                  },
+                  "source_text": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "text_span": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "expected_value": {
+                    "type": "number"
+                  },
+                  "expected": {
+                    "type": "number"
+                  },
+                  "unit": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "tolerance": {
+                    "type": "number"
+                  },
+                  "tolerance_mm": {
+                    "type": "number"
+                  },
+                  "tolerance_span": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "object_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "minItems": 0,
+                    "maxItems": 200
+                  },
+                  "candidate_revision": {
+                    "type": [
+                      "integer",
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "requirement_id",
+                  "property",
+                  "source",
+                  "source_text",
+                  "object_ids"
+                ],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "expected_value"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "expected"
+                    ]
+                  }
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 200
+            }
+          },
+          "required": [
+            "obligations"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__clarify",
+        "description": "Stop verification and ask the user a clarification question.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__coverage_review",
+        "description": "Submit a semantic coverage review of the model's own decomposition. It is recorded as a review, not as a mathematical proof.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "units": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "unit_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "history"
+                    ]
+                  },
+                  "source_text": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "text_span": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "obligation_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "minItems": 0,
+                    "maxItems": 200
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "covered",
+                      "unsupported",
+                      "ambiguous"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "unit_id",
+                  "source",
+                  "source_text",
+                  "obligation_ids",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 200
+            },
+            "uncovered": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "object"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 200
+            }
+          },
+          "required": [
+            "units"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__failure",
+        "description": "Stop verification and report a controlled failure.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__finish",
+        "description": "Request the end of independent verification. The deterministic AcceptanceVerifier and A5 transaction gate decide the verdict.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "maxLength": 4000
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__measure",
+        "description": "Request read-only measurements for obligations in the accepted plan. A4 still validates the tool, property, revision and tolerance.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "measurements": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "requirement_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "tool_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "arguments": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "provider_call_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "requirement_id",
+                  "tool_id",
+                  "arguments"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "measurements"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "agent__query",
+        "description": "Read authoritative candidate/parent/history/selection facts.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "queries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "query_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "scene",
+                      "parent",
+                      "object",
+                      "selection",
+                      "history",
+                      "tools",
+                      "diff"
+                    ]
+                  },
+                  "object_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 16
+            }
+          },
+          "required": [
+            "queries"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ],
+  "sha256": {
+    "generator": "fd37d378577465af8d34eb7c3679dd9ee29d81a9de402028a78f9f3679b062c3",
+    "verifier": "8f9370253a812a94b11e4c12b407baf38a126e21b4cd330582829cdf36503f15"
+  },
+  "separate_permission_layer": true,
+  "transaction_authority": false
+}

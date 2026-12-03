@@ -1,0 +1,10 @@
+ backend/app/scheme_a/a3_generator.py               | 296 ++++++++-
+ backend/app/scheme_a/a4_verifier.py                | 245 +++++++-
+ backend/app/scheme_a/a5_budget.py                  |  41 ++
+ backend/app/scheme_a/a5_orchestrator.py            | 115 ++--
+ backend/app/scheme_a/agent_control.py              | 582 +++++++++++++++++
+ backend/app/scheme_a/execution_trace.py            | 269 ++++++++
+ backend/app/scheme_a/live_provider.py              |   8 +
+ backend/app/scheme_a/live_runtime.py               | 270 ++++++--
+ .../scheme_a/test_live_control_protocol_r02.py     | 691 +++++++++++++++++++++
+ 9 files changed, 2426 insertions(+), 91 deletions(-)

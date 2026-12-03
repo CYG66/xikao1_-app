@@ -1,0 +1,5 @@
+A5 dual-agent closed-loop offline tests
+provider: scripted
+command: python -m pytest tests/scheme_a/test_a5_orchestrator.py -q -p no:cacheprovider
+
+19 passed in 3.53s

@@ -83,6 +83,7 @@ class GenerationRequest:
     budget: GenerationBudget | None = None
     device_request: bool = False
     device_authorized: bool = False
+    repair_feedback: dict[str, Any] | None = None
 
 
 _ALLOWED_ACTIONS = {
@@ -235,6 +236,16 @@ class LLMFirstGenerator:
             },
             {"role": "user", "content": request.user_text},
         ]
+        if request.repair_feedback:
+            messages.append({
+                "role": "user",
+                "content": (
+                    "Bounded repair feedback from independent acceptance. The original "
+                    "request above remains authoritative. Fix only the reported failures; "
+                    "do not delete obligations, relax tolerances, or claim a pass. "
+                    + json.dumps(request.repair_feedback, ensure_ascii=False, sort_keys=True)
+                ),
+            })
 
         try:
             for turn in range(1, request.budget.max_model_requests + 1):

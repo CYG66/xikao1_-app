@@ -1,0 +1,36 @@
+{
+  "task": "SCHEME-A / A5-DUAL-AGENT-CLOSED-LOOP-01",
+  "schema": "cad.a5-dual-agent-result.v1",
+  "orchestrator": "backend/app/scheme_a/a5_orchestrator.py",
+  "repair_limit": 2,
+  "provider": "scripted",
+  "agents": {
+    "generator": "LLMFirstGenerator",
+    "verifier": "IndependentAcceptanceVerifier"
+  },
+  "handoff": {
+    "candidate": "candref:",
+    "acceptance": "accref:",
+    "transaction": "transaction.persist_candidate"
+  },
+  "tests": {
+    "a5": "19 passed",
+    "scheme_a": "177 passed, 2 skipped",
+    "a4": "34 passed",
+    "native": "CI native-cad-gate",
+    "full_offline": "pending"
+  },
+  "usage": {
+    "usage_available": false,
+    "real_model_calls": 0
+  },
+  "frozen": {
+    "model": "MODEL_FROZEN",
+    "deploy": "DEPLOY_NO_GO",
+    "device_started": false,
+    "ocp_activated": false,
+    "sqlite_phase5_started": false,
+    "production_entry_wired": false
+  },
+  "status": "A5_DUAL_AGENT_LOOP_READY / BOUNDED_REPAIR_VERIFIED / TRUSTED_DELIVERY_VERIFIED / MULTI_TURN_CAD_VERIFIED / LIVE_PILOT_PREPARATION_READY / MODEL_FROZEN / WAIT_MASTER_REVIEW / DEPLOY_NO_GO"
+}

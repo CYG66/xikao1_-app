@@ -1,0 +1,618 @@
+"""A5 dual-agent CAD closed loop.
+
+The coordinator owns the task session, the global budget, candidate lifecycle,
+repair count, independent acceptance handoff and the only formal transaction
+authority.  Neither model can declare the task complete.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import math
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from .a3_generator import GenerationBudget, GenerationRequest, LLMFirstGenerator
+from .a3_handoff import (
+    CandidateReferenceError,
+    StaleCandidateReference,
+    TrustedCandidateRegistry,
+)
+from .a4_handoff import (
+    AcceptanceReferenceError,
+    StaleAcceptanceReference,
+    TrustedAcceptanceRegistry,
+)
+from .a4_verifier import (
+    IndependentAcceptanceVerifier,
+    VerificationBudget,
+    VerificationRequest,
+)
+from .tools import CadToolPlatform
+
+
+class DualAgentStopped(RuntimeError):
+    def __init__(self, status: str, reason: str) -> None:
+        super().__init__(reason)
+        self.status = status
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class DualAgentBudget:
+    max_model_requests: int = 40
+    max_generation_requests: int = 12
+    max_verification_requests: int = 20
+    max_tool_calls: int = 80
+    max_candidate_operations: int = 80
+    max_input_tokens: int = 600000
+    max_output_tokens: int = 600000
+    max_cost_usd: float = 3.0
+    max_elapsed_seconds: float = 120.0
+    max_repairs: int = 2
+
+    def __post_init__(self) -> None:
+        for name in (
+            "max_model_requests", "max_generation_requests",
+            "max_verification_requests", "max_tool_calls",
+            "max_candidate_operations", "max_input_tokens",
+            "max_output_tokens", "max_repairs",
+        ):
+            value = getattr(self, name)
+            if type(value) is not int or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+        if self.max_repairs != 2:
+            raise ValueError("max_repairs is fixed at 2 for this phase")
+        if not math.isfinite(float(self.max_cost_usd)) or float(self.max_cost_usd) < 0:
+            raise ValueError("max_cost_usd must be finite and non-negative")
+        if not math.isfinite(float(self.max_elapsed_seconds)) or float(self.max_elapsed_seconds) <= 0:
+            raise ValueError("max_elapsed_seconds must be finite and positive")
+
+
+@dataclass(frozen=True)
+class DualAgentRequest:
+    project_id: str
+    user_text: str
+    authorized_project_ids: frozenset[str]
+    version_id: str | None = None
+    selected_object_ids: tuple[str, ...] = ()
+    protected_object_ids: tuple[str, ...] = ()
+    preview_only: bool = False
+    device_request: bool = False
+    device_authorized: bool = False
+    budget: DualAgentBudget | None = None
+
+
+@dataclass
+class _Usage:
+    model_requests: int = 0
+    generation_requests: int = 0
+    verification_requests: int = 0
+    tool_calls: int = 0
+    candidate_operations: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    elapsed_seconds: float = 0.0
+
+
+class DualAgentOrchestrator:
+    """Trusted coordinator for generator -> candidate -> verifier -> commit."""
+
+    def __init__(
+        self,
+        *,
+        platform: CadToolPlatform,
+        max_repairs: int = 2,
+    ) -> None:
+        self.platform = platform
+        self.max_repairs = max_repairs
+        if max_repairs != 2:
+            raise ValueError("the A5 coordinator fixes bounded repair at 2")
+        self.candidate_registry = TrustedCandidateRegistry()
+        self.acceptance_registry = TrustedAcceptanceRegistry()
+        self.generator = LLMFirstGenerator(
+            platform=platform,
+            scene_service=platform.scene_service,
+            candidate_registry=self.candidate_registry,
+        )
+        self.verifier = IndependentAcceptanceVerifier(
+            platform=platform,
+            candidate_registry=self.candidate_registry,
+            acceptance_registry=self.acceptance_registry,
+        )
+
+    # ------------------------------------------------------------------ public
+    def run(self, request: DualAgentRequest, generator_model, verifier_model) -> dict[str, Any]:
+        started = time.monotonic()
+        budget = request.budget or DualAgentBudget()
+        state = {
+            "status": "running",
+            "reason": "",
+            "repairs": 0,
+            "attempts": [],
+            "candidate_refs": [],
+            "acceptance_refs": [],
+            "failures": [],
+            "prior_verified_obligations": {},
+            "usage": _Usage(),
+            "preview_only": bool(request.preview_only),
+            "formal_submission": False,
+            "candidate_preserved": False,
+            "transaction": None,
+            "readback": None,
+            "started": started,
+        }
+        try:
+            preflight = self._preflight(request, budget, generator_model, verifier_model)
+            if preflight:
+                return self._result("preflight_rejected", preflight, state, request)
+            while state["repairs"] <= budget.max_repairs:
+                self._check_global(request, budget, state, started)
+                repair_feedback = state["failures"][-1]["feedback"] if state["failures"] else None
+                generation = self._generate(request, budget, state, generator_model, repair_feedback)
+                state["attempts"].append({
+                    "phase": "initial" if state["repairs"] == 0 else f"repair_{state['repairs']}",
+                    "generation": generation,
+                })
+                if generation.get("status") != "completed" or not generation.get("candidate_handoff"):
+                    self._record_generation_failure(state, generation, repair_feedback, started)
+                    self._check_global(request, budget, state, started)
+                    if state["repairs"] >= budget.max_repairs:
+                        return self._result(
+                            "generation_failed", "generation did not produce a trusted candidate", state, request,
+                        )
+                    state["repairs"] += 1
+                    continue
+                candidate_ref = generation["candidate_handoff"]["reference"]
+                state["candidate_refs"].append(candidate_ref)
+                verification = self._verify(request, budget, state, verifier_model, candidate_ref)
+                state["attempts"][-1]["verification"] = verification
+                state["acceptance_refs"].append(verification.get("acceptance_ref"))
+                self._record_verified(state, verification)
+                self._check_global(request, budget, state, started)
+                if verification.get("status") == "verified" and verification.get("full_task_verified"):
+                    regression = self._regression_check(state, verification)
+                    if regression:
+                        state["failures"].append({
+                            "category": "requirement_regression",
+                            "reason": regression,
+                            "feedback": {
+                                "category": "requirement_regression",
+                                "reason": regression,
+                                "missing_obligations": regression,
+                                "candidate_ref": candidate_ref,
+                                "revision": verification.get("candidate_revision"),
+                                "protected_object_ids": list(request.protected_object_ids),
+                            },
+                        })
+                        if state["repairs"] >= budget.max_repairs:
+                            return self._result(
+                                "repair_exhausted",
+                                "independent verification omitted previously verified requirements",
+                                state, request,
+                            )
+                        state["repairs"] += 1
+                        continue
+                    state["candidate_preserved"] = True
+                    if request.preview_only:
+                        return self._result(
+                            "preview_ready",
+                            "candidate passed independent full-task acceptance; preview only, not committed",
+                            state, request,
+                        )
+                    commit = self._commit(request, state, candidate_ref, verification)
+                    state["transaction"] = commit
+                    state["formal_submission"] = bool(commit.get("ok"))
+                    if not commit.get("ok"):
+                        return self._result(
+                            "transaction_failed", str(commit.get("reason") or "transaction failed"),
+                            state, request,
+                        )
+                    state["readback"] = commit.get("readback")
+                    return self._result(
+                        "committed", "candidate passed independent acceptance and was committed",
+                        state, request,
+                    )
+                # A verified JSON without full-task coverage is not a pass.
+                if verification.get("status") == "verified" and not verification.get("full_task_verified"):
+                    verification = dict(verification)
+                    verification["status"] = "unverified"
+                    verification["reason"] = (
+                        "extracted obligations passed but complete request coverage was not established"
+                    )
+                    state["attempts"][-1]["verification"] = verification
+                state["failures"].append(self._acceptance_failure(verification, request))
+                if state["repairs"] >= budget.max_repairs:
+                    return self._result(
+                        "repair_exhausted",
+                        "independent acceptance still fails after two bounded repairs",
+                        state, request,
+                    )
+                state["repairs"] += 1
+            return self._result("repair_exhausted", "bounded repair budget exhausted", state, request)
+        except DualAgentStopped as stop:
+            return self._result(stop.status, stop.reason, state, request)
+        except (ValueError, KeyError, TypeError) as exc:
+            return self._result("failed", f"controlled dual-agent failure: {exc}", state, request)
+        except Exception as exc:
+            return self._result("failed", f"dual-agent exception: {exc}", state, request)
+
+    # ---------------------------------------------------------------- preflight
+    def _preflight(self, request, budget, generator_model, verifier_model) -> str:
+        if request.project_id not in request.authorized_project_ids:
+            return "project is not authorized"
+        if getattr(generator_model, "provider", None) != "scripted":
+            return "only scripted generator providers are allowed; MODEL_FROZEN"
+        if getattr(verifier_model, "provider", None) != "scripted":
+            return "only scripted verifier providers are allowed; MODEL_FROZEN"
+        if not isinstance(request.user_text, str) or not request.user_text.strip():
+            return "original user request is empty"
+        if request.device_request and not request.device_authorized:
+            return "physical device execution requires a separate authorization boundary"
+        if request.device_request:
+            return "CAD/device authorization separation: this A5 loop does not execute devices"
+        if request.budget is None:
+            return "an explicit global dual-agent budget is required"
+        return ""
+
+    def _check_global(self, request, budget, state, started) -> None:
+        usage = state["usage"]
+        usage.elapsed_seconds = time.monotonic() - started
+        checks = [
+            ("max_elapsed_seconds", usage.elapsed_seconds, budget.max_elapsed_seconds),
+            ("max_model_requests", usage.model_requests, budget.max_model_requests),
+            ("max_generation_requests", usage.generation_requests, budget.max_generation_requests),
+            ("max_verification_requests", usage.verification_requests, budget.max_verification_requests),
+            ("max_tool_calls", usage.tool_calls, budget.max_tool_calls),
+            ("max_candidate_operations", usage.candidate_operations, budget.max_candidate_operations),
+            ("max_input_tokens", usage.input_tokens, budget.max_input_tokens),
+            ("max_output_tokens", usage.output_tokens, budget.max_output_tokens),
+            ("max_cost_usd", usage.cost_usd, budget.max_cost_usd),
+        ]
+        for name, used, limit in checks:
+            if used >= limit:
+                raise DualAgentStopped("budget_exhausted", f"{name} reached")
+
+    # ---------------------------------------------------------------- generate
+    def _generate(self, request, budget, state, model, repair_feedback):
+        usage = state["usage"]
+        remaining_model = max(1, budget.max_model_requests - usage.model_requests)
+        generation_budget = GenerationBudget(
+            max_model_requests=remaining_model,
+            max_tool_calls=max(1, budget.max_tool_calls - usage.tool_calls),
+            max_candidate_operations=max(1, budget.max_candidate_operations - usage.candidate_operations),
+            max_input_tokens=max(1, budget.max_input_tokens - usage.input_tokens),
+            max_output_tokens=max(1, budget.max_output_tokens - usage.output_tokens),
+            max_cost_usd=max(0.0, budget.max_cost_usd - usage.cost_usd),
+            max_elapsed_seconds=max(0.1, budget.max_elapsed_seconds - usage.elapsed_seconds),
+        )
+        result = self.generator.generate(
+            GenerationRequest(
+                project_id=request.project_id,
+                user_text=request.user_text,
+                authorized_project_ids=request.authorized_project_ids,
+                version_id=request.version_id,
+                selected_object_ids=request.selected_object_ids,
+                budget=generation_budget,
+                repair_feedback=copy.deepcopy(repair_feedback),
+            ),
+            model,
+        )
+        usage.generation_requests += 1
+        self._record_generation_usage(state, result)
+        return result
+
+    def _record_generation_usage(self, state, result) -> None:
+        usage = state["usage"]
+        usage.model_requests += int(result.get("model_requests") or 0)
+        usage.tool_calls += int(result.get("tool_calls") or 0)
+        usage.candidate_operations += int(result.get("candidate_operations") or 0)
+        usage.input_tokens += int(result.get("input_tokens") or 0)
+        usage.output_tokens += int(result.get("output_tokens") or 0)
+        usage.cost_usd += float(result.get("cost_usd") or 0.0)
+
+    def _record_generation_failure(self, state, result, repair_feedback, started) -> None:
+        state["failures"].append({
+            "category": "generation_failed",
+            "reason": str(result.get("reason") or result.get("status") or "generation failed"),
+            "feedback": {
+                "category": "generation_failed",
+                "reason": str(result.get("reason") or result.get("status")),
+                "previous_feedback": repair_feedback,
+                "failed_tasks": list(result.get("failed_tasks") or []),
+                "diagnostics": list(result.get("diagnostics") or []),
+                "protected_object_ids": [],
+            },
+        })
+
+    # ---------------------------------------------------------------- verify
+    def _verify(self, request, budget, state, model, candidate_ref):
+        usage = state["usage"]
+        verification_budget = VerificationBudget(
+            max_model_requests=max(1, budget.max_model_requests - usage.model_requests),
+            max_measurements=max(1, min(32, budget.max_tool_calls - usage.tool_calls)),
+            max_queries=max(1, min(16, budget.max_tool_calls - usage.tool_calls)),
+            max_input_tokens=max(1, budget.max_input_tokens - usage.input_tokens),
+            max_output_tokens=max(1, budget.max_output_tokens - usage.output_tokens),
+            max_cost_usd=max(0.0, budget.max_cost_usd - usage.cost_usd),
+            max_elapsed_seconds=max(0.1, budget.max_elapsed_seconds - usage.elapsed_seconds),
+        )
+        result = self.verifier.verify(
+            VerificationRequest(
+                project_id=request.project_id,
+                user_text=request.user_text,
+                candidate_ref=candidate_ref,
+                authorized_project_ids=request.authorized_project_ids,
+                history_requirements=(),
+                selected_object_ids=tuple(request.selected_object_ids),
+                base_version_id=request.version_id,
+                protected_object_ids=tuple(request.protected_object_ids),
+                budget=verification_budget,
+            ),
+            model,
+        )
+        usage.verification_requests += 1
+        usage.model_requests += int(result.get("model_requests") or 0)
+        usage.tool_calls += int(result.get("query_attempts") or 0) + int(result.get("measurements_executed") or 0)
+        usage.input_tokens += int(result.get("input_tokens") or 0)
+        usage.output_tokens += int(result.get("output_tokens") or 0)
+        usage.cost_usd += float(result.get("cost_usd") or 0.0)
+        return result
+
+    # -------------------------------------------------------------- acceptance
+    def _acceptance_failure(self, result, request) -> dict[str, Any]:
+        failed = list(result.get("failed_obligations") or [])
+        unverified = list(result.get("unverified_obligations") or [])
+        unsupported = list(result.get("unsupported_obligations") or [])
+        measurements = {
+            str(item.get("requirement_id")): item
+            for item in (result.get("measurements") or [])
+            if isinstance(item, dict)
+        }
+        obligations = []
+        for item in failed + unverified + unsupported:
+            requirement_id = str(item.get("requirement_id") or "")
+            measurement = measurements.get(requirement_id, {})
+            obligations.append({
+                "requirement_id": requirement_id,
+                "original_requirement": item.get("source_text"),
+                "source_kind": item.get("source_kind"),
+                "target_object_ids": list(item.get("object_ids") or []),
+                "property": item.get("property"),
+                "expected_value": item.get("expected_value"),
+                "unit": item.get("unit"),
+                "tolerance": item.get("tolerance_mm"),
+                "actual_measurement": measurement.get("result"),
+                "error_bound": item.get("deviation"),
+                "failure_category": item.get("status"),
+                "candidate_revision": result.get("candidate_revision"),
+                "allowed_scope": {
+                    "modify_object_ids": list(item.get("object_ids") or []),
+                    "must_not_modify_object_ids": list(request.protected_object_ids),
+                },
+                "must_protect_object_ids": list(request.protected_object_ids),
+            })
+        coverage = result.get("requirement_coverage") or {}
+        review = coverage.get("review") or {}
+        return {
+            "category": result.get("status"),
+            "reason": result.get("reason"),
+            "candidate_ref": result.get("candidate_ref"),
+            "revision": result.get("candidate_revision"),
+            "geometry_hash": result.get("geometry_hash"),
+            "coverage_status": result.get("coverage_status"),
+            "full_task_verified": bool(result.get("full_task_verified")),
+            "feedback": {
+                "schema": "cad.a5-repair-feedback.v1",
+                "category": result.get("status"),
+                "reason": result.get("reason"),
+                "requirements": obligations,
+                "candidate_ref": result.get("candidate_ref"),
+                "revision": result.get("candidate_revision"),
+                "geometry_hash": result.get("geometry_hash"),
+                "coverage_status": result.get("coverage_status"),
+                "uncovered": review.get("uncovered", []),
+                "missing_obligation_ids": review.get("missing_obligation_ids", []),
+                "must_protect_object_ids": list(request.protected_object_ids),
+                "repair_round_limit": 2,
+            },
+        }
+
+    def _record_verified(self, state, result) -> None:
+        previous = state["prior_verified_obligations"]
+        for item in result.get("requirements") or []:
+            if item.get("status") != "verified":
+                continue
+            previous[self._obligation_signature(item)] = {
+                "requirement_id": item.get("requirement_id"),
+                "source_text": item.get("source_text"),
+                "property": item.get("property"),
+                "expected_value": item.get("expected_value"),
+                "unit": item.get("unit"),
+                "object_ids": item.get("object_ids"),
+            }
+
+    def _regression_check(self, state, result):
+        previous = state["prior_verified_obligations"]
+        if not previous:
+            return []
+        current = {
+            self._obligation_signature(item): item
+            for item in (result.get("requirements") or [])
+            if item.get("status") == "verified"
+        }
+        return [item for signature, item in previous.items() if signature not in current]
+
+    @staticmethod
+    def _obligation_signature(item) -> tuple:
+        expected = item.get("expected_value")
+        try:
+            expected = round(float(expected), 9)
+        except (TypeError, ValueError):
+            pass
+        return (
+            str(item.get("source_kind") or ""),
+            str(item.get("source_text") or "").strip(),
+            str(item.get("property") or ""),
+            expected,
+            str(item.get("unit") or ""),
+            tuple(str(value) for value in (item.get("object_ids") or [])),
+        )
+
+    # ------------------------------------------------------------------ commit
+    def _commit(self, request, state, candidate_ref, verification):
+        acceptance_ref = verification.get("acceptance_ref")
+        if not acceptance_ref:
+            return {"ok": False, "reason": "no trusted acceptance reference; JSON is not authority"}
+        try:
+            acceptance = self.acceptance_registry.require_complete(
+                acceptance_ref,
+                project_id=request.project_id,
+                expected_request=request.user_text,
+                expected_history=None,
+                expected_selected=tuple(request.selected_object_ids),
+                expected_base_version_id=request.version_id,
+                candidate_registry=self.candidate_registry,
+            )
+            candidate = self.candidate_registry.read(
+                candidate_ref,
+                project_id=request.project_id,
+                expected_request=request.user_text,
+            )
+            workspace = candidate.commit_workspace()
+        except (AcceptanceReferenceError, StaleAcceptanceReference, CandidateReferenceError, StaleCandidateReference) as exc:
+            return {"ok": False, "reason": f"trusted handoff rejected before commit: {exc}"}
+        scene = workspace.scene()
+        plan = acceptance.plan()
+        if (
+            plan.candidate_id != scene.candidate_id
+            or plan.candidate_revision != scene.candidate_revision
+            or plan.geometry_hash != scene.geometry_hash
+            or plan.scene_version != scene.version_id
+            or scene.geometry_hash != acceptance.session.geometry_hash
+        ):
+            return {"ok": False, "reason": "acceptance plan no longer matches the live candidate"}
+        context = self.platform.issue_context(
+            request.project_id,
+            role="transaction",
+            workspace=workspace,
+            ledger=acceptance.ledger(),
+            acceptance_plan=plan,
+        )
+        try:
+            result = self.platform.registry.invoke(
+                "transaction.persist_candidate",
+                {
+                    "candidate_id": scene.candidate_id,
+                    "acceptance_plan_id": plan.acceptance_plan_id,
+                    "expected_geometry_hash": scene.geometry_hash,
+                    "expected_scene_revision": scene.scene_revision,
+                    "expected_candidate_revision": scene.candidate_revision,
+                },
+                context=context,
+                role="transaction",
+            ).model_dump(mode="json")
+        except Exception as exc:
+            return {"ok": False, "reason": f"transaction rejected: {exc}"}
+        payload = result.get("result") or {}
+        variant = payload.get("variant") or {}
+        variant_id = str(variant.get("id") or "")
+        if payload.get("ok") is not True or payload.get("persisted") is not True or not variant_id:
+            return {"ok": False, "reason": str(payload.get("message") or "candidate store did not confirm a write")}
+        readback = self._readback(request.project_id, variant_id, acceptance.session.geometry_hash)
+        if not readback.get("ok"):
+            return {"ok": False, "reason": readback.get("reason"), "variant_id": variant_id}
+        if str(variant.get("parent_id") or variant.get("parent_variant_id") or "") not in {
+            "", str(workspace.base_version_id)
+        }:
+            return {
+                "ok": False,
+                "reason": "persisted variant parent does not match the candidate base version",
+                "variant_id": variant_id,
+            }
+        return {
+            "ok": True,
+            "variant_id": variant_id,
+            "candidate_ref": candidate_ref,
+            "acceptance_ref": acceptance_ref,
+            "geometry_hash": acceptance.session.geometry_hash,
+            "parent_version_id": workspace.base_version_id,
+            "readback": readback,
+        }
+
+    def _readback(self, project_id: str, variant_id: str, expected_hash: str) -> dict[str, Any]:
+        project = self.platform.store.get(project_id)
+        if not isinstance(project, dict):
+            return {"ok": False, "reason": "committed project cannot be read back"}
+        variant = next(
+            (item for item in (project.get("variants") or []) if str(item.get("id")) == variant_id),
+            None,
+        )
+        if variant is None:
+            return {"ok": False, "reason": "committed variant is absent from the project store"}
+        from .scene import geometry_evidence_hash
+
+        actual = geometry_evidence_hash(variant.get("geometries") or [])
+        if actual != expected_hash:
+            return {
+                "ok": False,
+                "reason": "persisted geometry hash differs from the accepted candidate",
+                "actual_geometry_hash": actual,
+            }
+        return {
+            "ok": True,
+            "variant_id": variant_id,
+            "variant_ids": [item.get("id") for item in project.get("variants") or []],
+            "geometry_hash": actual,
+            "geometry_count": len(variant.get("geometries") or []),
+            "parent_version_id": variant.get("parent_id") or variant.get("parent_variant_id"),
+            "logical_object_count": len(variant.get("logical_objects") or []),
+        }
+
+    # ------------------------------------------------------------------ result
+    def _result(self, status: str, reason: str, state, request) -> dict[str, Any]:
+        usage = state["usage"]
+        usage.elapsed_seconds = time.monotonic() - state["started"]
+        return {
+            "schema": "cad.a5-dual-agent-result.v1",
+            "status": status,
+            "reason": reason,
+            "project_id": request.project_id,
+            "original_request": request.user_text,
+            "repair_rounds": state["repairs"],
+            "max_repairs": self.max_repairs,
+            "attempts": state["attempts"],
+            "candidate_refs": list(state["candidate_refs"]),
+            "acceptance_refs": list(state["acceptance_refs"]),
+            "failures": list(state["failures"]),
+            "candidate_preserved": state["candidate_preserved"],
+            "preview_only": state["preview_only"],
+            "formal_submission": state["formal_submission"],
+            "transaction": state["transaction"],
+            "readback": state["readback"],
+            "global_usage": {
+                "model_requests": usage.model_requests,
+                "generation_requests": usage.generation_requests,
+                "verification_requests": usage.verification_requests,
+                "tool_calls": usage.tool_calls,
+                "candidate_operations": usage.candidate_operations,
+                "input_tokens": usage.input_tokens,
+                "output_tokens": usage.output_tokens,
+                "cost_usd": usage.cost_usd,
+                "elapsed_seconds": usage.elapsed_seconds,
+            },
+            "usage_available": False,
+            "model_frozen": True,
+            "deploy": "NO_GO",
+        }
+
+
+__all__ = [
+    "DualAgentBudget",
+    "DualAgentOrchestrator",
+    "DualAgentRequest",
+    "DualAgentStopped",
+]

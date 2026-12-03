@@ -1,9 +1,9 @@
-"""Build the second, not-yet-authorized L0 manifest.
+"""Build the master-authorized second L0 manifest.
 
 The first manifest and the first run's evidence are read-only inputs here.  This
-script writes a separate ``authorization_manifest_02.json`` and never enables a
-real send: ``real_send_authorized`` is false and L0 stays
-``PREPARED_NOT_GRANTED`` until the master grants a new authorization.
+script writes a separate ``authorization_manifest_02.json`` for the single
+``SCHEME-A-L0-20261203-02`` run.  The manifest is authorized only for that one
+run; it never enables a default send path.
 """
 from __future__ import annotations
 
@@ -95,6 +95,8 @@ def main() -> int:
         send_enabled=False,
         run_id=RUN_ID,
         code_version=code_version,
+        input_usd_per_mtok=PRICE_BASIS["input_usd_per_mtok"],
+        output_usd_per_mtok=PRICE_BASIS["output_usd_per_mtok"],
     )
     assert policy.generator_prompt_sha256 == planned.system_prompt_pin("generator")
     assert policy.verifier_prompt_sha256 == planned.system_prompt_pin("verifier")
@@ -110,8 +112,8 @@ def main() -> int:
         model_id_basis=MODEL_BASIS,
         price_basis=PRICE_BASIS,
     )
-    manifest["real_send_authorized"] = False
-    manifest["authorization"]["L0"] = "PREPARED_NOT_GRANTED"
+    manifest["real_send_authorized"] = True
+    manifest["authorization"]["L0"] = "AUTHORIZED_SINGLE_RUN_CONDITIONAL"
     manifest["authorization"]["L1"] = "NOT_AUTHORIZED"
     manifest["authorization"]["L2"] = "NOT_AUTHORIZED"
     manifest["preflight_required"] = True
@@ -200,12 +202,9 @@ def main() -> int:
         "case_pin_changed": False,
         "task_scope_changed": False,
     }
-    manifest["blocking_issues"] = [
-        "MASTER_AUTHORIZATION_NOT_GRANTED",
-        "REAL_SEND_AUTHORIZED_FALSE",
-    ]
+    manifest["blocking_issues"] = []
     manifest["final_state"] = (
-        "L0_SECOND_RUN_READY / WAIT_MASTER_NEW_L0_AUTHORIZATION / "
+        "L0_SECOND_RUN_READY / AUTHORIZED_SINGLE_RUN_CONDITIONAL / "
         "MODEL_FROZEN / DEPLOY_NO_GO"
     )
     OUTPUT.write_text(

@@ -39,8 +39,8 @@
     "authorized_total_cap_usd": 0.3
   },
   "price_rates_in_policy": {
-    "input_usd_per_mtok": 1.0,
-    "output_usd_per_mtok": 2.0,
+    "input_usd_per_mtok": 0.3,
+    "output_usd_per_mtok": 1.2,
     "note": "official verified rates; conservative peak/cache-miss budgeting"
   },
   "budget": {
@@ -201,11 +201,11 @@
     "forced_equal_messages_sha256": false
   },
   "authorization": {
-    "L0": "PREPARED_NOT_GRANTED",
+    "L0": "AUTHORIZED_SINGLE_RUN_CONDITIONAL",
     "L1": "NOT_AUTHORIZED",
     "L2": "NOT_AUTHORIZED"
   },
-  "real_send_authorized": false,
+  "real_send_authorized": true,
   "preflight_required": true,
   "experiment_runs": 1,
   "auto_retry": 0,
@@ -279,9 +279,6 @@
     "case_pin_changed": false,
     "task_scope_changed": false
   },
-  "blocking_issues": [
-    "MASTER_AUTHORIZATION_NOT_GRANTED",
-    "REAL_SEND_AUTHORIZED_FALSE"
-  ],
-  "final_state": "L0_SECOND_RUN_READY / WAIT_MASTER_NEW_L0_AUTHORIZATION / MODEL_FROZEN / DEPLOY_NO_GO"
+  "blocking_issues": [],
+  "final_state": "L0_SECOND_RUN_READY / AUTHORIZED_SINGLE_RUN_CONDITIONAL / MODEL_FROZEN / DEPLOY_NO_GO"
 }

@@ -2,18 +2,16 @@
 
 ## 1. 申请状态
 
-**未授权，禁止真实发送。**
+**主控已于 2026-12-03 授予单次条件授权；当前仍禁止默认发送。**
 
 - 申请 run_id：`SCHEME-A-L0-20261203-02`
-- 当前状态：`PREPARED_NOT_GRANTED`
-- `real_send_authorized=false`
-- `send_enabled=false`
+- 授权状态：`AUTHORIZED_SINGLE_RUN_CONDITIONAL`
+- `real_send_authorized=true`
+- `send_enabled=false`（仅允许本次隔离实验进程内开启）
 - 默认发送门禁：`SCHEME_A_LIVE_SEND=off`
 - 在 `SCHEME_A_LIVE_SEND=off` 时，runner 在读取凭据、构造 transport、打开 socket 之前即拒绝。
 
-本文件是授权申请，不是授权本身。只有主控明确授予新的 L0 单次授权后，才允许把 manifest 的
-`authorization.L0` 改为 `AUTHORIZED_SINGLE_RUN_CONDITIONAL` 并将
-`real_send_authorized` 置为 `true`。
+本文件记录授权申请与主控授权。授权仅覆盖 `SCHEME-A-L0-20261203-02` 一次运行，不覆盖 01、L1 或 L2。
 
 ## 2. 实验对象不变
 
@@ -73,15 +71,16 @@
 
 ## 6. 前置条件
 
-- [ ] 主控明确授予 `SCHEME-A-L0-20261203-02` 的 L0 单次授权
-- [ ] 确认 `authorization_manifest_02.json` 的 code/tools/prompt SHA 与最终代码一致
-- [ ] 确认 02 workspace 为全新目录，且不存在 02 record
-- [ ] 确认 `SCHEME_A_LIVE_SEND` 仅在预检通过后短暂置为开启
-- [ ] 确认无自动重试，最多一次实验
-- [ ] 确认首次实验 2 次请求和风险预留仍在项目累计账本中
+- [x] 主控明确授予 `SCHEME-A-L0-20261203-02` 的 L0 单次授权
+- [x] 确认 `authorization_manifest_02.json` 的 code/tools/prompt SHA 与最终代码一致
+- [x] 确认 02 workspace 为全新目录，且不存在 02 record
+- [x] 确认 `SCHEME_A_LIVE_SEND` 仅在预检通过后短暂置为开启
+- [x] 确认无自动重试，最多一次实验
+- [x] 确认首次实验 2 次请求和风险预留仍在项目累计账本中
 
 ## 7. 当前结论
 
-`L0_SECOND_RUN_READY / WAIT_MASTER_NEW_L0_AUTHORIZATION / MODEL_FROZEN / DEPLOY_NO_GO`
+`AUTHORIZED_SINGLE_RUN_CONDITIONAL / PREFLIGHT_BLOCKED_CREDENTIAL_MISSING / MODEL_FROZEN / DEPLOY_NO_GO`
 
-在获得新的主控授权之前，本轮真实请求数必须保持为 0。
+主控授权已生效，但当前执行环境未注入 `DEEPSEEK_API_KEY`；预检在建立工作区和打开网络前阻断，
+真实请求 0，run_id 未消费。凭据注入后可在同一授权下重跑 `run_l0_live_02.py`。

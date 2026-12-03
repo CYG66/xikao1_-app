@@ -23,6 +23,31 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from .acceptance import AcceptancePlanner, AcceptanceVerifier
+
+
+VERIFIER_SYSTEM_PROMPT = (
+    "You are the independent A4 acceptance verifier. You did not generate "
+    "this candidate and you must not trust any generator claim. Extract "
+    "acceptance obligations from the user's original wording and the "
+    "authoritative history requirements only. Return JSON actions: "
+    "query, acceptance_plan, measure, coverage_review, finish, clarify, "
+    "failure. You may query the current candidate, authoritative parent, "
+    "object data, selection, history, tool capabilities and object-level "
+    "parent/candidate diff before or after the plan. Queries and "
+    "measurements both consume budget. An acceptance_plan must contain "
+    "obligations with requirement_id, text_span [start,end], source "
+    "(user|history), source_text, property, expected_value, unit, "
+    "tolerance, object_ids, and candidate_revision. After the plan and "
+    "measurements, submit coverage_review with semantic units that "
+    "decompose the whole request and map every unit to obligation ids "
+    "or explicitly mark it unsupported/ambiguous. A single obligation "
+    "quoting the whole request does not prove that every requirement was "
+    "extracted. Never lower a user-specified tolerance or apply a "
+    "millimetre tolerance to degrees, area or counts. Use only the "
+    "read-only tools shown. You cannot construct, edit, solve, persist, "
+    "issue evidence, issue roles, or execute code. A prose assertion that "
+    "something passed is never evidence."
+)
 from .a3_handoff import CandidateReferenceError, StaleCandidateReference, TrustedCandidateRegistry
 from .contracts import DEFAULT_TOLERANCE_MM, AcceptancePlan, AcceptanceRequirement
 from .evidence import EvidenceLedger
@@ -106,6 +131,9 @@ _ALLOWED_READONLY = {
     "constraint.verify",
 }
 _FORBIDDEN_PREFIXES = ("construct.", "edit.", "transaction.", "device.")
+# Public read-only view for the live role catalogue: the verifier may only ever
+# be offered tools the A4 runtime itself would accept.
+READONLY_TOOL_IDS = frozenset(_ALLOWED_READONLY)
 _PROPERTY_SPECS: dict[str, dict[str, Any]] = {
     "radius_mm": {"unit": "mm", "tools": ("measure.radius",), "args": "object_id"},
     "diameter_mm": {"unit": "mm", "tools": ("measure.diameter",), "args": "object_id"},
@@ -200,6 +228,7 @@ class IndependentAcceptanceVerifier:
             "actual_output_tokens": 0,
             "actual_cost_usd": 0.0,
             "usage_available": False,
+            "usage_accounted": bool(getattr(model, "usage_accounted", False)),
             "cost_usd": 0.0,
             "started": time.monotonic(),
             "tool_attempts": 0,
@@ -399,10 +428,16 @@ class IndependentAcceptanceVerifier:
         if request.project_id not in request.authorized_project_ids:
             return {"status": "permission_denied", "reason": "project is not authorized"}
         if getattr(model, "provider", None) != "scripted":
-            return {
-                "status": "blocked_real_provider",
-                "reason": "only a scripted offline verifier is allowed; MODEL_FROZEN",
-            }
+            if not (
+                getattr(model, "provider", None) == "deepseek"
+                and getattr(model, "live_gate_verified", False) is True
+                and getattr(model, "agent_role", None) == "verifier"
+                and getattr(model, "usage_accounted", False) is True
+            ):
+                return {
+                    "status": "blocked_real_provider",
+                    "reason": "only a live-gated verifier adapter is allowed; MODEL_FROZEN",
+                }
         if request.budget is None:
             return {"status": "budget_missing", "reason": "an explicit verification budget is required"}
         if not isinstance(request.user_text, str) or not request.user_text.strip():
@@ -505,29 +540,7 @@ class IndependentAcceptanceVerifier:
         return [
             {
                 "role": "system",
-                "content": (
-                    "You are the independent A4 acceptance verifier. You did not generate "
-                    "this candidate and you must not trust any generator claim. Extract "
-                    "acceptance obligations from the user's original wording and the "
-                    "authoritative history requirements only. Return JSON actions: "
-                    "query, acceptance_plan, measure, coverage_review, finish, clarify, "
-                    "failure. You may query the current candidate, authoritative parent, "
-                    "object data, selection, history, tool capabilities and object-level "
-                    "parent/candidate diff before or after the plan. Queries and "
-                    "measurements both consume budget. An acceptance_plan must contain "
-                    "obligations with requirement_id, text_span [start,end], source "
-                    "(user|history), source_text, property, expected_value, unit, "
-                    "tolerance, object_ids, and candidate_revision. After the plan and "
-                    "measurements, submit coverage_review with semantic units that "
-                    "decompose the whole request and map every unit to obligation ids "
-                    "or explicitly mark it unsupported/ambiguous. A single obligation "
-                    "quoting the whole request does not prove that every requirement was "
-                    "extracted. Never lower a user-specified tolerance or apply a "
-                    "millimetre tolerance to degrees, area or counts. Use only the "
-                    "read-only tools shown. You cannot construct, edit, solve, persist, "
-                    "issue evidence, issue roles, or execute code. A prose assertion that "
-                    "something passed is never evidence."
-                ),
+                "content": VERIFIER_SYSTEM_PROMPT,
             },
             {
                 "role": "user",
@@ -1231,6 +1244,7 @@ class IndependentAcceptanceVerifier:
             "actual_output_tokens": state["actual_output_tokens"],
             "actual_cost_usd": state["actual_cost_usd"],
             "usage_available": state["usage_available"],
+            "usage_accounted": bool(state.get("usage_accounted", False)),
             "cost_usd": state["cost_usd"],
             "a5_feedback": {
                 "schema": "cad.a4-a5-feedback.v1",

@@ -148,8 +148,10 @@ class SharedBudgetLedger:
     def record_generation(self, result: dict[str, Any], *, estimated_cost: float = 0.0) -> None:
         self.agent_rounds += 1
         self.generation_requests += 1
-        self.model_requests += int(result.get("model_requests") or 0)
-        self.model_send_attempts += int(result.get("model_requests") or 0)
+        accounted = result.get("usage_accounted") is True
+        if not accounted:
+            self.model_requests += int(result.get("model_requests") or 0)
+            self.model_send_attempts += int(result.get("model_requests") or 0)
         attempts = int(result.get("tool_attempts") or 0)
         executions = int(result.get("tool_executions") or 0)
         self.tool_attempts += attempts
@@ -157,14 +159,17 @@ class SharedBudgetLedger:
         self.tool_rejections += max(0, attempts - executions)
         self.tool_calls += int(result.get("tool_calls") or executions)
         self.candidate_operations += int(result.get("candidate_operations") or 0)
-        self._record_tokens_and_cost(result, estimated_cost=estimated_cost)
+        if not accounted:
+            self._record_tokens_and_cost(result, estimated_cost=estimated_cost)
         self.entries.append(self._entry("generator", result))
 
     def record_verification(self, result: dict[str, Any], *, estimated_cost: float = 0.0) -> None:
         self.agent_rounds += 1
         self.verification_requests += 1
-        self.model_requests += int(result.get("model_requests") or 0)
-        self.model_send_attempts += int(result.get("model_requests") or 0)
+        accounted = result.get("usage_accounted") is True
+        if not accounted:
+            self.model_requests += int(result.get("model_requests") or 0)
+            self.model_send_attempts += int(result.get("model_requests") or 0)
         measurement_attempts = int(result.get("measurement_attempts") or 0)
         measurements_executed = int(result.get("measurements_executed") or 0)
         query_attempts = int(result.get("query_attempts") or 0)
@@ -177,7 +182,8 @@ class SharedBudgetLedger:
             + (query_attempts - queries_executed),
         )
         self.tool_calls += measurements_executed + queries_executed
-        self._record_tokens_and_cost(result, estimated_cost=estimated_cost)
+        if not accounted:
+            self._record_tokens_and_cost(result, estimated_cost=estimated_cost)
         self.entries.append(self._entry("verifier", result))
 
     def _record_tokens_and_cost(self, result: dict[str, Any], *, estimated_cost: float) -> None:
@@ -252,18 +258,34 @@ class SharedBudgetLedger:
 
     # -------------------------------------------------------------- admission
     def check(self) -> dict[str, Any]:
-        """Return the exact boundary state without raising."""
+        """Return the exact boundary state without raising.
+
+        Outstanding reservations are counted as already consumed.  A request is
+        never admitted twice against the same remaining capacity, even before
+        its usage settles.
+        """
         limits = self.limits
+        reserved = self.reserved_totals()
         checks = (
-            ("max_model_requests", self.model_requests),
+            ("max_model_requests", self.model_requests + reserved["requests"]),
             ("max_generation_requests", self.generation_requests),
             ("max_verification_requests", self.verification_requests),
             ("max_tool_calls", self.tool_calls),
             ("max_candidate_operations", self.candidate_operations),
-            ("max_input_tokens", self.input_tokens),
-            ("max_output_tokens", self.output_tokens),
-            ("max_total_tokens", self.input_tokens + self.output_tokens),
-            ("max_cost_usd", self.cost_usd),
+            (
+                "max_input_tokens",
+                self.input_tokens + reserved["input_tokens"],
+            ),
+            (
+                "max_output_tokens",
+                self.output_tokens + reserved["output_tokens"],
+            ),
+            (
+                "max_total_tokens",
+                self.input_tokens + self.output_tokens
+                + reserved["input_tokens"] + reserved["output_tokens"],
+            ),
+            ("max_cost_usd", self.cost_usd + reserved["cost_usd"]),
             ("max_elapsed_seconds", self.elapsed_seconds),
         )
         over = []
@@ -293,7 +315,38 @@ class SharedBudgetLedger:
 
         ``exact`` means the request can be admitted and would consume the last
         unit; ``over`` means it is refused because it would exceed the ledger.
+        Every numeric input is validated: NaN, infinity, booleans, negative
+        values and non-integers are refused rather than silently coerced.
         """
+        if role not in {"generator", "verifier"}:
+            return None, {
+                "status": "refused", "boundary": "invalid_role", "role": role,
+            }
+        if type(requests) is not int or requests <= 0:
+            return None, {
+                "status": "refused", "boundary": "invalid_requests",
+            }
+        for name, value in (
+            ("input_tokens", input_tokens),
+            ("output_tokens", output_tokens),
+        ):
+            if type(value) is not int or value <= 0:
+                return None, {
+                    "status": "refused",
+                    "boundary": f"invalid_{name}",
+                    "value": repr(value),
+                }
+        if (
+            not isinstance(cost_usd, (int, float))
+            or isinstance(cost_usd, bool)
+            or not math.isfinite(float(cost_usd))
+            or float(cost_usd) < 0
+        ):
+            return None, {
+                "status": "refused",
+                "boundary": "invalid_cost",
+                "value": repr(cost_usd),
+            }
         state = self.check()
         if state["status"] == "over":
             return None, {"status": "refused", "boundary": "already_over", **state}
@@ -311,7 +364,7 @@ class SharedBudgetLedger:
             > self.limits.max_total_tokens
         ):
             return None, {"status": "refused", "boundary": "total_tokens", **state}
-        if self.cost_usd + reserved["cost_usd"] + cost_usd > self.limits.max_cost_usd + 1e-12:
+        if self.cost_usd + reserved["cost_usd"] + float(cost_usd) > self.limits.max_cost_usd + 1e-12:
             return None, {"status": "refused", "boundary": "cost", **state}
         reservation = BudgetReservation(
             reservation_id=f"bres:{secrets.token_hex(8)}",
@@ -329,6 +382,78 @@ class SharedBudgetLedger:
             else "ok"
         )
         return reservation, {"status": "admitted", "boundary": boundary, **state}
+
+    def settle_request(
+        self,
+        reservation: BudgetReservation,
+        *,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: float,
+        outcome: str = "succeeded",
+    ) -> None:
+        """Consume an admitted request with actual provider usage.
+
+        The reservation is released and the actual usage is written into the
+        shared counters exactly once.  Invalid actual usage is refused instead
+        of being recorded as zero.
+        """
+        if reservation.settled:
+            raise ValueError("reservation already settled")
+        for name, value in (
+            ("input_tokens", input_tokens),
+            ("output_tokens", output_tokens),
+        ):
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        if input_tokens > reservation.input_tokens:
+            raise ValueError("actual input exceeds reservation")
+        if output_tokens > reservation.output_tokens:
+            raise ValueError("actual output exceeds reservation")
+        if (
+            not isinstance(cost_usd, (int, float))
+            or isinstance(cost_usd, bool)
+            or not math.isfinite(float(cost_usd))
+            or float(cost_usd) < 0
+        ):
+            raise ValueError("cost_usd must be finite and non-negative")
+        if float(cost_usd) > reservation.cost_usd + 1e-12:
+            raise ValueError("actual cost exceeds reservation")
+        reservation.settled = True
+        reservation.outcome = outcome
+        self.model_requests += reservation.requests
+        self.model_send_attempts += reservation.requests
+        if reservation.role == "generator":
+            pass  # the phase counter is incremented once by record_generation
+        self.input_tokens += input_tokens
+        self.output_tokens += output_tokens
+        self.actual_input_tokens += input_tokens
+        self.actual_output_tokens += output_tokens
+        self.actual_cost_usd += float(cost_usd)
+        self.cost_usd = self.actual_cost_usd
+        self.usage_available = True
+        self.entries.append({
+            "role": reservation.role,
+            "status": outcome,
+            "reservation_id": reservation.reservation_id,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "usage_available": True,
+            "cost_usd": float(cost_usd),
+        })
+
+    def retain_risk_reservation(
+        self, reservation: BudgetReservation, *, reason: str,
+    ) -> None:
+        """Keep the worst-case reservation after an unknown/partial usage.
+
+        A sent request whose usage cannot be established must never release
+        its budget: the experiment is frozen and the reserved amount stays
+        consumed for any later admission check.
+        """
+        reservation.outcome = f"risk_retained:{reason}"
+        # Deliberately leave ``settled=False`` so the reservation remains in
+        # ``reserved_totals`` and continues to block new requests.
 
     def settle(self, reservation: BudgetReservation, *, outcome: str = "completed") -> None:
         reservation.settled = True

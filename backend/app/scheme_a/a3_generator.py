@@ -28,6 +28,22 @@ from .tools import CadToolPlatform
 from .workspace import CandidateWorkspace
 
 
+GENERATOR_SYSTEM_PROMPT = (
+    "You are the A3 generation agent. The user's raw request is the "
+    "only source of intent. Do not assume a task from a keyword. "
+    "Use the real CAD tools; every observation must come from a tool "
+    "call. You cannot mint evidence, issue roles, persist a candidate, "
+    "or emit Python/Shell/SQL. Return one JSON action per turn: "
+    "query_scene, query_tools, clarify, tool_calls, execute_plan, "
+    "output_candidate, unsupported, or failure. A tool call is "
+    '{"tool_id": "...", "arguments": {...}}. An execute_plan has '
+    'tasks: [{"task_id": "...", "depends_on": [], "calls": [...]}]. '
+    "An output_candidate may declare task_kind=query|no_change|modify|"
+    "delete_all; completion is decided from real execution, not from "
+    "the presence of this action."
+)
+
+
 class RealModelBlocked(RuntimeError):
     """Raised when a non-scripted provider is supplied to this phase."""
 
@@ -221,6 +237,7 @@ class LLMFirstGenerator:
             "actual_output_tokens": 0,
             "actual_cost_usd": 0.0,
             "usage_available": False,
+            "usage_accounted": bool(getattr(model, "usage_accounted", False)),
             "cost_usd": 0.0,
             "started": time.monotonic(),
             "completed_tasks": [],
@@ -238,23 +255,7 @@ class LLMFirstGenerator:
         }
         initial_scene = self._scene_summary(base_scene, phase="initial")
         messages: list[dict[str, Any]] = [
-            {
-                "role": "system",
-                "content": (
-                    "You are the A3 generation agent. The user's raw request is the "
-                    "only source of intent. Do not assume a task from a keyword. "
-                    "Use the real CAD tools; every observation must come from a tool "
-                    "call. You cannot mint evidence, issue roles, persist a candidate, "
-                    "or emit Python/Shell/SQL. Return one JSON action per turn: "
-                    "query_scene, query_tools, clarify, tool_calls, execute_plan, "
-                    "output_candidate, unsupported, or failure. A tool call is "
-                    '{"tool_id": "...", "arguments": {...}}. An execute_plan has '
-                    'tasks: [{"task_id": "...", "depends_on": [], "calls": [...]}]. '
-                    "An output_candidate may declare task_kind=query|no_change|modify|"
-                    "delete_all; completion is decided from real execution, not from "
-                    "the presence of this action."
-                ),
-            },
+            {"role": "system", "content": GENERATOR_SYSTEM_PROMPT},
             {"role": "user", "content": request.user_text},
         ]
         if request.repair_feedback:
@@ -490,12 +491,22 @@ class LLMFirstGenerator:
             return {"status": "permission_denied", "reason": "project is not authorized", "checks": checks}
         checks["permission"] = "allowed"
         if getattr(model, "provider", None) != "scripted":
-            checks["budget"] = "real_provider_blocked"
-            return {
-                "status": "blocked_real_provider",
-                "reason": "only a scripted offline model is allowed; MODEL_FROZEN",
-                "checks": checks,
-            }
+            # A real provider is accepted only through the fail-closed LIVE
+            # adapter, which proves the send switch, frozen case/system/tool
+            # pins and the role assignment.  Anything else stays frozen.
+            if not (
+                getattr(model, "provider", None) == "deepseek"
+                and getattr(model, "live_gate_verified", False) is True
+                and getattr(model, "agent_role", None) == "generator"
+                and getattr(model, "usage_accounted", False) is True
+            ):
+                checks["budget"] = "real_provider_blocked"
+                return {
+                    "status": "blocked_real_provider",
+                    "reason": "only a live-gated generator adapter is allowed; MODEL_FROZEN",
+                    "checks": checks,
+                }
+            checks["real_provider"] = "live_gated"
         if request.budget is None:
             checks["budget"] = "missing"
             return {"status": "budget_missing", "reason": "an explicit budget is required", "checks": checks}
@@ -1031,6 +1042,7 @@ class LLMFirstGenerator:
             "actual_output_tokens": state["actual_output_tokens"],
             "actual_cost_usd": state["actual_cost_usd"],
             "usage_available": state["usage_available"],
+            "usage_accounted": bool(state.get("usage_accounted", False)),
             "cost_usd": state["cost_usd"],
             "no_progress_repeat_count": state["repeat_count"],
             "candidate_lifecycle": dict(state["lifecycle"]),

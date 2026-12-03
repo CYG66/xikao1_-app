@@ -35,6 +35,11 @@ MODEL_ENV = "SCHEME_A_LIVE_MODEL"
 CODE_VERSION_ENV = "SCHEME_A_LIVE_CODE_VERSION"
 PROMPT_SHA_ENV = "SCHEME_A_LIVE_PROMPT_SHA256"
 TOOLS_SHA_ENV = "SCHEME_A_LIVE_TOOLS_SHA256"
+GENERATOR_PROMPT_SHA_ENV = "SCHEME_A_LIVE_GENERATOR_PROMPT_SHA256"
+VERIFIER_PROMPT_SHA_ENV = "SCHEME_A_LIVE_VERIFIER_PROMPT_SHA256"
+GENERATOR_TOOLS_SHA_ENV = "SCHEME_A_LIVE_GENERATOR_TOOLS_SHA256"
+VERIFIER_TOOLS_SHA_ENV = "SCHEME_A_LIVE_VERIFIER_TOOLS_SHA256"
+MESSAGE_BUILDER_ENV = "SCHEME_A_LIVE_MESSAGE_BUILDER"
 CASE_IDS_ENV = "SCHEME_A_LIVE_CASE_IDS"
 REQUEST_LIMIT_ENV = "SCHEME_A_LIVE_REQUEST_LIMIT"
 INPUT_TOKENS_ENV = "SCHEME_A_LIVE_INPUT_TOKENS"
@@ -47,6 +52,10 @@ LEDGER_PATH_ENV = "SCHEME_A_LIVE_LEDGER"
 
 PROVIDER = "deepseek"
 ROLES = frozenset({"generator", "verifier"})
+MESSAGE_BUILDER_VERSION = "scheme-a-live-message-builder.v1"
+# Backwards-compatible name sets retained for callers that only need a scope
+# check.  The authoritative role catalogue is derived from A2 descriptors at
+# runtime; ``live_runtime`` never hard-codes the full tool set.
 GENERATOR_TOOL_IDS = frozenset(
     {
         "scene.get",
@@ -56,6 +65,7 @@ GENERATOR_TOOL_IDS = frozenset(
         "edit.translate",
         "measure.radius",
         "measure.length",
+        "measure.endpoints",
         "measure.distance",
         "version.diff",
         "constraint.capabilities",
@@ -67,7 +77,12 @@ VERIFIER_TOOL_IDS = frozenset(
         "scene.get_object",
         "measure.radius",
         "measure.length",
+        "measure.endpoints",
         "measure.distance",
+        "measure.center",
+        "measure.width_height",
+        "measure.height",
+        "measure.diameter",
         "version.diff",
         "constraint.capabilities",
     }
@@ -78,6 +93,11 @@ PIN_FIELDS = (
     CODE_VERSION_ENV,
     PROMPT_SHA_ENV,
     TOOLS_SHA_ENV,
+    GENERATOR_PROMPT_SHA_ENV,
+    VERIFIER_PROMPT_SHA_ENV,
+    GENERATOR_TOOLS_SHA_ENV,
+    VERIFIER_TOOLS_SHA_ENV,
+    MESSAGE_BUILDER_ENV,
     CASE_IDS_ENV,
     REQUEST_LIMIT_ENV,
     INPUT_TOKENS_ENV,
@@ -180,6 +200,10 @@ class LivePilotPolicy:
     prompt_sha256: str = ""
     prompt_sha256_by_case: Mapping[str, str] = field(default_factory=dict)
     tools_sha256: str = ""
+    generator_prompt_sha256: str = ""
+    verifier_prompt_sha256: str = ""
+    tools_sha256_by_role: Mapping[str, str] = field(default_factory=dict)
+    message_builder_version: str = ""
     case_ids: frozenset[str] = field(default_factory=frozenset)
     request_limit: int = 0
     input_tokens: int = 0
@@ -205,6 +229,15 @@ class LivePilotPolicy:
         prompt_sha256, prompt_by_case = _prompt_pins(
             _required(env, PROMPT_SHA_ENV), case_ids
         )
+        builder = _required(env, MESSAGE_BUILDER_ENV)
+        if builder != MESSAGE_BUILDER_VERSION:
+            raise LiveSendBlocked("invalid_live_pin", MESSAGE_BUILDER_ENV)
+        generator_tools = _require_sha256(
+            _required(env, GENERATOR_TOOLS_SHA_ENV), GENERATOR_TOOLS_SHA_ENV
+        )
+        verifier_tools = _require_sha256(
+            _required(env, VERIFIER_TOOLS_SHA_ENV), VERIFIER_TOOLS_SHA_ENV
+        )
         return cls(
             send_enabled=True,
             run_id=_required(env, RUN_ID_ENV),
@@ -212,9 +245,21 @@ class LivePilotPolicy:
             code_version=_required(env, CODE_VERSION_ENV),
             prompt_sha256=prompt_sha256,
             prompt_sha256_by_case=prompt_by_case,
-            tools_sha256=_require_sha256(
-                _required(env, TOOLS_SHA_ENV), TOOLS_SHA_ENV
+            tools_sha256=canonical_hash({
+                "generator": generator_tools,
+                "verifier": verifier_tools,
+            }),
+            generator_prompt_sha256=_require_sha256(
+                _required(env, GENERATOR_PROMPT_SHA_ENV), GENERATOR_PROMPT_SHA_ENV
             ),
+            verifier_prompt_sha256=_require_sha256(
+                _required(env, VERIFIER_PROMPT_SHA_ENV), VERIFIER_PROMPT_SHA_ENV
+            ),
+            tools_sha256_by_role={
+                "generator": generator_tools,
+                "verifier": verifier_tools,
+            },
+            message_builder_version=builder,
             case_ids=case_ids,
             request_limit=_positive_int(env, REQUEST_LIMIT_ENV),
             input_tokens=_positive_int(env, INPUT_TOKENS_ENV),
@@ -229,10 +274,25 @@ class LivePilotPolicy:
     def provider(self) -> str:
         return PROVIDER
 
-    def prompt_pin(self, case_id: str) -> str:
+    def case_pin(self, case_id: str) -> str:
+        """Pin of the frozen case text (never of dynamic messages)."""
         if self.prompt_sha256_by_case:
             return str(self.prompt_sha256_by_case.get(case_id) or "")
         return self.prompt_sha256
+
+    def prompt_pin(self, case_id: str) -> str:
+        """Backwards-compatible alias: the pinned case prompt, not messages."""
+        return self.case_pin(case_id)
+
+    def system_prompt_pin(self, role: str) -> str:
+        return (
+            self.generator_prompt_sha256
+            if role == "generator"
+            else self.verifier_prompt_sha256
+        )
+
+    def tools_pin(self, role: str) -> str:
+        return str(self.tools_sha256_by_role.get(role) or "")
 
     def describe(self) -> dict[str, Any]:
         return {
@@ -244,6 +304,10 @@ class LivePilotPolicy:
             "prompt_sha256": self.prompt_sha256,
             "prompt_sha256_by_case": dict(self.prompt_sha256_by_case),
             "tools_sha256": self.tools_sha256,
+            "generator_prompt_sha256": self.generator_prompt_sha256,
+            "verifier_prompt_sha256": self.verifier_prompt_sha256,
+            "tools_sha256_by_role": dict(self.tools_sha256_by_role),
+            "message_builder_version": self.message_builder_version,
             "case_ids": sorted(self.case_ids),
             "request_limit": self.request_limit,
             "input_tokens": self.input_tokens,
@@ -264,6 +328,12 @@ class LiveReservation:
     model: str
     prompt_sha256: str
     tools_sha256: str
+    case_sha256: str
+    system_prompt_sha256: str
+    payload_sha256: str
+    turn: int
+    prior_source: str
+    message_builder_version: str
     input_upper_bound: int
     max_output_tokens: int
     reserved_cost_usd: float
@@ -285,6 +355,8 @@ class LiveUsageLedger:
         self._records: dict[str, dict[str, Any]] = {}
         self._stopped = False
         self._stop_reason = ""
+        self._run_closed = False
+        self._seen_run_ids: set[str] = set()
         if self.path is not None and self.path.exists():
             self._load()
 
@@ -297,6 +369,8 @@ class LiveUsageLedger:
             if kind == "request_started":
                 record = dict(event["record"])
                 self._records[record["request_id"]] = record
+                if record.get("run_id"):
+                    self._seen_run_ids.add(str(record["run_id"]))
             elif kind == "request_settled":
                 record = self._records.get(event["request_id"])
                 if record is None:
@@ -305,6 +379,14 @@ class LiveUsageLedger:
             elif kind == "ledger_stopped":
                 self._stopped = True
                 self._stop_reason = str(event.get("reason") or "")
+            elif kind == "run_closed":
+                if event.get("run_id") not in {None, self.policy.run_id}:
+                    raise LiveSendBlocked("run_id_reused", str(event.get("run_id")))
+                self._run_closed = True
+        if self.policy.send_enabled and self._seen_run_ids - {self.policy.run_id}:
+            raise LiveSendBlocked("ledger_run_id_mismatch")
+        if self.policy.send_enabled and self._run_closed:
+            raise LiveSendBlocked("run_id_reused", self.policy.run_id)
 
     def _append(self, event: dict[str, Any]) -> None:
         if self.path is None:
@@ -327,6 +409,54 @@ class LiveUsageLedger:
     @property
     def stopped(self) -> bool:
         return self._stopped
+
+    def close_run(self, status: str) -> None:
+        """Seal a run so its consumed authorization can never be reused."""
+        with self._lock:
+            if self._run_closed:
+                return
+            self._run_closed = True
+            self._append({
+                "event": "run_closed",
+                "run_id": self.policy.run_id,
+                "status": status,
+                "closed_at": time.time(),
+            })
+
+    def restore_budget(self, budget) -> None:
+        """Replay settled provider usage into a fresh shared budget ledger.
+
+        The JSONL ledger is the durable authority.  A new process must rebuild
+        the in-memory A5 ledger from it instead of starting from zero.
+        """
+        for record in self._records.values():
+            if record.get("status") == "started":
+                budget.model_requests += 1
+                budget.model_send_attempts += 1
+                budget.input_tokens += int(record.get("input_upper_bound") or 0)
+                budget.output_tokens += int(record.get("max_output_tokens") or 0)
+                budget.cost_usd += float(record.get("reserved_cost_usd") or 0.0)
+                continue
+            if not record.get("usage_available"):
+                if record.get("status") != "transport_error":
+                    budget.model_requests += 1
+                    budget.model_send_attempts += 1
+                continue
+            budget.model_requests += 1
+            budget.model_send_attempts += 1
+            budget.input_tokens += int(record.get("prompt_tokens") or 0)
+            budget.output_tokens += int(record.get("completion_tokens") or 0)
+            budget.actual_input_tokens += int(record.get("prompt_tokens") or 0)
+            budget.actual_output_tokens += int(record.get("completion_tokens") or 0)
+            budget.cost_usd += float(record.get("cost_usd") or 0.0)
+            budget.actual_cost_usd += float(record.get("cost_usd") or 0.0)
+            budget.usage_available = True
+        budget.entries.append({
+            "role": "restore",
+            "status": "restored_from_live_ledger",
+            "records": len(self._records),
+            "usage_available": True,
+        })
 
     def _totals(self) -> dict[str, float]:
         totals = {
@@ -395,18 +525,23 @@ class LiveUsageLedger:
     def assert_can_send(
         self,
         *,
+        agent_role: str,
         run_id: str,
         case_id: str,
         model: str,
         code_version: str,
-        prompt_sha256: str,
+        case_sha256: str,
+        system_prompt_sha256: str,
         tools_sha256: str,
+        message_builder_version: str,
     ) -> None:
         policy = self.policy
         if not policy.send_enabled:
             raise LiveSendBlocked("send_disabled")
         if self._stopped:
             raise LiveSendBlocked("ledger_stopped", self._stop_reason)
+        if self._run_closed:
+            raise LiveSendBlocked("run_id_reused", policy.run_id)
         if run_id != policy.run_id:
             raise LiveSendBlocked("run_id_mismatch")
         if case_id not in policy.case_ids:
@@ -415,10 +550,16 @@ class LiveUsageLedger:
             raise LiveSendBlocked("model_not_authorized", model)
         if code_version != policy.code_version:
             raise LiveSendBlocked("code_version_mismatch")
-        if not hmac.compare_digest(prompt_sha256, policy.prompt_pin(case_id)):
-            raise LiveSendBlocked("prompt_hash_mismatch")
-        if not hmac.compare_digest(tools_sha256, policy.tools_sha256):
-            raise LiveSendBlocked("tools_hash_mismatch")
+        if message_builder_version != policy.message_builder_version:
+            raise LiveSendBlocked("message_builder_mismatch")
+        if not hmac.compare_digest(case_sha256, policy.case_pin(case_id)):
+            raise LiveSendBlocked("case_prompt_hash_mismatch")
+        if not hmac.compare_digest(
+            system_prompt_sha256, policy.system_prompt_pin(agent_role)
+        ):
+            raise LiveSendBlocked("system_prompt_hash_mismatch", agent_role)
+        if not hmac.compare_digest(tools_sha256, policy.tools_pin(agent_role)):
+            raise LiveSendBlocked("tools_hash_mismatch", agent_role)
         if self._remaining_seconds() <= 0:
             raise LiveSendBlocked("wall_time_exhausted")
 
@@ -431,8 +572,13 @@ class LiveUsageLedger:
         run_id: str,
         model: str,
         code_version: str,
-        prompt_sha256: str,
+        case_sha256: str,
+        system_prompt_sha256: str,
+        payload_sha256: str,
         tools_sha256: str,
+        turn: int,
+        prior_source: str,
+        message_builder_version: str,
         input_upper_bound: int,
         max_output_tokens: int,
     ) -> LiveReservation:
@@ -451,12 +597,15 @@ class LiveUsageLedger:
             ):
                 raise LiveSendBlocked("context_shared_between_roles", context_id)
             self.assert_can_send(
+                agent_role=agent_role,
                 run_id=run_id,
                 case_id=case_id,
                 model=model,
                 code_version=code_version,
-                prompt_sha256=prompt_sha256,
+                case_sha256=case_sha256,
+                system_prompt_sha256=system_prompt_sha256,
                 tools_sha256=tools_sha256,
+                message_builder_version=message_builder_version,
             )
             if input_upper_bound <= 0 or max_output_tokens <= 0:
                 raise LiveSendBlocked("non_positive_reservation")
@@ -495,8 +644,16 @@ class LiveUsageLedger:
                 "context_id": context_id,
                 "provider": self.policy.provider,
                 "model": model,
-                "prompt_sha256": prompt_sha256,
+                "run_id": run_id,
+                "code_version": code_version,
+                "prompt_sha256": case_sha256,
+                "case_sha256": case_sha256,
+                "system_prompt_sha256": system_prompt_sha256,
+                "payload_sha256": payload_sha256,
                 "tools_sha256": tools_sha256,
+                "message_builder_version": message_builder_version,
+                "turn": int(turn),
+                "prior_observation_source": prior_source,
                 "input_upper_bound": int(input_upper_bound),
                 "max_output_tokens": int(max_output_tokens),
                 "reserved_cost_usd": reserved_cost,
@@ -519,8 +676,14 @@ class LiveUsageLedger:
                 case_id=case_id,
                 context_id=context_id,
                 model=model,
-                prompt_sha256=prompt_sha256,
+                prompt_sha256=payload_sha256,
                 tools_sha256=tools_sha256,
+                case_sha256=case_sha256,
+                system_prompt_sha256=system_prompt_sha256,
+                payload_sha256=payload_sha256,
+                turn=int(turn),
+                prior_source=prior_source,
+                message_builder_version=message_builder_version,
                 input_upper_bound=input_upper_bound,
                 max_output_tokens=max_output_tokens,
                 reserved_cost_usd=reserved_cost,
@@ -713,8 +876,13 @@ def parse_structured_output(
     response: dict[str, Any],
     *,
     allowed_tools: frozenset[str] | set[str],
+    tool_names: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Extract a structured action without exposing hidden chain-of-thought."""
+    """Extract a structured action without exposing hidden chain-of-thought.
+
+    ``tool_names`` maps the provider-safe function name (dots are not legal in
+    an OpenAI function name) back to the internal A2 ``tool_id``.
+    """
 
     choices = response.get("choices")
     if not isinstance(choices, list) or len(choices) != 1:
@@ -734,7 +902,8 @@ def parse_structured_output(
         if not isinstance(function, dict):
             raise ModelOutputRejected("tool_call_function_missing")
         name = function.get("name")
-        if not isinstance(name, str) or name not in allowed_tools:
+        tool_id = (tool_names or {}).get(name, name)
+        if not isinstance(tool_id, str) or tool_id not in allowed_tools:
             raise ModelOutputRejected(f"tool_not_allowlisted:{name}")
         arguments = function.get("arguments")
         if isinstance(arguments, str):
@@ -745,7 +914,7 @@ def parse_structured_output(
         if not isinstance(arguments, dict):
             raise ModelOutputRejected("tool_arguments_not_object")
         actions.append(
-            {"type": "tool_call", "tool_id": name, "arguments": arguments}
+            {"type": "tool_call", "tool_id": tool_id, "arguments": arguments}
         )
     content = message.get("content")
     if not actions:
@@ -760,7 +929,12 @@ def parse_structured_output(
 
 
 class DeepSeekLiveAdapter:
-    """Live adapter whose default construction cannot perform network I/O."""
+    """Live adapter whose default construction cannot perform network I/O.
+
+    ``offline=True`` is mandatory whenever an injected transport is supplied.
+    It is the only way a fake transport may enter the send path; the resulting
+    requests still consume both the live ledger and the shared A5 budget.
+    """
 
     def __init__(
         self,
@@ -770,16 +944,23 @@ class DeepSeekLiveAdapter:
         transport: ProviderTransport | None = None,
         api_key: str | None = None,
         environ: Mapping[str, str] | None = None,
+        offline: bool = False,
     ) -> None:
+        if transport is not None and not offline:
+            raise ValueError("an injected transport requires offline=True")
         self.policy = policy
         self.ledger = ledger
         self._transport = transport
         self._api_key = api_key
         self._env = os.environ if environ is None else environ
+        self.offline = bool(offline)
+        self.last_usage: dict[str, Any] | None = None
 
     def _get_transport(self) -> ProviderTransport:
         if self._transport is not None:
             return self._transport
+        if self.offline:
+            raise LiveSendBlocked("offline_transport_missing")
         key = self._api_key or self._env.get("DEEPSEEK_API_KEY", "")
         if not key:
             raise LiveSendBlocked("provider_credential_missing")
@@ -800,38 +981,80 @@ class DeepSeekLiveAdapter:
         case_id: str,
         context_id: str,
         messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]] | None,
+        tools: list[dict[str, Any]],
         max_output_tokens: int,
         allowed_tools: frozenset[str] | set[str],
+        tool_names: Mapping[str, str] | None = None,
+        case_text: str | None = None,
+        budget=None,
+        turn: int = 1,
+        prior_source: str = "initial",
         run_id: str,
         code_version: str,
     ) -> dict[str, Any]:
         # Check the frozen switch before hashing, credentials or transport.
         if not self.policy.send_enabled:
             raise LiveSendBlocked("send_disabled")
-        if not set(allowed_tools).issubset(GENERATOR_TOOL_IDS | VERIFIER_TOOL_IDS):
-            raise ModelOutputRejected("tool_allowlist_exceeds_role_scope")
+        if agent_role not in ROLES:
+            raise LiveSendBlocked("agent_role_not_authorized", agent_role)
+        catalog_ids = {
+            str((tool_names or {}).get(item["function"]["name"], item["function"]["name"]))
+            for item in tools
+        }
+        if not set(allowed_tools).issubset(catalog_ids):
+            raise ModelOutputRejected("tool_allowlist_exceeds_role_catalog")
+        system_prompt = ""
+        if messages and messages[0].get("role") == "system":
+            system_prompt = str(messages[0].get("content") or "")
+        system_sha = canonical_hash(system_prompt)
+        case_sha = canonical_hash(str(case_text or ""))
+        tools_sha = canonical_hash(tools)
         payload = build_request_payload(
             model=self.policy.model,
             messages=messages,
             tools=tools,
             max_output_tokens=max_output_tokens,
         )
-        prompt_sha = canonical_hash(messages)
-        tools_sha = canonical_hash(tools or [])
+        payload_sha = canonical_hash(payload)
         bound = int(input_token_upper_bound(payload)["upper_bound"])
-        reservation = self.ledger.start_request(
-            agent_role=agent_role,
-            case_id=case_id,
-            context_id=context_id,
-            run_id=run_id,
-            model=self.policy.model,
-            code_version=code_version,
-            prompt_sha256=prompt_sha,
-            tools_sha256=tools_sha,
-            input_upper_bound=bound,
-            max_output_tokens=max_output_tokens,
-        )
+        reserved_cost = (
+            bound * self.policy.input_usd_per_mtok
+            + max_output_tokens * self.policy.output_usd_per_mtok
+        ) / 1_000_000.0
+        shared_reservation = None
+        if budget is not None:
+            shared_reservation, admission = budget.admit_request(
+                role=agent_role,
+                input_tokens=bound,
+                output_tokens=max_output_tokens,
+                cost_usd=reserved_cost,
+            )
+            if shared_reservation is None:
+                raise LiveSendBlocked(
+                    "shared_budget_" + str(admission.get("boundary") or "refused")
+                )
+        try:
+            reservation = self.ledger.start_request(
+                agent_role=agent_role,
+                case_id=case_id,
+                context_id=context_id,
+                run_id=run_id,
+                model=self.policy.model,
+                code_version=code_version,
+                case_sha256=case_sha,
+                system_prompt_sha256=system_sha,
+                payload_sha256=payload_sha,
+                tools_sha256=tools_sha,
+                turn=turn,
+                prior_source=prior_source,
+                message_builder_version=self.policy.message_builder_version,
+                input_upper_bound=bound,
+                max_output_tokens=max_output_tokens,
+            )
+        except BaseException:
+            if shared_reservation is not None and budget is not None:
+                budget.settle(shared_reservation, outcome="not_sent")
+            raise
         transport: ProviderTransport | None = None
         connection: Any = None
         response: Any = None
@@ -857,12 +1080,12 @@ class DeepSeekLiveAdapter:
             rejection: ModelOutputRejected | None = None
             try:
                 structured = parse_structured_output(
-                    data, allowed_tools=allowed_tools
+                    data, allowed_tools=allowed_tools, tool_names=tool_names
                 )
             except ModelOutputRejected as error:
                 structured = None
                 rejection = error
-            self.ledger.settle(
+            record = self.ledger.settle(
                 reservation,
                 usage=data.get("usage"),
                 elapsed_seconds=elapsed,
@@ -870,16 +1093,55 @@ class DeepSeekLiveAdapter:
                 finish_reason=choice.get("finish_reason"),
                 status="output_rejected" if rejection else "succeeded",
             )
+            if shared_reservation is not None and budget is not None:
+                budget.settle_request(
+                    shared_reservation,
+                    input_tokens=int(record["prompt_tokens"] or 0),
+                    output_tokens=int(record["completion_tokens"] or 0),
+                    cost_usd=float(record["cost_usd"] or 0.0),
+                    outcome="output_rejected" if rejection else "succeeded",
+                )
+            self.last_usage = {
+                "input_tokens": int(record["prompt_tokens"] or 0),
+                "output_tokens": int(record["completion_tokens"] or 0),
+                "total_tokens": int(record["total_tokens"] or 0),
+                "cost_usd": float(record["cost_usd"] or 0.0),
+                "usage_available": True,
+                "reservation_id": reservation.request_id,
+            }
             if rejection is not None:
                 raise rejection
             result = dict(data)
             result["structured_output"] = structured
+            result["payload_sha256"] = payload_sha
+            result["reservation_id"] = reservation.request_id
             return result
         except BaseException as error:
             elapsed = time.monotonic() - started
             if isinstance(error, (LiveUsageError, ModelOutputRejected)):
+                # The provider answered: the ledger settled the record before
+                # raising.  Unknown/invalid usage keeps the worst-case budget
+                # reserved and freezes the run.
+                if shared_reservation is not None and budget is not None:
+                    if isinstance(error, LiveUsageError):
+                        budget.retain_risk_reservation(
+                            shared_reservation, reason=str(error)
+                        )
+                    elif not shared_reservation.settled:
+                        budget.settle_request(
+                            shared_reservation,
+                            input_tokens=reservation.input_upper_bound,
+                            output_tokens=0,
+                            cost_usd=0.0,
+                            outcome="output_rejected_usage_unknown",
+                        )
                 raise
             self.ledger.fail(reservation, error, elapsed_seconds=elapsed)
+            if shared_reservation is not None and budget is not None:
+                budget.retain_risk_reservation(
+                    shared_reservation, reason="transport_error"
+                )
+            self.ledger.stop("transport_error")
             raise
         finally:
             if transport is not None and (connection is not None or response is not None):
@@ -894,14 +1156,20 @@ def default_ledger_path(environ: Mapping[str, str] | None = None) -> str | None:
 
 __all__ = [
     "DeepSeekLiveAdapter",
+    "GENERATOR_PROMPT_SHA_ENV",
+    "GENERATOR_TOOLS_SHA_ENV",
     "LivePilotPolicy",
     "LiveReservation",
     "LiveSendBlocked",
     "LiveUsageError",
     "LiveUsageLedger",
+    "MESSAGE_BUILDER_ENV",
+    "MESSAGE_BUILDER_VERSION",
     "ModelOutputRejected",
     "PROVIDER",
     "ROLES",
+    "VERIFIER_PROMPT_SHA_ENV",
+    "VERIFIER_TOOLS_SHA_ENV",
     "build_request_payload",
     "canonical_hash",
     "default_ledger_path",

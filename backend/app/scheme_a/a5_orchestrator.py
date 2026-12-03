@@ -163,9 +163,25 @@ class DualAgentOrchestrator:
             "transaction": None,
             "readback": None,
             "started": started,
+            "provider_route": str(getattr(generator_model, "provider", "scripted")),
+            "live_usage_accounted": bool(
+                getattr(generator_model, "usage_accounted", False)
+            ),
         }
         try:
-            preflight = self._preflight(request, budget, generator_model, verifier_model)
+            # Every live adapter must spend from this exact ledger.  Binding is
+            # done before preflight so a mismatched or unbound adapter cannot
+            # reach the send path.
+            for role, model in (
+                ("generator", generator_model),
+                ("verifier", verifier_model),
+            ):
+                binder = getattr(model, "bind_budget", None)
+                if callable(binder):
+                    binder(state["usage"])
+            preflight = self._preflight(
+                request, budget, generator_model, verifier_model, state["usage"],
+            )
             if preflight:
                 return self._result("preflight_rejected", preflight, state, request)
             while state["repairs"] <= budget.max_repairs:
@@ -283,13 +299,23 @@ class DualAgentOrchestrator:
             return self._result("failed", f"dual-agent exception: {exc}", state, request)
 
     # ---------------------------------------------------------------- preflight
-    def _preflight(self, request, budget, generator_model, verifier_model) -> str:
+    def _preflight(self, request, budget, generator_model, verifier_model, usage=None) -> str:
         if request.project_id not in request.authorized_project_ids:
             return "project is not authorized"
-        if getattr(generator_model, "provider", None) != "scripted":
-            return "only scripted generator providers are allowed; MODEL_FROZEN"
-        if getattr(verifier_model, "provider", None) != "scripted":
-            return "only scripted verifier providers are allowed; MODEL_FROZEN"
+        generator_provider = getattr(generator_model, "provider", None)
+        verifier_provider = getattr(verifier_model, "provider", None)
+        if generator_provider not in {"scripted", "deepseek"}:
+            return "only scripted or live-gated generator providers are allowed; MODEL_FROZEN"
+        if verifier_provider not in {"scripted", "deepseek"}:
+            return "only scripted or live-gated verifier providers are allowed; MODEL_FROZEN"
+        if generator_provider != verifier_provider:
+            return "generator and verifier must use the same frozen provider route"
+        if generator_provider == "deepseek":
+            gate_error = self._live_preflight(
+                request, generator_model, verifier_model, usage,
+            )
+            if gate_error:
+                return gate_error
         if not isinstance(request.user_text, str) or not request.user_text.strip():
             return "original user request is empty"
         if request.device_request and not request.device_authorized:
@@ -298,6 +324,33 @@ class DualAgentOrchestrator:
             return "CAD/device authorization separation: this A5 loop does not execute devices"
         if request.budget is None:
             return "an explicit global dual-agent budget is required"
+        return ""
+
+    def _live_preflight(self, request, generator_model, verifier_model, usage) -> str:
+        """Fail closed unless both adapters are the same frozen live experiment."""
+        for role, model in (
+            ("generator", generator_model),
+            ("verifier", verifier_model),
+        ):
+            if getattr(model, "live_gate_verified", False) is not True:
+                return f"{role} live gate is not verified; MODEL_FROZEN"
+            if getattr(model, "agent_role", None) != role:
+                return f"{role} adapter is bound to the wrong role"
+            if getattr(model, "usage_accounted", False) is not True:
+                return f"{role} adapter does not account provider usage"
+            if usage is not None and getattr(model, "_budget", None) is not usage:
+                return f"{role} adapter is not bound to the A5 shared budget"
+        if getattr(generator_model, "policy", None) is not getattr(verifier_model, "policy", None):
+            return "generator and verifier must share one frozen live policy"
+        if getattr(generator_model, "run_id", None) != getattr(verifier_model, "run_id", None):
+            return "generator and verifier run_id differ"
+        if getattr(generator_model, "case_id", None) != getattr(verifier_model, "case_id", None):
+            return "generator and verifier case_id differ"
+        case_text = getattr(generator_model, "case_text", None)
+        if not isinstance(case_text, str) or case_text != request.user_text:
+            return "live case text is not the request under test"
+        if getattr(verifier_model, "case_text", None) != case_text:
+            return "verifier received a different case text"
         return ""
 
     def _check_global(self, request, budget, state, started) -> None:
@@ -907,6 +960,10 @@ class DualAgentOrchestrator:
             },
             "obligation_ledger": state["obligations"].all(),
             "usage_available": bool(usage.usage_available),
+            "usage_accounted": bool(
+                state.get("live_usage_accounted", False)
+            ),
+            "provider_route": state.get("provider_route", "scripted"),
             "model_frozen": True,
             "deploy": "NO_GO",
         }

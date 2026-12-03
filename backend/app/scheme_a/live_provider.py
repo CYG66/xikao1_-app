@@ -17,6 +17,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -124,6 +125,188 @@ class LiveUsageError(RuntimeError):
 
 class ModelOutputRejected(RuntimeError):
     """Raised when a model output would escape the CAD tool allowlist."""
+
+
+RESPONSE_CLASSES = (
+    "HTTP_ERROR",
+    "PROVIDER_API_ERROR",
+    "RESPONSE_SCHEMA_INVALID",
+    "RESPONSE_MODEL_MISSING",
+    "RESPONSE_MODEL_MISMATCH",
+    "USAGE_MISSING",
+    "USAGE_INVALID",
+    "OUTPUT_REJECTED",
+    "VALID_RESPONSE",
+)
+
+_CLASSIFICATION_REASON = {
+    "HTTP_ERROR": "http_error",
+    "PROVIDER_API_ERROR": "provider_api_error",
+    "RESPONSE_SCHEMA_INVALID": "response_schema_invalid",
+    "RESPONSE_MODEL_MISSING": "response_model_missing",
+    "RESPONSE_MODEL_MISMATCH": "response_model_mismatch",
+    "USAGE_MISSING": "usage_missing",
+    "USAGE_INVALID": "usage_invalid",
+    "OUTPUT_REJECTED": "output_rejected",
+}
+
+_TRUSTED_RESPONSE_CLASSES = {"VALID_RESPONSE", "OUTPUT_REJECTED"}
+
+
+def _safe_error_text(value: Any, limit: int = 240) -> str | None:
+    """Return a bounded error string with credentials redacted."""
+    if value is None:
+        return None
+    text = str(value)
+    text = re.sub(r"(?i)\bsk-[A-Za-z0-9_-]{6,}", "[REDACTED_KEY]", text)
+    text = re.sub(
+        r"(?i)(authorization|api[-_ ]?key|bearer)\s*[:=]?\s*\S+",
+        r"\1=[REDACTED]",
+        text,
+    )
+    text = " ".join(text.split())
+    return text[:limit]
+
+
+def inspect_usage(usage: Any) -> dict[str, Any]:
+    """Describe usage presence/shape without trusting it for settlement."""
+    if not isinstance(usage, dict):
+        return {
+            "usage_present": usage is not None,
+            "usage_valid": False,
+            "usage_reason": "usage_missing" if usage is None else "usage_not_object",
+            "usage_observed": None,
+        }
+    observed: dict[str, int | None] = {}
+    for name in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        value = usage.get(name)
+        if type(value) is int and value >= 0:
+            observed[name] = value
+        else:
+            observed[name] = None
+    valid = all(observed[name] is not None for name in observed)
+    if valid and observed["total_tokens"] != (
+        observed["prompt_tokens"] + observed["completion_tokens"]
+    ):
+        valid = False
+        reason = "usage_total_mismatch"
+    elif valid:
+        reason = "ok"
+    else:
+        reason = "usage_required_fields_invalid"
+    cached = usage.get("prompt_cache_hit_tokens")
+    if cached is not None and (
+        type(cached) is not int
+        or cached < 0
+        or (observed.get("prompt_tokens") is not None and cached > observed["prompt_tokens"])
+    ):
+        valid = False
+        reason = "usage_cached_tokens_invalid"
+    return {
+        "usage_present": True,
+        "usage_valid": valid,
+        "usage_reason": reason,
+        "usage_observed": {**observed, "cached_tokens": cached},
+    }
+
+
+def classify_response(
+    *,
+    http_status: int,
+    data: Any,
+    expected_model: str,
+    body_sha256: str,
+    provider_request_id: str | None = None,
+) -> dict[str, Any]:
+    """Classify a provider response before model identity is trusted.
+
+    The diagnostic deliberately stores only bounded metadata: no raw body,
+    authorization header, hidden reasoning or API key can enter the ledger.
+    """
+    diagnostic: dict[str, Any] = {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": int(http_status),
+        "provider_request_id": provider_request_id,
+        "expected_model": expected_model,
+        "actual_response_model": None,
+        "model_present": False,
+        "error_code": None,
+        "error_type": None,
+        "error_message": None,
+        "finish_reason": None,
+        "usage_present": False,
+        "usage_valid": False,
+        "usage_reason": None,
+        "usage_observed": None,
+        "usage_trusted": False,
+        "response_body_sha256": body_sha256,
+        "top_level_keys": [],
+        "output_rejection": None,
+    }
+    if http_status != 200:
+        diagnostic["classification"] = "HTTP_ERROR"
+        if isinstance(data, dict):
+            diagnostic["top_level_keys"] = sorted(str(key) for key in data)
+            error = data.get("error")
+            if isinstance(error, dict):
+                diagnostic["error_code"] = _safe_error_text(error.get("code"))
+                diagnostic["error_type"] = _safe_error_text(error.get("type"))
+                diagnostic["error_message"] = _safe_error_text(error.get("message"))
+            elif error is not None:
+                diagnostic["error_message"] = _safe_error_text(error)
+            diagnostic.update(inspect_usage(data.get("usage")))
+        return diagnostic
+    if not isinstance(data, dict):
+        diagnostic["classification"] = "RESPONSE_SCHEMA_INVALID"
+        diagnostic["error_message"] = "response_not_object"
+        return diagnostic
+    diagnostic["top_level_keys"] = sorted(str(key) for key in data)
+    error = data.get("error")
+    if error is not None:
+        diagnostic["classification"] = "PROVIDER_API_ERROR"
+        if isinstance(error, dict):
+            diagnostic["error_code"] = _safe_error_text(error.get("code"))
+            diagnostic["error_type"] = _safe_error_text(error.get("type"))
+            diagnostic["error_message"] = _safe_error_text(error.get("message"))
+        else:
+            diagnostic["error_message"] = _safe_error_text(error)
+        diagnostic.update(inspect_usage(data.get("usage")))
+        return diagnostic
+    choices = data.get("choices")
+    if not (
+        isinstance(choices, list)
+        and len(choices) == 1
+        and isinstance(choices[0], dict)
+        and isinstance(choices[0].get("message"), dict)
+    ):
+        diagnostic["classification"] = "RESPONSE_SCHEMA_INVALID"
+        diagnostic["error_message"] = "single_choice_with_message_required"
+        return diagnostic
+    diagnostic["finish_reason"] = choices[0].get("finish_reason")
+    actual_model = data.get("model")
+    diagnostic["actual_response_model"] = (
+        actual_model if isinstance(actual_model, str) else None
+    )
+    diagnostic["model_present"] = bool(
+        isinstance(actual_model, str) and actual_model.strip()
+    )
+    usage_info = inspect_usage(data.get("usage"))
+    diagnostic.update(usage_info)
+    if not diagnostic["model_present"]:
+        diagnostic["classification"] = "RESPONSE_MODEL_MISSING"
+        return diagnostic
+    if actual_model != expected_model:
+        diagnostic["classification"] = "RESPONSE_MODEL_MISMATCH"
+        return diagnostic
+    if not usage_info["usage_present"]:
+        diagnostic["classification"] = "USAGE_MISSING"
+        return diagnostic
+    if not usage_info["usage_valid"]:
+        diagnostic["classification"] = "USAGE_INVALID"
+        return diagnostic
+    diagnostic["classification"] = "VALID_RESPONSE"
+    diagnostic["usage_trusted"] = True
+    return diagnostic
 
 
 def _truthy(value: str | None) -> bool:
@@ -427,23 +610,38 @@ class LiveUsageLedger:
         """Replay settled provider usage into a fresh shared budget ledger.
 
         The JSONL ledger is the durable authority.  A new process must rebuild
-        the in-memory A5 ledger from it instead of starting from zero.
+        the in-memory A5 ledger from it instead of starting from zero.  Every
+        ``request_started`` record is one real send attempt, including requests
+        whose response was rejected or whose usage never settled.
         """
         for record in self._records.values():
+            budget.model_requests += 1
+            budget.model_send_attempts += 1
+            role = str(record.get("agent_role") or "")
+            if role == "generator":
+                budget.generator_model_requests += 1
+            elif role == "verifier":
+                budget.verifier_model_requests += 1
             if record.get("status") == "started":
-                budget.model_requests += 1
-                budget.model_send_attempts += 1
                 budget.input_tokens += int(record.get("input_upper_bound") or 0)
                 budget.output_tokens += int(record.get("max_output_tokens") or 0)
                 budget.cost_usd += float(record.get("reserved_cost_usd") or 0.0)
+                budget.usage_unknown_requests += 1
+                budget.failed_responses += 1
                 continue
             if not record.get("usage_available"):
-                if record.get("status") != "transport_error":
-                    budget.model_requests += 1
-                    budget.model_send_attempts += 1
+                budget.input_tokens += int(record.get("input_upper_bound") or 0)
+                budget.output_tokens += int(record.get("max_output_tokens") or 0)
+                budget.cost_usd += float(record.get("reserved_cost_usd") or 0.0)
+                budget.usage_unknown_requests += 1
+                budget.failed_responses += 1
                 continue
-            budget.model_requests += 1
-            budget.model_send_attempts += 1
+            budget.settled_requests += 1
+            budget.usage_known_requests += 1
+            if record.get("status") == "succeeded":
+                budget.successful_responses += 1
+            else:
+                budget.failed_responses += 1
             budget.input_tokens += int(record.get("prompt_tokens") or 0)
             budget.output_tokens += int(record.get("completion_tokens") or 0)
             budget.actual_input_tokens += int(record.get("prompt_tokens") or 0)
@@ -697,27 +895,50 @@ class LiveUsageLedger:
         *,
         usage: Any,
         elapsed_seconds: float,
-        response_model: str,
+        diagnostic: Mapping[str, Any],
         finish_reason: str | None,
-        status: str = "succeeded",
+        status: str | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             record = self._records.get(reservation.request_id)
             if record is None or record["status"] != "started":
                 raise LiveUsageError("request_not_open")
-            if response_model != reservation.model:
-                self.stop("response_model_mismatch")
+            diagnostic = dict(diagnostic)
+            classification = str(diagnostic.get("classification") or "")
+            if classification not in RESPONSE_CLASSES:
+                classification = "RESPONSE_SCHEMA_INVALID"
+                diagnostic["classification"] = classification
+            # Untrusted responses (HTTP/provider/schema/model/usage failures)
+            # never release the reservation and never become billable cost.
+            if classification not in _TRUSTED_RESPONSE_CLASSES:
+                reason = _CLASSIFICATION_REASON.get(
+                    classification, "response_schema_invalid"
+                )
+                if classification in {"USAGE_MISSING", "USAGE_INVALID"}:
+                    try:
+                        self._validate_usage(usage, reservation)
+                    except LiveUsageError as error:
+                        reason = str(error)
+                self.stop(reason)
                 self._settle_record(
                     record,
                     status="invalid_usage",
-                    error="response_model_mismatch",
+                    error=reason,
                     elapsed_seconds=elapsed_seconds,
                     finish_reason=finish_reason,
+                    diagnostic=diagnostic,
                 )
-                raise LiveUsageError("response_model_mismatch")
+                raise LiveUsageError(reason)
             try:
                 normalized = self._validate_usage(usage, reservation)
             except LiveUsageError as error:
+                diagnostic["classification"] = (
+                    "USAGE_MISSING"
+                    if str(error) == "usage_missing"
+                    else "USAGE_INVALID"
+                )
+                diagnostic["usage_reason"] = str(error)
+                diagnostic["usage_trusted"] = False
                 self.stop(str(error))
                 self._settle_record(
                     record,
@@ -725,6 +946,7 @@ class LiveUsageLedger:
                     error=str(error),
                     elapsed_seconds=elapsed_seconds,
                     finish_reason=finish_reason,
+                    diagnostic=diagnostic,
                 )
                 raise
             cost = (
@@ -732,11 +954,19 @@ class LiveUsageLedger:
                 + normalized["completion_tokens"]
                 * self.policy.output_usd_per_mtok
             ) / 1_000_000.0
+            diagnostic["usage_trusted"] = True
+            if classification == "OUTPUT_REJECTED":
+                self.stop("output_rejected")
             self._settle_record(
                 record,
-                status=status,
+                status=status or (
+                    "output_rejected"
+                    if classification == "OUTPUT_REJECTED"
+                    else "succeeded"
+                ),
                 elapsed_seconds=elapsed_seconds,
                 finish_reason=finish_reason,
+                diagnostic=diagnostic,
                 **normalized,
                 cost_usd=cost,
             )
@@ -750,12 +980,14 @@ class LiveUsageLedger:
         elapsed_seconds: float,
         finish_reason: str | None,
         error: str | None = None,
+        diagnostic: Mapping[str, Any] | None = None,
         prompt_tokens: int | None = None,
         completion_tokens: int | None = None,
         total_tokens: int | None = None,
         cached_tokens: int | None = None,
         cost_usd: float | None = None,
     ) -> None:
+        diagnostic = dict(diagnostic or {})
         record.update(
             {
                 "status": status,
@@ -769,6 +1001,9 @@ class LiveUsageLedger:
                 "cached_tokens": cached_tokens,
                 "cost_usd": cost_usd,
                 "settled_at": time.time(),
+                "response_classification": diagnostic.get("classification"),
+                "response_diagnostic": diagnostic,
+                "usage_trusted": bool(diagnostic.get("usage_trusted")),
             }
         )
         self._append(
@@ -844,6 +1079,25 @@ class ProviderTransport(Protocol):
     def close(self, connection: Any, response: Any) -> None: ...
 
 
+def _response_status(response: Any) -> int:
+    for name in ("status", "status_code", "code"):
+        value = getattr(response, name, None)
+        if type(value) is int and 100 <= value <= 599:
+            return value
+    return 200
+
+
+def _response_header(response: Any, names: tuple[str, ...]) -> str | None:
+    getter = getattr(response, "getheader", None)
+    if not callable(getter):
+        return None
+    for name in names:
+        value = getter(name)
+        if value:
+            return str(value)[:200]
+    return None
+
+
 def _default_timeout_for(kind: str, default: float) -> float:
     raw = os.getenv(f"DEEPSEEK_{kind.upper()}_TIMEOUT_SECONDS", "")
     try:
@@ -881,11 +1135,14 @@ def parse_structured_output(
     *,
     allowed_tools: frozenset[str] | set[str],
     tool_names: Mapping[str, str] | None = None,
+    strict_tool_call_ids: bool = False,
 ) -> dict[str, Any]:
     """Extract a structured action without exposing hidden chain-of-thought.
 
     ``tool_names`` maps the provider-safe function name (dots are not legal in
-    an OpenAI function name) back to the internal A2 ``tool_id``.
+    an OpenAI function name) back to the internal A2 ``tool_id``.  The original
+    assistant message and provider ``tool_call_id`` are preserved so the next
+    request can replay the provider-native tool protocol exactly.
     """
 
     choices = response.get("choices")
@@ -899,17 +1156,21 @@ def parse_structured_output(
     if not isinstance(raw_calls, list):
         raise ModelOutputRejected("tool_calls_invalid")
     actions: list[dict[str, Any]] = []
-    for call in raw_calls:
+    assistant_tool_calls: list[dict[str, Any]] = []
+    for index, call in enumerate(raw_calls):
         if not isinstance(call, dict):
             raise ModelOutputRejected("tool_call_invalid")
         function = call.get("function")
         if not isinstance(function, dict):
             raise ModelOutputRejected("tool_call_function_missing")
         name = function.get("name")
+        if not isinstance(name, str) or not name:
+            raise ModelOutputRejected("tool_call_name_missing")
         tool_id = (tool_names or {}).get(name, name)
         if not isinstance(tool_id, str) or tool_id not in allowed_tools:
             raise ModelOutputRejected(f"tool_not_allowlisted:{name}")
-        arguments = function.get("arguments")
+        raw_arguments = function.get("arguments")
+        arguments = raw_arguments
         if isinstance(arguments, str):
             try:
                 arguments = json.loads(arguments)
@@ -917,18 +1178,59 @@ def parse_structured_output(
                 raise ModelOutputRejected("tool_arguments_not_json") from error
         if not isinstance(arguments, dict):
             raise ModelOutputRejected("tool_arguments_not_object")
+        call_id = call.get("id")
+        if not isinstance(call_id, str) or not call_id:
+            if strict_tool_call_ids:
+                raise ModelOutputRejected("tool_call_id_missing")
+            call_id = None
+        call_type = call.get("type")
+        if call_type is not None and call_type != "function":
+            raise ModelOutputRejected("tool_call_type_invalid")
         actions.append(
-            {"type": "tool_call", "tool_id": tool_id, "arguments": arguments}
+            {
+                "type": "tool_call",
+                "tool_id": tool_id,
+                "arguments": arguments,
+                "provider_call_id": call_id,
+                "provider_function_name": name,
+                "provider_arguments": (
+                    raw_arguments
+                    if isinstance(raw_arguments, str)
+                    else json.dumps(arguments, ensure_ascii=False, sort_keys=True)
+                ),
+            }
         )
+        if call_id is not None:
+            assistant_tool_calls.append({
+                "id": call_id,
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "arguments": (
+                        raw_arguments
+                        if isinstance(raw_arguments, str)
+                        else json.dumps(
+                            arguments, ensure_ascii=False, sort_keys=True
+                        )
+                    ),
+                },
+            })
     content = message.get("content")
     if not actions:
         if not isinstance(content, str) or not content.strip():
             raise ModelOutputRejected("empty_model_output")
         actions.append({"type": "message", "content": content})
+    assistant_message: dict[str, Any] = {
+        "role": "assistant",
+        "content": content if isinstance(content, str) else None,
+    }
+    if assistant_tool_calls:
+        assistant_message["tool_calls"] = assistant_tool_calls
     return {
         "finish_reason": choice.get("finish_reason"),
         "actions": actions,
         "content": content if isinstance(content, str) else "",
+        "assistant_message": assistant_message,
     }
 
 
@@ -1059,6 +1361,10 @@ class DeepSeekLiveAdapter:
             if shared_reservation is not None and budget is not None:
                 budget.settle(shared_reservation, outcome="not_sent")
             raise
+        # The durable ledger start is the authoritative send attempt.  Count it
+        # in the shared budget immediately so a later failure cannot erase it.
+        if shared_reservation is not None and budget is not None:
+            budget.record_send_attempt(shared_reservation)
         transport: ProviderTransport | None = None
         connection: Any = None
         response: Any = None
@@ -1070,32 +1376,56 @@ class DeepSeekLiveAdapter:
             body = transport.read_body(
                 response, connection, reservation.deadline
             )
-            data = json.loads(body)
-            if not isinstance(data, dict):
-                raise LiveUsageError("response_not_object")
             elapsed = time.monotonic() - started
-            choices = data.get("choices")
-            choice = (
-                choices[0]
-                if isinstance(choices, list) and len(choices) == 1
-                and isinstance(choices[0], dict)
-                else {}
+            body_sha = hashlib.sha256(body.encode("utf-8")).hexdigest()
+            http_status = _response_status(response)
+            provider_request_id = _response_header(
+                response, ("x-request-id", "request-id", "x-ds-request-id")
             )
+            try:
+                data = json.loads(body)
+            except json.JSONDecodeError:
+                data = None
+            diagnostic = classify_response(
+                http_status=http_status,
+                data=data,
+                expected_model=self.policy.model,
+                body_sha256=body_sha,
+                provider_request_id=provider_request_id,
+            )
+            if diagnostic["classification"] != "VALID_RESPONSE":
+                # The ledger records the classification and freezes the run;
+                # unknown usage keeps the worst-case reservation.
+                self.ledger.settle(
+                    reservation,
+                    usage=data.get("usage") if isinstance(data, dict) else None,
+                    elapsed_seconds=elapsed,
+                    diagnostic=diagnostic,
+                    finish_reason=diagnostic.get("finish_reason"),
+                )
+                raise LiveUsageError(_CLASSIFICATION_REASON[
+                    diagnostic["classification"]
+                ])
+            choice = data["choices"][0]
             rejection: ModelOutputRejected | None = None
             try:
                 structured = parse_structured_output(
-                    data, allowed_tools=allowed_tools, tool_names=tool_names
+                    data,
+                    allowed_tools=allowed_tools,
+                    tool_names=tool_names,
+                    strict_tool_call_ids=not self.offline,
                 )
             except ModelOutputRejected as error:
                 structured = None
                 rejection = error
+                diagnostic["classification"] = "OUTPUT_REJECTED"
+                diagnostic["output_rejection"] = _safe_error_text(error)
             record = self.ledger.settle(
                 reservation,
                 usage=data.get("usage"),
                 elapsed_seconds=elapsed,
-                response_model=str(data.get("model") or ""),
+                diagnostic=diagnostic,
                 finish_reason=choice.get("finish_reason"),
-                status="output_rejected" if rejection else "succeeded",
             )
             if shared_reservation is not None and budget is not None:
                 budget.settle_request(
@@ -1103,7 +1433,9 @@ class DeepSeekLiveAdapter:
                     input_tokens=int(record["prompt_tokens"] or 0),
                     output_tokens=int(record["completion_tokens"] or 0),
                     cost_usd=float(record["cost_usd"] or 0.0),
-                    outcome="output_rejected" if rejection else "succeeded",
+                    outcome=(
+                        "output_rejected" if rejection else "succeeded"
+                    ),
                 )
             self.last_usage = {
                 "input_tokens": int(record["prompt_tokens"] or 0),
@@ -1112,6 +1444,7 @@ class DeepSeekLiveAdapter:
                 "cost_usd": float(record["cost_usd"] or 0.0),
                 "usage_available": True,
                 "reservation_id": reservation.request_id,
+                "response_classification": record.get("response_classification"),
             }
             if rejection is not None:
                 raise rejection
@@ -1119,6 +1452,7 @@ class DeepSeekLiveAdapter:
             result["structured_output"] = structured
             result["payload_sha256"] = payload_sha
             result["reservation_id"] = reservation.request_id
+            result["response_diagnostic"] = diagnostic
             return result
         except BaseException as error:
             elapsed = time.monotonic() - started
@@ -1130,14 +1464,6 @@ class DeepSeekLiveAdapter:
                     if isinstance(error, LiveUsageError):
                         budget.retain_risk_reservation(
                             shared_reservation, reason=str(error)
-                        )
-                    elif not shared_reservation.settled:
-                        budget.settle_request(
-                            shared_reservation,
-                            input_tokens=reservation.input_upper_bound,
-                            output_tokens=0,
-                            cost_usd=0.0,
-                            outcome="output_rejected_usage_unknown",
                         )
                 raise
             self.ledger.fail(reservation, error, elapsed_seconds=elapsed)
@@ -1171,11 +1497,14 @@ __all__ = [
     "MESSAGE_BUILDER_VERSION",
     "ModelOutputRejected",
     "PROVIDER",
+    "RESPONSE_CLASSES",
     "ROLES",
     "VERIFIER_PROMPT_SHA_ENV",
     "VERIFIER_TOOLS_SHA_ENV",
     "build_request_payload",
     "canonical_hash",
+    "classify_response",
     "default_ledger_path",
+    "inspect_usage",
     "parse_structured_output",
 ]

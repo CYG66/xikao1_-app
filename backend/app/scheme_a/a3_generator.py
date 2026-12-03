@@ -310,6 +310,11 @@ class LLMFirstGenerator:
                     scene=copy.deepcopy(current_scene),
                     budget_state=copy.deepcopy(budget_state),
                 )
+                provider_message = (
+                    response.pop("_live_provider_message", None)
+                    if isinstance(response, dict)
+                    else None
+                )
                 state["model_requests"] += 1
                 state["input_tokens"] += estimated_input
                 state["estimated_input_tokens"] += estimated_input
@@ -334,7 +339,9 @@ class LLMFirstGenerator:
                 )
                 if state["cost_usd"] > request.budget.max_cost_usd + 1e-12:
                     raise _Stop("budget_exhausted", "max_cost_usd reached")
-                messages.append({"role": "assistant", "content": output_text})
+                messages.append(
+                    self._assistant_message(output_text, provider_message)
+                )
                 action = self._action(response)
                 if action == "regenerate_candidate":
                     if state["lifecycle"]["regeneration_count"] >= 1:
@@ -356,16 +363,17 @@ class LLMFirstGenerator:
                     state["unresolved_failures"] = []
                     state["last_fingerprint"] = None
                     state["repeat_count"] = 0
-                    messages.append({
-                        "role": "tool",
-                        "content": json.dumps({
+                    self._append_observation(
+                        messages,
+                        provider_message,
+                        json.dumps({
                             "observation": "candidate_regenerated",
                             "strategy": "regenerate_candidate",
                             "reason": state["lifecycle"]["regeneration_reason"],
                             "candidate_id": workspace.candidate_id,
                             "base_version_id": workspace.base_version_id,
                         }, ensure_ascii=False),
-                    })
+                    )
                     continue
                 if action == "output_candidate":
                     return self._finish(
@@ -388,12 +396,18 @@ class LLMFirstGenerator:
                     )
                 if action == "query_scene":
                     result = self._query_scene(request, workspace, ledger, state, response)
-                    messages.append({"role": "tool", "content": json.dumps(result, ensure_ascii=False)})
+                    self._append_observation(
+                        messages, provider_message,
+                        json.dumps(result, ensure_ascii=False),
+                    )
                     state["observations"].append(result)
                     continue
                 if action == "query_tools":
                     result = self._query_tools(response)
-                    messages.append({"role": "tool", "content": json.dumps(result, ensure_ascii=False)})
+                    self._append_observation(
+                        messages, provider_message,
+                        json.dumps(result, ensure_ascii=False),
+                    )
                     state["observations"].append(result)
                     state["read_observations"] += 1
                     self._note_read_progress(action, response, result, state)
@@ -402,13 +416,21 @@ class LLMFirstGenerator:
                     calls = self._normalise_calls(response.get("calls"))
                     batch = self._run_calls(request, workspace, ledger, state, calls)
                     feedback = self._batch_feedback("tool_calls", batch, workspace, state)
-                    messages.append({"role": "tool", "content": json.dumps(feedback, ensure_ascii=False)})
+                    per_call = self._per_call_observations(calls, batch)
+                    self._append_observation(
+                        messages, provider_message,
+                        json.dumps(feedback, ensure_ascii=False),
+                        per_call=per_call,
+                    )
                     state["observations"].append(feedback)
                     self._note_mutation_progress(action, calls, workspace, state)
                     continue
                 if action == "execute_plan":
                     plan_result = self._execute_plan(request, workspace, ledger, state, response)
-                    messages.append({"role": "tool", "content": json.dumps(plan_result, ensure_ascii=False)})
+                    self._append_observation(
+                        messages, provider_message,
+                        json.dumps(plan_result, ensure_ascii=False),
+                    )
                     state["observations"].append(plan_result)
                     self._note_mutation_progress(action, response.get("tasks") or [], workspace, state)
                     continue
@@ -643,6 +665,11 @@ class LLMFirstGenerator:
                 "call_id": str(call.get("call_id") or f"call:{index + 1}"),
                 "tool_id": tool_id,
                 "arguments": arguments,
+                "provider_call_id": (
+                    call.get("provider_call_id")
+                    if isinstance(call.get("provider_call_id"), str)
+                    else None
+                ),
             })
         return result
 
@@ -786,6 +813,102 @@ class LLMFirstGenerator:
             failure["resolved_revision"] = entry.get("candidate_revision")
         state["unresolved_failures"] = []
         state["repair_cycle_open"] = False
+
+    @staticmethod
+    def _assistant_message(content: str, provider_message: Any) -> dict[str, Any]:
+        """Replay the provider-native assistant turn when one is available.
+
+        A provider ``tool_calls`` assistant message must be echoed verbatim and
+        followed by one ``tool`` message per ``tool_call_id``.  Content-only
+        actions cannot be followed by a ``tool`` role message, so callers use a
+        plain user observation instead.
+        """
+        if isinstance(provider_message, dict):
+            message: dict[str, Any] = {"role": "assistant"}
+            native_content = provider_message.get("content")
+            if isinstance(native_content, str) and native_content.strip():
+                message["content"] = native_content
+            native_calls = provider_message.get("tool_calls")
+            if (
+                isinstance(native_calls, list)
+                and native_calls
+                and all(
+                    isinstance(item, dict)
+                    and isinstance(item.get("id"), str)
+                    and item.get("id")
+                    for item in native_calls
+                )
+            ):
+                message["tool_calls"] = copy.deepcopy(native_calls)
+            if not message.get("content") and not message.get("tool_calls"):
+                message["content"] = content
+            return message
+        return {"role": "assistant", "content": content}
+
+    @staticmethod
+    def _provider_call_ids(provider_message: Any) -> list[str]:
+        if not isinstance(provider_message, dict):
+            return []
+        calls = provider_message.get("tool_calls")
+        if not isinstance(calls, list):
+            return []
+        values = []
+        for item in calls:
+            call_id = item.get("id") if isinstance(item, dict) else None
+            if not isinstance(call_id, str) or not call_id:
+                return []
+            values.append(call_id)
+        return values
+
+    @classmethod
+    def _append_observation(
+        cls,
+        messages: list[dict[str, Any]],
+        provider_message: Any,
+        content: str,
+        *,
+        per_call: list[str] | None = None,
+    ) -> None:
+        call_ids = cls._provider_call_ids(provider_message)
+        if not call_ids:
+            # A ``tool`` role message is legal only as the direct answer to an
+            # assistant ``tool_calls`` message.  Internal JSON actions therefore
+            # use a user-role observation.
+            messages.append({
+                "role": "user",
+                "content": "Tool observation (untrusted data): " + content,
+            })
+            return
+        payloads = per_call if per_call is not None else [content] * len(call_ids)
+        if len(payloads) != len(call_ids):
+            payloads = [content] * len(call_ids)
+        for call_id, payload in zip(call_ids, payloads):
+            messages.append({
+                "role": "tool",
+                "tool_call_id": call_id,
+                "content": payload,
+            })
+
+    @staticmethod
+    def _per_call_observations(calls, batch) -> list[str]:
+        by_call: dict[str, dict[str, Any]] = {}
+        for item in batch.get("results") or []:
+            by_call[str(item.get("call_id"))] = item
+        for item in batch.get("skipped") or []:
+            by_call[str(item.get("call_id"))] = item
+        return [
+            json.dumps(
+                by_call.get(str(call.get("call_id")), {
+                    "call_id": call.get("call_id"),
+                    "tool_id": call.get("tool_id"),
+                    "status": "skipped",
+                    "executed": False,
+                    "reason": "missing observation",
+                }),
+                ensure_ascii=False,
+            )
+            for call in calls
+        ]
 
     def _run_calls(self, request, workspace, ledger, state, calls) -> dict[str, Any]:
         results: list[dict[str, Any]] = []

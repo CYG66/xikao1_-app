@@ -38,6 +38,7 @@ class BudgetReservation:
     output_tokens: int
     cost_usd: float
     settled: bool = False
+    attempt_counted: bool = False
     outcome: str = "reserved"
 
 
@@ -47,6 +48,13 @@ class SharedBudgetLedger:
     agent_rounds: int = 0
     model_requests: int = 0
     model_send_attempts: int = 0
+    generator_model_requests: int = 0
+    verifier_model_requests: int = 0
+    settled_requests: int = 0
+    successful_responses: int = 0
+    failed_responses: int = 0
+    usage_known_requests: int = 0
+    usage_unknown_requests: int = 0
     generation_requests: int = 0
     verification_requests: int = 0
     tool_attempts: int = 0
@@ -92,12 +100,27 @@ class SharedBudgetLedger:
         return max(0, getattr(self.limits, name) - getattr(self, field_name, 0))
 
     def reserved_totals(self) -> dict[str, float]:
-        active = [item for item in self.reservations if not item.settled]
+        active = [
+            item for item in self.reservations
+            if not item.settled and not item.outcome.startswith("risk_retained")
+        ]
+        risk = [
+            item for item in self.reservations
+            if item.outcome.startswith("risk_retained")
+        ]
         return {
-            "requests": sum(item.requests for item in active),
-            "input_tokens": sum(item.input_tokens for item in active),
-            "output_tokens": sum(item.output_tokens for item in active),
-            "cost_usd": sum(item.cost_usd for item in active),
+            "requests": sum(
+                item.requests for item in self.reservations
+                if not item.settled and not item.attempt_counted
+            ),
+            "input_tokens": sum(item.input_tokens for item in active)
+            + sum(item.input_tokens for item in risk),
+            "output_tokens": sum(item.output_tokens for item in active)
+            + sum(item.output_tokens for item in risk),
+            "cost_usd": sum(item.cost_usd for item in active)
+            + sum(item.cost_usd for item in risk),
+            "retained_requests": sum(item.requests for item in risk),
+            "retained_risk_cost_usd": sum(item.cost_usd for item in risk),
         }
 
     def remaining_total_tokens(self) -> int:
@@ -108,6 +131,28 @@ class SharedBudgetLedger:
             "agent_rounds": self.agent_rounds,
             "model_requests": self.model_requests,
             "model_send_attempts": self.model_send_attempts,
+            "actual_send_attempts": self.model_send_attempts,
+            "generator_requests": self.generator_model_requests,
+            "verifier_requests": self.verifier_model_requests,
+            "settled_requests": self.settled_requests,
+            "successful_responses": self.successful_responses,
+            "failed_responses": self.failed_responses,
+            "usage_known_requests": self.usage_known_requests,
+            "usage_unknown_requests": self.usage_unknown_requests,
+            "confirmed_token_usage": self.actual_input_tokens + self.actual_output_tokens,
+            "confirmed_cost_estimate": self.actual_cost_usd,
+            "reserved_requests": int(
+                self.reserved_totals()["requests"]
+                + self.reserved_totals()["retained_requests"]
+            ),
+            "retained_risk_exposure": float(
+                self.reserved_totals()["retained_risk_cost_usd"]
+            ),
+            "all_usage_available": (
+                self.model_send_attempts > 0
+                and self.usage_known_requests == self.model_send_attempts
+                and self.usage_unknown_requests == 0
+            ),
             "generation_requests": self.generation_requests,
             "verification_requests": self.verification_requests,
             "tool_attempts": self.tool_attempts,
@@ -139,6 +184,7 @@ class SharedBudgetLedger:
                     "output_tokens": item.output_tokens,
                     "cost_usd": item.cost_usd,
                     "settled": item.settled,
+                    "attempt_counted": item.attempt_counted,
                     "outcome": item.outcome,
                 }
                 for item in self.reservations
@@ -383,6 +429,22 @@ class SharedBudgetLedger:
         )
         return reservation, {"status": "admitted", "boundary": boundary, **state}
 
+    def record_send_attempt(self, reservation: BudgetReservation) -> None:
+        """Count a real provider send attempt before its outcome is known.
+
+        The live ledger has already appended ``request_started`` at this point.
+        Counting here prevents a later failure from erasing an actual request.
+        """
+        if reservation.attempt_counted:
+            return
+        reservation.attempt_counted = True
+        self.model_requests += reservation.requests
+        self.model_send_attempts += reservation.requests
+        if reservation.role == "generator":
+            self.generator_model_requests += reservation.requests
+        elif reservation.role == "verifier":
+            self.verifier_model_requests += reservation.requests
+
     def settle_request(
         self,
         reservation: BudgetReservation,
@@ -419,12 +481,15 @@ class SharedBudgetLedger:
             raise ValueError("cost_usd must be finite and non-negative")
         if float(cost_usd) > reservation.cost_usd + 1e-12:
             raise ValueError("actual cost exceeds reservation")
+        self.record_send_attempt(reservation)
         reservation.settled = True
         reservation.outcome = outcome
-        self.model_requests += reservation.requests
-        self.model_send_attempts += reservation.requests
-        if reservation.role == "generator":
-            pass  # the phase counter is incremented once by record_generation
+        self.settled_requests += 1
+        self.usage_known_requests += 1
+        if outcome == "succeeded":
+            self.successful_responses += 1
+        else:
+            self.failed_responses += 1
         self.input_tokens += input_tokens
         self.output_tokens += output_tokens
         self.actual_input_tokens += input_tokens
@@ -451,7 +516,12 @@ class SharedBudgetLedger:
         its budget: the experiment is frozen and the reserved amount stays
         consumed for any later admission check.
         """
+        if reservation.settled or reservation.outcome.startswith("risk_retained"):
+            reservation.outcome = f"risk_retained:{reason}"
+            return
         reservation.outcome = f"risk_retained:{reason}"
+        self.usage_unknown_requests += 1
+        self.failed_responses += 1
         # Deliberately leave ``settled=False`` so the reservation remains in
         # ``reserved_totals`` and continues to block new requests.
 

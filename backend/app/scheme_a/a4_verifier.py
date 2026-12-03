@@ -279,6 +279,11 @@ class IndependentAcceptanceVerifier:
                     )
                 except Exception as exc:
                     raise _A4Stop("failed", f"verifier model adapter failed: {exc}")
+                provider_message = (
+                    response.pop("_live_provider_message", None)
+                    if isinstance(response, dict)
+                    else None
+                )
                 state["model_requests"] += 1
                 state["input_tokens"] += estimated_input
                 state["estimated_input_tokens"] += estimated_input
@@ -302,7 +307,7 @@ class IndependentAcceptanceVerifier:
                 )
                 if state["cost_usd"] > (request.budget or VerificationBudget()).max_cost_usd + 1e-12:
                     raise _A4Stop("budget_exhausted", "max_cost_usd reached")
-                messages.append({"role": "assistant", "content": response_text})
+                messages.append(self._assistant_message(response_text, provider_message))
                 action = self._action(response)
                 if action == "clarify":
                     clarifications = self._clarifications(response)
@@ -327,9 +332,9 @@ class IndependentAcceptanceVerifier:
                         "candidate_revision": scene.candidate_revision,
                         "geometry_hash": scene.geometry_hash,
                     })
-                    messages.append({
-                        "role": "tool",
-                        "content": json.dumps({
+                    self._append_observation(
+                        messages, provider_message,
+                        json.dumps({
                             "observation": "acceptance_plan_accepted",
                             "obligations": [
                                 item.model_dump(mode="json") for item in plan.obligations
@@ -337,7 +342,7 @@ class IndependentAcceptanceVerifier:
                             "unsupported": unsupported,
                             "diagnostics": plan_errors,
                         }, ensure_ascii=False),
-                    })
+                    )
                     continue
                 if action == "query":
                     if state["queries"] >= (request.budget or VerificationBudget()).max_queries:
@@ -345,15 +350,15 @@ class IndependentAcceptanceVerifier:
                     results = self._query(
                         request, trusted, scene, response, state,
                     )
-                    messages.append({
-                        "role": "tool",
-                        "content": json.dumps({
+                    self._append_observation(
+                        messages, provider_message,
+                        json.dumps({
                             "observation": "authoritative_queries",
                             "results": results,
                             "candidate_revision": scene.candidate_revision,
                             "geometry_hash": scene.geometry_hash,
                         }, ensure_ascii=False),
-                    })
+                    )
                     continue
                 if action == "measure":
                     if plan is None:
@@ -361,19 +366,25 @@ class IndependentAcceptanceVerifier:
                     measurements = response.get("measurements")
                     if not isinstance(measurements, list) or not measurements:
                         raise _A4Stop("failed", "measure must carry a non-empty measurements list")
+                    observations = []
                     for item in measurements:
                         self._check_time(request.budget, state)
                         observation = self._measure(view, ledger, plan, item, state, request.budget)
                         state["observations"].append(observation)
-                    messages.append({
-                        "role": "tool",
-                        "content": json.dumps({
+                        observations.append(observation)
+                    self._append_observation(
+                        messages, provider_message,
+                        json.dumps({
                             "observation": "measurements",
-                            "results": state["observations"][-len(measurements):],
+                            "results": observations,
                             "candidate_revision": scene.candidate_revision,
                             "geometry_hash": scene.geometry_hash,
                         }, ensure_ascii=False),
-                    })
+                        per_call=[
+                            json.dumps(item, ensure_ascii=False)
+                            for item in observations
+                        ],
+                    )
                     continue
                 if action == "coverage_review":
                     if plan is None:
@@ -387,9 +398,9 @@ class IndependentAcceptanceVerifier:
                         "uncovered_count": len(review["uncovered"]),
                         "candidate_revision": scene.candidate_revision,
                     })
-                    messages.append({
-                        "role": "tool",
-                        "content": json.dumps({
+                    self._append_observation(
+                        messages, provider_message,
+                        json.dumps({
                             "observation": "coverage_review_accepted",
                             "coverage": review,
                             "note": (
@@ -397,7 +408,7 @@ class IndependentAcceptanceVerifier:
                                 "semantic completeness is not mathematically proven."
                             ),
                         }, ensure_ascii=False),
-                    })
+                    )
                     continue
                 if action == "finish":
                     finished = True
@@ -1521,6 +1532,71 @@ class IndependentAcceptanceVerifier:
             "native_geometry_ids": list(scene.native_geometry_ids),
             "read_only": True,
         }
+
+    @staticmethod
+    def _assistant_message(content: str, provider_message: Any) -> dict[str, Any]:
+        if isinstance(provider_message, dict):
+            message: dict[str, Any] = {"role": "assistant"}
+            native_content = provider_message.get("content")
+            if isinstance(native_content, str) and native_content.strip():
+                message["content"] = native_content
+            native_calls = provider_message.get("tool_calls")
+            if (
+                isinstance(native_calls, list)
+                and native_calls
+                and all(
+                    isinstance(item, dict)
+                    and isinstance(item.get("id"), str)
+                    and item.get("id")
+                    for item in native_calls
+                )
+            ):
+                message["tool_calls"] = copy.deepcopy(native_calls)
+            if not message.get("content") and not message.get("tool_calls"):
+                message["content"] = content
+            return message
+        return {"role": "assistant", "content": content}
+
+    @staticmethod
+    def _provider_call_ids(provider_message: Any) -> list[str]:
+        if not isinstance(provider_message, dict):
+            return []
+        calls = provider_message.get("tool_calls")
+        if not isinstance(calls, list):
+            return []
+        values = []
+        for item in calls:
+            call_id = item.get("id") if isinstance(item, dict) else None
+            if not isinstance(call_id, str) or not call_id:
+                return []
+            values.append(call_id)
+        return values
+
+    @classmethod
+    def _append_observation(
+        cls,
+        messages: list[dict[str, Any]],
+        provider_message: Any,
+        content: str,
+        *,
+        per_call: list[str] | None = None,
+    ) -> None:
+        call_ids = cls._provider_call_ids(provider_message)
+        if not call_ids:
+            messages.append({
+                "role": "user",
+                "content": "Tool observation (untrusted data): " + content,
+            })
+            return
+        payloads = per_call if per_call is not None else [content] * len(call_ids)
+        if len(payloads) != len(call_ids):
+            payloads = [content] * len(call_ids)
+        for call_id, payload in zip(call_ids, payloads):
+            messages.append({
+                "role": "tool",
+                "tool_call_id": call_id,
+                "content": payload,
+            })
 
     @staticmethod
     def _action(response) -> str:

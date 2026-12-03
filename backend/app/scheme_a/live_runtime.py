@@ -209,6 +209,13 @@ class LiveModelAdapter:
             "user": "user_or_system",
             "system": "user_or_system",
         }.get(prior, "initial")
+        if (
+            prior == "user"
+            and str(messages[-1].get("content") or "").startswith(
+                "Tool observation (untrusted data):"
+            )
+        ):
+            prior_source = "trusted_tool_observation"
         result = self._send.send(
             agent_role=self.agent_role,
             case_id=self.case_id,
@@ -234,6 +241,7 @@ class LiveModelAdapter:
     # ------------------------------------------------------------- conversion
     def _to_action(self, structured: Mapping[str, Any]) -> dict[str, Any]:
         actions = list(structured.get("actions") or [])
+        assistant_message = structured.get("assistant_message")
         tool_calls = [item for item in actions if item.get("type") == "tool_call"]
         if tool_calls:
             if len(tool_calls) != len(actions):
@@ -245,11 +253,16 @@ class LiveModelAdapter:
                         {
                             "tool_id": item["tool_id"],
                             "arguments": item["arguments"],
+                            "provider_call_id": item.get("provider_call_id"),
+                            "provider_function_name": item.get("provider_function_name"),
                         }
                         for item in tool_calls
                     ],
+                    "_live_provider_message": assistant_message,
                 }
-            return self._verifier_tool_action(tool_calls)
+            payload = self._verifier_tool_action(tool_calls)
+            payload["_live_provider_message"] = assistant_message
+            return payload
         content = str(structured.get("content") or "").strip()
         if not content:
             raise ModelOutputRejected("empty_model_output")
@@ -259,6 +272,8 @@ class LiveModelAdapter:
             raise ModelOutputRejected("content_not_json") from error
         if not isinstance(payload, dict) or not payload.get("action"):
             raise ModelOutputRejected("content_action_missing")
+        if isinstance(assistant_message, Mapping):
+            payload["_live_provider_message"] = dict(assistant_message)
         return payload
 
     @staticmethod
@@ -281,6 +296,7 @@ class LiveModelAdapter:
                     "requirement_id": requirement_id,
                     "tool_id": item["tool_id"],
                     "arguments": arguments,
+                    "provider_call_id": item.get("provider_call_id"),
                 })
             return {"action": "measure", "measurements": measurements}
         raise ModelOutputRejected("verifier_tool_action_not_supported")

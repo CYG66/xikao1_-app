@@ -34,8 +34,10 @@
 tests/scheme_a/test_a5_orchestrator.py: 20 passed
 tests/scheme_a/test_a4_verifier.py: 34 passed
 tests/scheme_a: 178 passed, 2 skipped
-native gate: CI native-cad-gate (local env lacks planegcs)
-full offline: see a5-full-regression.log/.xml
+native gate: CI native-cad-gate
+full offline: 2757 collected / 9 failed / 2710 passed / 38 skipped / 836.64s
+frozen comparison: new 0 / fixed 0 / symmetric difference empty
+remote CI: run 47023747850 @ 0c6f3bf, 9/9 success; A5 step 20 passed, scheme_a 178 passed / 2 skipped
 real model calls: 0
 ```
 

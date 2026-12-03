@@ -34,7 +34,14 @@ real model, device, OCP or production entry is used.
 ```text
 tests/scheme_a/test_a5_orchestrator.py: 20 passed
 tests/scheme_a: 178 passed, 2 skipped
+full offline: 2757 collected / 9 failed / 2710 passed / 38 skipped / 836.64s
+frozen-failure comparison: A4 9 vs A5 9; new 0; fixed 0; symmetric difference empty
 ```
+
+The nine failures are exactly the frozen A3 baseline node ids recorded in
+`evidence/a5-regression-compare.json`; no assertion, tolerance or production
+behavior was changed to remove them. The full run used `tests` from `backend/`
+with `XLINE_TEST_ISOLATION_ROOT` under the worktree.
 
 The test suite validates the protocol and gate. It does not claim that a real
 model will always extract every semantic obligation. `semantic_completeness_proven`

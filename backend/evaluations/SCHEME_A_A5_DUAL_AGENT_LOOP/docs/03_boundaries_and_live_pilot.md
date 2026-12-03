@@ -18,6 +18,10 @@
 
 ## LIVE-PILOT preparation (not authorized here)
 
+The detailed proposal is `docs/05_live_pilot_plan.md`. It defines entry gates,
+provider/prompt freeze, DEV/EVAL splits, per-task and pilot budgets, stop
+conditions, metrics, evidence and rollback. It is a plan, not an authorization.
+
 A later proposal should reuse the existing DeepSeek infrastructure and consider
 `deepseek-flash` as the initial candidate. It must add:
 

@@ -318,6 +318,11 @@ def test_third_turn_exception_keeps_first_two_turn_events(tmp_path):
     assert result["execution_trace"]["model_requests"] == 3
     assert summary["model_requests"] == 3
     assert summary["tool_executions"] == 2
+    draft = result["draft_snapshot"]
+    assert draft["candidate_state"] == "draft", _digest(result)
+    assert draft["committed"] is False
+    assert draft["geometry_count"] == 1
+    assert draft["snapshot"]["geometries"]
     events = [
         json.loads(line)
         for line in (tmp_path / "trace.jsonl").read_text(encoding="utf-8").splitlines()
@@ -325,6 +330,7 @@ def test_third_turn_exception_keeps_first_two_turn_events(tmp_path):
     ]
     assert any(item["event_type"] == "tool_execution" for item in events)
     assert any(item["event_type"] == "model_exception" for item in events)
+    assert any(item["event_type"] == "draft_snapshot" for item in events)
 
 
 def test_candidate_built_but_verifier_exception_does_not_commit(tmp_path):

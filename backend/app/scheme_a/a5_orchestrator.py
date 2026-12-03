@@ -439,15 +439,19 @@ class DualAgentOrchestrator:
         except Exception as exc:
             trace = getattr(model, "trace", None)
             summary = trace.summary() if trace is not None else None
+            draft_snapshot = getattr(self.generator, "aborted_workspace_snapshot", None)
             usage.record_aborted_phase(
                 "generator", summary, reason=f"{type(exc).__name__}: {exc}"
             )
+            state["draft_snapshot"] = draft_snapshot
             state["attempts"].append({
                 "phase": "initial" if state["repairs"] == 0 else f"repair_{state['repairs']}",
                 "generation": {
                     "status": "failed",
                     "reason": f"generator raised: {type(exc).__name__}: {exc}",
+                    "candidate_state": "draft" if draft_snapshot else None,
                 },
+                "draft_snapshot": draft_snapshot,
                 "execution_trace": summary,
             })
             state["execution_trace"] = summary
@@ -1002,6 +1006,7 @@ class DualAgentOrchestrator:
             ),
             "provider_route": state.get("provider_route", "scripted"),
             "execution_trace": state.get("execution_trace"),
+            "draft_snapshot": state.get("draft_snapshot"),
             "model_frozen": True,
             "deploy": "NO_GO",
         }

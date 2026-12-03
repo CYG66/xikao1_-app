@@ -173,6 +173,7 @@ class LLMFirstGenerator:
             if candidate_registry is not None
             else TrustedCandidateRegistry()
         )
+        self.aborted_workspace_snapshot: dict[str, Any] | None = None
         descriptors = platform.registry.descriptors_json()
         self._descriptors = {
             item["tool_id"]: item for item in descriptors
@@ -197,6 +198,7 @@ class LLMFirstGenerator:
         request: GenerationRequest,
         model: ModelAdapter,
     ) -> dict[str, Any]:
+        self.aborted_workspace_snapshot = None
         preflight = self._preflight(request, model)
         if preflight["status"] != "ok":
             return {
@@ -562,6 +564,55 @@ class LLMFirstGenerator:
             return self._terminal(request, state, preflight, stop.status, stop.reason)
         except RealModelBlocked as exc:
             return self._terminal(request, state, preflight, "blocked_real_provider", str(exc))
+        except Exception as exc:
+            self._capture_aborted_workspace(state, workspace, request, exc)
+            raise
+
+    def _capture_aborted_workspace(
+        self,
+        state: dict[str, Any],
+        workspace: CandidateWorkspace,
+        request: GenerationRequest,
+        exc: Exception,
+    ) -> None:
+        """Keep the in-memory draft on an abnormal exit; never commit it."""
+        try:
+            snapshot = workspace.snapshot()
+        except Exception:
+            snapshot = None
+        self.aborted_workspace_snapshot = {
+            "schema": "cad.a5-draft-workspace-snapshot.v1",
+            "candidate_id": workspace.candidate_id,
+            "candidate_revision": workspace.revision,
+            "candidate_state": "draft",
+            "project_id": request.project_id,
+            "base_version_id": workspace.base_version_id,
+            "geometry_count": len(workspace.geometries),
+            "geometry_hash": workspace.construction_record.get("geometry_hash"),
+            "snapshot": snapshot,
+            "reason": f"{type(exc).__name__}: {exc}",
+            "committed": False,
+        }
+        trace = state.get("_trace")
+        if trace is not None:
+            trace.record(
+                "draft_snapshot",
+                agent_role="generator",
+                turn=state.get("model_requests"),
+                action="aborted_candidate_snapshot",
+                tool_id=None,
+                status="retained",
+                error_code=type(exc).__name__,
+                result={
+                    "candidate_id": workspace.candidate_id,
+                    "candidate_revision": workspace.revision,
+                    "candidate_state": "draft",
+                    "geometry_count": len(workspace.geometries),
+                    "geometry_hash": workspace.construction_record.get("geometry_hash"),
+                },
+                workspace_revision=workspace.revision,
+                geometry_hash=workspace.construction_record.get("geometry_hash"),
+            )
 
     # --------------------------------------------------------------- lifecycle
     def _new_workspace(self, request: GenerationRequest, base_scene: SceneContext) -> CandidateWorkspace:

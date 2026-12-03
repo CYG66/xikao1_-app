@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from app.scheme_a import live_provider
 from app.scheme_a.live_provider import (
     LIVE_SEND_ENV,
     LivePilotPolicy,
@@ -259,6 +260,27 @@ def test_request_quota_and_cost_are_hard(tmp_path):
     with pytest.raises(LiveSendBlocked, match="request_quota_exhausted"):
         _send(adapter)
     assert transport.calls == 1
+
+
+def test_adapter_transport_disables_invisible_retry(tmp_path, monkeypatch):
+    captured = {}
+
+    class CaptureTransport:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(live_provider, "DeepSeekTransport", CaptureTransport)
+    monkeypatch.setattr(
+        live_provider, "require_external_model_calls_permitted", lambda env: None
+    )
+    policy = LivePilotPolicy.from_env(_env())
+    adapter = DeepSeekLiveAdapter(
+        policy=policy,
+        ledger=LiveUsageLedger(policy, tmp_path / "ledger.jsonl"),
+        environ={"DEEPSEEK_API_KEY": "present"},
+    )
+    adapter._get_transport()
+    assert captured["max_attempts"] == 1
 
 
 def test_provider_retry_attempts_are_counted_as_requests(tmp_path):

@@ -755,7 +755,11 @@ class DeepSeekLiveAdapter:
             raise LiveSendBlocked("provider_credential_missing")
         require_external_model_calls_permitted(self._env)
         self._transport = DeepSeekTransport(
-            api_key=key, timeout_for=_default_timeout_for
+            api_key=key,
+            timeout_for=_default_timeout_for,
+            # A retry must be a new adapter send so it consumes a new ledger
+            # reservation. The transport must never retry invisibly.
+            max_attempts=1,
         )
         return self._transport
 

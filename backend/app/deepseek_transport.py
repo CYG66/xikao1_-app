@@ -24,9 +24,11 @@ class DeepSeekTransport:
         *,
         api_key: str,
         timeout_for: Callable[[str, float], float],
+        max_attempts: int = 2,
     ) -> None:
         self._api_key = api_key
         self._timeout_for = timeout_for
+        self._max_attempts = max(1, int(max_attempts))
 
     def _resolve_socket(
         self,
@@ -101,7 +103,7 @@ class DeepSeekTransport:
             ),
             "Connection": "close",
         }
-        for attempt in range(2):
+        for attempt in range(self._max_attempts):
             connection: http.client.HTTPSConnection | None = None
             reservation = None
             try:
@@ -135,7 +137,7 @@ class DeepSeekTransport:
                 fail_eval_request(reservation, error)
                 if connection is not None:
                     connection.close()
-                if attempt == 1:
+                if attempt == self._max_attempts - 1:
                     raise RuntimeError(f"无法连接 DeepSeek：{error}") from error
             except BaseException as error:
                 fail_eval_request(reservation, error)

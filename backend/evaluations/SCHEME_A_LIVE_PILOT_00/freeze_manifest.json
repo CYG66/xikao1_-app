@@ -55,8 +55,8 @@
   },
   "code": {
     "env_pin": "SCHEME_A_LIVE_CODE_VERSION",
-    "value": "9dd48d0853423c3eece837a9797013d2093a2b6b",
-    "note": "Must equal the actual checked-out main commit at send time."
+    "value": "TO_BE_PINNED_AT_AUTHORIZED_RUN_COMMIT",
+    "note": "Must equal the exact checked-out LIVE-PILOT commit at send time; no floating branch name or dirty worktree is accepted."
   },
   "prohibitions": [
     "no provider alias may bypass the live switch",

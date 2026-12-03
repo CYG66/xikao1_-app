@@ -5,6 +5,7 @@
 ## 当前状态
 
 - `SCHEME_A_LIVE_SEND` 默认 `off`。即使环境中存在 `DEEPSEEK_API_KEY`，默认路径也不会读取密钥、构造 transport 或打开 socket。
+- LIVE 适配器构造的 transport 禁用内部重试；任何重试必须重新进入适配器并消耗新的请求额度，避免隐藏重试绕过账本。
 - 本轮真实模型调用：0。
 - 本轮真实网络请求：0。
 - `MODEL_FROZEN`、`DEPLOY_NO_GO` 保持不变。
@@ -12,10 +13,10 @@
 
 ## 离线验证结果
 
-- `test_live_pilot_gate.py`：15 passed。
+- `test_live_pilot_gate.py`：16 passed。
 - `test_live_pilot_cases.py`：5 passed。
-- LIVE 定向合计：20 passed。
-- LIVE 分支完整 `tests/scheme_a`：212 passed / 2 skipped（194 项合并后 main 基线 + 20 项 LIVE，另 2 skipped）。
+- LIVE 定向合计：21 passed。
+- LIVE 分支完整 `tests/scheme_a`：213 passed / 2 skipped（194 项合并后 main 基线 + 21 项 LIVE，另 2 skipped）。
 - 真实模型调用：0；真实网络请求：0。
 - `zero_network_evidence.json` 记录默认 `off`、进程内存在合成 key、transport open 调用 0、账本记录 0。
 

@@ -1,0 +1,10 @@
+{
+  "schema": "cad.live-pilot-l0-live-preflight.v1",
+  "run_id": "SCHEME-A-L0-20261203-01",
+  "case_id": "L0-01",
+  "status": "blocked",
+  "blocking_issue": "provider_credential_missing",
+  "real_request_sent": false,
+  "run_id_consumed": false,
+  "checked_at": 1796287851.712235
+}

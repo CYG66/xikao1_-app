@@ -7,6 +7,7 @@
 | Task | `SCHEME-A / A5-DUAL-AGENT-CLOSED-LOOP-01` |
 | Branch | `scheme-a/a5-dual-agent-closed-loop-01` |
 | Base | merged formal `main` `b81851d16d45fdf229efc533d82022e65c837089` (PR #30 merge, parents `71b6eff` + `a9e9964`) |
+| Draft PR | `#31`, `https://github.com/CYG66/xikao1_-app/pull/31` |
 | A5 schema | `cad.a5-dual-agent-result.v1` |
 | Provider | `scripted` only |
 | Repair limit | 2 |
@@ -23,14 +24,16 @@
    obligation.
 6. Real transaction commit and read-back; no mocked success.
 7. Second natural-language edit from the committed variant.
-8. 19 offline tests covering the required matrix, plus A4 R01–R04 cases.
+8. Stale-parent rejection: a candidate bound to a superseded head cannot commit.
+9. 20 offline tests covering the required matrix, plus A4 R01–R04 cases.
+10. `docs/05_live_pilot_plan.md`: gated LIVE-PILOT proposal, not authorized.
 
 ## Verification
 
 ```text
-tests/scheme_a/test_a5_orchestrator.py: 19 passed
+tests/scheme_a/test_a5_orchestrator.py: 20 passed
 tests/scheme_a/test_a4_verifier.py: 34 passed
-tests/scheme_a: 177 passed, 2 skipped
+tests/scheme_a: 178 passed, 2 skipped
 native gate: CI native-cad-gate (local env lacks planegcs)
 full offline: see a5-full-regression.log/.xml
 real model calls: 0

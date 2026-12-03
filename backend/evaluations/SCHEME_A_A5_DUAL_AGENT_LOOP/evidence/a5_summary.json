@@ -14,8 +14,8 @@
     "transaction": "transaction.persist_candidate"
   },
   "tests": {
-    "a5": "19 passed",
-    "scheme_a": "177 passed, 2 skipped",
+    "a5": "20 passed",
+    "scheme_a": "178 passed, 2 skipped",
     "a4": "34 passed",
     "native": "CI native-cad-gate",
     "full_offline": "pending"

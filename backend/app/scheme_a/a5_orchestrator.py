@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from .a3_generator import GenerationBudget, GenerationRequest, LLMFirstGenerator
+from .a5_budget import BudgetLimits, SharedBudgetLedger
+from .a5_obligations import ObligationLedger, obligation_feedback
 from .a3_handoff import (
     CandidateReferenceError,
     StaleCandidateReference,
@@ -138,7 +140,23 @@ class DualAgentOrchestrator:
             "acceptance_refs": [],
             "failures": [],
             "prior_verified_obligations": {},
-            "usage": _Usage(),
+            "obligations": ObligationLedger(),
+            "usage": SharedBudgetLedger(
+                limits=BudgetLimits(
+                    max_model_requests=budget.max_model_requests,
+                    max_generation_requests=budget.max_generation_requests,
+                    max_verification_requests=budget.max_verification_requests,
+                    max_tool_calls=budget.max_tool_calls,
+                    max_candidate_operations=budget.max_candidate_operations,
+                    max_input_tokens=budget.max_input_tokens,
+                    max_output_tokens=budget.max_output_tokens,
+                    max_total_tokens=budget.max_total_tokens,
+                    max_cost_usd=budget.max_cost_usd,
+                    max_elapsed_seconds=budget.max_elapsed_seconds,
+                    max_repairs=budget.max_repairs,
+                ),
+            ),
+            "budget_boundary": "ok",
             "preview_only": bool(request.preview_only),
             "formal_submission": False,
             "candidate_preserved": False,
@@ -173,6 +191,32 @@ class DualAgentOrchestrator:
                 state["attempts"][-1]["verification"] = verification
                 state["acceptance_refs"].append(verification.get("acceptance_ref"))
                 self._record_verified(state, verification)
+                violations = state["obligations"].check(verification)
+                if violations:
+                    state["failures"].append({
+                        "category": "requirement_regression",
+                        "ledger_violation_kinds": sorted({
+                            str(item.get("kind")) for item in violations
+                        }),
+                        "reason": "repair changed, dropped or weakened a previously established obligation",
+                        "violations": violations,
+                        "feedback": obligation_feedback(violations, request),
+                    })
+                    state["obligations"].merge(
+                        verification, round_number=state["repairs"] + 1,
+                    )
+                    self._check_global(request, budget, state, started)
+                    if state["repairs"] >= budget.max_repairs:
+                        return self._result(
+                            "repair_exhausted",
+                            "cross-round obligation ledger violation persisted",
+                            state, request,
+                        )
+                    state["repairs"] += 1
+                    continue
+                state["obligations"].merge(
+                    verification, round_number=state["repairs"] + 1,
+                )
                 self._check_global(request, budget, state, started)
                 if verification.get("status") == "verified" and verification.get("full_task_verified"):
                     regression = self._regression_check(state, verification)
@@ -259,33 +303,59 @@ class DualAgentOrchestrator:
     def _check_global(self, request, budget, state, started) -> None:
         usage = state["usage"]
         usage.elapsed_seconds = time.monotonic() - started
-        checks = [
-            ("max_elapsed_seconds", usage.elapsed_seconds, budget.max_elapsed_seconds),
-            ("max_model_requests", usage.model_requests, budget.max_model_requests),
-            ("max_generation_requests", usage.generation_requests, budget.max_generation_requests),
-            ("max_verification_requests", usage.verification_requests, budget.max_verification_requests),
-            ("max_tool_calls", usage.tool_calls, budget.max_tool_calls),
-            ("max_candidate_operations", usage.candidate_operations, budget.max_candidate_operations),
-            ("max_input_tokens", usage.input_tokens, budget.max_input_tokens),
-            ("max_output_tokens", usage.output_tokens, budget.max_output_tokens),
-            ("max_total_tokens", usage.input_tokens + usage.output_tokens, budget.max_total_tokens),
-            ("max_cost_usd", usage.cost_usd, budget.max_cost_usd),
-        ]
-        for name, used, limit in checks:
-            if used >= limit:
-                raise DualAgentStopped("budget_exhausted", f"{name} reached")
+        boundary = usage.check()
+        state["budget_boundary"] = boundary["status"]
+        if boundary["status"] == "over":
+            raise DualAgentStopped(
+                "budget_exceeded",
+                "shared budget exceeded: "
+                + ", ".join(
+                    f"{item['limit']}={item['used']}>{item['limit_value']}"
+                    for item in boundary["over"]
+                ),
+            )
+
+    def _require_capacity(self, request, state, *, role: str) -> None:
+        usage = state["usage"]
+        required = (
+            ("max_model_requests", usage.remaining("max_model_requests")),
+            ("max_input_tokens", usage.remaining("max_input_tokens")),
+            ("max_output_tokens", usage.remaining("max_output_tokens")),
+            ("max_total_tokens", usage.remaining("max_total_tokens")),
+            ("max_cost_usd", usage.remaining("max_cost_usd")),
+            ("max_tool_calls", usage.remaining("max_tool_calls")),
+        )
+        if role == "generator":
+            required += (("max_generation_requests", usage.remaining("max_generation_requests")),)
+        else:
+            required += (("max_verification_requests", usage.remaining("max_verification_requests")),)
+        empty = [name for name, amount in required if amount <= 0]
+        if empty:
+            state["budget_boundary"] = "exact"
+            raise DualAgentStopped(
+                "budget_exhausted",
+                f"shared {role} capacity exhausted at the exact boundary: {', '.join(empty)}",
+            )
 
     # ---------------------------------------------------------------- generate
     def _generate(self, request, budget, state, model, repair_feedback):
         usage = state["usage"]
-        remaining_model = max(1, budget.max_model_requests - usage.model_requests)
+        self._require_capacity(request, state, role="generator")
+        prior_workspace = state.get("last_candidate_workspace")
+        prior_ref = state["candidate_refs"][-1] if state["candidate_refs"] else None
+        resume = (
+            prior_workspace is not None
+            and state["repairs"] > 0
+            and self._should_resume_candidate(prior_workspace)
+        )
         generation_budget = GenerationBudget(
-            max_model_requests=remaining_model,
-            max_tool_calls=max(1, budget.max_tool_calls - usage.tool_calls),
-            max_candidate_operations=max(1, budget.max_candidate_operations - usage.candidate_operations),
-            max_input_tokens=max(1, budget.max_input_tokens - usage.input_tokens),
-            max_output_tokens=max(1, budget.max_output_tokens - usage.output_tokens),
-            max_cost_usd=max(0.0, budget.max_cost_usd - usage.cost_usd),
+            max_model_requests=max(1, int(usage.remaining("max_model_requests"))),
+            max_tool_calls=max(1, int(usage.remaining("max_tool_calls"))),
+            max_candidate_operations=max(1, int(usage.remaining("max_candidate_operations"))),
+            max_input_tokens=max(1, int(usage.remaining("max_input_tokens"))),
+            max_output_tokens=max(1, int(usage.remaining("max_output_tokens"))),
+            max_total_tokens=max(1, int(usage.remaining("max_total_tokens"))),
+            max_cost_usd=max(0.0, float(usage.remaining("max_cost_usd"))),
             max_elapsed_seconds=max(0.1, budget.max_elapsed_seconds - usage.elapsed_seconds),
         )
         result = self.generator.generate(
@@ -297,21 +367,48 @@ class DualAgentOrchestrator:
                 selected_object_ids=request.selected_object_ids,
                 budget=generation_budget,
                 repair_feedback=copy.deepcopy(repair_feedback),
+                repair_strategy=(
+                    "repair_existing_candidate" if resume else "regenerate_candidate"
+                ),
+                resume_workspace=prior_workspace if resume else None,
+                prior_candidate_ref=prior_ref if resume else None,
+                prior_candidate_id=(
+                    prior_workspace.candidate_id if resume and prior_workspace is not None else None
+                ),
+                prior_candidate_revision=(
+                    prior_workspace.revision if resume and prior_workspace is not None else None
+                ),
             ),
             model,
         )
-        usage.generation_requests += 1
-        self._record_generation_usage(state, result)
+        usage.record_generation(result)
+        handoff = result.get("candidate_handoff") or {}
+        if handoff.get("reference"):
+            try:
+                state["last_candidate_workspace"] = self.candidate_registry.read(
+                    handoff["reference"],
+                    project_id=request.project_id,
+                    expected_request=request.user_text,
+                ).commit_workspace()
+            except Exception:
+                state["last_candidate_workspace"] = None
         return result
 
+    @staticmethod
+    def _should_resume_candidate(workspace) -> bool:
+        """Use local repair when rebuilding unrelated geometry is costly.
+
+        A single primitive is cheaper to regenerate and keeps the legacy repair
+        semantics.  Multi-entity candidates are resumed from the trusted
+        snapshot so correct entities are not reconstructed.
+        """
+        objects = getattr(workspace, "logical_objects", None) or []
+        geometries = getattr(workspace, "geometries", None) or []
+        return len(objects) >= 3 or len(geometries) >= 4
+
     def _record_generation_usage(self, state, result) -> None:
-        usage = state["usage"]
-        usage.model_requests += int(result.get("model_requests") or 0)
-        usage.tool_calls += int(result.get("tool_calls") or 0)
-        usage.candidate_operations += int(result.get("candidate_operations") or 0)
-        usage.input_tokens += int(result.get("input_tokens") or 0)
-        usage.output_tokens += int(result.get("output_tokens") or 0)
-        usage.cost_usd += float(result.get("cost_usd") or 0.0)
+        """Compatibility shim: the shared ledger owns all counters."""
+        return None
 
     def _record_generation_failure(self, state, result, repair_feedback, started) -> None:
         state["failures"].append({
@@ -338,14 +435,18 @@ class DualAgentOrchestrator:
     # ---------------------------------------------------------------- verify
     def _verify(self, request, budget, state, model, candidate_ref):
         usage = state["usage"]
+        self._require_capacity(request, state, role="verifier")
         verification_budget = VerificationBudget(
-            max_model_requests=max(1, budget.max_model_requests - usage.model_requests),
-            max_measurements=max(1, min(32, budget.max_tool_calls - usage.tool_calls)),
-            max_queries=max(1, min(16, budget.max_tool_calls - usage.tool_calls)),
-            max_input_tokens=max(1, budget.max_input_tokens - usage.input_tokens),
-            max_output_tokens=max(1, budget.max_output_tokens - usage.output_tokens),
-            max_cost_usd=max(0.0, budget.max_cost_usd - usage.cost_usd),
-            max_elapsed_seconds=max(0.1, budget.max_elapsed_seconds - usage.elapsed_seconds),
+            max_model_requests=max(1, int(usage.remaining("max_model_requests"))),
+            max_measurements=max(1, min(32, int(usage.remaining("max_tool_calls")))),
+            max_queries=max(1, min(16, int(usage.remaining("max_tool_calls")))),
+            max_input_tokens=max(1, int(usage.remaining("max_input_tokens"))),
+            max_output_tokens=max(1, int(usage.remaining("max_output_tokens"))),
+            max_total_tokens=max(1, int(usage.remaining("max_total_tokens"))),
+            max_cost_usd=max(0.0, float(usage.remaining("max_cost_usd"))),
+            max_elapsed_seconds=max(
+                0.1, budget.max_elapsed_seconds - usage.elapsed_seconds,
+            ),
         )
         result = self.verifier.verify(
             VerificationRequest(
@@ -361,12 +462,7 @@ class DualAgentOrchestrator:
             ),
             model,
         )
-        usage.verification_requests += 1
-        usage.model_requests += int(result.get("model_requests") or 0)
-        usage.tool_calls += int(result.get("query_attempts") or 0) + int(result.get("measurements_executed") or 0)
-        usage.input_tokens += int(result.get("input_tokens") or 0)
-        usage.output_tokens += int(result.get("output_tokens") or 0)
-        usage.cost_usd += float(result.get("cost_usd") or 0.0)
+        usage.record_verification(result)
         return result
 
     # -------------------------------------------------------------- acceptance
@@ -578,25 +674,51 @@ class DualAgentOrchestrator:
                     "expected_geometry_hash": scene.geometry_hash,
                     "expected_scene_revision": scene.scene_revision,
                     "expected_candidate_revision": scene.candidate_revision,
+                    "expected_head_variant_id": head_variant,
                 },
                 context=context,
                 role="transaction",
             ).model_dump(mode="json")
         except Exception as exc:
-            return {"ok": False, "reason": f"transaction rejected: {exc}"}
+            side_effects = self._detect_side_effects(
+                request.project_id, scene.candidate_id, scene.geometry_hash,
+            )
+            return {
+                "ok": False,
+                "reason": f"transaction rejected: {exc}",
+                "side_effects": side_effects,
+                "formal_submission": False,
+            }
         payload = result.get("result") or {}
         variant = payload.get("variant") or {}
         variant_id = str(variant.get("id") or "")
         if payload.get("ok") is not True or payload.get("persisted") is not True or not variant_id:
-            return {"ok": False, "reason": str(payload.get("message") or "candidate store did not confirm a write")}
+            return {
+                "ok": False,
+                "reason": str(payload.get("message") or "candidate store did not confirm a write"),
+                "transaction_payload": payload,
+                "side_effects": self._detect_side_effects(
+                    request.project_id, scene.candidate_id, scene.geometry_hash,
+                ),
+                "formal_submission": False,
+            }
         readback = self._readback(
             request.project_id,
             variant_id,
             acceptance.session.geometry_hash,
             workspace.logical_objects,
+            expected_source_mapping=workspace._source_mapping(),
         )
         if not readback.get("ok"):
-            return {"ok": False, "reason": readback.get("reason"), "variant_id": variant_id}
+            return {
+                "ok": False,
+                "reason": readback.get("reason"),
+                "variant_id": variant_id,
+                "formal_submission": False,
+                "side_effects": self._detect_side_effects(
+                    request.project_id, scene.candidate_id, scene.geometry_hash,
+                ),
+            }
         if str(variant.get("parent_id") or variant.get("parent_variant_id") or "") not in {
             "", str(workspace.base_version_id)
         }:
@@ -604,6 +726,10 @@ class DualAgentOrchestrator:
                 "ok": False,
                 "reason": "persisted variant parent does not match the candidate base version",
                 "variant_id": variant_id,
+                "formal_submission": False,
+                "side_effects": self._detect_side_effects(
+                    request.project_id, scene.candidate_id, scene.geometry_hash,
+                ),
             }
         return {
             "ok": True,
@@ -615,12 +741,41 @@ class DualAgentOrchestrator:
             "readback": readback,
         }
 
+    def _detect_side_effects(self, project_id: str, candidate_id: str,
+                             geometry_hash: str) -> dict[str, Any]:
+        from .scene import geometry_evidence_hash
+
+        project = self.platform.store.get(project_id)
+        variants = (project or {}).get("variants") or [] if isinstance(project, dict) else []
+        matched = [
+            str(item.get("id") or "")
+            for item in variants
+            if isinstance(item, dict)
+            and (
+                str(item.get("geometry_hash") or "") == str(geometry_hash)
+                or geometry_evidence_hash(item.get("geometries") or [])
+                == str(geometry_hash)
+            )
+        ]
+        return {
+            "formal_variants_written": bool(matched),
+            "variant_ids": matched,
+            "variant_count": len(variants),
+            "project_modified": bool(matched),
+            "candidate_id_recorded": any(
+                str(((item.get("execution_context") or {}) if isinstance(item.get("execution_context"), dict) else {}).get("scheme_a_candidate_id") or "")
+                == str(candidate_id)
+                for item in variants if isinstance(item, dict)
+            ),
+        }
+
     def _readback(
         self,
         project_id: str,
         variant_id: str,
         expected_hash: str,
         expected_logical_objects=None,
+        expected_source_mapping: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         project = self.platform.store.get(project_id)
         if not isinstance(project, dict):
@@ -640,6 +795,34 @@ class DualAgentOrchestrator:
                 "reason": "persisted geometry hash differs from the accepted candidate",
                 "actual_geometry_hash": actual,
             }
+        variant_ids = {
+            str(item.get("id") or "")
+            for item in (project.get("variants") or [])
+            if isinstance(item, dict)
+        }
+        parent_id = str(variant.get("parent_variant_id") or "")
+        if parent_id and parent_id not in variant_ids:
+            return {
+                "ok": False,
+                "reason": "persisted formal parent is absent from the project",
+                "parent_variant_id": parent_id,
+            }
+        context = variant.get("execution_context") or {}
+        record = context.get("construction_record") if isinstance(context, dict) else None
+        mapping = (record or {}).get("source_mapping") if isinstance(record, dict) else {}
+        if isinstance(mapping, dict) and mapping.get("status") == "bound":
+            if str(mapping.get("project_id") or "") != str(project_id):
+                return {"ok": False, "reason": "persisted source mapping points to another project"}
+            if str(mapping.get("variant_id") or "") not in {"", str(variant_id)}:
+                return {"ok": False, "reason": "persisted source mapping points to another variant"}
+            if str(mapping.get("geometry_hash") or "") not in {"", actual}:
+                return {"ok": False, "reason": "persisted source mapping carries another geometry hash"}
+        if (
+            isinstance(expected_source_mapping, dict)
+            and str(expected_source_mapping.get("status") or "") == "bound"
+            and str((mapping or {}).get("variant_id") or "") != str(variant_id)
+        ):
+            return {"ok": False, "reason": "expected bound source mapping is missing after commit"}
         expected_ids = sorted(
             str(item.get("object_id") or item.get("id") or "")
             for item in (expected_logical_objects or [])
@@ -650,7 +833,7 @@ class DualAgentOrchestrator:
             for item in (variant.get("logical_objects") or [])
             if isinstance(item, dict)
         )
-        if expected_ids and expected_ids != actual_ids:
+        if expected_ids != actual_ids:
             return {
                 "ok": False,
                 "reason": "persisted logical objects differ from the accepted candidate",
@@ -674,6 +857,8 @@ class DualAgentOrchestrator:
             "variant_id": variant_id,
             "variant_ids": [item.get("id") for item in project.get("variants") or []],
             "geometry_hash": actual,
+            "parent_variant_id": parent_id,
+            "source_mapping_checked": bool(mapping or expected_source_mapping),
             "logical_object_ids": actual_ids,
             "acceptance_status": acceptance_summary.get("status"),
             "logical_validation_verified": True,
@@ -704,17 +889,24 @@ class DualAgentOrchestrator:
             "transaction": state["transaction"],
             "readback": state["readback"],
             "global_usage": {
-                "model_requests": usage.model_requests,
-                "generation_requests": usage.generation_requests,
-                "verification_requests": usage.verification_requests,
-                "tool_calls": usage.tool_calls,
-                "candidate_operations": usage.candidate_operations,
-                "input_tokens": usage.input_tokens,
-                "output_tokens": usage.output_tokens,
-                "cost_usd": usage.cost_usd,
+                **usage.snapshot(),
                 "elapsed_seconds": usage.elapsed_seconds,
+                "boundary": state.get("budget_boundary", "ok"),
+                "limits": {
+                    "max_model_requests": usage.limits.max_model_requests,
+                    "max_generation_requests": usage.limits.max_generation_requests,
+                    "max_verification_requests": usage.limits.max_verification_requests,
+                    "max_tool_calls": usage.limits.max_tool_calls,
+                    "max_candidate_operations": usage.limits.max_candidate_operations,
+                    "max_input_tokens": usage.limits.max_input_tokens,
+                    "max_output_tokens": usage.limits.max_output_tokens,
+                    "max_total_tokens": usage.limits.max_total_tokens,
+                    "max_cost_usd": usage.limits.max_cost_usd,
+                    "max_repairs": usage.limits.max_repairs,
+                },
             },
-            "usage_available": False,
+            "obligation_ledger": state["obligations"].all(),
+            "usage_available": bool(usage.usage_available),
             "model_frozen": True,
             "deploy": "NO_GO",
         }

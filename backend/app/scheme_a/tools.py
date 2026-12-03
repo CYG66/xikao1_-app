@@ -774,6 +774,7 @@ class CadToolPlatform:
                         "expected_geometry_hash": {"type": "string", "minLength": 16},
                         "expected_scene_revision": {"type": "string", "minLength": 8},
                         "expected_candidate_revision": {"type": "integer", "minimum": 0},
+                        "expected_head_variant_id": {"type": "string"},
                     },
                     "required": [
                         "candidate_id",
@@ -1405,6 +1406,10 @@ class CadToolPlatform:
             or expected_revision != scene.candidate_revision
         ):
             raise ValueError("transaction candidate revision does not match the server workspace")
+        expected_head = params.get("expected_head_variant_id")
+        if expected_head is not None and not isinstance(expected_head, str):
+            raise ValueError("transaction expected head variant id must be a string")
+        enforce_head = isinstance(expected_head, str)
 
         from .acceptance import AcceptanceVerifier
 
@@ -1470,6 +1475,8 @@ class CadToolPlatform:
                     str(sorted(summary.items())).encode("utf-8")
                 ).hexdigest(),
             },
+            expected_head_variant_id=expected_head,
+            enforce_parent_head=enforce_head,
         )
         if not result.get("ok"):
             raise ValueError(str(result.get("message") or "candidate commit was rejected"))

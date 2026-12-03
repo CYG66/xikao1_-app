@@ -1,0 +1,12 @@
+============================= test session starts =============================
+platform win32 -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\29924\Softwares\miniconda\envs\xikao\python.exe
+rootdir: C:\Users\29924\Codes\worktrees\scheme-a-main-verify\backend
+configfile: pytest.ini
+plugins: anyio-4.16.0
+collecting ... collected 3 items
+
+backend\tests\scheme_a\test_live_response_protocol_r01.py::test_strict_validator_rejects_legacy_protocol_shapes PASSED [ 33%]
+backend\tests\scheme_a\test_live_response_protocol_r01.py::test_strict_api_protocol_rehearsal_full_l0 PASSED [ 66%]
+backend\tests\scheme_a\test_live_response_protocol_r01.py::test_a3_multi_tool_call_pairs_every_observation PASSED [100%]
+
+============================== 3 passed in 6.45s ==============================

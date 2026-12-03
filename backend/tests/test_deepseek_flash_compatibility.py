@@ -62,3 +62,37 @@ def test_flash_override_disables_thinking_without_changing_default():
     assert result['model']=='deepseek-flash'
     assert seen[0]['thinking']=={'type':'disabled'}
     assert service.model==original
+
+
+def test_cad_can_enable_flash_thinking_without_enabling_general_chat():
+    service=RobotAgentService(restore_pending_actions=False)
+    seen=[]
+    def transport(payload):
+        seen.append(payload)
+        data={'choices':[{'message':{'content':'{}'},'finish_reason':'stop'}]}
+        return None,SimpleNamespace(status=200,read=io.BytesIO(json.dumps(data).encode()).read,close=lambda:None)
+    service._deepseek_request_timeout=90.0
+    with patch.object(service,'_deepseek_response',side_effect=transport),patch.object(
+            service,'_deepseek_timeout',wraps=service._deepseek_timeout) as timeouts:
+        service._deepseek_request([],tools=[],model_override='deepseek-flash',thinking=True)
+        service._deepseek_request([],tools=[],model_override='deepseek-flash')
+    assert any(c.args==('thinking_request',240.0) for c in timeouts.call_args_list)
+    assert any(c.args==('request',90.0) for c in timeouts.call_args_list)
+    assert service._deepseek_timeout('thinking_request',240.0)==240.0
+    assert seen[0]['thinking']=={'type':'enabled'} and seen[0]['reasoning_effort']=='high'
+    assert seen[1]['thinking']=={'type':'disabled'} and 'reasoning_effort' not in seen[1]
+
+
+def test_structured_stream_keeps_provider_identity_and_usage_without_reasoning_text():
+    chunks=[{'id':'provider-id','model':'deepseek-flash','created':123,
+             'choices':[{'delta':{'reasoning_content':'not executable'}}]},
+            {'choices':[{'delta':{'content':'{}'},'finish_reason':'stop'}]},
+            {'choices':[],'usage':{'prompt_tokens':10,'completion_tokens':20,'total_tokens':30}}]
+    response=io.BytesIO((''.join('data: '+json.dumps(c)+'\n\n' for c in chunks)+'data: [DONE]\n\n').encode())
+    response.status=200
+    service=RobotAgentService(restore_pending_actions=False)
+    with patch.object(service,'_deepseek_response',return_value=(None,response)):
+        result=service._deepseek_request([],tools=[],stream_structured=True,thinking=True)
+    assert result['model']=='deepseek-flash' and result['id']=='provider-id'
+    assert result['usage']['total_tokens']==30
+    assert result['choices'][0]['message']=={'content':'{}'}

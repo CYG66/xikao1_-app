@@ -1,0 +1,269 @@
+{
+  "provenance": "Real DeepSeek Flash draft, case-2 first request, repair-preservation-flash-confirmed-ka1jykgw. Geometry passed; complete source proof was missing.",
+  "source": "画一个心形闭合外轮廓，左右对称、整体平滑，中心在(-1,2)，宽3.2米、高2.6米，坐标单位米。",
+  "plan": {
+    "shared_points": {},
+    "schema_version": "cad.construction-plan.v1",
+    "units": "m",
+    "project_id": null,
+    "source_version": null,
+    "steps": [
+      {
+        "step_id": "heart.outline",
+        "output_ref": "heart.outline",
+        "layer_id": 1,
+        "semantic": {
+          "assembly_id": "heart_outline",
+          "assembly_label": "心形闭合外轮廓",
+          "object_id": "heart_outline.main",
+          "object_type": "drawing_part",
+          "label": "心形闭合外轮廓",
+          "role": "outer_boundary"
+        },
+        "op": "add_composite_path",
+        "segments": [
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": -1.0,
+                "y": 2.69375
+              },
+              {
+                "x": -1.3107923893616402,
+                "y": 2.69375
+              },
+              {
+                "x": -2.139572094326014,
+                "y": 3.75
+              },
+              {
+                "x": -2.346767020567107,
+                "y": 3.75
+              }
+            ]
+          },
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": -2.346767020567107,
+                "y": 3.75
+              },
+              {
+                "x": -2.553961946808201,
+                "y": 3.75
+              },
+              {
+                "x": -2.7093581414890213,
+                "y": 3.546875
+              },
+              {
+                "x": -2.5021632152479274,
+                "y": 3.2625
+              }
+            ]
+          },
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": -2.5021632152479274,
+                "y": 3.2625
+              },
+              {
+                "x": -2.294968289006834,
+                "y": 2.9781250000000004
+              },
+              {
+                "x": -1.725182241843827,
+                "y": 1.1499999999999997
+              },
+              {
+                "x": -1.0,
+                "y": 1.1499999999999997
+              }
+            ]
+          },
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": -1.0,
+                "y": 1.1499999999999997
+              },
+              {
+                "x": -0.27481775815617304,
+                "y": 1.1499999999999997
+              },
+              {
+                "x": 0.2949682890068339,
+                "y": 2.9781250000000004
+              },
+              {
+                "x": 0.5021632152479274,
+                "y": 3.2625
+              }
+            ]
+          },
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": 0.5021632152479274,
+                "y": 3.2625
+              },
+              {
+                "x": 0.7093581414890211,
+                "y": 3.546875
+              },
+              {
+                "x": 0.5539619468082009,
+                "y": 3.75
+              },
+              {
+                "x": 0.3467670205671074,
+                "y": 3.75
+              }
+            ]
+          },
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": 0.3467670205671074,
+                "y": 3.75
+              },
+              {
+                "x": 0.13957209432601392,
+                "y": 3.75
+              },
+              {
+                "x": -0.6892076106383598,
+                "y": 2.69375
+              },
+              {
+                "x": -1.0,
+                "y": 2.69375
+              }
+            ]
+          }
+        ],
+        "closed": true,
+        "samples_per_curve": 32,
+        "connection_tolerance": 1e-06,
+        "continuity": "C0",
+        "tangent_tolerance_deg": 1.0,
+        "allow_self_intersection": false,
+        "allow_duplicate_segments": false,
+        "max_curvature": null,
+        "max_sampling_error": 0.0001,
+        "junction_constraints": [
+          {
+            "junction_index": 0,
+            "left_segment_index": 0,
+            "right_segment_index": 1,
+            "intent": "smooth",
+            "required_continuity": "G1",
+            "tangent_tolerance_deg": 1.0,
+            "source_requirement_refs": [
+              "user:0"
+            ]
+          },
+          {
+            "junction_index": 1,
+            "left_segment_index": 1,
+            "right_segment_index": 2,
+            "intent": "smooth",
+            "required_continuity": "G1",
+            "tangent_tolerance_deg": 1.0,
+            "source_requirement_refs": [
+              "user:0"
+            ]
+          },
+          {
+            "junction_index": 2,
+            "left_segment_index": 2,
+            "right_segment_index": 3,
+            "intent": "smooth",
+            "required_continuity": "G1",
+            "tangent_tolerance_deg": 1.0,
+            "source_requirement_refs": [
+              "user:0"
+            ]
+          },
+          {
+            "junction_index": 3,
+            "left_segment_index": 3,
+            "right_segment_index": 4,
+            "intent": "smooth",
+            "required_continuity": "G1",
+            "tangent_tolerance_deg": 1.0,
+            "source_requirement_refs": [
+              "user:0"
+            ]
+          },
+          {
+            "junction_index": 4,
+            "left_segment_index": 4,
+            "right_segment_index": 5,
+            "intent": "smooth",
+            "required_continuity": "G1",
+            "tangent_tolerance_deg": 1.0,
+            "source_requirement_refs": [
+              "user:0"
+            ]
+          },
+          {
+            "junction_index": 5,
+            "left_segment_index": 5,
+            "right_segment_index": 0,
+            "intent": "smooth",
+            "required_continuity": "G1",
+            "tangent_tolerance_deg": 1.0,
+            "source_requirement_refs": [
+              "user:0"
+            ]
+          }
+        ]
+      }
+    ],
+    "constraints": [],
+    "constraint_backend": "auto",
+    "assertions": [
+      {
+        "kind": "closed",
+        "assertion_id": "heart.closed",
+        "target_ref": "heart.outline"
+      },
+      {
+        "kind": "bounds_size",
+        "assertion_id": "explicit-outline-size",
+        "target_ref": "heart.outline",
+        "width": 3.2,
+        "height": 2.6,
+        "tolerance": 0.001
+      }
+    ],
+    "budgets": {
+      "max_steps": 100,
+      "max_entities": 500
+    },
+    "free_outline_layout": [
+      {
+        "target_ref": "heart.outline",
+        "width": 3.2,
+        "height": 2.6,
+        "right_of_ref": null,
+        "gap": 0.0,
+        "gap_reference": "edge",
+        "center": {
+          "x": -1.0,
+          "y": 2.0
+        }
+      }
+    ]
+  },
+  "geometry_evidence_sha256": "2cedddf0080d0c9e3d0720698d643d60405321c0e6aae2cfb7f2c42b20f71203",
+  "previous_acceptance_status": "review_required"
+}

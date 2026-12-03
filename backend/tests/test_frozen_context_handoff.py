@@ -128,8 +128,9 @@ def test_stream_checkpoint_survives_interruption_and_resumes_without_execution(t
             async def consume():
                 async for _ in response.body_iterator:
                     pass
-            with pytest.raises(RuntimeError, match='interrupted'):
-                asyncio.run(consume())
+            # A background worker records failure rather than throwing through
+            # the disconnected HTTP listener. The resumable checkpoint remains.
+            asyncio.run(consume())
         run = runs.list()[0]
         assert run['checkpoint']['step_id'] == 'result_generated'
         assert run['checkpoint']['execution_context'] == frozen

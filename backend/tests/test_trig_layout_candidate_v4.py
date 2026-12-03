@@ -20,10 +20,11 @@ def test_recorded_formula_layout_is_verified_without_replacing_geometry():
     assert result['sampling_evidence']['guaranteed_global_error_bound'] is False
 
 
-def test_v3_remains_uncertain_while_v4_has_source_evidence():
+def test_source_extremum_evidence_cannot_override_current_whole_profile_rejection():
     row=ROWS[3];old=v3(row['source'],row['payload']);new=v4(row['source'],row['payload'])
-    assert old['decision']=='undetermined'
-    assert new['decision']=='passed' and new['geometry_unchanged']
+    assert old['decision']=='rejected'
+    assert new['decision']=='rejected'
+    assert measure(row['payload']['plan'])['status']=='mapped_analytic_candidates'
     assert not new['legacy_passed'] and not new['formal_candidate_accepted']
 
 

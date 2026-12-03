@@ -7,12 +7,20 @@ ROWS=json.loads((Path(__file__).parent/'fixtures/recorded_legacy_heart_regressio
 
 
 @pytest.mark.parametrize('row',ROWS)
-def test_actual_legacy_success_is_not_downgraded_for_an_unsupported_new_formula(row):
+def test_old_shadow_compatibility_cannot_override_new_whole_shape_failure(row):
     result=compare(row['source'],row['payload'])
-    assert result['legacy_passed'] and result['v4_decision']=='undetermined'
+    # The old report remains historical; compare() uses the CURRENT verifier.
+    assert not result['legacy_passed']
+    assert result['decision']=='rejected'
+    assert result['reason']=='inherited_checks_not_passed'
+    assert not result['formal_candidate_accepted']
+
+
+def test_unsupported_analysis_alone_still_does_not_invalidate_verified_geometry():
+    result=compatibility_decision({'legacy_passed':True,'decision':'undetermined',
+        'reason':'source_extremum_not_resolved','candidate_passed':False})
     assert result['decision']=='passed'
     assert result['decision_origin']=='legacy_acceptance_retained'
-    assert not result['formal_candidate_accepted']
 
 
 def test_real_new_rejection_is_not_hidden_by_legacy_compatibility():

@@ -54,6 +54,7 @@ def persist_candidate_variant(
     if not candidate_is_accepted({
         "acceptance_summary": metadata.get("acceptance_summary"),
         "construction_record": metadata.get("construction_record"),
+        "geometries": geometries,
     }) and not candidate_is_reviewable_draft({**metadata,'geometries':geometries}):
         return {"ok": False, "message": "候选缺少独立几何验收通过证据，不能保存为可用候选。"}
     preview = stored_preview or preview_paths({"lines": geometries})

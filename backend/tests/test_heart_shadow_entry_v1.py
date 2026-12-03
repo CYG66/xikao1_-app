@@ -25,12 +25,19 @@ def test_default_off_preserves_formal_output():
 
 
 def test_shadow_pass_cannot_promote_formal_failure_or_trigger_a_second_model_call():
-    baseline=invoke();shadow=invoke(True)
+    baseline=invoke()
+    # Exercise orchestration independently of evolving geometric verdicts.
+    with patch('evaluations.heart_acceptance_candidate_v5.compare',return_value={'candidate_passed':True}):
+        shadow=invoke(True)
     report=shadow.pop('shadow_acceptance')
     assert shadow==baseline and shadow['status']=='invalid'
     assert report['status']=='completed'
     assert report['comparison']['candidate_passed']
     assert not report['affects_formal_acceptance']
+
+
+def test_actual_shadow_also_rejects_historical_wrong_profile():
+    assert not invoke(True)['shadow_acceptance']['comparison']['candidate_passed']
 
 
 def test_concurrent_legacy_and_shadow_do_not_replace_global_verifier():

@@ -220,7 +220,7 @@ def validate_junction_source_refs(junction_constraints, source_index):
         allowed=bool(linked) and not unknown
         text=' '.join(str(e.get('original_text') or '') for e in linked)
         semantic_ok=True
-        if intent=='smooth': semantic_ok=bool(re.search(r'平滑|光滑|切向连续|C1|G1',text,re.I))
+        if intent=='smooth': semantic_ok=bool(re.search(r'平滑|光滑|切向连续|C1|G1|\bsmooth\b',text,re.I))
         elif intent=='intentional_cusp': semantic_ok=bool(re.search(r'尖点|尖角|尖端|尖锐',text))
         elif intent=='intentional_corner': semantic_ok=bool(re.search(r'折角|直角|转角|拐角',text))
         if intent in {'intentional_cusp','intentional_corner'}:

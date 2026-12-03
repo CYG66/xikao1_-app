@@ -107,6 +107,44 @@ def reference_contract(text):
     return None
 
 
+def verify_reference_source_coverage(source, contract, validation, geometries, *, evidence_context=None):
+    """Connect vetted reference measurements to fully consumed user clauses."""
+    from .cad_source_acceptance import source_texts
+    text='\n'.join(source_texts(source))
+    partial={'status':'not_checked','coverage':'partial','checks':[]}
+    trusted=reference_contract(text)
+    if (not trusted or not contract or not validation or validation.get('status')!='passed'
+            or trusted['reference_sha256']!=contract.get('reference_sha256')
+            or validation.get('reference_sha256')!=trusted['reference_sha256']):return partial
+    frames=[f for g in geometries if (f:=_frame(g,evidence_context=evidence_context)) is not None]
+    if len(frames)!=1:return partial
+    frame=frames[0];checks=[];rest=text
+    factors=length_factors('mm')
+    pattern=r'(?:实际|整体|总体|总|旗面)?\s*(宽度|高度|宽|高)(?:为|是|=|：|:)?\s*(\d+(?:\.\d+)?)\s*(毫米|厘米|米|mm|cm|m)(?![a-zA-Z])'
+    def dimension(match):
+        actual=frame[2] if match[1].startswith('宽') else frame[3]
+        expected=float(match[2])*factors[match[3].lower()]
+        if abs(actual-expected)>max(.1,frame[3]*.0001):
+            raise StructureContractError('基准框尺寸不符合用户原文',{'source_text':match[0],'actual_mm':actual,'expected_mm':expected})
+        checks.append({'field':'source_frame_dimension','status':'passed','source_text':match[0],
+                       'actual_mm':actual,'expected_mm':expected})
+        return ' '
+    rest=re.sub(pattern,dimension,rest,flags=re.I)
+    if not checks:return partial
+    for alias in sorted(trusted['aliases'],key=len,reverse=True):rest=rest.replace(alias,' ')
+    rest=re.sub(r'请|帮我|规划|生成|绘制|创建|新建|画出|画|一个|一面|标准的|标准|的|CAD|图纸|轮廓',' ',rest,flags=re.I)
+    remaining=rest.strip(' \t\r\n，,、。；;：:')
+    if remaining:return {**partial,'checks':checks,'unconsumed_text':remaining}
+    # Reuse the independent checker; labels and a stored "passed" flag alone
+    # cannot establish validity of changed or mismatched geometry.
+    measured=validate_structure(trusted,geometries,evidence_context=evidence_context)
+    return {'status':'passed','coverage':'complete','authority':'backend_measured_geometry',
+            'checks':[{'field':'source_reference_structure','status':'passed',
+                       'geometry_ids':[g['id'] for g in geometries],
+                       'reference_sha256':trusted['reference_sha256']},*checks],
+            'structure_validation':measured,'source_text':text}
+
+
 def explicit_dimensions(text):
     """Only use user-supplied dimensions; a reference ratio is not a size."""
     source = text.split("\n后端试算反馈：", 1)[0]
@@ -402,6 +440,14 @@ def validate_explicit_composition(contract, geometries, *, evidence_context=None
                                  'right_upper_lobe':'中心右侧独立上凸峰',
                                  'lower_tip':'下方中心尖点'},
                              'repair_scope':'仅修正失败部件的轮廓；保留其他已通过部件、尺寸和布局'} )
+                    from .cad_semantic_acceptance import verify_default_heart_profile
+                    profile=verify_default_heart_profile(g)
+                    if not profile['passed']:
+                        raise StructureContractError('指定位置的爱心未通过整体形态验收',{
+                            'authority':'backend_measured_geometry','geometry_id':g.get('id'),
+                            'check':'default_heart_whole_profile','component':name,'heart_profile':profile,
+                            'requires_structural_replan':True,
+                            'repair_scope':'仅修正失败部件的轮廓；保留其他部件、尺寸和布局'})
             if contract["gap_m"] is not None:
                 for (_,a),(_,b) in zip(ordered,ordered[1:]):
                     actual=(b["min_x"]+b["max_x"]-a["min_x"]-a["max_x"])/2 if contract["gap_reference"]=="center" else b["min_x"]-a["max_x"]

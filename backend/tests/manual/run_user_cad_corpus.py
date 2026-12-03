@@ -93,7 +93,7 @@ def dump(path,value):
 def call(folder,step,body,operation='chat'):
     result=subprocess.run([sys.executable,str(Path(__file__).with_name('cad_widget_live_worker.py')),'--output',str(folder)],
         input=json.dumps({'operation':operation,'step':step,'body':body},ensure_ascii=False),
-        encoding='utf-8',text=True,capture_output=True,timeout=360)
+        encoding='utf-8',text=True,capture_output=True,timeout=1200)
     if result.returncode:raise RuntimeError(result.stderr[-3000:])
     return json.loads(result.stdout)
 

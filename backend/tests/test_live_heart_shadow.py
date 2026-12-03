@@ -28,7 +28,7 @@ def test_real_subprocess_sidecar_preserves_formal_files_and_does_not_receive_cre
     assert result['formal_files_unchanged'] and protected_hashes(tmp_path)==before
     report=json.loads((tmp_path/'heart-shadow-v5.json').read_text(encoding='utf-8'))
     assert report['rows'][0]['fresh_provider_calls']==0
-    assert report['rows'][0]['comparison']['candidate_passed']
+    assert not report['rows'][0]['comparison']['candidate_passed']
 
 
 def test_shadow_timeout_is_recorded_without_mutating_formal_output(tmp_path):

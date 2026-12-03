@@ -17,7 +17,7 @@ def interpret(row,extra=''):
 
 
 @pytest.mark.parametrize('index',[3,5])
-def test_only_counterfactual_notch_relation_unblocks_remaining_existing_checks(index):
+def test_counterfactual_notch_fix_cannot_hide_whole_shape_failure(index):
     row=ROWS[index];original=semantic.verify_semantic_requirements
     baseline=interpret(row)
     assert baseline['status']=='invalid'
@@ -27,14 +27,13 @@ def test_only_counterfactual_notch_relation_unblocks_remaining_existing_checks(i
         diagnostic=interpret(row)
     assert semantic.verify_semantic_requirements is original
     assert interpret(row)['status']=='invalid'
-    assert diagnostic['acceptance_summary']['status']=='passed'
-    assert before==diagnostic['trial_result']['geometries']
-    source=diagnostic['source_acceptance']
-    facts=source['final_source_acceptance']['checks']
-    assert {f['field'] for f in facts}=={'width','height','center'}
-    assert all(f['status']=='passed' for f in facts)
-    measurements=source['semantic_acceptance']['checks'][0]['measurements']
-    assert measurements['simple_closed_outline']
+    assert diagnostic['status']=='invalid'
+    details=diagnostic['construction_error']['details']
+    assert details['check']=='default_heart_whole_profile'
+    assert 'lower_body_tapers' in details['heart_profile']['failed_checks']
+    assert before==execute_construction_plan(diagnostic['plan'])['geometries']
+    assert all(details['measured_features'].values())
+    measurements=details['measurements']
     assert measurements['left_right_symmetry_error_mm']<=.5
     assert measurements['maximum_sample_turn_degrees']<=60
 

@@ -1,0 +1,288 @@
+{
+  "source": "生成一个左右对称、平滑闭合的爱心，中心在(2,3)，宽4米高4米",
+  "recorded_run_id": "7d7923c4-a24c-4d56-9217-a21092393515",
+  "plans": [
+    {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "m",
+      "project_id": null,
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "heart-outline",
+          "output_ref": "heart_outline",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "heart",
+            "assembly_label": "爱心",
+            "object_id": "heart_outline",
+            "object_type": "drawing_part",
+            "label": "爱心外轮廓",
+            "role": "outline"
+          },
+          "op": "add_parametric_curve",
+          "x_expression": "2 + 0.0625*16*sin(t)**3",
+          "y_expression": "3 + 0.0625*(13*cos(t) - 5*cos(2*t) - 2*cos(3*t) - cos(4*t))",
+          "t_start": "0",
+          "t_end": "2*pi",
+          "max_sampling_error": 0.0002,
+          "closed": true
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [
+        {
+          "kind": "closed",
+          "assertion_id": "heart-closed",
+          "target_ref": "heart_outline"
+        },
+        {
+          "kind": "bounds_size",
+          "assertion_id": "explicit-outline-size",
+          "target_ref": "heart_outline",
+          "width": 4.0,
+          "height": 4.0,
+          "tolerance": 0.001
+        }
+      ],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 5000
+      },
+      "free_outline_layout": [
+        {
+          "target_ref": "heart_outline",
+          "width": 4.0,
+          "height": 4.0,
+          "right_of_ref": null,
+          "gap": 0.0,
+          "gap_reference": "edge",
+          "center": {
+            "x": 2.0,
+            "y": 3.0
+          }
+        }
+      ]
+    },
+    {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "m",
+      "project_id": null,
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "heart-outline",
+          "output_ref": "heart_outline",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "heart",
+            "assembly_label": "爱心",
+            "object_id": "heart_outline",
+            "object_type": "drawing_part",
+            "label": "爱心外轮廓",
+            "role": "outline"
+          },
+          "op": "add_composite_path",
+          "segments": [
+            {
+              "kind": "bezier",
+              "control_points": [
+                {
+                  "x": 2.0,
+                  "y": 5.8
+                },
+                {
+                  "x": 0.5,
+                  "y": 5.8
+                },
+                {
+                  "x": 0.0,
+                  "y": 4.8
+                },
+                {
+                  "x": 0.0,
+                  "y": 4.085714285714285
+                }
+              ]
+            },
+            {
+              "kind": "bezier",
+              "control_points": [
+                {
+                  "x": 0.0,
+                  "y": 4.085714285714285
+                },
+                {
+                  "x": 0.0,
+                  "y": 3.2642857142857142
+                },
+                {
+                  "x": 0.75,
+                  "y": 1.7999999999999998
+                },
+                {
+                  "x": 2.0,
+                  "y": 1.7999999999999998
+                }
+              ]
+            },
+            {
+              "kind": "bezier",
+              "control_points": [
+                {
+                  "x": 2.0,
+                  "y": 1.7999999999999998
+                },
+                {
+                  "x": 3.25,
+                  "y": 1.7999999999999998
+                },
+                {
+                  "x": 4.0,
+                  "y": 3.2642857142857142
+                },
+                {
+                  "x": 4.0,
+                  "y": 4.085714285714285
+                }
+              ]
+            },
+            {
+              "kind": "bezier",
+              "control_points": [
+                {
+                  "x": 4.0,
+                  "y": 4.085714285714285
+                },
+                {
+                  "x": 4.0,
+                  "y": 4.8
+                },
+                {
+                  "x": 3.5,
+                  "y": 5.8
+                },
+                {
+                  "x": 2.0,
+                  "y": 5.8
+                }
+              ]
+            }
+          ],
+          "closed": true,
+          "samples_per_curve": 48,
+          "connection_tolerance": 1e-06,
+          "continuity": "C1",
+          "tangent_tolerance_deg": 1.0,
+          "allow_self_intersection": false,
+          "allow_duplicate_segments": false,
+          "max_curvature": null,
+          "max_sampling_error": 0.0002,
+          "junction_constraints": []
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [
+        {
+          "kind": "closed",
+          "assertion_id": "heart-closed",
+          "target_ref": "heart_outline"
+        },
+        {
+          "kind": "bounds_size",
+          "assertion_id": "explicit-outline-size",
+          "target_ref": "heart_outline",
+          "width": 4.0,
+          "height": 4.0,
+          "tolerance": 0.001
+        }
+      ],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 5000
+      },
+      "free_outline_layout": [
+        {
+          "target_ref": "heart_outline",
+          "width": 4.0,
+          "height": 4.0,
+          "right_of_ref": null,
+          "gap": 0.0,
+          "gap_reference": "edge",
+          "center": {
+            "x": 2.0,
+            "y": 3.0
+          }
+        }
+      ]
+    },
+    {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "m",
+      "project_id": null,
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "heart-parametric",
+          "output_ref": "heart_outline",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "heart",
+            "assembly_label": "爱心",
+            "object_id": "heart_outline",
+            "object_type": "drawing_part",
+            "label": "爱心外轮廓",
+            "role": "outline"
+          },
+          "op": "add_parametric_curve",
+          "x_expression": "2 + 2*sin(t)",
+          "y_expression": "3 + (4*cos(t) - 8*abs(sin(t)) - 2*abs(cos(t)))/5",
+          "t_start": "0",
+          "t_end": "2*pi",
+          "max_sampling_error": 0.0002,
+          "closed": true
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [
+        {
+          "kind": "closed",
+          "assertion_id": "heart-closed",
+          "target_ref": "heart_outline"
+        },
+        {
+          "kind": "bounds_size",
+          "assertion_id": "explicit-outline-size",
+          "target_ref": "heart_outline",
+          "width": 4.0,
+          "height": 4.0,
+          "tolerance": 0.001
+        }
+      ],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 5000
+      },
+      "free_outline_layout": [
+        {
+          "target_ref": "heart_outline",
+          "width": 4.0,
+          "height": 4.0,
+          "right_of_ref": null,
+          "gap": 0.0,
+          "gap_reference": "edge",
+          "center": {
+            "x": 2.0,
+            "y": 3.0
+          }
+        }
+      ]
+    }
+  ]
+}

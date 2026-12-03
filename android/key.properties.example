@@ -1,0 +1,5 @@
+﻿# Store path can be absolute or relative to android/. Never commit real values.
+storeFile=C:/private/xline-release.jks
+storePassword=
+keyAlias=
+keyPassword=

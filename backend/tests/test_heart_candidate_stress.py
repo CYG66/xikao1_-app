@@ -11,7 +11,7 @@ ROW=json.loads((Path(__file__).parent/'fixtures/recorded_shallow_notch_audit.jso
 
 
 @pytest.mark.parametrize('name',['rounded_u_160','rounded_u_400'])
-def test_records_known_false_positive_that_blocks_candidate_promotion(name):
+def test_historical_v1_false_positive_is_now_rejected_by_inherited_checks(name):
     payload=dict(scenarios(ROW))[name]
     pts=[(p['x'],p['y']) for p in payload['plan']['steps'][0]['vertices']]
     polygon=Polygon(pts)
@@ -22,7 +22,8 @@ def test_records_known_false_positive_that_blocks_candidate_promotion(name):
     assert max(bottom)-min(bottom)>2  # Broad flat bottom, not a tapering heart tip.
     result=compare(ROW['source'],payload)
     assert not result['legacy_passed']
-    assert result['candidate_passed']  # Deliberately records a v1 defect, not approval.
+    assert not result['candidate_passed']
+    assert result['candidate_error']['details']['check']=='default_heart_whole_profile'
     assert not result['formal_candidate_accepted']
 
 

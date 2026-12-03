@@ -8,6 +8,7 @@ import math
 import re
 
 from .cad_source_acceptance import N, P, source_texts
+from .cad_precision import SAMPLED_SHARP_TURN_LIMIT_DEG
 
 
 def semicircular_source_requirements(source):
@@ -241,10 +242,16 @@ def verify_measured_semantic_coverage(source, measured, geometries=None, *, evid
     checks = measured.get('checks') or []
     if not checks or any(check.get('status') != 'passed' for check in checks):
         return partial
+    if local_heart:
+        from .cad_semantic_acceptance import HEART_PROFILE_VERSION
+        profile=(checks[0].get('measurements') or {}).get('heart_profile') or {}
+        if profile.get('version')!=HEART_PROFILE_VERSION or profile.get('passed') is not True:
+            return {**partial,'reason':'whole_heart_profile_unverified'}
     from .cad_semantic_acceptance import nested_frame_requirement, regular_polygon_requirement
     text = '\n'.join(source_texts(source))
     rest = text
     evidence = []
+    semantic_evidence = []
     factors = length_factors('mm')
     unit = r'(毫米|厘米|米|mm|cm|m)(?![a-zA-Z])'
 
@@ -297,14 +304,33 @@ def verify_measured_semantic_coverage(source, measured, geometries=None, *, evid
             if centers:
                 if not any(c['field']=='center' and c['status']=='passed' for c in final['checks']):return partial
                 rest=re.sub(r'中心(?:位于|在|为|是)?\s*'+P,' ',rest)
-            if '左右对称' in rest and details.get('left_right_symmetry_error_mm') is not None:
+            symmetry_error=details.get('left_right_symmetry_error_mm')
+            if '左右对称' in rest and symmetry_error is not None and symmetry_error<=.5:
+                semantic_evidence.append({'source_text':'左右对称',
+                    'measured_check':'heart.left_right_symmetry',
+                    'actual_error_mm':symmetry_error,'tolerance_mm':.5})
                 rest=rest.replace('左右对称',' ')
-            if re.search('平滑|光滑',rest) and details.get('maximum_sample_turn_degrees') is not None:
-                rest=re.sub('平滑|光滑',' ',rest)
+            maximum_turn=details.get('maximum_sample_turn_degrees')
+            smooth_pattern=r'(?:整体)?(?:平滑|光滑|smooth)'
+            if maximum_turn is not None and maximum_turn<=SAMPLED_SHARP_TURN_LIMIT_DEG:
+                for match in re.finditer(smooth_pattern,rest,re.I):
+                    semantic_evidence.append({'source_text':match[0],
+                        'measured_check':'heart.sampled_sharp_turn_screen',
+                        'maximum_sample_turn_degrees':maximum_turn,
+                        'proves_analytic_c1':False})
+                rest=re.sub(smooth_pattern,' ',rest,flags=re.I)
         units=re.findall(r'坐标单位(?:为|是)?\s*'+unit,rest,re.I)
         if len({factors[u.lower()] for u in units})>1:return partial
         rest=re.sub(r'坐标单位(?:为|是)?\s*'+unit,' ',rest,flags=re.I)
-        rest=re.sub(r'爱心|心形|闭合' if heart else r'心形线|cardioid|尖点朝下|闭合',' ',rest,flags=re.I)
+        if heart:
+            # Consume complete boundary terms before the shared shorter
+            # "轮廓" token. Never discard a standalone 外 or 整体: those can
+            # belong to an additional offset, placement or other requirement.
+            for match in re.finditer(r'(?:闭合)?外轮廓',rest):
+                semantic_evidence.append({'source_text':match[0],
+                    'measured_check':'heart.simple_closed_outline',
+                    'geometry_ids':checks[0].get('geometry_ids',[])})
+        rest=re.sub(r'爱心|心形|闭合外轮廓|外轮廓|闭合' if heart else r'心形线|cardioid|尖点朝下|闭合',' ',rest,flags=re.I)
     elif measured['coverage'] == 'explicit_nested_square_frames':
         contract = nested_frame_requirement(text)
         if not contract or not (scalar('外框边长', contract['outer_side_mm'])
@@ -351,10 +377,12 @@ def verify_measured_semantic_coverage(source, measured, geometries=None, *, evid
             rest = re.sub(r'坐标单位(?:为|是|[:：])?\s*' + unit, ' ', rest, flags=re.I)
     rest = re.sub(r'生成|创建|绘制|画出|画|请|一个|轮廓|的', ' ', rest)
     if rest.strip(' \t\r\n，,、。；;（()）'):
-        return {**partial, 'unconsumed_text': rest.strip(), 'source_evidence': source_texts(source)}
+        return {**partial, 'unconsumed_text': rest.strip(), 'source_evidence': source_texts(source),
+                'semantic_evidence':semantic_evidence}
     return {'status': 'passed', 'coverage': 'complete', 'checks': checks,
             'authority': 'backend_measured_geometry', 'source_evidence': source_texts(source),
-            'scalar_evidence': evidence, 'measurement_scope': 'fully_consumed_measured_semantic_contract'}
+            'scalar_evidence': evidence, 'semantic_evidence':semantic_evidence,
+            'measurement_scope': 'fully_consumed_measured_semantic_contract'}
 
 
 def _astroid_formula_source(text,details):

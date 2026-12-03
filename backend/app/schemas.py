@@ -195,7 +195,14 @@ class DrawingSegment(BaseModel):
 
 class DrawingSaveRequest(BaseModel):
     name: str = Field(min_length=1, max_length=60, pattern=r"^[\w\-\u4e00-\u9fff]+$")
-    segments: list[DrawingSegment] = Field(min_length=1, max_length=1000)
+    segments: list[DrawingSegment] = Field(default_factory=list, max_length=1000)
+    geometries: list[dict[str, Any]] | None = Field(default=None, min_length=1, max_length=5000)
+
+    @model_validator(mode='after')
+    def validate_geometry_input(self):
+        if bool(self.segments) == bool(self.geometries):
+            raise ValueError('provide either segments or geometries')
+        return self
     # Optional editor metadata is preserved for round-trip editing; planning
     # continues to use the validated flat segments below.
     path_metadata: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)

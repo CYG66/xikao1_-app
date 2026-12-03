@@ -8,6 +8,42 @@ import re
 
 from .cad_creation_intent import local_creation_objects
 from .cad_structure_contract import StructureContractError
+from .cad_precision import SAMPLED_SHARP_TURN_LIMIT_DEG
+
+HEART_PROFILE_VERSION='cad.default-heart-profile.v2'
+
+
+def verify_default_heart_profile(geometry):
+    """Conservative auto-acceptance domain for an ordinary upright heart.
+
+    This is not a universal definition of artistic hearts. A lower fifth wider
+    than half the drawing belongs to an unverified broad-bottom profile, not
+    an automatically proven pointed heart. Unsupported styles require review.
+    No curve or control point is generated or changed by this verifier.
+    """
+    from .cad_geometry_measurements import bilateral_outline_facts, closed_polyline_points
+    from .cad_precision import ACCEPTANCE_MM
+    points=closed_polyline_points(geometry)
+    if not points:return {'version':HEART_PROFILE_VERSION,'passed':False,'reason':'unsupported_representation'}
+    facts=bilateral_outline_facts(points,ACCEPTANCE_MM)
+    if facts['status']!='measured':
+        return {'version':HEART_PROFILE_VERSION,'passed':False,'measurements':facts,'reason':facts['reason']}
+    x,y,X,Y=facts['bounds_mm'];cx=facts['axis_x_mm'];low=facts['lowest_interval_mm']
+    checks={
+        'two_upper_lobes':facts['two_separated_upper_caps'],
+        'outward_bulging_lobes':all(v<facts['central_upper_boundary_y_mm']+ACCEPTANCE_MM
+                                  for v in facts['outermost_boundary_top_y_mm']),
+        'central_lowest_point':all(abs(v-cx)<=ACCEPTANCE_MM for v in low),
+        'lower_body_tapers':facts['lower_section_width_mm']<=(X-x)*.5+ACCEPTANCE_MM,
+        'no_midbody_waist':facts['midbody_convex_hull_deviation_mm'] is not None
+                         and facts['midbody_convex_hull_deviation_mm']<=ACCEPTANCE_MM,
+    }
+    return {'version':HEART_PROFILE_VERSION,'passed':all(checks.values()),
+        'scope':'ordinary_upright_heart_auto_acceptance_domain',
+        'checks':checks,'failed_checks':[k for k,v in checks.items() if not v],
+        'measurements':facts,
+        'profile_policy':{'lower_probe_height_fraction':.2,'maximum_lower_width_fraction':.5,
+            'not_user_dimensions':True,'outside_domain':'requires_shape_review_or_replanning'}}
 
 
 def nested_frame_requirement(text):
@@ -46,7 +82,7 @@ def semantic_requirements(source):
     if re.search(r'astroid|星形线',text,re.I):
         return [{'kind':'astroid_identity','instruction':'星形线astroid具有四个内禀尖点，按用户数学关系和最大半径构造；不要添加要求处处无尖角的radial_pattern profile=smooth断言。不能用直边四角星替代。'}]
     if re.search(r'爱心|心形',text) and len(local_creation_objects(text)) <= 1:
-        return [{'kind':'heart_outline_features','instruction':'爱心必须是单一闭合外轮廓，顶部左右两个凸瓣、中间凹口、底部中央尖点；参数曲线的坐标轴方向要保持该拓扑，不能用椭圆、单瓣曲线或上下颠倒的曲线替代。尺寸和中心由需求契约绑定。'}]
+        return [{'kind':'heart_outline_features','instruction':'爱心必须是单一闭合外轮廓，顶部左右两个向外鼓起的圆润凸瓣、中间凹口、下部逐渐收向中央底端；最外侧不应是高于中央凹口的尖耳，主体不应额外收腰或形成宽圆碗底。若要求平滑，凹口与底部须圆滑收窄，不要求制造数学尖点或零导数折返。参数曲线的坐标轴方向要保持该拓扑，不能用椭圆、单瓣曲线或上下颠倒的曲线替代。尺寸和中心由需求契约绑定。'}]
     nested=nested_frame_requirement(text)
     if nested:return [nested]
     polygon=regular_polygon_requirement(text)
@@ -241,6 +277,44 @@ def verify_semantic_requirements(source,geometries,*,_heart_notch_verifier=None)
                 }
                 if _heart_notch_verifier is not None:
                     features['center_notch']=_heart_notch_verifier(points)['relation_passed']
+                # Measure all applicable requirements before raising the first
+                # failure. A repair must be able to see which features it lost,
+                # even when another check fails earlier in acceptance order.
+                extra={}
+                measured_checks = [
+                    {'check_id':'heart.simple_closed_outline','status':'passed'},
+                    *[{'check_id':'heart.'+name,'status':'passed' if value else 'failed'}
+                      for name,value in features.items()],
+                ]
+                symmetry_error=None
+                if re.search(r'左右对称',original):
+                    from shapely.affinity import scale
+                    boundary=polygon.boundary
+                    symmetry_error=boundary.hausdorff_distance(scale(boundary,xfact=-1,yfact=1,origin=((min(xs)+max(xs))/2,0)))
+                    extra['left_right_symmetry_error_mm']=symmetry_error
+                    measured_checks.append({'check_id':'heart.left_right_symmetry',
+                        'status':'passed' if symmetry_error<=.5 else 'failed'})
+                maximum=None
+                if re.search(r'平滑|光滑|smooth',original,re.I):
+                    turns=[]
+                    for a,b,c in zip(points[-1:]+points[:-1],points,points[1:]+points[:1]):
+                        u=(b[0]-a[0],b[1]-a[1]);v=(c[0]-b[0],c[1]-b[1])
+                        if math.hypot(*u)*math.hypot(*v)>1e-12:
+                            turns.append(abs(math.degrees(math.atan2(u[0]*v[1]-u[1]*v[0],u[0]*v[0]+u[1]*v[1]))))
+                    maximum=max(turns,default=180)
+                    extra['maximum_sample_turn_degrees']=maximum
+                    extra['smoothness_definition']={
+                        'method':'sampled_boundary_sharp_turn_screen',
+                        'maximum_allowed_degrees':SAMPLED_SHARP_TURN_LIMIT_DEG,'proves_analytic_c1':False,
+                        'meaning':'采样边界的尖锐折返筛查；复合路径接缝另由执行层切向连续性检查，不能据此宣称整条曲线数学C1连续。'}
+                    measured_checks.append({'check_id':'heart.sampled_sharp_turn_screen',
+                        'status':'passed' if maximum<=SAMPLED_SHARP_TURN_LIMIT_DEG else 'failed'})
+                for check in measured_checks:
+                    check['authority']='backend_measured_geometry'
+                repair_evidence={'authority':'backend_measured_geometry',
+                    'requirement_checks':measured_checks,
+                    'measured_features':features,
+                    'measurements':{'bounds_mm':[min(xs),min(ys),max(xs),max(ys)],**extra}}
                 if not all(features.values()):
                     # Return witnesses from the actual submitted boundary,
                     # not invented control points or replacement geometry.
@@ -263,6 +337,7 @@ def verify_semantic_requirements(source,geometries,*,_heart_notch_verifier=None)
                         'check': 'heart_bilateral_lobes_notch_and_lower_tip',
                         'geometry_id': geometries[0]['id'],
                         'requires_structural_replan': True,
+                        **repair_evidence,
                         'measured_features': features,
                         'failed_features': [key for key,value in features.items() if not value],
                           'sampled_feature_diagnostics':witnesses,
@@ -270,31 +345,34 @@ def verify_semantic_requirements(source,geometries,*,_heart_notch_verifier=None)
                         'normalization': 'x/y normalized independently to measured bounds [0,1]',
                           'repair_instruction': '这是形态结构失败，允许更换失败轮廓的曲线表达及分段构造，不要被原公式锁定；先核对局部极值、凹口与尖点相对方向。sampled_feature_diagnostics是实际采样边界到既有验收窗口的最近见证，窗口不是新增用户尺寸，边界的严格比较仍以passed为准。依据failed_features调整自由曲线，不能把窗口坐标直接作为控制点。若用户要求平滑，形态修改后仍须检查全部接缝切向，不能为制造凹口或底部收窄而引入未经授权的C0尖点。仅改变曲线参数区间不会改变完整周期的几何形态。保留用户尺寸、中心布局和全部局部特征，不得以修改断言绕过验收。',
                     })
-                extra={}
-                if re.search(r'左右对称',original):
-                    from shapely.affinity import scale
-                    boundary=polygon.boundary
-                    error=boundary.hausdorff_distance(scale(boundary,xfact=-1,yfact=1,origin=((min(xs)+max(xs))/2,0)))
-                    if error>.5:raise StructureContractError('闭合轮廓不满足来源左右对称',
-                        {'geometry_ids':[geometries[0]['id']],'symmetry_error_mm':error,'tolerance_mm':.5})
-                    extra['left_right_symmetry_error_mm']=error
-                if re.search(r'平滑|光滑|smooth',original,re.I):
-                    turns=[]
-                    for a,b,c in zip(points[-1:]+points[:-1],points,points[1:]+points[:1]):
-                        u=(b[0]-a[0],b[1]-a[1]);v=(c[0]-b[0],c[1]-b[1])
-                        if math.hypot(*u)*math.hypot(*v)>1e-12:
-                            turns.append(abs(math.degrees(math.atan2(u[0]*v[1]-u[1]*v[0],u[0]*v[0]+u[1]*v[1]))))
-                    maximum=max(turns,default=180)
-                    if maximum>60:raise StructureContractError('要求平滑的闭合轮廓含尖锐连接，不能用形态检查代替平滑性',
+                if symmetry_error is not None and symmetry_error>.5:
+                    raise StructureContractError('闭合轮廓不满足来源左右对称',
+                        {'geometry_ids':[geometries[0]['id']],'symmetry_error_mm':symmetry_error,'tolerance_mm':.5,
+                         **repair_evidence})
+                if maximum is not None:
+                    if maximum>SAMPLED_SHARP_TURN_LIMIT_DEG:raise StructureContractError('要求平滑的闭合轮廓含尖锐连接，不能用形态检查代替平滑性',
                         {'geometry_ids':[geometries[0]['id']],'maximum_sample_turn_degrees':maximum,
-                         'maximum_allowed_degrees':60,'requires_structural_replan':True,
+                         **repair_evidence,
+                         'maximum_allowed_degrees':SAMPLED_SHARP_TURN_LIMIT_DEG,'requires_structural_replan':True,
                          'repair_instruction':'仅修复轮廓的尖锐接缝和退化控制点；在凹口及底部形成连续圆滑过渡，保留爱心双瓣、中心、尺寸与对称。模型声明C1或零导数不能替代实际轮廓测量。'})
                     extra['maximum_sample_turn_degrees']=maximum
+                profile=verify_default_heart_profile(geometries[0])
+                for name,value in profile.get('checks',{}).items():
+                    measured_checks.append({'check_id':'heart.profile.'+name,
+                        'status':'passed' if value else 'failed','authority':'backend_measured_geometry'})
+                if not profile['passed']:
+                    raise StructureContractError('轮廓未通过默认爱心整体形态验收，不能仅凭局部高点、凹口和最低点认定为爱心',{
+                        'geometry_id':geometries[0]['id'],**repair_evidence,
+                        'check':'default_heart_whole_profile','requires_structural_replan':True,
+                        'heart_profile':profile,
+                        'repair_instruction':'保留原文尺寸、中心、对称和闭合；上方双瓣应向外鼓起，而不是外缘上翘的尖耳；下部应收向中央，不能用宽圆底或额外收腰替代。现有默认心形识别支持域之外的样式需要复核，不能声称已完整证明心形。profile_policy不是用户新增尺寸或可直接抄写的控制点，需重规划实际边界并复验全部要求。'})
+                extra['heart_profile']=profile
                 direct_checks.append({
                     'name':'heart_bilateral_lobes_notch_and_lower_tip',
                     'status':'passed',
                     'authority':'backend_measured_geometry',
                     'geometry_ids':[geometries[0]['id']],
+                    'requirement_checks':measured_checks,
                     'measurements': {'bounds_mm': [min(xs),min(ys),max(xs),max(ys)],
                                      'simple_closed_outline': True,
                                      'measured_features': features,**extra},

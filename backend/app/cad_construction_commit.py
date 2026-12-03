@@ -239,6 +239,8 @@ def _construction_record(
             }
     return {
         "schema": "cad.construction-record.v1",
+        **({'unified_planning':deepcopy(interpretation['unified_planning'])}
+           if interpretation.get('unified_planning') else {}),
         "template_specifications": deepcopy(interpretation.get("template_specifications") or []),
         "parser": str(interpretation.get("parser") or "unknown"),
         "recovery": deepcopy(interpretation.get("recovery")),

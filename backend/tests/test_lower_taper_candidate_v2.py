@@ -18,19 +18,26 @@ def test_same_tapering_or_flat_boundary_is_invariant_to_collinear_resampling(seg
 
 
 @pytest.mark.parametrize('index',[3,5])
-def test_historical_shallow_notch_is_preserved(index):
+def test_historical_shallow_notch_obeys_current_inherited_profile(index):
     row=ROWS[index];result=compare(row['source'],row['payload'])
-    assert result['candidate_passed'] and result['v1_candidate_passed']
+    assert not result['candidate_passed'] and not result['v1_candidate_passed']
+    assert result['lower_taper']['status']=='not_checked'
+    assert result['candidate_error']['details']['check']=='default_heart_whole_profile'
     assert not result['legacy_passed'] and not result['formal_candidate_accepted']
 
 
 @pytest.mark.parametrize('name',['rounded_u_160','rounded_u_400'])
 def test_v2_rejects_known_v1_false_positive(name):
     row=ROWS[3];payload=dict(scenarios(row))[name];result=compare(row['source'],payload)
-    assert result['v1_candidate_passed']
+    assert not result['v1_candidate_passed']
     assert not result['candidate_passed']
-    assert result['candidate_acceptance_summary']['status']=='failed'
-    assert not result['lower_taper']['checks']['no_resolved_flat_bottom']
+    assert result['candidate_error']['details']['check']=='default_heart_whole_profile'
+    assert result['lower_taper']['status']=='not_checked'
+    # Keep direct lower-taper coverage even though production now rejects earlier.
+    from app.cad_construction import execute_construction_plan
+    from app.cad_structure_contract import _points
+    points=_points(execute_construction_plan(payload['plan'])['geometries'][0])
+    assert not lower_taper_relation(points)['checks']['no_resolved_flat_bottom']
 
 
 @pytest.mark.parametrize('samples',[32,64,128])

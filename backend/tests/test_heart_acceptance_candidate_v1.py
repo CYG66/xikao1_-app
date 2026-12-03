@@ -8,11 +8,12 @@ ROWS={r['response_index']:r for r in json.loads((Path(__file__).parent/'fixtures
 
 
 @pytest.mark.parametrize('index',[3,5])
-def test_shallow_notch_candidate_is_separate_from_legacy_and_preserves_geometry(index):
+def test_historical_shallow_notch_is_rejected_by_current_inherited_profile(index):
     row=ROWS[index];before=deepcopy(row)
     result=compare(row['source'],row['payload'])
     assert row==before
-    assert not result['legacy_passed'] and result['candidate_passed']
+    assert not result['legacy_passed'] and not result['candidate_passed']
+    assert result['candidate_error']['details']['check']=='default_heart_whole_profile'
     assert result['geometry_unchanged']
     assert not result['formal_candidate_accepted']
 

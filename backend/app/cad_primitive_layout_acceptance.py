@@ -221,6 +221,11 @@ def _rounded_source(source,gs,*,evidence_context=None):
 def _cross_source(source,gs,*,evidence_context=None):
     partial={'status':'not_checked','coverage':'partial','checks':[]};p=_SourceProof(source,gs)
     frames=[_frame(g,evidence_context=evidence_context) for g in gs]
+    representation='separate_rectangles'
+    if len(gs)==1:
+        from .cad_geometry_measurements import measured,orthogonal_rectangle_union_frames
+        frames=measured(orthogonal_rectangle_union_frames,gs[0],evidence_context=evidence_context) or []
+        representation='measured_rectangle_union_boundary'
     if len(frames)!=2 or any(f is None for f in frames):return partial
     horizontal=[f for f in frames if f[2]>f[3]];vertical=[f for f in frames if f[3]>f[2]]
     if len(horizontal)!=1 or len(vertical)!=1:return partial
@@ -230,7 +235,9 @@ def _cross_source(source,gs,*,evidence_context=None):
     for pattern,actual in [(r'总宽',a[2]),(r'总高',b[3]),(r'(?:臂宽|水平与竖直两臂宽度均)',a[3])]:
         if not p.consume(pattern+r'\s*('+N+r')\s*'+UNIT,lambda m,actual=actual:abs(actual-float(m[1])*FACTORS[m[2].lower()])<=.5,pattern):return partial
     if not p.point('中心',center):return partial
-    return p.finish(r'由两条等宽矩形垂直交叉组成|十字形|生成|创建|绘制|画出|画|请|一个')
+    result=p.finish(r'由两条等宽矩形垂直交叉组成|十字形|生成|创建|绘制|画出|画|请|一个')
+    result['measurements']={'representation':representation,'rectangle_frames_mm':frames}
+    return result
 
 
 def _diameter_source(source,gs,*,evidence_context=None):

@@ -2,6 +2,51 @@
 import math
 
 
+def bilateral_outline_facts(points, tolerance_mm=.5):
+    """Measure an upright closed outline's caps, lower section and waist.
+
+    Pure geometry facts, no shape name, source interpretation or construction.
+    Fractions are reported as measurements; callers own any profile policy.
+    """
+    from shapely.geometry import Polygon, LineString, box
+    polygon=Polygon(points)
+    if not polygon.is_valid or polygon.is_empty or polygon.area<=0:
+        return {'status':'unverified','reason':'invalid_closed_boundary'}
+    xmin,ymin,xmax,ymax=polygon.bounds
+    width,height=xmax-xmin,ymax-ymin;cx=(xmin+xmax)/2
+    if min(width,height)<=tolerance_mm:
+        return {'status':'unverified','reason':'features_below_measurement_tolerance'}
+    def section(y):
+        return polygon.intersection(LineString([(xmin-width,y),(xmax+width,y)]))
+    axis=polygon.intersection(LineString([(cx,ymin-height),(cx,ymax+height)]))
+    if axis.is_empty:return {'status':'unverified','reason':'missing_central_section'}
+    center_top=axis.bounds[3]
+    eps=max(width,height)*1e-10
+    outer_y=[max(y for x,y in points if abs(x-side)<=eps) for side in (xmin,xmax)]
+    lower_fraction=.2
+    lower=section(ymin+lower_fraction*height)
+    bottom=section(ymin)
+    if lower.is_empty or bottom.is_empty:
+        return {'status':'unverified','reason':'missing_lower_sections'}
+    band=polygon.intersection(box(xmin-width,(ymin+ymax)/2,xmax+width,center_top))
+    waist_error=(band.boundary.hausdorff_distance(band.convex_hull.boundary)
+                 if center_top>(ymin+ymax)/2 and not band.is_empty else None)
+    probe=section((center_top+ymax)/2)
+    parts=list(probe.geoms) if hasattr(probe,'geoms') else [probe]
+    intervals=sorted([list(p.bounds[::2]) for p in parts if p.geom_type=='LineString' and p.length>tolerance_mm])
+    two_caps=(len(intervals)==2 and intervals[0][1]<cx and intervals[1][0]>cx)
+    return {'status':'measured','bounds_mm':[xmin,ymin,xmax,ymax],
+        'axis_x_mm':cx,'central_upper_boundary_y_mm':center_top,
+        'outermost_boundary_top_y_mm':outer_y,
+        'upper_sections_mm':intervals,'two_separated_upper_caps':two_caps,
+        'lower_section_height_fraction':lower_fraction,
+        'lower_section_width_mm':lower.bounds[2]-lower.bounds[0],
+        'lower_section_width_fraction':(lower.bounds[2]-lower.bounds[0])/width,
+        'lowest_interval_mm':[bottom.bounds[0],bottom.bounds[2]],
+        'midbody_convex_hull_deviation_mm':waist_error,
+        'tolerance_mm':tolerance_mm}
+
+
 def measured(function,*args,evidence_context=None):
     if evidence_context is None:return function(*args)
     return evidence_context.measure(function,*args)
@@ -35,6 +80,29 @@ def rectangle_frame(g):
     expected=[(x0,y0),(x1,y0),(x1,y1),(x0,y1)]
     if not all(any(math.dist(p,q)<1e-5 for p in points) for q in expected):return None
     return x0,y0,x1-x0,y1-y0
+
+
+def orthogonal_rectangle_union_frames(g, tolerance_mm=.5):
+    """Recover two axis-aligned rectangle frames from their measured union.
+
+    This measures an existing straight boundary; it never changes or constructs
+    delivered geometry. Full boundary and area agreement exclude extra notches.
+    """
+    points=closed_polyline_points(g)
+    if len(points)<12 or any(p.get('bulge',0) for p in g.get('vertices',[])):return None
+    from shapely.geometry import Polygon,box
+    actual=Polygon(points)
+    if not actual.is_valid or actual.is_empty:return None
+    corners=straight_polyline_corners(points)
+    xs=sorted({p[0] for p in corners});ys=sorted({p[1] for p in corners})
+    if len(xs)!=4 or len(ys)!=4:return None
+    horizontal=box(xs[0],ys[1],xs[-1],ys[2])
+    vertical=box(xs[1],ys[0],xs[2],ys[-1])
+    expected=horizontal.union(vertical)
+    if actual.boundary.hausdorff_distance(expected.boundary)>tolerance_mm:return None
+    if actual.symmetric_difference(expected).area>tolerance_mm*expected.length:return None
+    return [(xs[0],ys[1],xs[-1]-xs[0],ys[2]-ys[1]),
+            (xs[1],ys[0],xs[2]-xs[1],ys[-1]-ys[0])]
 
 
 def circle_facts(g):

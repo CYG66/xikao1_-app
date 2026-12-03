@@ -350,5 +350,11 @@ def _close_if_needed(
 ) -> list[list[float]]:
     if points and bool(geometry.get("closed", geometry.get("is_closed", False))):
         if points[0] != points[-1]:
-            points.append(points[0][:])
+            # Analytically periodic evaluators may differ by roundoff at the
+            # seam. Do not manufacture a tiny extra edge with an arbitrary
+            # tangent; canonicalize only sub-nanometre preview roundoff (m).
+            if hypot(points[0][0]-points[-1][0],points[0][1]-points[-1][1]) <= 1e-12:
+                points[-1] = points[0][:]
+            else:
+                points.append(points[0][:])
     return points

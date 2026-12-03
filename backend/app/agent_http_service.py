@@ -4,6 +4,9 @@ import hashlib
 import json
 import re
 import uuid
+import contextvars
+import queue
+import threading
 from copy import deepcopy
 from .agent_response_builder import normalize_acceptance_response
 from fastapi.responses import StreamingResponse
@@ -1624,6 +1627,7 @@ def agent_chat_stream(command: AgentChatRequest) -> StreamingResponse:
         pending_command=(pending_snapshot.get('command') if isinstance(pending_snapshot, dict) else None),
         idempotency_key=_run_idempotency_key(command),
         mode=command.mode,
+        timeout_seconds=1200,
     )
 
     def events():
@@ -1668,7 +1672,40 @@ def agent_chat_stream(command: AgentChatRequest) -> StreamingResponse:
         if not finalized:
             _record_agent_run_result(run["id"], final_result or {"ok": False})
 
-    return StreamingResponse(events(), media_type="application/x-ndjson")
+    # Execution belongs to the run, not to the lifetime of its HTTP listener.
+    # Keep the existing generation/finalization path and checkpoint store.
+    outgoing = queue.SimpleQueue()
+    detached = threading.Event()
+    context = contextvars.copy_context()
+
+    def produce():
+        try:
+            for payload in events():
+                if not detached.is_set():
+                    outgoing.put(payload)
+        except Exception as error:
+            robot_state.add_log(f"background agent run error: {error}")
+            failure={'type':'result','ok':False,'message':'AI 处理未完成，请查看运行记录后重试。',
+                     'agent_run_id':run['id']}
+            _record_agent_run_result(run['id'], failure)
+            if not detached.is_set():outgoing.put(json.dumps(failure,ensure_ascii=False)+'\n')
+        finally:
+            outgoing.put(None)
+
+    threading.Thread(target=lambda: context.run(produce), daemon=True,
+                     name=f"agent-run-{run['id']}").start()
+
+    def listen():
+        try:
+            yield json.dumps({'type':'run','agent_run_id':run['id']})+'\n'
+            while True:
+                payload=outgoing.get()
+                if payload is None:break
+                yield payload
+        finally:
+            detached.set()
+
+    return StreamingResponse(listen(), media_type="application/x-ndjson")
 
 
 

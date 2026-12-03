@@ -89,7 +89,8 @@ else:
         def guarded_request(messages, tools, mode='base', **kwargs):
             request_id=str(uuid.uuid4()); max_tokens=int(kwargs.get('max_tokens_override') or service._deepseek_max_tokens(mode))
             payload={'model':kwargs.get('model_override') or service._model_for_agent_mode(mode),
-                     'messages':messages,'tools':tools,'mode':mode,'max_tokens':max_tokens}
+                     'messages':messages,'tools':tools,'mode':mode,'max_tokens':max_tokens,
+                     'thinking':bool(kwargs.get('thinking'))}
             budget.reserve(run_id=os.getenv('P12_EVAL_RUN_ID',root.name),case_id=str(request.get('case_id') or root.name),
                            request_id=request_id,payload=payload,max_output_tokens=max_tokens)
             started=__import__('time').time()
@@ -104,6 +105,7 @@ else:
                 with (root/'model-usage.jsonl').open('a',encoding='utf-8') as f:
                     f.write(json.dumps({'run_id':os.getenv('P12_EVAL_RUN_ID',root.name),'case_id':request.get('case_id'),
                         'request_id':request_id,'model':response.get('model'),'usage':response.get('usage'),
+                        'request_thinking':bool(kwargs.get('thinking')),
                         'finish_reason':((response.get('choices') or [{}])[0].get('finish_reason')),
                         'duration_ms':round((__import__('time').time()-started)*1000,1)},ensure_ascii=False)+'\n')
                 return response

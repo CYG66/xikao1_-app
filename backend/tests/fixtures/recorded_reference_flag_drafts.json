@@ -1,0 +1,789 @@
+{
+  "source": "规划一个标准的五星红旗\n实际宽度3米、高度2米",
+  "plans": [
+    {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "m",
+      "project_id": null,
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "field",
+          "output_ref": "field_outline",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_five_star_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "flag_field",
+            "object_type": "flag_field",
+            "label": "旗面外框 3m×2m",
+            "role": "field"
+          },
+          "op": "add_rectangle",
+          "origin": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "width": 3.0,
+          "height": 2.0,
+          "rotation_deg": 0.0
+        },
+        {
+          "step_id": "main_star",
+          "output_ref": "star_main",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_five_star_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "star_main",
+            "object_type": "star",
+            "label": "大五角星（中心0.5,1.5，外接半径0.3，一角朝上）",
+            "role": "main_star"
+          },
+          "op": "add_polyline",
+          "vertices": [
+            {
+              "x": 0.5,
+              "y": 1.8
+            },
+            {
+              "x": 0.4326458035130622,
+              "y": 1.5927050983124842
+            },
+            {
+              "x": 0.21468304511145397,
+              "y": 1.5927050983124842
+            },
+            {
+              "x": 0.39101862079919586,
+              "y": 1.4645898033750315
+            },
+            {
+              "x": 0.32366442431225806,
+              "y": 1.257294901687516
+            },
+            {
+              "x": 0.5,
+              "y": 1.3854101966249686
+            },
+            {
+              "x": 0.6763355756877418,
+              "y": 1.2572949016875157
+            },
+            {
+              "x": 0.6089813792008041,
+              "y": 1.4645898033750315
+            },
+            {
+              "x": 0.7853169548885461,
+              "y": 1.5927050983124842
+            },
+            {
+              "x": 0.5673541964869379,
+              "y": 1.5927050983124842
+            }
+          ],
+          "closed": true
+        },
+        {
+          "step_id": "sat1",
+          "output_ref": "star_sat1",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_five_star_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "star_satellite_1",
+            "object_type": "star",
+            "label": "小五角星1（中心1.0,1.8，外接半径0.1，一角指向大星中心）",
+            "role": "satellite_star"
+          },
+          "op": "add_polyline",
+          "vertices": [
+            {
+              "x": 0.9142507074287456,
+              "y": 1.7485504244572474
+            },
+            {
+              "x": 0.9850531607407733,
+              "y": 1.7648492911357112
+            },
+            {
+              "x": 1.0224334654204077,
+              "y": 1.7025487833363206
+            },
+            {
+              "x": 1.0288114833744841,
+              "y": 1.774922544721105
+            },
+            {
+              "x": 1.0996139366865119,
+              "y": 1.7912214113995688
+            },
+            {
+              "x": 1.0327533152509603,
+              "y": 1.8196519891505762
+            },
+            {
+              "x": 1.0391313332050367,
+              "y": 1.8920257505353604
+            },
+            {
+              "x": 0.9914311786948498,
+              "y": 1.8372230525204953
+            },
+            {
+              "x": 0.9245705572592983,
+              "y": 1.865653630271503
+            },
+            {
+              "x": 0.9619508619389325,
+              "y": 1.8033531224721124
+            }
+          ],
+          "closed": true
+        },
+        {
+          "step_id": "sat2",
+          "output_ref": "star_sat2",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_five_star_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "star_satellite_2",
+            "object_type": "star",
+            "label": "小五角星2（中心1.2,1.6，外接半径0.1，一角指向大星中心）",
+            "role": "satellite_star"
+          },
+          "op": "add_polyline",
+          "vertices": [
+            {
+              "x": 1.1010050506338833,
+              "y": 1.585857864376269
+            },
+            {
+              "x": 1.1725839855604014,
+              "y": 1.573404088852779
+            },
+            {
+              "x": 1.1828588485278617,
+              "y": 1.501480048080558
+            },
+            {
+              "x": 1.2168222002235067,
+              "y": 1.5657072322910004
+            },
+            {
+              "x": 1.2884011351500249,
+              "y": 1.5532534567675103
+            },
+            {
+              "x": 1.2378127059432817,
+              "y": 1.6054018151347547
+            },
+            {
+              "x": 1.2717760576389268,
+              "y": 1.6696289993451972
+            },
+            {
+              "x": 1.2065473372560465,
+              "y": 1.6376312730632216
+            },
+            {
+              "x": 1.1559589080493033,
+              "y": 1.6897796314304658
+            },
+            {
+              "x": 1.1662337710167634,
+              "y": 1.6178555906582448
+            }
+          ],
+          "closed": true
+        },
+        {
+          "step_id": "sat3",
+          "output_ref": "star_sat3",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_five_star_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "star_satellite_3",
+            "object_type": "star",
+            "label": "小五角星3（中心1.2,1.3，外接半径0.1，一角指向大星中心）",
+            "role": "satellite_star"
+          },
+          "op": "add_polyline",
+          "vertices": [
+            {
+              "x": 1.1038476052359176,
+              "y": 1.3274721127897378
+            },
+            {
+              "x": 1.1641194023588788,
+              "y": 1.2869017920913157
+            },
+            {
+              "x": 1.1441597440829743,
+              "y": 1.21704298812565
+            },
+            {
+              "x": 1.2013694215439068,
+              "y": 1.2618279549652074
+            },
+            {
+              "x": 1.261641218666868,
+              "y": 1.2212576342667851
+            },
+            {
+              "x": 1.236726946700182,
+              "y": 1.289506586657091
+            },
+            {
+              "x": 1.2939366241611145,
+              "y": 1.3342915534966484
+            },
+            {
+              "x": 1.2213290798198113,
+              "y": 1.3316867589308732
+            },
+            {
+              "x": 1.1964148078531254,
+              "y": 1.3999357113211788
+            },
+            {
+              "x": 1.1764551495772209,
+              "y": 1.330076907355513
+            }
+          ],
+          "closed": true
+        },
+        {
+          "step_id": "sat4",
+          "output_ref": "star_sat4",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_five_star_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "star_satellite_4",
+            "object_type": "star",
+            "label": "小五角星4（中心1.0,1.1，外接半径0.1，一角指向大星中心）",
+            "role": "satellite_star"
+          },
+          "op": "add_polyline",
+          "vertices": [
+            {
+              "x": 0.921913119055697,
+              "y": 1.1624695047554425
+            },
+            {
+              "x": 0.9618445490913445,
+              "y": 1.1017725415257027
+            },
+            {
+              "x": 0.9164577971830825,
+              "y": 1.045039101640375
+            },
+            {
+              "x": 0.9865235300727632,
+              "y": 1.0642597552358208
+            },
+            {
+              "x": 1.0264549601084108,
+              "y": 1.003562792006081
+            },
+            {
+              "x": 1.0298265344452573,
+              "y": 1.0761387724437943
+            },
+            {
+              "x": 1.099892267334938,
+              "y": 1.09535942603924
+            },
+            {
+              "x": 1.0319102819810253,
+              "y": 1.1209931951211485
+            },
+            {
+              "x": 1.0352818563178716,
+              "y": 1.1935691755588616
+            },
+            {
+              "x": 0.9898951044096097,
+              "y": 1.1368357356735341
+            }
+          ],
+          "closed": true
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [
+        {
+          "kind": "bounds_size",
+          "assertion_id": "field_size",
+          "target_ref": "field_outline",
+          "width": 3.0,
+          "height": 2.0,
+          "tolerance": 0.001
+        },
+        {
+          "kind": "closed",
+          "assertion_id": "main_closed",
+          "target_ref": "star_main"
+        },
+        {
+          "kind": "closed",
+          "assertion_id": "sat1_closed",
+          "target_ref": "star_sat1"
+        },
+        {
+          "kind": "closed",
+          "assertion_id": "sat2_closed",
+          "target_ref": "star_sat2"
+        },
+        {
+          "kind": "closed",
+          "assertion_id": "sat3_closed",
+          "target_ref": "star_sat3"
+        },
+        {
+          "kind": "closed",
+          "assertion_id": "sat4_closed",
+          "target_ref": "star_sat4"
+        }
+      ],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 500
+      },
+      "free_outline_layout": []
+    },
+    {
+      "shared_points": {
+        "main_center": {
+          "x": 0.5,
+          "y": 1.5
+        },
+        "sat1_center": {
+          "x": 1.0,
+          "y": 1.8
+        },
+        "sat2_center": {
+          "x": 1.2,
+          "y": 1.6
+        },
+        "sat3_center": {
+          "x": 1.2,
+          "y": 1.3
+        },
+        "sat4_center": {
+          "x": 1.0,
+          "y": 1.1
+        }
+      },
+      "schema_version": "cad.construction-plan.v1",
+      "units": "m",
+      "project_id": null,
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "field",
+          "output_ref": "field",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "field",
+            "object_type": "drawing_part",
+            "label": "旗面",
+            "role": "frame"
+          },
+          "op": "add_rectangle",
+          "origin": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "width": 3.0,
+          "height": 2.0,
+          "rotation_deg": 0.0
+        },
+        {
+          "step_id": "main_star",
+          "output_ref": "main_star",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "main_star",
+            "object_type": "drawing_part",
+            "label": "大五角星",
+            "role": null
+          },
+          "op": "add_rotational_path",
+          "segments": [
+            {
+              "kind": "line",
+              "start": {
+                "x": 0.5,
+                "y": 1.8
+              },
+              "end": {
+                "x": 0.4326458035130622,
+                "y": 1.5927050983124842
+              }
+            },
+            {
+              "kind": "line",
+              "start": {
+                "x": 0.4326458035130622,
+                "y": 1.5927050983124842
+              },
+              "end": {
+                "x": 0.21468304511145397,
+                "y": 1.5927050983124842
+              }
+            }
+          ],
+          "closed": true,
+          "samples_per_curve": 32,
+          "connection_tolerance": 1e-06,
+          "continuity": "C0",
+          "tangent_tolerance_deg": 1.0,
+          "allow_self_intersection": false,
+          "allow_duplicate_segments": false,
+          "max_curvature": null,
+          "max_sampling_error": 0.0002,
+          "junction_constraints": [],
+          "center": {
+            "x": 0.5,
+            "y": 1.5
+          },
+          "count": 5,
+          "fit_width": null,
+          "fit_height": null,
+          "constrain_sector_end": true,
+          "direction": "auto"
+        },
+        {
+          "step_id": "sat_star_1",
+          "output_ref": "sat_star_1",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "sat_star_1",
+            "object_type": "drawing_part",
+            "label": "小五角星1",
+            "role": null
+          },
+          "op": "add_rotational_path",
+          "segments": [
+            {
+              "kind": "line",
+              "start": {
+                "x": 0.9142507074287456,
+                "y": 1.7485504244572474
+              },
+              "end": {
+                "x": 0.9850531607407733,
+                "y": 1.7648492911357112
+              }
+            },
+            {
+              "kind": "line",
+              "start": {
+                "x": 0.9850531607407733,
+                "y": 1.7648492911357112
+              },
+              "end": {
+                "x": 1.0224334654204077,
+                "y": 1.7025487833363206
+              }
+            }
+          ],
+          "closed": true,
+          "samples_per_curve": 32,
+          "connection_tolerance": 1e-06,
+          "continuity": "C0",
+          "tangent_tolerance_deg": 1.0,
+          "allow_self_intersection": false,
+          "allow_duplicate_segments": false,
+          "max_curvature": null,
+          "max_sampling_error": 0.0002,
+          "junction_constraints": [],
+          "center": {
+            "x": 1.0,
+            "y": 1.8
+          },
+          "count": 5,
+          "fit_width": null,
+          "fit_height": null,
+          "constrain_sector_end": true,
+          "direction": "auto"
+        },
+        {
+          "step_id": "sat_star_2",
+          "output_ref": "sat_star_2",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "sat_star_2",
+            "object_type": "drawing_part",
+            "label": "小五角星2",
+            "role": null
+          },
+          "op": "add_rotational_path",
+          "segments": [
+            {
+              "kind": "line",
+              "start": {
+                "x": 1.1010050506338833,
+                "y": 1.585857864376269
+              },
+              "end": {
+                "x": 1.1725839855604014,
+                "y": 1.573404088852779
+              }
+            },
+            {
+              "kind": "line",
+              "start": {
+                "x": 1.1725839855604014,
+                "y": 1.573404088852779
+              },
+              "end": {
+                "x": 1.1828588485278617,
+                "y": 1.501480048080558
+              }
+            }
+          ],
+          "closed": true,
+          "samples_per_curve": 32,
+          "connection_tolerance": 1e-06,
+          "continuity": "C0",
+          "tangent_tolerance_deg": 1.0,
+          "allow_self_intersection": false,
+          "allow_duplicate_segments": false,
+          "max_curvature": null,
+          "max_sampling_error": 0.0002,
+          "junction_constraints": [],
+          "center": {
+            "x": 1.2,
+            "y": 1.6
+          },
+          "count": 5,
+          "fit_width": null,
+          "fit_height": null,
+          "constrain_sector_end": true,
+          "direction": "auto"
+        },
+        {
+          "step_id": "sat_star_3",
+          "output_ref": "sat_star_3",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "sat_star_3",
+            "object_type": "drawing_part",
+            "label": "小五角星3",
+            "role": null
+          },
+          "op": "add_rotational_path",
+          "segments": [
+            {
+              "kind": "line",
+              "start": {
+                "x": 1.1038476052359176,
+                "y": 1.3274721127897378
+              },
+              "end": {
+                "x": 1.1641194023588788,
+                "y": 1.2869017920913157
+              }
+            },
+            {
+              "kind": "line",
+              "start": {
+                "x": 1.1641194023588788,
+                "y": 1.2869017920913157
+              },
+              "end": {
+                "x": 1.1441597440829743,
+                "y": 1.21704298812565
+              }
+            }
+          ],
+          "closed": true,
+          "samples_per_curve": 32,
+          "connection_tolerance": 1e-06,
+          "continuity": "C0",
+          "tangent_tolerance_deg": 1.0,
+          "allow_self_intersection": false,
+          "allow_duplicate_segments": false,
+          "max_curvature": null,
+          "max_sampling_error": 0.0002,
+          "junction_constraints": [],
+          "center": {
+            "x": 1.2,
+            "y": 1.3
+          },
+          "count": 5,
+          "fit_width": null,
+          "fit_height": null,
+          "constrain_sector_end": true,
+          "direction": "auto"
+        },
+        {
+          "step_id": "sat_star_4",
+          "output_ref": "sat_star_4",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "cn_flag",
+            "assembly_label": "五星红旗",
+            "object_id": "sat_star_4",
+            "object_type": "drawing_part",
+            "label": "小五角星4",
+            "role": null
+          },
+          "op": "add_rotational_path",
+          "segments": [
+            {
+              "kind": "line",
+              "start": {
+                "x": 0.921913119055697,
+                "y": 1.1624695047554425
+              },
+              "end": {
+                "x": 0.9618445490913445,
+                "y": 1.1017725415257027
+              }
+            },
+            {
+              "kind": "line",
+              "start": {
+                "x": 0.9618445490913445,
+                "y": 1.1017725415257027
+              },
+              "end": {
+                "x": 0.9164577971830825,
+                "y": 1.045039101640375
+              }
+            }
+          ],
+          "closed": true,
+          "samples_per_curve": 32,
+          "connection_tolerance": 1e-06,
+          "continuity": "C0",
+          "tangent_tolerance_deg": 1.0,
+          "allow_self_intersection": false,
+          "allow_duplicate_segments": false,
+          "max_curvature": null,
+          "max_sampling_error": 0.0002,
+          "junction_constraints": [],
+          "center": {
+            "x": 1.0,
+            "y": 1.1
+          },
+          "count": 5,
+          "fit_width": null,
+          "fit_height": null,
+          "constrain_sector_end": true,
+          "direction": "auto"
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 500
+      },
+      "free_outline_layout": []
+    }
+  ],
+  "reference": {
+    "id": "cn.flag.construction.2020",
+    "title": "国旗制法说明（国旗法附件，2020年修正文本）",
+    "source_url": "https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/bgt/art/2023/art_5e1206b52a484dfdba6ea8b76d75a7f0.html",
+    "verified_on": "2026-10-23",
+    "aliases": [
+      "五星红旗",
+      "中国国旗",
+      "中国红旗"
+    ],
+    "scope": "旗杆在左一面的二维轮廓；不验证颜色、材质和制造工艺",
+    "coordinate_convention": "旗面左下角为相对原点，x向右、y向上；中心以旗面宽高归一化，半径按旗高归一化",
+    "aspect_ratio": 1.5,
+    "components": [
+      {
+        "id": "field",
+        "kind": "rectangle",
+        "frame": true
+      },
+      {
+        "id": "main",
+        "kind": "radial_polygon",
+        "center": [
+          0.16666666666666666,
+          0.75
+        ],
+        "radius_h": 0.15,
+        "tips": 5,
+        "inner_ratio": 0.3819660112501051,
+        "tip_angle_deg": 90
+      },
+      {
+        "id": "satellite.1",
+        "kind": "radial_polygon",
+        "center": [
+          0.3333333333333333,
+          0.9
+        ],
+        "radius_h": 0.05,
+        "tips": 5,
+        "inner_ratio": 0.3819660112501051,
+        "tip_toward": "main"
+      },
+      {
+        "id": "satellite.2",
+        "kind": "radial_polygon",
+        "center": [
+          0.4,
+          0.8
+        ],
+        "radius_h": 0.05,
+        "tips": 5,
+        "inner_ratio": 0.3819660112501051,
+        "tip_toward": "main"
+      },
+      {
+        "id": "satellite.3",
+        "kind": "radial_polygon",
+        "center": [
+          0.4,
+          0.65
+        ],
+        "radius_h": 0.05,
+        "tips": 5,
+        "inner_ratio": 0.3819660112501051,
+        "tip_toward": "main"
+      },
+      {
+        "id": "satellite.4",
+        "kind": "radial_polygon",
+        "center": [
+          0.3333333333333333,
+          0.55
+        ],
+        "radius_h": 0.05,
+        "tips": 5,
+        "inner_ratio": 0.3819660112501051,
+        "tip_toward": "main"
+      }
+    ],
+    "matched_object": "五星红旗",
+    "reference_sha256": "de943218361746a9a3a03f12023fc920243990c34b4a39c64983e5dda938495a"
+  }
+}

@@ -13,6 +13,10 @@ import json
 import math
 import re
 
+# Source intent must agree across validation, assumption removal and handle
+# alignment. In particular, 光滑 must not be downgraded before being verified.
+SMOOTH_BOUNDARY_SOURCE_PATTERN = r'平滑|光滑|smooth|切向连续|C1'
+
 
 def _coerce_model_payload(value):
     """Accept provider JSON envelopes while keeping schema validation strict."""
@@ -892,7 +896,7 @@ def interpret_construction_request(
                     'repair_instruction':'按用户完整直线清单重新编译独立add_line步骤；数量断言须作用于整图，不能绑定单条棱线并要求等于整图数量。保留用户长度、投影及连接要求，不得添加重复或退化边来凑数。'})
         result = execute_construction_plan(plan)
         evidence_context=current_construction_evidence()
-        if re.search(r'平滑|光滑|smooth|切向连续|C1', original_requirement, re.I):
+        if re.search(SMOOTH_BOUNDARY_SOURCE_PATTERN, original_requirement, re.I):
             for quality in result.get('curve_quality', []):
                 if quality.get('schema') == 'cad.curve-quality.v1' and quality.get('c1') is not True:
                     raise ConstructionPlanError('smoothness_requirement_failed',
@@ -901,7 +905,7 @@ def interpret_construction_request(
                             'affected_output_refs':[quality.get('output_ref')],
                             'measured_continuity':quality.get('c1'),
                             'maximum_tangent_delta_deg':quality.get('maximum_tangent_delta_deg'),
-                            'repair_instruction':'仅修复该复合路径的连接控制点，使相邻段达到C1切向连续；保留中心、尺寸和闭合性。'})
+                            'repair_instruction':'仅修复该复合路径的连接控制点，使相邻段达到几何切向连续（G1）；零导数不能冒充平滑接缝。保留中心、尺寸和闭合性。'})
         if len(scalar_contract['subjects']) == 1:
             overall = construction_geometry_bounds(result['geometries'])
             for fact in scalar_contract['facts']:
@@ -924,6 +928,10 @@ def interpret_construction_request(
             structure_validation = validate_structure(structure_contract, result["geometries"], width_m, height_m,evidence_context=evidence_context)
             composition_validation = evidence_context.measure(validate_explicit_composition,composition_contract,result["geometries"],evidence_context=evidence_context)
             source_acceptance = verify_scoped_primitives(original_requirement, result["geometries"],result["logical_objects"],evidence_context=evidence_context)
+            from .cad_structure_contract import verify_reference_source_coverage
+            reference_acceptance=verify_reference_source_coverage(original_requirement,structure_contract,
+                structure_validation,result['geometries'],evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance,'reference_source_acceptance',reference_acceptance,retain_unconsumed=True)
             from .cad_wave_requirements import verify_wave_requirements
             wave_acceptance=verify_wave_requirements(original_requirement,result['geometries'])
             if wave_acceptance['status']!='not_checked':
@@ -1120,7 +1128,7 @@ def interpret_construction_request(
                         return verified
         if (_allow_radial_bounds_repair and exc.code=='assertion_failed'
                 and re.search(r'astroid|星形线',original_requirement,re.I)
-                and not re.search(r'无尖角|没有尖角|平滑|切向连续|C1',original_requirement,re.I)):
+                and not re.search(r'无尖角|没有尖角|'+SMOOTH_BOUNDARY_SOURCE_PATTERN,original_requirement,re.I)):
             failed=next((a for a in plan.assertions if a.assertion_id==exc.assertion_id
                 and a.kind=='radial_pattern' and a.profile=='smooth'),None)
             if failed is not None:
@@ -2004,6 +2012,10 @@ def _request_construction_schema(text: str, *, source_index=None) -> dict[str, A
     """
     text=text.split('\n后端试算反馈：',1)[0]
     schema = construction_interpretation_json_schema()
+    # The consumer requires explicit literal provenance for model plans.
+    # The request schema must not advertise that this evidence is optional.
+    schema['required']=list(dict.fromkeys([*schema.get('required',[]),'evidence_text']))
+    schema['properties']['evidence_text']['minItems']=1
     from .cad_requirement_contract import build_requirement_source_index, requirement_contract, junction_intent_guidance
     from .cad_source_acceptance import source_texts
     if source_index is None:
@@ -2471,7 +2483,7 @@ def normalize_composite_path_connections_once(
                     step['segments']=segments=chain
                 break
         if (step.get('continuity') == 'C1'
-                and not re.search(r'(?:平滑|切向连续|\bC1\b)', source_text, re.I)):
+                and not re.search(SMOOTH_BOUNDARY_SOURCE_PATTERN, source_text, re.I)):
             step['continuity'] = 'C0'
             changes.append({'kind': 'remove_unrequested_c1_assumption',
                             'step_id': step.get('step_id')})
@@ -2512,7 +2524,7 @@ def normalize_composite_path_connections_once(
                                     'orientation': vertical})
         if (step.get('op') == 'add_composite_path' and not fixed_source
                 and not plan.get('constraints')
-                and re.search(r'平滑|切向连续|\bC1\b', source_text, re.I)
+                and re.search(SMOOTH_BOUNDARY_SOURCE_PATTERN, source_text, re.I)
                 and not re.search(r'参数式|函数|\b[xy]\s*=|尖点|保留.{0,8}尖角|cusp', source_text, re.I)
                 and not any(j.get('intent') not in {None, 'smooth'} for j in step.get('junction_constraints', []))):
             changes.extend(_align_free_cubic_joints(step))

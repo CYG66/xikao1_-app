@@ -329,6 +329,7 @@ class CreativeProjectStore:
                 "edit_contract":edit_contract,"source_revision":((construction_record or {}).get("requirement_ledger") or {}).get("revision_sha256")}
             write_key=hashlib.sha256(json.dumps(identity_payload,sort_keys=True,ensure_ascii=False).encode('utf-8')).hexdigest()
             incoming_accepted = candidate_is_accepted({
+                'geometries': geometries,
                 'acceptance_summary': acceptance_summary,
                 'construction_record': construction_record,
             })

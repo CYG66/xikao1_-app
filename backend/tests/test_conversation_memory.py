@@ -1465,7 +1465,7 @@ class ConversationMemoryStoreTest(unittest.TestCase):
 
         resolve_intent.assert_not_called()
         chat_stream.assert_not_called()
-        self.assertEqual([event["type"] for event in events], ["context", "result"])
+        self.assertEqual([event["type"] for event in events], ["run", "context", "result"])
         self.assertTrue(events[-1]["ok"])
         self.assertEqual(
             events[-1]["cad_history_navigation"]["to_variant_id"],

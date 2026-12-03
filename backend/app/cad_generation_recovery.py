@@ -4,6 +4,49 @@ import hashlib
 import json
 
 
+def measured_repair_checks(result):
+    """Read verifier observations, never model confidence or plan assertions.
+
+    Check IDs belong to the source requirement, not sampled vertices or a
+    particular curve representation. Absence is unverified, never a pass.
+    """
+    error=result.get('construction_error') or result.get('error') or {}
+    containers=[error.get('details') or {}]
+    semantic=(result.get('source_acceptance') or {}).get('semantic_acceptance') or {}
+    containers.extend(semantic.get('checks') or [])
+    checks={}
+    for container in containers:
+        for check in container.get('requirement_checks') or []:
+            if (isinstance(check,dict) and check.get('authority')=='backend_measured_geometry'
+                    and isinstance(check.get('check_id'),str)
+                    and check.get('status') in {'passed','failed'}):
+                checks[check['check_id']]=check['status']
+    return checks
+
+
+def repair_preservation_state(attempts):
+    """Track measured requirements across this bounded request only.
+
+    This adds no new geometric acceptance rule and locks no old coordinates.
+    Every proposed plan still goes through the existing full source verifier.
+    """
+    previously_passed=set()
+    for attempt in attempts[:-1]:
+        previously_passed.update(k for k,v in measured_repair_checks(attempt).items() if v=='passed')
+    current=measured_repair_checks(attempts[-1]) if attempts else {}
+    passed={k for k,v in current.items() if v=='passed'}
+    failed={k for k,v in current.items() if v=='failed'}
+    return {'schema':'cad.repair-preservation.v1',
+        'measured_current':current,
+        'preserve_requirements':sorted(previously_passed|passed),
+        'regressed_requirements':sorted(previously_passed&failed),
+        'unverified_requirements':sorted(previously_passed-set(current)),
+        'newly_satisfied_requirements':sorted(passed-previously_passed),
+        'failed_requirements':sorted(failed),
+        'geometry_coordinates_locked':False,
+        'full_source_reverification_required':True}
+
+
 def recovery_category(result):
     details=(result.get('construction_error') or {}).get('details') or {}
     if details.get('reason')=='unverified_geometry' and details.get('inventory_scope')=='partial':
@@ -48,6 +91,14 @@ def bounded_repair_available(attempts, max_repairs=2):
                 json.dumps(error.get('details'),sort_keys=True,ensure_ascii=False,default=str))
     before=previous.get('plan') or previous.get('rejected_plan')
     after=current.get('plan') or current.get('rejected_plan')
+    # When comparable independent measurements exist, a different first error
+    # alone is not progress. A mixed repair may fix one requirement and lose
+    # another; permit the remaining bounded attempt with both in its feedback.
+    old_checks=measured_repair_checks(previous)
+    new_checks=measured_repair_checks(current)
+    if old_checks and new_checks and set(old_checks)==set(new_checks):
+        improved=any(old_checks[k]=='failed' and new_checks[k]=='passed' for k in old_checks)
+        return before!=after and improved
     return signature(previous)!=signature(current) and before!=after
 
 
@@ -69,6 +120,9 @@ def recovery_record(source,attempts,max_repairs=1):
             'category':None if result.get('status')=='ready' else recovery_category(result),
             'error':deepcopy(result.get('construction_error') or result.get('error')),
             'plan':plan,'plan_sha256':hashlib.sha256(json.dumps(plan,sort_keys=True,ensure_ascii=False).encode()).hexdigest()})
+        preservation=repair_preservation_state(attempts[:index+1])
+        if preservation['measured_current'] or preservation['preserve_requirements']:
+            records[-1]['requirement_preservation']=preservation
         if result.get('local_repair_validation'):
             records[-1]['local_repair_validation']=deepcopy(result['local_repair_validation'])
         if result.get('coordinate_patch'):

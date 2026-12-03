@@ -67,14 +67,10 @@ def test_cylinder_projection_requires_user_convention_before_model_call():
 
 
 def test_smooth_heart_uses_existing_bezier_tool_with_non_degenerate_junctions():
-    row=deepcopy(ROWS['A9']);segments=row['plan']['steps'][0]['segments']
-    low=segments[0]['control_points'][0]['y'];notch=low+.7*(segments[1]['control_points'][-1]['y']-low)
-    segments[1]['control_points'][-1]['y']=notch
-    segments[2]['control_points'][0]['y']=notch
-    segments[0]['control_points'][1]['y']=low
-    segments[-1]['control_points'][-2]['y']=low
-    segments[1]['control_points'][-2]['y']=notch
-    segments[2]['control_points'][1]['y']=notch
+    # The former four-segment fixture is retained as historical evidence, but
+    # it has horn-like outer peaks and is not a positive whole-shape oracle.
+    row=json.loads((Path(__file__).parent/'fixtures/smooth_heart_reference_profile.json').read_text(encoding='utf-8'))
+    row['original']=row['source']
     result=interpret(row)
     assert result['status']=='ready',result.get('construction_error')
     assert result['acceptance_summary']['status']=='passed',result['source_acceptance']

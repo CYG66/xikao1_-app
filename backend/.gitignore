@@ -22,7 +22,8 @@ __pycache__/
 wheelhouse/
 tools/
 evaluations/reports/
-tests/manual/
+tests/manual/*
+!tests/manual/*.py
 _tmp*.py
 _parse_test.py
 cad-evaluation-report.json

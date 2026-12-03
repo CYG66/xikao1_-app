@@ -133,6 +133,15 @@ def authoritative_acceptance_summary(variant):
     evidence=[v for v in values if isinstance(v,dict)]
     if not isinstance(variant.get('acceptance_summary'), dict) or not evidence or not all(v.get('status') == 'passed' and v.get('review_required') is not True for v in evidence):
         return None
+    semantic=((record or {}).get('source_acceptance') or {}).get('semantic_acceptance') or {}
+    if semantic.get('coverage')=='heart_outline_features_measured_features':
+        # Old "passed" summaries used only local feature windows. Re-measure
+        # the immutable saved outline so an obsolete verdict cannot authorize
+        # selection or delivery. Keep the historical record and drawing intact.
+        from .cad_semantic_acceptance import verify_default_heart_profile
+        geometries=variant.get('geometries') or []
+        if len(geometries)!=1 or not verify_default_heart_profile(geometries[0])['passed']:
+            return None
     return evidence[0]
 
 

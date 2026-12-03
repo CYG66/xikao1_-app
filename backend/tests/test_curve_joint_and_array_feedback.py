@@ -96,10 +96,26 @@ def interpret(row, source=None, plan=None):
     }, force_structured_model=True)
 
 
-def test_recorded_smooth_outline_is_repaired_and_can_be_saved(tmp_path):
+def repairable_reference_row():
+    row=json.loads((Path(__file__).parent/'fixtures/smooth_heart_reference_profile.json').read_text(encoding='utf-8'))
+    row['original']=row['source']
+    # The two free handles at the notch have equal opposite vertical errors.
+    # The existing shared-derivative repair restores the reviewed reference.
+    row['plan']['steps'][0]['segments'][0]['control_points'][1]['y']+=.03
+    row['plan']['steps'][0]['segments'][-1]['control_points'][-2]['y']+=.03
+    return row
+
+
+def test_recorded_wrong_profile_remains_rejected_after_joint_repair():
+    result=interpret(ROWS['A9'])
+    assert result['status']=='invalid'
+    assert result['construction_error']['details']['check']=='default_heart_whole_profile'
+
+
+def test_smooth_reference_joint_is_repaired_and_can_be_saved(tmp_path):
     from app.cad_construction_commit import commit_construction_interpretation
     from app.creative_projects import CreativeProjectStore
-    row = ROWS['A9']
+    row = repairable_reference_row()
     with pytest.raises(ConstructionPlanError, match='C1'):
         execute_construction_plan(row['plan'])
     original = deepcopy(row['plan'])
@@ -107,7 +123,7 @@ def test_recorded_smooth_outline_is_repaired_and_can_be_saved(tmp_path):
     assert row['plan'] == original
     assert result['acceptance_summary']['status'] == 'passed'
     changes = [r for r in result['deterministic_repairs'] if r['kind'] == 'align_free_cubic_joint']
-    assert len(changes) == 2
+    assert len(changes) == 1
     store = CreativeProjectStore(tmp_path / 'projects.json')
     saved = commit_construction_interpretation(row['source'], result, store=store)
     assert store.get(saved['project_id'])['variants'][-1]['acceptance_summary']['status'] == 'passed'
@@ -134,14 +150,16 @@ def free_path(angle=0, scale=1):
 
 
 @pytest.mark.parametrize('angle,scale', [(0, 1), (37, .2), (90, 4), (213, 2)])
-def test_general_open_cubic_chain_at_arbitrary_pose(angle, scale):
+@pytest.mark.parametrize('word',['平滑','光滑','smooth'])
+def test_general_open_cubic_chain_at_arbitrary_pose(angle, scale, word):
     payload = free_path(angle, scale)
     original = deepcopy(payload)
     with pytest.raises(ConstructionPlanError):
         execute_construction_plan(payload['plan'])
-    corrected, changes = normalize_composite_path_connections_once(payload, '生成一条平滑曲线')
+    corrected, changes = normalize_composite_path_connections_once(payload, f'生成一条 {word} 曲线')
     assert payload == original
     assert [c['kind'] for c in changes] == ['align_free_cubic_joint']
+    assert corrected['plan']['steps'][0]['continuity']=='C1'
     segments = corrected['plan']['steps'][0]['segments']
     for before, after in zip(original['plan']['steps'][0]['segments'], segments):
         assert before['control_points'][0] == after['control_points'][0]
@@ -155,9 +173,10 @@ def test_general_open_cubic_chain_at_arbitrary_pose(angle, scale):
 
 @pytest.mark.parametrize('source', ['按控制点生成平滑曲线', '保持端点生成平滑曲线',
     '按参数式生成平滑曲线', '平滑曲线并保留尖点', '生成一条曲线'])
-def test_fixed_or_unspecified_smoothness_does_not_move_handles(source):
+@pytest.mark.parametrize('word',['平滑','光滑','smooth'])
+def test_fixed_or_unspecified_smoothness_does_not_move_handles(source,word):
     payload = free_path()
-    corrected, changes = normalize_composite_path_connections_once(payload, source)
+    corrected, changes = normalize_composite_path_connections_once(payload, source.replace('平滑',word))
     assert all(c['kind'] != 'align_free_cubic_joint' for c in changes)
     assert [s['control_points'] for s in corrected['plan']['steps'][0]['segments']] == [
         s['control_points'] for s in payload['plan']['steps'][0]['segments']]
@@ -235,6 +254,7 @@ def test_recorded_gear_bad_junction_ref_cannot_escape_as_provider_failure():
 
 
 @pytest.mark.parametrize('text,intent', [('生成平滑闭合曲线', 'smooth'),
+    ('生成 smooth 闭合曲线', 'smooth'),
     ('连接处保留尖点', 'intentional_cusp'), ('在连接处保留直角', 'intentional_corner')])
 def test_intent_guidance_reuses_source_validation(text, intent):
     from app.cad_requirement_contract import build_requirement_source_index, requirement_contract, junction_intent_guidance
@@ -247,7 +267,7 @@ def test_intent_guidance_reuses_source_validation(text, intent):
 
 
 def test_generation_receives_source_intent_permissions_without_changing_plan():
-    row = ROWS['A9']; prompts = []
+    row = repairable_reference_row(); original=deepcopy(row); prompts = []
     def model(text, schema):
         prompts.append(text)
         branches = schema['$defs']['JunctionConstraint']['oneOf']
@@ -255,6 +275,7 @@ def test_generation_receives_source_intent_permissions_without_changing_plan():
         return {'schema_version': 'cad.construction-interpretation.v1', 'is_construction_request': True,
             'plan': deepcopy(row['plan']), 'confidence': .99, 'evidence_text': [row['original']]}
     result = interpret_construction_request(row['source'], model, force_structured_model=True)
+    assert row==original
     assert result['acceptance_summary']['status'] == 'passed'
     assert '"intentional_cusp": []' in prompts[0]
     assert '用户明确的连接要求优先' in prompts[0]
@@ -320,7 +341,7 @@ def test_other_fixed_coordinate_requirements_still_disable_handle_changes(suffix
 
 
 def test_repeated_center_can_reach_formal_acceptance_through_interpreter():
-    row = ROWS['A9']
+    row = repairable_reference_row()
     result = interpret(row, source=row['source']+'\n中心(2.0,3.0)，宽4米、高4米，坐标单位米。')
     assert result['acceptance_summary']['status'] == 'passed', result.get('construction_error')
     assert any(r['kind']=='align_free_cubic_joint' for r in result['deterministic_repairs'])

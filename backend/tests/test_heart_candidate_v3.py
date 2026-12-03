@@ -7,19 +7,30 @@ from evaluations.stress_heart_candidate_v1 import scenarios
 ROWS={r['response_index']:r for r in json.loads((Path(__file__).parent/'fixtures/recorded_shallow_notch_audit.json').read_text(encoding='utf-8'))}
 
 
-def test_parametric_source_does_not_pass_from_sampled_minimum_alone():
+def test_historical_parametric_source_is_rejected_by_inherited_whole_profile():
     row=ROWS[3];result=compare(row['source'],row['payload'])
-    assert result['v2_result']['candidate_passed']
-    assert result['decision']=='undetermined' and not result['candidate_passed']
+    assert not result['v2_result']['candidate_passed']
+    assert result['decision']=='rejected' and not result['candidate_passed']
+    assert result['reason']=='inherited_checks_not_passed'
     assert not result['formal_candidate_accepted']
 
 
 def test_supported_bezier_with_agreeing_evidence_can_pass_offline():
-    row=ROWS[5];result=compare(row['source'],row['payload'])
+    row=json.loads((Path(__file__).parent/'fixtures/smooth_heart_reference_profile.json').read_text(encoding='utf-8'))
+    payload={'schema_version':'cad.construction-interpretation.v1','is_construction_request':True,
+             'confidence':.99,'evidence_text':[row['source']],'plan':row['plan']}
+    result=compare(row['source'],payload)
     assert result['decision']=='passed'
     assert result['geometry_unchanged']
     assert result['source_minimum']['minimum_kind']=='isolated_point'
-    assert not result['legacy_passed'] and not result['formal_candidate_accepted']
+    assert result['legacy_passed'] and not result['formal_candidate_accepted']
+    unresolved=compare(row['source'],payload,_minimum_measure=lambda _: {'status':'unverified'})
+    assert unresolved['decision']=='undetermined' and not unresolved['candidate_passed']
+
+
+def test_historical_bezier_is_not_promoted_by_an_isolated_minimum():
+    row=ROWS[5];result=compare(row['source'],row['payload'])
+    assert result['decision']=='rejected' and not result['candidate_passed']
 
 
 @pytest.mark.parametrize('name',['rounded_u_160','rounded_u_400'])

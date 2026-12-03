@@ -27,8 +27,11 @@ from .acceptance import (
     PROPERTY_SPECS,
     AcceptancePlanner,
     AcceptanceVerifier,
+    property_supported,
+    validate_property_binding,
 )
 from .agent_control import ControlSchemaError, validate_control_call
+from .source_resolution import SourceResolutionError, binding_for_requirement, resolve_source
 
 
 VERIFIER_SYSTEM_PROMPT = (
@@ -54,8 +57,11 @@ VERIFIER_SYSTEM_PROMPT = (
     "selection, history, tool capabilities and object-level parent/candidate "
     "diff before or after the plan. Queries and measurements both consume "
     "budget. An acceptance_plan must contain obligations with requirement_id, "
-    "text_span [start,end], source (user|history), source_text, property, "
+    "source (user|history), source_text, property, "
     "expected_value, unit, tolerance, object_ids, and candidate_revision. "
+    "Quote source_text exactly; the server derives the authoritative character "
+    "span and ignores any model-computed offset. If the same quote occurs more "
+    "than once, add source_occurrence to select the zero-based occurrence. "
     "The property string must be one of these canonical read-only values: "
     + ", ".join(CANONICAL_PROPERTIES)
     + ". "
@@ -135,6 +141,7 @@ class VerificationRequest:
     base_geometry_hash: str | None = None
     protected_object_ids: tuple[str, ...] = ()
     budget: VerificationBudget | None = None
+    verification_feedback: dict[str, Any] | None = None
 
 
 _ALLOWED_READONLY = {
@@ -259,6 +266,7 @@ class IndependentAcceptanceVerifier:
             "protected_object_ids": list(preflight.get("protected", [])),
             "authoritative_diff": preflight.get("diff"),
             "tolerance_ambiguities": [],
+            "source_bindings": {},
             "_trace": getattr(model, "trace", None),
             "_model": model,
         }
@@ -637,7 +645,7 @@ class IndependentAcceptanceVerifier:
                 if action == "coverage_review":
                     if plan is None:
                         raise _A4Stop("failed", "coverage_review requested before an acceptance plan")
-                    review = self._coverage_review(request, plan, unsupported, response)
+                    review = self._coverage_review(request, plan, unsupported, response, state)
                     state["coverage_review"] = review
                     state["observations"].append({
                         "observation": "semantic_coverage_review",
@@ -797,7 +805,7 @@ class IndependentAcceptanceVerifier:
         selected = list(preflight.get("selected", []))
         base_version = preflight.get("base_version_id")
         base_hash = preflight.get("base_geometry_hash")
-        return [
+        messages = [
             {
                 "role": "system",
                 "content": VERIFIER_SYSTEM_PROMPT,
@@ -819,7 +827,18 @@ class IndependentAcceptanceVerifier:
                 }, ensure_ascii=False),
             },
         ]
-
+        if request.verification_feedback:
+            messages.append({
+                "role": "user",
+                "content": (
+                    "Previous acceptance-process diagnostic on this same trusted "
+                    "candidate. It is not evidence that the geometry is wrong. "
+                    "Correct the acceptance protocol only; do not relax the "
+                    "original obligations or tolerances. "
+                    + json.dumps(request.verification_feedback, ensure_ascii=False, sort_keys=True)
+                ),
+            })
+        return messages
     # --------------------------------------------------------------- plan parse
     @staticmethod
     def _texts_overlap(left: str, right: str) -> bool:
@@ -983,47 +1002,59 @@ class IndependentAcceptanceVerifier:
                     "reason": "no read-only tool in the A4 catalog can verify this property",
                 })
                 continue
+            supported, unsupported_reason = property_supported(prop)
+            if not supported:
+                unsupported.append({
+                    "requirement_id": requirement_id,
+                    "source_text": str(item.get("source_text") or ""),
+                    "property": prop,
+                    "status": "unsupported",
+                    "error_code": "PROPERTY_UNSUPPORTED",
+                    "reason": unsupported_reason,
+                })
+                continue
             source_text = item.get("source_text")
-            if not isinstance(source_text, str) or not source_text.strip():
-                source_text = self._span_text(request, item.get("text_span"))
-            if not source_text:
-                return reject(
-                    "SOURCE_TEXT_MISSING",
-                    f"obligation {requirement_id} has no source text",
-                    item,
-                )
-            source_kind = str(item.get("source") or "user")
-            if source_kind not in {"user", "history"}:
+            source_kind = item.get("source")
+            if source_kind is not None and not isinstance(source_kind, str):
                 return reject(
                     "SOURCE_KIND_INVALID",
                     f"obligation {requirement_id} has an invalid source",
                     item,
                 )
+            try:
+                binding = resolve_source(
+                    quote=source_text if isinstance(source_text, str) else "",
+                    user_text=request.user_text,
+                    history=state.get("authoritative_history") or [],
+                    source_kind=str(source_kind) if source_kind else None,
+                    occurrence=item.get("source_occurrence"),
+                    model_span=item.get("text_span"),
+                )
+            except SourceResolutionError as error:
+                if error.candidates:
+                    unsupported.append({
+                        "requirement_id": requirement_id,
+                        "source_text": str(source_text or ""),
+                        "property": prop,
+                        "status": "ambiguous",
+                        "error_code": error.code,
+                        "reason": error.detail,
+                        "candidates": error.candidates,
+                    })
+                    diagnostics.append(
+                        f"{error.code}: obligation {requirement_id} requires source_occurrence"
+                    )
+                    continue
+                return reject(error.code, f"obligation {requirement_id}: {error.detail}", item)
+            source_text = str(source_text).strip()
+            source_kind = str(binding["source_kind"])
+            state.setdefault("source_bindings", {})[requirement_id] = binding_for_requirement(binding)
             claimed_revision = item.get("candidate_revision")
             if claimed_revision is not None and str(claimed_revision) != str(scene.candidate_revision):
                 raise _A4Stop(
                     "stale",
                     f"obligation {requirement_id} targets revision {claimed_revision}, "
                     f"current is {scene.candidate_revision}",
-                )
-            span_text = self._span_text(request, item.get("text_span"))
-            if span_text and span_text != source_text:
-                return reject(
-                    "SOURCE_SPAN_MISMATCH",
-                    f"obligation {requirement_id} source_text does not match its text_span",
-                    item,
-                )
-            if source_kind == "history" and source_text not in state["authoritative_history"]:
-                return reject(
-                    "SOURCE_NOT_AUTHORITATIVE",
-                    f"obligation {requirement_id} cites text absent from authoritative history",
-                    item,
-                )
-            if source_kind == "user" and source_text not in request.user_text:
-                return reject(
-                    "SOURCE_NOT_IN_REQUEST",
-                    f"obligation {requirement_id} cites text absent from the user request",
-                    item,
                 )
             object_ids = item.get("object_ids") or []
             if not isinstance(object_ids, list):
@@ -1066,18 +1097,21 @@ class IndependentAcceptanceVerifier:
                     f"obligation {requirement_id}: {exc.reason}",
                     item,
                 )
-            if prop == "geometry_exists" and len(object_ids) != 1:
-                return reject(
-                    "GEOMETRY_EXISTS_OBJECTS_INVALID",
-                    "geometry_exists needs exactly one object id",
-                    item,
-                )
             if prop == "geometry_count" and not object_ids and expected_value < 0:
                 return reject(
                     "GEOMETRY_COUNT_NEGATIVE",
                     "geometry_count cannot be negative",
                     item,
                 )
+            binding_error = validate_property_binding(
+                property_name=prop,
+                object_ids=[str(value) for value in object_ids],
+                scene=scene,
+                expected_value=expected_value,
+            )
+            if binding_error:
+                code, _, detail = binding_error.partition(": ")
+                return reject(code, f"obligation {requirement_id}: {detail}", item)
             requirements.append(AcceptanceRequirement(
                 requirement_id=requirement_id,
                 source_text=source_text[:4000],
@@ -1643,7 +1677,7 @@ class IndependentAcceptanceVerifier:
 
     def _result(self, request, scene, state, plan, obligations, unsupported, clarifications, status, reason):
         coverage = self._coverage(
-            request, obligations or [], unsupported, state.get("coverage_review")
+            request, obligations or [], unsupported, state.get("coverage_review"), state
         )
         evidence_ids = list(dict.fromkeys(
             evidence_id
@@ -1657,7 +1691,16 @@ class IndependentAcceptanceVerifier:
         ]
         for item in obligations:
             source_text = str(item.get("source_text") or "")
-            if source_text:
+            binding = (state.get("source_bindings") or {}).get(
+                str(item.get("requirement_id") or "")
+            )
+            if binding:
+                item["source_span"] = {
+                    "start": binding["text_span"][0],
+                    "end": binding["text_span"][1],
+                }
+                item["source_binding"] = binding
+            elif source_text:
                 start = request.user_text.find(source_text)
                 if start >= 0:
                     item["source_span"] = {"start": start, "end": start + len(source_text)}
@@ -1819,15 +1862,23 @@ class IndependentAcceptanceVerifier:
                 result["acceptance_ref_error"] = f"trusted acceptance handoff failed: {exc}"
         return result
 
-    def _coverage(self, request, obligations, unsupported, review=None):
+    def _coverage(self, request, obligations, unsupported, review=None, state=None):
+        state = state or {}
+        bindings = state.get("source_bindings") or {}
         spans = []
         for item in list(obligations) + list(unsupported):
             source_text = str(item.get("source_text") or "")
             if not source_text:
                 continue
-            start = request.user_text.find(source_text)
-            if start >= 0:
-                spans.append((start, start + len(source_text)))
+            binding = bindings.get(str(item.get("requirement_id") or ""))
+            if binding and binding.get("source_kind") == "user":
+                spans.append(tuple(binding["text_span"]))
+            elif binding and binding.get("source_kind") == "history":
+                continue
+            else:
+                start = request.user_text.find(source_text)
+                if start >= 0:
+                    spans.append((start, start + len(source_text)))
         spans.sort()
         merged = []
         for start, end in spans:
@@ -1856,7 +1907,8 @@ class IndependentAcceptanceVerifier:
             "semantic_completeness_proven": False,
         }
 
-    def _coverage_review(self, request, plan, unsupported, response) -> dict[str, Any]:
+    def _coverage_review(self, request, plan, unsupported, response, state=None) -> dict[str, Any]:
+        state = state or {}
         units_raw = response.get("units")
         if not isinstance(units_raw, list) or not units_raw:
             raise _A4Stop("failed", "coverage_review needs a non-empty semantic unit list")
@@ -1879,19 +1931,20 @@ class IndependentAcceptanceVerifier:
             if source not in {"user", "history"}:
                 raise _A4Stop("failed", f"semantic unit {unit_id} has an invalid source")
             source_text = raw.get("source_text")
-            if not isinstance(source_text, str) or not source_text.strip():
-                source_text = self._span_text(request, raw.get("text_span"))
-            if not source_text:
-                raise _A4Stop("failed", f"semantic unit {unit_id} has no source text")
-            span_text = self._span_text(request, raw.get("text_span"))
-            if span_text and span_text != source_text:
-                raise _A4Stop(
-                    "failed",
-                    f"semantic unit {unit_id} source_text does not match its text_span",
+            try:
+                unit_binding = resolve_source(
+                    quote=source_text if isinstance(source_text, str) else "",
+                    user_text=request.user_text,
+                    history=state.get("authoritative_history") or [],
+                    source_kind=source,
+                    occurrence=raw.get("source_occurrence"),
+                    model_span=raw.get("text_span"),
                 )
-            start = request.user_text.find(source_text)
-            if start < 0:
-                raise _A4Stop("failed", f"semantic unit {unit_id} is absent from the request")
+            except SourceResolutionError as error:
+                raise _A4Stop("failed", f"semantic unit {unit_id}: {error.code}: {error.detail}")
+            source_text = str(source_text).strip()
+            start = unit_binding["text_span"][0]
+            end = unit_binding["text_span"][1]
             obligation_ids = raw.get("obligation_ids") or []
             if not isinstance(obligation_ids, list):
                 raise _A4Stop("failed", f"semantic unit {unit_id} obligation_ids must be a list")
@@ -1918,7 +1971,8 @@ class IndependentAcceptanceVerifier:
                 "unit_id": unit_id,
                 "source": source,
                 "source_text": source_text,
-                "span": {"start": start, "end": start + len(source_text)},
+                "span": {"start": start, "end": end},
+                "source_binding": binding_for_requirement(unit_binding),
                 "obligation_ids": obligation_ids,
                 "status": unit_status,
                 "note": str(raw.get("note") or ""),

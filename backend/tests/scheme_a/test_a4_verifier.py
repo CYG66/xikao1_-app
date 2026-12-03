@@ -185,7 +185,7 @@ def test_a4_rejects_count_ok_position_wrong(tmp_path) -> None:
     result, _ = _run(
         project, platform, generated[3], generated[4],
         [
-            _obligation("count", "在原点画一个半径五毫米的圆", "geometry_count", 1.0, unit="count", tolerance=0),
+            _obligation("count", "在原点画一个半径五毫米的圆", "geometry_count", 1.0, unit="count", tolerance=0, objects=()),
             _obligation("pos", "在原点画一个半径五毫米的圆", "center_x_mm", 0.0),
         ],
         [

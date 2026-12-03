@@ -364,7 +364,9 @@ def test_candidate_built_but_verifier_exception_does_not_commit(tmp_path):
     )
     result = DualAgentOrchestrator(platform=platform).run(_dual_request(project["id"]), generator, verifier)
     trace.close()
-    assert result["status"] == "failed", _digest(result)
+    # A verifier-side protocol failure retries acceptance on the same trusted
+    # candidate and never regenerates or commits geometry.
+    assert result["status"] == "acceptance_protocol_failed", _digest(result)
     assert result["formal_submission"] is False
     assert result["transaction"] in ({}, None)
     projects = json.loads((tmp_path / "projects.json").read_text(encoding="utf-8"))

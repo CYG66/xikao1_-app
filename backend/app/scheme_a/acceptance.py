@@ -55,6 +55,119 @@ _MEASUREMENT_PROPERTIES = {
     "geometry_exists",
 }
 
+# A property name in the canonical set is not by itself proof that the current
+# measurement stack can decide it.  The audited contract below records the
+# exact object cardinality, admissible object types and the tool argument
+# semantics.  Unsupported entries stay named for compatibility but must be
+# rejected by acceptance planning instead of silently becoming "verifiable".
+PROPERTY_CAPABILITY: dict[str, dict[str, Any]] = {
+    "radius_mm": {"min": 1, "max": 1, "types": ("circle", "arc"), "supported": True},
+    "diameter_mm": {"min": 1, "max": 1, "types": ("circle", "arc"), "supported": True},
+    "length_mm": {"min": 1, "max": 1, "types": ("line", "polyline"), "supported": True},
+    # The legacy measure.distance contract is point-to-object, not a two-object
+    # distance.  It is not exposed as a certifiable two-object obligation.
+    "distance_mm": {"min": 2, "max": 2, "types": None, "supported": False,
+                     "reason": "measure.distance is not a certified two-object contract"},
+    "center_distance_mm": {
+        "min": 2, "max": 2, "types": ("circle", "arc", "line", "polyline"),
+        "supported": True,
+    },
+    "boundary_distance_mm": {
+        "min": 2, "max": 2, "types": ("circle", "arc", "line", "polyline"),
+        "supported": True,
+    },
+    # A single-line direction angle is not the same obligation as the acute
+    # angle between two lines.  Only the two-line measurement is supported.
+    "angle_deg": {"min": 2, "max": 2, "types": ("line", "line"), "supported": True,
+                  "parameter": "first_geometry_id+second_geometry_id"},
+    "width_mm": {
+        "min": 1, "max": 1, "types": ("line", "polyline", "circle", "arc", "ellipse"),
+        "supported": True,
+    },
+    "height_mm": {
+        "min": 1, "max": 1, "types": ("line", "polyline", "circle", "arc", "ellipse"),
+        "supported": True,
+    },
+    "area_mm2": {"min": 1, "max": 1, "types": ("circle", "polyline"), "supported": True},
+    "geometry_count": {"min": 0, "max": None, "types": None, "supported": True,
+                       "parameter": "scene_count_or_selected_count"},
+    "geometry_exists": {"min": 1, "max": 1, "types": None, "supported": True,
+                        "parameter": "object_presence"},
+    "center_x_mm": {
+        "min": 1, "max": 1, "types": ("line", "polyline", "circle", "arc"),
+        "supported": True, "parameter": "axis=x",
+    },
+    "center_y_mm": {
+        "min": 1, "max": 1, "types": ("line", "polyline", "circle", "arc"),
+        "supported": True, "parameter": "axis=y",
+    },
+    "start_x_mm": {"min": 1, "max": 1, "types": ("line", "polyline"), "supported": True,
+                   "parameter": "end=start,axis=x"},
+    "start_y_mm": {"min": 1, "max": 1, "types": ("line", "polyline"), "supported": True,
+                   "parameter": "end=start,axis=y"},
+    "end_x_mm": {"min": 1, "max": 1, "types": ("line", "polyline"), "supported": True,
+                 "parameter": "end=end,axis=x"},
+    "end_y_mm": {"min": 1, "max": 1, "types": ("line", "polyline"), "supported": True,
+                 "parameter": "end=end,axis=y"},
+    # constraint_residual needs a bound constraint_id and certified residual
+    # payload.  The acceptance planner has no such parameter today.
+    "constraint_residual": {"min": 0, "max": None, "types": None, "supported": False,
+                            "reason": "constraint_id is not part of the planner contract"},
+}
+
+
+def property_supported(property_name: str) -> tuple[bool, str | None]:
+    capability = PROPERTY_CAPABILITY.get(property_name)
+    if capability is None:
+        return False, "property has no audited object/measurement contract"
+    if capability.get("supported") is not True:
+        return False, str(capability.get("reason") or "property is not certifiable")
+    return True, None
+
+
+def validate_property_binding(
+    *,
+    property_name: str,
+    object_ids: list[str],
+    scene: SceneContext,
+    expected_value: float | None,
+) -> str | None:
+    """Return an error code when the property/object binding is invalid."""
+    supported, reason = property_supported(property_name)
+    if not supported:
+        return f"PROPERTY_UNSUPPORTED: {reason}"
+    capability = PROPERTY_CAPABILITY[property_name]
+    minimum = int(capability["min"])
+    maximum = capability["max"]
+    if len(object_ids) < minimum or (maximum is not None and len(object_ids) > maximum):
+        if minimum == maximum:
+            return f"OBJECT_CARDINALITY_MISMATCH: {property_name} needs exactly {minimum} object(s)"
+        return f"OBJECT_CARDINALITY_MISMATCH: {property_name} needs {minimum}..{maximum} objects"
+    if len(set(object_ids)) != len(object_ids):
+        return "OBJECT_IDENTITY_DUPLICATED: object_ids must identify distinct objects"
+    types = capability.get("types")
+    if types:
+        actual_types = []
+        for object_id in object_ids:
+            item = scene.find_object(object_id)
+            if item is None:
+                return f"OBJECT_NOT_IN_SCENE: {object_id}"
+            actual_types.append(str(item.geometry_type or ""))
+        allowed_types = set(types)
+        if any(item not in allowed_types for item in actual_types):
+            return (
+                f"OBJECT_TYPE_MISMATCH: {property_name} needs one of {sorted(allowed_types)}, "
+                f"got {actual_types}"
+            )
+        if property_name == "angle_deg" and sorted(actual_types) != ["line", "line"]:
+            return (
+                f"OBJECT_TYPE_MISMATCH: {property_name} needs two line objects, "
+                f"got {actual_types}"
+            )
+    if property_name == "geometry_exists" and expected_value is not None and float(expected_value) <= 0:
+        return "GEOMETRY_EXISTS_EXPECTED_INVALID: expected value must be at least 1"
+    return None
+
 
 def _required_objects(obligation: AcceptanceObligation) -> list[str]:
     """Return the exact object set/order required by the mathematical property."""
@@ -64,12 +177,23 @@ def _required_objects(obligation: AcceptanceObligation) -> list[str]:
 def _objects_match(obligation: AcceptanceObligation, record: EvidenceRecord) -> bool:
     required = _required_objects(obligation)
     actual = list(record.object_ids)
+    capability = PROPERTY_CAPABILITY.get(obligation.property)
+    if capability is not None:
+        if len(required) < int(capability["min"]):
+            return False
+        if capability["max"] is not None and len(required) > int(capability["max"]):
+            return False
     if obligation.property == "distance_mm":
         # Distance is symmetric, but the two-object set must be complete.
         return len(required) == 2 and sorted(required) == sorted(actual)
     if obligation.property in {"radius_mm", "diameter_mm", "length_mm"}:
         return len(required) == 1 and actual == required
-    if obligation.property in {"geometry_count", "geometry_exists"}:
+    if obligation.property == "geometry_count":
+        # Whole-scene evidence carries no object ids; a selected-scope count
+        # carries exactly the selected identities.  The two scopes never
+        # substitute for each other.
+        return sorted(actual) == sorted(required)
+    if obligation.property == "geometry_exists":
         if required:
             return sorted(required) == sorted(actual)
         return actual == []
@@ -77,10 +201,24 @@ def _objects_match(obligation: AcceptanceObligation, record: EvidenceRecord) -> 
 
 
 def _roles_match(obligation: AcceptanceObligation, record: EvidenceRecord) -> bool:
+    roles = list(record.object_roles)
+    if not roles or set(roles) == {"measured"}:
+        # Legacy measurement evidence carries no semantic role, but its exact
+        # object set and cardinality are still checked by _objects_match.
+        return True
     if obligation.property in {"radius_mm", "diameter_mm", "length_mm"}:
         return list(record.object_roles) == ["target"]
     if obligation.property == "distance_mm":
         return sorted(record.object_roles) == ["object_a", "object_b"]
+    if obligation.property in {
+        "center_distance_mm", "boundary_distance_mm", "angle_deg",
+    }:
+        return sorted(record.object_roles) == ["object_a", "object_b"]
+    if obligation.property in {
+        "width_mm", "height_mm", "area_mm2", "center_x_mm", "center_y_mm",
+        "start_x_mm", "start_y_mm", "end_x_mm", "end_y_mm", "geometry_exists",
+    }:
+        return list(record.object_roles) == ["target"]
     return True
 
 
@@ -131,6 +269,14 @@ class AcceptancePlanner:
                 if not verify_evidence_binding(record, scene)["valid"]:
                     continue
                 candidates.append(record)
+            required = list(obligation.object_ids)
+            if len(candidates) > 1 and required:
+                exact = [
+                    item for item in candidates
+                    if sorted(item.object_ids) == sorted(required)
+                ]
+                if exact:
+                    candidates = exact
             obligation.evidence_ids = list(
                 dict.fromkeys(item.evidence_id for item in candidates)
             )

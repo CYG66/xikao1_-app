@@ -29,6 +29,7 @@ from .agent_control import (
 from .contracts import SceneContext, utc_now_iso
 from .evidence import EvidenceLedger
 from .scene import SceneContextService
+from .task_state import TaskStateLedger
 from .tools import CadToolPlatform
 from .workspace import CandidateWorkspace
 
@@ -264,11 +265,14 @@ class LLMFirstGenerator:
             "completed_tasks": [],
             "failed_tasks": [],
             "remaining_tasks": [],
+            "task_ledger": TaskStateLedger(request.user_text),
             "diagnostics": [],
             "tool_log": [],
             "observations": [],
             "last_fingerprint": None,
             "repeat_count": 0,
+            "last_effective_hash": None,
+            "stalled_rounds": 0,
             "lifecycle": lifecycle,
             "_max_tool_calls": request.budget.max_tool_calls,
             "_max_candidate_operations": request.budget.max_candidate_operations,
@@ -276,7 +280,7 @@ class LLMFirstGenerator:
             "_trace": getattr(model, "trace", None),
             "_model": model,
         }
-        initial_scene = self._scene_summary(base_scene, phase="initial")
+        state["task_ledger"].set_base_scene(base_scene)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": GENERATOR_SYSTEM_PROMPT},
             {"role": "user", "content": request.user_text},
@@ -310,7 +314,7 @@ class LLMFirstGenerator:
             for turn in range(1, request.budget.max_model_requests + 1):
                 self._check_time(request.budget, state)
                 current_scene = self._scene_summary(
-                    workspace.scene(), phase="initial" if turn == 1 else "current"
+                    workspace.scene(), phase="initial" if turn == 1 else "current", state=state
                 )
                 budget_state = self._budget_state(request.budget, state)
                 estimated_input = self._estimate_input(
@@ -481,9 +485,12 @@ class LLMFirstGenerator:
                     state["completed_tasks"] = []
                     state["failed_tasks"] = []
                     state["remaining_tasks"] = []
+                    state["task_ledger"] = TaskStateLedger(request.user_text)
                     state["unresolved_failures"] = []
                     state["last_fingerprint"] = None
                     state["repeat_count"] = 0
+                    state["last_effective_hash"] = None
+                    state["stalled_rounds"] = 0
                     self._append_observation(
                         messages,
                         provider_message,
@@ -546,6 +553,7 @@ class LLMFirstGenerator:
                     self._trace_tool_observations(state, calls, feedback)
                     state["observations"].append(feedback)
                     self._note_mutation_progress(action, calls, workspace, state)
+                    self._note_cross_turn_progress(action, workspace, state)
                     continue
                 if action == "execute_plan":
                     plan_result = self._execute_plan(request, workspace, ledger, state, response)
@@ -555,6 +563,7 @@ class LLMFirstGenerator:
                     )
                     state["observations"].append(plan_result)
                     self._note_mutation_progress(action, response.get("tasks") or [], workspace, state)
+                    self._note_cross_turn_progress(action, workspace, state)
                     continue
                 raise _Stop("failed", f"unknown action {action!r}")
             raise _Stop("budget_exhausted", "model request loop exhausted")
@@ -909,7 +918,7 @@ class LLMFirstGenerator:
         result = {
             "observation": "scene",
             "tool_result": outcome,
-            "scene": self._scene_summary(workspace.scene(), phase="current"),
+            "scene": self._scene_summary(workspace.scene(), phase="current", state=state),
         }
         self._note_read_progress(
             "query_scene",
@@ -938,7 +947,7 @@ class LLMFirstGenerator:
                 selected.append(item)
         return {"observation": "tool_catalog", "tools": selected, "unsupported": missing}
 
-    def _invoke(self, tool_id, params, workspace, ledger, state, call_id) -> dict[str, Any]:
+    def _invoke(self, tool_id, params, workspace, ledger, state, call_id, task_id=None) -> dict[str, Any]:
         state["tool_attempts"] += 1
         trace = state.get("_trace")
         if trace is not None:
@@ -993,6 +1002,48 @@ class LLMFirstGenerator:
         if descriptor.get("side_effects") == "workspace_only":
             if state["candidate_operations"] >= state.get("_max_candidate_operations", 10**9):
                 raise _Stop("budget_exhausted", "max_candidate_operations reached")
+            duplicate = state["task_ledger"].check_duplicate(
+                tool_id=tool_id,
+                arguments=params or {},
+                task_id=task_id,
+                scene=workspace.scene(),
+            )
+            if duplicate is not None:
+                entry = {
+                    "turn": state["model_requests"],
+                    "call_id": call_id,
+                    "task_id": task_id,
+                    "tool_id": tool_id,
+                    "executed": False,
+                    "candidate_revision": workspace.revision,
+                    "scene_version": workspace.version_id,
+                    "geometry_hash": workspace.scene().geometry_hash,
+                    "evidence": None,
+                    "result": {},
+                    "task_state": state["task_ledger"].summary(),
+                    **duplicate,
+                }
+                state["tool_log"].append(entry)
+                state["diagnostics"].append(
+                    f"DUPLICATE_CONSTRUCTION: {tool_id} replay of existing objects "
+                    f"{duplicate['existing_object_ids']}"
+                )
+                if trace is not None:
+                    trace.record(
+                        "tool_duplicate",
+                        agent_role="generator",
+                        turn=state.get("model_requests"),
+                        provider_tool_call_id=call_id,
+                        action="cad_tool_call",
+                        tool_id=tool_id,
+                        arguments=params,
+                        status="duplicate_detected",
+                        error_code="DUPLICATE_CONSTRUCTION",
+                        result=duplicate,
+                        workspace_revision=workspace.revision,
+                        geometry_hash=workspace.scene().geometry_hash,
+                    )
+                return entry
         state["tool_executions"] += 1
         state["tool_calls"] += 1
         if descriptor.get("side_effects") == "workspace_only":
@@ -1050,6 +1101,14 @@ class LLMFirstGenerator:
             )
         if payload.get("status") == "ok":
             if descriptor.get("side_effects") == "workspace_only":
+                if state["task_ledger"].is_construction(tool_id):
+                    state["task_ledger"].record(
+                        tool_id=tool_id,
+                        arguments=params or {},
+                        task_id=task_id,
+                        result=payload,
+                        scene=workspace.scene(),
+                    )
                 state["workspace_mutations"] += 1
                 if trace is not None:
                     trace.record(
@@ -1194,7 +1253,7 @@ class LLMFirstGenerator:
             for call in calls
         ]
 
-    def _run_calls(self, request, workspace, ledger, state, calls) -> dict[str, Any]:
+    def _run_calls(self, request, workspace, ledger, state, calls, task_id=None) -> dict[str, Any]:
         results: list[dict[str, Any]] = []
         skipped: list[dict[str, Any]] = []
         ok = True
@@ -1203,7 +1262,7 @@ class LLMFirstGenerator:
             try:
                 outcome = self._invoke(
                     call["tool_id"], call["arguments"], workspace, ledger, state,
-                    call.get("provider_call_id") or call["call_id"],
+                    call.get("provider_call_id") or call["call_id"], task_id=task_id,
                 )
             except _Stop:
                 raise
@@ -1225,7 +1284,7 @@ class LLMFirstGenerator:
                 state["tool_log"].append(outcome)
                 self._record_failure(state, outcome, count_repair=True)
             results.append(outcome)
-            if outcome.get("status") != "ok":
+            if outcome.get("status") not in {"ok", "duplicate_detected"}:
                 ok = False
                 for pending in calls[index + 1:]:
                     skipped.append({
@@ -1249,6 +1308,7 @@ class LLMFirstGenerator:
             "scene_version": workspace.version_id,
             "geometry_hash": workspace.scene().geometry_hash,
             "turn": state["model_requests"],
+            "task_state": state["task_ledger"].summary(),
         }
 
     def _execute_plan(self, request, workspace, ledger, state, response) -> dict[str, Any]:
@@ -1268,7 +1328,20 @@ class LLMFirstGenerator:
             calls = self._normalise_calls(task.get("calls"))
             if task_id in normalised:
                 raise _Stop("failed", f"duplicate task_id {task_id}")
-            normalised[task_id] = {"depends_on": [str(item) for item in depends], "calls": calls}
+            normalised[task_id] = {
+                "depends_on": [str(item) for item in depends],
+                "calls": calls,
+                "goal": str(task.get("goal") or task.get("intent") or ""),
+            }
+        for task_id, item in normalised.items():
+            if item["goal"]:
+                state["task_ledger"].task_goals.append({
+                    "task_id": task_id,
+                    "goal": item["goal"],
+                    "kind": "construct" if any(
+                        str(call["tool_id"]).startswith("construct.") for call in item["calls"]
+                    ) else "other",
+                })
         if any(dep not in normalised for item in normalised.values() for dep in item["depends_on"]):
             raise _Stop("failed", "task depends on an unknown task")
         status: dict[str, str] = {}
@@ -1297,7 +1370,9 @@ class LLMFirstGenerator:
                     state["failed_tasks"].append(task_id)
                     task_results.append({"task_id": task_id, "status": "blocked"})
                     continue
-                batch = self._run_calls(request, workspace, ledger, state, item["calls"])
+                batch = self._run_calls(
+                    request, workspace, ledger, state, item["calls"], task_id=task_id
+                )
                 call_results.extend(batch["results"])
                 skipped_calls.extend(batch["skipped"])
                 status[task_id] = "done" if batch["ok"] else "failed"
@@ -1362,6 +1437,21 @@ class LLMFirstGenerator:
         if state["repeat_count"] >= _NO_PROGRESS_LIMIT + 1:
             raise _Stop("no_progress", "mutating action repeated without revision change")
 
+    def _note_cross_turn_progress(self, action, workspace, state) -> None:
+        """Cross-round stall detection; query/mutation alternation cannot reset it."""
+        geometry_hash = workspace.scene().geometry_hash
+        previous = state.get("last_effective_hash")
+        if geometry_hash != previous:
+            state["last_effective_hash"] = geometry_hash
+            state["stalled_rounds"] = 0
+            return
+        state["stalled_rounds"] += 1
+        if state["stalled_rounds"] >= _NO_PROGRESS_LIMIT + 2:
+            raise _Stop(
+                "no_progress",
+                "no effective geometry progress across alternating actions",
+            )
+
     @staticmethod
     def _fingerprint(action, payload, observation) -> str:
         body = json.dumps(
@@ -1390,8 +1480,8 @@ class LLMFirstGenerator:
         return value
 
     # --------------------------------------------------------------- finishing
-    def _scene_summary(self, scene: SceneContext, *, phase: str = "current") -> dict[str, Any]:
-        return {
+    def _scene_summary(self, scene: SceneContext, *, phase: str = "current", state=None) -> dict[str, Any]:
+        summary = {
             "scene_phase": phase,
             "project_id": scene.project_id,
             "version_id": scene.version_id,
@@ -1406,6 +1496,10 @@ class LLMFirstGenerator:
             "active_constraints": list(scene.active_constraints),
             "effective_requirements": scene.effective_requirements,
         }
+        if state is not None:
+            ledger = state.get("task_ledger")
+            summary["task_state"] = ledger.summary() if ledger is not None else {}
+        return summary
 
     def _terminal(
         self,
@@ -1622,6 +1716,7 @@ class LLMFirstGenerator:
             reasons.append("no real CAD tool was executed")
         if state["read_observations"] == 0 and not mutated:
             reasons.append("no real observation supports the candidate")
+        reasons.extend(state["task_ledger"].consistency_issues(scene))
         kind = claimed
         if kind is None:
             if mutated and not workspace.geometries:

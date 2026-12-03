@@ -473,7 +473,10 @@ def test_a3_multi_tool_call_pairs_every_observation(tmp_path):
         ),
         model,
     )
-    assert result["status"] == "completed", json.dumps(result, ensure_ascii=False)[:4000]
+    # The prompt asks for exactly one line.  Both observations are paired, but
+    # the model's completion claim cannot override the two-object scene.
+    assert result["status"] == "incomplete", json.dumps(result, ensure_ascii=False)[:4000]
+    assert "AIM_OBJECT_CARDINALITY_MISMATCH" in result["reason"]
     second = transport.payloads[1]["messages"]
     assistant_index = next(
         index for index, message in enumerate(second)

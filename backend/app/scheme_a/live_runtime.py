@@ -205,6 +205,7 @@ class LiveModelAdapter:
         self.trace = trace
         self._turn = 0
         self._budget = None
+        self.stage = ""
         self.last_usage: dict[str, Any] | None = None
         self._send = DeepSeekLiveAdapter(
             policy=policy,
@@ -297,6 +298,7 @@ class LiveModelAdapter:
                 prior_source=prior_source,
                 run_id=self.run_id,
                 code_version=self.code_version,
+                stage=str(getattr(self, "stage", "") or ""),
             )
         except Exception as error:
             diagnostic = dict(self._send.last_diagnostic or {})

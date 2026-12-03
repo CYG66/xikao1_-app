@@ -27,6 +27,9 @@ class BudgetLimits:
     max_cost_usd: float = 0.30
     max_elapsed_seconds: float = 300.0
     max_repairs: int = 2
+    max_initial_generation_requests: int = 0
+    max_initial_verification_requests: int = 0
+    max_repair_requests: int = 0
 
 
 @dataclass
@@ -37,6 +40,7 @@ class BudgetReservation:
     input_tokens: int
     output_tokens: int
     cost_usd: float
+    stage: str = ""
     settled: bool = False
     attempt_counted: bool = False
     outcome: str = "reserved"
@@ -57,6 +61,10 @@ class SharedBudgetLedger:
     usage_unknown_requests: int = 0
     generation_requests: int = 0
     verification_requests: int = 0
+    initial_generation_requests: int = 0
+    initial_verification_requests: int = 0
+    repair_generation_requests: int = 0
+    repair_verification_requests: int = 0
     tool_attempts: int = 0
     tool_executions: int = 0
     tool_rejections: int = 0
@@ -98,6 +106,36 @@ class SharedBudgetLedger:
         if field_name is None:
             raise KeyError(f"unknown budget limit: {name}")
         return max(0, getattr(self.limits, name) - getattr(self, field_name, 0))
+
+    def stage_usage(self, stage: str) -> int:
+        return {
+            "initial_generation": self.initial_generation_requests,
+            "initial_verification": self.initial_verification_requests,
+            "repair_generation": self.repair_generation_requests,
+            "repair_verification": self.repair_verification_requests,
+        }.get(stage, 0)
+
+    def stage_remaining(self, stage: str) -> int | None:
+        if stage == "initial_generation":
+            limit = self.limits.max_initial_generation_requests
+        elif stage == "initial_verification":
+            limit = self.limits.max_initial_verification_requests
+        elif stage in {"repair_generation", "repair_verification"}:
+            limit = self.limits.max_repair_requests
+        else:
+            return None
+        if limit <= 0:
+            return None
+        used = self.stage_usage(stage)
+        if stage in {"repair_generation", "repair_verification"}:
+            used = self.repair_generation_requests + self.repair_verification_requests
+        outstanding = sum(
+            item.requests
+            for item in self.reservations
+            if not item.settled and not item.attempt_counted
+            and item.stage == stage
+        )
+        return max(0, limit - used - outstanding)
 
     def reserved_totals(self) -> dict[str, float]:
         active = [
@@ -155,6 +193,15 @@ class SharedBudgetLedger:
             ),
             "generation_requests": self.generation_requests,
             "verification_requests": self.verification_requests,
+            "initial_generation_requests": self.initial_generation_requests,
+            "initial_verification_requests": self.initial_verification_requests,
+            "repair_generation_requests": self.repair_generation_requests,
+            "repair_verification_requests": self.repair_verification_requests,
+            "stage_limits": {
+                "initial_generation": self.limits.max_initial_generation_requests,
+                "initial_verification": self.limits.max_initial_verification_requests,
+                "repair": self.limits.max_repair_requests,
+            },
             "tool_attempts": self.tool_attempts,
             "tool_executions": self.tool_executions,
             "tool_rejections": self.tool_rejections,
@@ -397,6 +444,7 @@ class SharedBudgetLedger:
         output_tokens: int,
         cost_usd: float,
         requests: int = 1,
+        stage: str = "",
     ) -> tuple[BudgetReservation | None, dict[str, Any]]:
         """Reserve one future request or explain why it is not admitted.
 
@@ -412,6 +460,23 @@ class SharedBudgetLedger:
         if type(requests) is not int or requests <= 0:
             return None, {
                 "status": "refused", "boundary": "invalid_requests",
+            }
+        if stage and stage not in {
+            "initial_generation", "initial_verification",
+            "repair_generation", "repair_verification",
+        }:
+            return None, {
+                "status": "refused", "boundary": "invalid_stage", "stage": stage,
+            }
+        expected_role = {
+            "initial_generation": "generator",
+            "repair_generation": "generator",
+            "initial_verification": "verifier",
+            "repair_verification": "verifier",
+        }.get(stage)
+        if expected_role and expected_role != role:
+            return None, {
+                "status": "refused", "boundary": "stage_role_mismatch", "stage": stage,
             }
         for name, value in (
             ("input_tokens", input_tokens),
@@ -439,6 +504,28 @@ class SharedBudgetLedger:
             return None, {"status": "refused", "boundary": "already_over", **state}
         requested_total = input_tokens + output_tokens
         reserved = self.reserved_totals()
+        if stage:
+            remaining_stage = self.stage_remaining(stage)
+            if remaining_stage is not None and remaining_stage < requests:
+                return None, {
+                    "status": "refused",
+                    "boundary": f"stage:{stage}",
+                    "stage": stage,
+                    "stage_remaining": remaining_stage,
+                    **state,
+                }
+            if stage == "initial_generation":
+                repair_reserve = self.limits.max_repair_requests
+                if repair_reserve > 0 and (
+                    self.model_requests + reserved["requests"] + requests + repair_reserve
+                    > self.limits.max_model_requests
+                ):
+                    return None, {
+                        "status": "refused",
+                        "boundary": "repair_reserve_protected",
+                        "stage": stage,
+                        **state,
+                    }
         if self.model_requests + reserved["requests"] + requests > self.limits.max_model_requests:
             return None, {"status": "refused", "boundary": "request_limit", **state}
         if self.input_tokens + reserved["input_tokens"] + input_tokens > self.limits.max_input_tokens:
@@ -460,6 +547,7 @@ class SharedBudgetLedger:
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             cost_usd=float(cost_usd),
+            stage=stage,
         )
         self.reservations.append(reservation)
         boundary = (
@@ -485,6 +573,14 @@ class SharedBudgetLedger:
             self.generator_model_requests += reservation.requests
         elif reservation.role == "verifier":
             self.verifier_model_requests += reservation.requests
+        if reservation.stage == "initial_generation":
+            self.initial_generation_requests += reservation.requests
+        elif reservation.stage == "initial_verification":
+            self.initial_verification_requests += reservation.requests
+        elif reservation.stage == "repair_generation":
+            self.repair_generation_requests += reservation.requests
+        elif reservation.stage == "repair_verification":
+            self.repair_verification_requests += reservation.requests
 
     def settle_request(
         self,

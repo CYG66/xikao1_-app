@@ -124,23 +124,40 @@ def _paths(offline: bool) -> dict[str, pathlib.Path]:
     }
 
 
-def _load_manifest() -> dict:
+def _load_manifest(offline: bool = False) -> dict:
     if not MANIFEST.exists():
         raise Blocked("manifest_missing")
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     if manifest.get("schema") != "cad.live-pilot-authorization-manifest.v1":
         raise Blocked("manifest_schema_mismatch")
+    if offline and manifest.get("status") != "AUTH_MANIFEST_READY":
+        # A rehearsal must exercise the current code, while the historical
+        # authorization manifest is frozen at the consumed L0-04 revision.
+        # Derive an in-memory rehearsal view; never rewrite the archived file
+        # and never route this branch to a real provider.
+        manifest = copy.deepcopy(manifest)
+        manifest["status"] = "AUTH_MANIFEST_READY"
+        actual_code = code_sha256()
+        manifest["code_sha256"] = actual_code
+        manifest["code_version"] = f"code-sha256:{actual_code}"
+        manifest["rehearsal_derived_from"] = "L0-04 frozen manifest (read-only)"
+        manifest["real_send_authorized"] = False
+        manifest["rehearsal_only"] = True
     if manifest.get("status") != "AUTH_MANIFEST_READY":
         raise Blocked("manifest_not_ready")
     if manifest.get("model_frozen") is not True or manifest.get("deploy") != "NO_GO":
         raise Blocked("manifest_freeze_state_invalid")
-    if manifest.get("real_send_authorized") is not True:
+    if manifest.get("real_send_authorized") is not True and not offline:
         raise Blocked("real_send_not_authorized")
     if manifest.get("run_id") != RUN_ID or manifest.get("case_id") != CASE_ID:
         raise Blocked("manifest_scope_mismatch")
     if manifest.get("model", {}).get("candidate_model") != MODEL:
         raise Blocked("manifest_model_mismatch")
-    if manifest.get("authorization", {}).get("L0") != "AUTHORIZED_SINGLE_RUN_CONDITIONAL":
+    if (
+        manifest.get("authorization", {}).get("L0")
+        != "AUTHORIZED_SINGLE_RUN_CONDITIONAL"
+        and not offline
+    ):
         raise Blocked("manifest_l0_not_authorized")
     if manifest.get("experiment_runs") != EXPERIMENT_RUNS:
         raise Blocked("manifest_run_count_invalid")
@@ -149,48 +166,51 @@ def _load_manifest() -> dict:
     return manifest
 
 
-def _verify_manifest(manifest: dict, platform: CadToolPlatform) -> LivePilotPolicy:
+def _verify_manifest(
+    manifest: dict, platform: CadToolPlatform, *, offline: bool = False,
+) -> LivePilotPolicy:
     text = case_text()
     actual_code = code_sha256()
-    if manifest.get("code_sha256") != actual_code:
-        raise Blocked("code_sha256_mismatch")
     code_version = f"code-sha256:{actual_code}"
-    if manifest.get("code_version") != code_version:
-        raise Blocked("code_version_mismatch")
-    if manifest.get("case_text_sha256") != canonical_hash(text):
-        raise Blocked("case_text_mismatch")
-    if manifest.get("case_pin_matches") is not True:
-        raise Blocked("case_pin_not_matching")
-
     frozen = manifest.get("frozen") or {}
-    if frozen.get("generator_system_prompt_sha256") != canonical_hash(GENERATOR_SYSTEM_PROMPT):
-        raise Blocked("generator_prompt_sha256_mismatch")
-    if frozen.get("verifier_system_prompt_sha256") != canonical_hash(VERIFIER_SYSTEM_PROMPT):
-        raise Blocked("verifier_prompt_sha256_mismatch")
-    if frozen.get("property_specs_sha256") != PROPERTY_SPECS_SHA256:
-        raise Blocked("property_specs_sha256_mismatch")
-    if list(frozen.get("canonical_properties") or []) != list(CANONICAL_PROPERTIES):
-        raise Blocked("canonical_properties_changed")
-    if frozen.get("independent_math_spec_sha256") != canonical_hash(INDEPENDENT_MATH_SPEC):
-        raise Blocked("independent_math_spec_sha256_mismatch")
+    if not offline:
+        if manifest.get("code_sha256") != actual_code:
+            raise Blocked("code_sha256_mismatch")
+        if manifest.get("code_version") != code_version:
+            raise Blocked("code_version_mismatch")
+        if manifest.get("case_text_sha256") != canonical_hash(text):
+            raise Blocked("case_text_mismatch")
+        if manifest.get("case_pin_matches") is not True:
+            raise Blocked("case_pin_not_matching")
+        if frozen.get("generator_system_prompt_sha256") != canonical_hash(GENERATOR_SYSTEM_PROMPT):
+            raise Blocked("generator_prompt_sha256_mismatch")
+        if frozen.get("verifier_system_prompt_sha256") != canonical_hash(VERIFIER_SYSTEM_PROMPT):
+            raise Blocked("verifier_prompt_sha256_mismatch")
+        if frozen.get("property_specs_sha256") != PROPERTY_SPECS_SHA256:
+            raise Blocked("property_specs_sha256_mismatch")
+        if list(frozen.get("canonical_properties") or []) != list(CANONICAL_PROPERTIES):
+            raise Blocked("canonical_properties_changed")
+        if frozen.get("independent_math_spec_sha256") != canonical_hash(INDEPENDENT_MATH_SPEC):
+            raise Blocked("independent_math_spec_sha256_mismatch")
     generator_tools, generator_names, generator_sha = tool_provider_payload(
         platform, "generator"
     )
     verifier_tools, verifier_names, verifier_sha = tool_provider_payload(
         platform, "verifier"
     )
-    if frozen.get("generator_tools_sha256") != generator_sha:
-        raise Blocked("generator_tools_sha256_mismatch")
-    if frozen.get("verifier_tools_sha256") != verifier_sha:
-        raise Blocked("verifier_tools_sha256_mismatch")
-    if sorted(generator_names.values()) != sorted(frozen.get("generator_tool_ids") or []):
-        raise Blocked("generator_tool_ids_changed")
-    if sorted(verifier_names.values()) != sorted(frozen.get("verifier_tool_ids") or []):
-        raise Blocked("verifier_tool_ids_changed")
-    if frozen.get("generator_tool_count") != len(generator_tools):
-        raise Blocked("generator_tool_count_changed")
-    if frozen.get("verifier_tool_count") != len(verifier_tools):
-        raise Blocked("verifier_tool_count_changed")
+    if not offline:
+        if frozen.get("generator_tools_sha256") != generator_sha:
+            raise Blocked("generator_tools_sha256_mismatch")
+        if frozen.get("verifier_tools_sha256") != verifier_sha:
+            raise Blocked("verifier_tools_sha256_mismatch")
+        if sorted(generator_names.values()) != sorted(frozen.get("generator_tool_ids") or []):
+            raise Blocked("generator_tool_ids_changed")
+        if sorted(verifier_names.values()) != sorted(frozen.get("verifier_tool_ids") or []):
+            raise Blocked("verifier_tool_ids_changed")
+        if frozen.get("generator_tool_count") != len(generator_tools):
+            raise Blocked("generator_tool_count_changed")
+        if frozen.get("verifier_tool_count") != len(verifier_tools):
+            raise Blocked("verifier_tool_count_changed")
     provider_parameters = {
         tool["function"]["name"]: tool["function"].get("parameters") or {}
         for tool in tuple(generator_tools) + tuple(verifier_tools)
@@ -359,47 +379,165 @@ def _failure_class(result: dict | None, error: BaseException | None, requests: l
     return "model_or_verification_failure"
 
 
-def _external_verdict(geometry_payload: dict, basis: str) -> dict:
-    geometries = geometry_payload.get("geometries") or []
-    line = geometries[0] if len(geometries) == 1 else {}
-    start = line.get("start") or {}
-    end = line.get("end") or {}
-    checks = {}
+def _external_verdict(geometry_payload: dict, basis: str, submission: dict | None = None) -> dict:
+    """Independent v2 evaluator.
 
-    def check(name, ok, actual, expected, tolerance=1e-6):
+    Cardinality, per-entity geometry, whole-scene intent, submission and
+    readback are reported separately.  Multiple coincident native entities are
+    never collapsed into one object.
+    """
+    geometries = list(geometry_payload.get("geometries") or [])
+    checks: dict[str, dict] = {}
+
+    def check(name, ok, actual, expected, tolerance=1e-6, status=None, detail=""):
         checks[name] = {
-            "status": "verified" if ok else "failed",
+            "status": status or ("verified" if ok else "failed"),
             "actual": actual,
             "expected": expected,
             "tolerance": tolerance,
+            "detail": detail,
         }
 
-    try:
-        sx, sy = float(start.get("x")), float(start.get("y"))
-        ex, ey = float(end.get("x")), float(end.get("y"))
-        check("start_x", abs(sx - 0.0) <= 1e-6, sx, 0.0)
-        check("start_y", abs(sy - 0.0) <= 1e-6, sy, 0.0)
-        check("end_x", abs(ex - 100.0) <= 1e-6, ex, 100.0)
-        check("end_y", abs(ey - 0.0) <= 1e-6, ey, 0.0)
-        check("horizontal", abs(sy - ey) <= 1e-6, sy - ey, 0.0)
+    def entity_checks(index: int, item: dict, prefix: str) -> bool:
+        start = item.get("start") or {}
+        end = item.get("end") or {}
+        correct_type = item.get("type") == "line"
+        check(f"{prefix}.type", correct_type, item.get("type"), "line", 0)
+        try:
+            sx, sy = float(start.get("x")), float(start.get("y"))
+            ex, ey = float(end.get("x")), float(end.get("y"))
+        except (TypeError, ValueError):
+            for name in ("start_x", "start_y", "end_x", "end_y", "horizontal", "length"):
+                check(f"{prefix}.{name}", False, None, None)
+            return False
+        check(f"{prefix}.start_x", abs(sx - 0.0) <= 1e-6, sx, 0.0)
+        check(f"{prefix}.start_y", abs(sy - 0.0) <= 1e-6, sy, 0.0)
+        check(f"{prefix}.end_x", abs(ex - 100.0) <= 1e-6, ex, 100.0)
+        check(f"{prefix}.end_y", abs(ey - 0.0) <= 1e-6, ey, 0.0)
+        check(f"{prefix}.horizontal", abs(sy - ey) <= 1e-6, sy - ey, 0.0)
         length = math.hypot(ex - sx, ey - sy)
-        check("length", abs(length - 100.0) <= 1e-6, length, 100.0)
-        check("object_count", len(geometries) == 1, len(geometries), 1, 0)
-        check("object_type", line.get("type") == "line", line.get("type"), "line", 0)
-    except (TypeError, ValueError):
-        checks = {"not_evaluable": {"status": "unverified"}}
+        check(f"{prefix}.length", abs(length - 100.0) <= 1e-6, length, 100.0)
+        return all(
+            checks[key]["status"] == "verified"
+            for key in checks
+            if key.startswith(f"{prefix}.")
+        )
+
+    if not geometries:
+        for name, expected in (
+            ("type", "line"), ("start_x", 0.0), ("start_y", 0.0),
+            ("end_x", 100.0), ("end_y", 0.0), ("horizontal", 0.0),
+            ("length", 100.0),
+        ):
+            check(f"entity_1.{name}", False, None, expected)
+        check(
+            "single_entity_geometry", False, "no_entity", "one_correct_line",
+            detail="zero objects",
+        )
+        check(
+            "object_cardinality", False, 0, 1, 0,
+            detail="zero_objects",
+        )
+        check(
+            "scene_overall", False, "empty", "one_line_0_0_to_100_0",
+            detail="zero_objects",
+        )
+    else:
+        first_correct = entity_checks(1, geometries[0], "entity_1")
+        check(
+            "single_entity_geometry", first_correct, "entity_1",
+            "line_0_0_to_100_0",
+            detail="first native entity evaluated independently",
+        )
+        check(
+            "object_cardinality", len(geometries) == 1, len(geometries), 1, 0,
+            detail=(
+                "ok" if len(geometries) == 1
+                else "multiple_objects" if len(geometries) > 1
+                else "zero_objects"
+            ),
+        )
+        extra = []
+        for index, item in enumerate(geometries[1:], start=2):
+            matches = entity_checks(index, item, f"extra_object_{index}")
+            extra.append({"index": index, "matches_expected": matches})
+            check(
+                f"extra_object_{index}", False, matches, False,
+                detail="additional native entity is a distinct object",
+            )
+        check(
+            "scene_overall",
+            first_correct and len(geometries) == 1,
+            {"count": len(geometries), "extra": extra},
+            {"count": 1},
+            0,
+            detail=(
+                "single correct entity"
+                if first_correct and len(geometries) == 1
+                else "scene cardinality or geometry differs from user intent"
+            ),
+        )
+
+    if submission is None:
+        check("submission", False, "unknown", "formal_submission", 0, status="unverified")
+        check("readback_consistency", False, "unknown", "readback_ok", 0, status="unverified")
+    else:
+        transaction = submission.get("transaction") or {}
+        readback = submission.get("readback") or {}
+        formal = bool(submission.get("formal_submission"))
+        submitted = formal and bool(transaction.get("ok"))
+        check(
+            "submission", submitted, {
+                "formal_submission": formal,
+                "transaction_ok": bool(transaction.get("ok")),
+            },
+            {"formal_submission": True, "transaction_ok": True},
+            0,
+            status="verified" if submitted else (
+                "not_submitted" if not formal else "failed"
+            ),
+            detail="formal commit state",
+        )
+        consistent = bool(readback.get("ok")) and (
+            not transaction.get("geometry_hash")
+            or readback.get("geometry_hash") == transaction.get("geometry_hash")
+        )
+        check(
+            "readback_consistency", consistent, {
+                "readback_ok": bool(readback.get("ok")),
+                "readback_hash": readback.get("geometry_hash"),
+                "transaction_hash": transaction.get("geometry_hash"),
+            },
+            {"readback_ok": True, "same_geometry_hash": True},
+            0,
+            status=(
+                "verified" if consistent
+                else "not_applicable" if not formal
+                else "failed"
+            ),
+            detail="committed readback must agree with the transaction",
+        )
+
+    core = ("single_entity_geometry", "object_cardinality", "scene_overall")
+    gating = ["submission", "readback_consistency"] if basis == "committed_readback" else []
+    verified = all(checks.get(name, {}).get("status") == "verified" for name in list(core) + gating)
     return {
-        "schema": "cad.l0-independent-math-evaluation.v1",
+        "schema": "cad.l0-independent-math-evaluation.v2",
         "source": "external evaluator; never injected into either agent",
         "basis": basis,
         "case_id": CASE_ID,
         "checks": checks,
-        "verified": bool(checks) and all(
-            item.get("status") == "verified" for item in checks.values()
-        ),
+        "dimensions": {
+            "single_entity_geometry": checks.get("single_entity_geometry", {}).get("status"),
+            "object_cardinality": checks.get("object_cardinality", {}).get("status"),
+            "scene_overall": checks.get("scene_overall", {}).get("status"),
+            "submission": checks.get("submission", {}).get("status"),
+            "readback_consistency": checks.get("readback_consistency", {}).get("status"),
+        },
+        "verified": bool(verified),
         "unverified": [
             name for name, item in checks.items()
-            if item.get("status") != "verified"
+            if item.get("status") in {"failed", "unverified"}
         ],
     }
 
@@ -413,12 +551,12 @@ def main(*, offline: bool = False) -> int:
     preflight_path = paths["preflight"]
 
     try:
-        manifest = _load_manifest()
+        manifest = _load_manifest(offline=offline)
         text = case_text()
 
         with tempfile.TemporaryDirectory(prefix="l0-live-04-preflight-") as scratch:
             scratch_platform = CadToolPlatform(store=new_store(pathlib.Path(scratch)))
-            policy = _verify_manifest(manifest, scratch_platform)
+            policy = _verify_manifest(manifest, scratch_platform, offline=offline)
             checks = _preflight(manifest, policy, scratch_platform, offline=offline)
 
         # The manifest and every frozen pin are verified before this entry
@@ -677,7 +815,11 @@ def main(*, offline: bool = False) -> int:
             if key not in {"passed"}
         )
     if variant is not None:
-        evaluation = _external_verdict(variant, "committed_readback")
+        evaluation = _external_verdict(variant, "committed_readback", {
+            "formal_submission": result.get("formal_submission") if isinstance(result, dict) else None,
+            "transaction": transaction if isinstance(result, dict) else None,
+            "readback": readback if isinstance(result, dict) else None,
+        })
         geometry_hash = variant.get("geometry_hash")
         revision = variant.get("revision")
     elif draft_artifact:
@@ -762,7 +904,7 @@ def main(*, offline: bool = False) -> int:
         },
         "refrozen": {
             "send_switch_after": "off",
-            "run_id_consumed": True,
+            "run_id_consumed": not offline,
             "second_run_performed": False,
             "model_state": "MODEL_REFROZEN",
             "deploy": "NO_GO",

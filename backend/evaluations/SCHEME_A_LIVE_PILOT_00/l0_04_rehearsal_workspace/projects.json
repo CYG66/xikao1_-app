@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "projects": [
     {
-      "id": "a107e606-02e6-4262-9e4c-e2acfec9f3ca",
+      "id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
       "name": "A1 project",
       "owner_conversation_id": null,
       "original_prompt": "画一个半径25毫米的圆",
@@ -13,8 +13,8 @@
       "variants": [
         {
           "write_key": "7d0d2cd54afd8e77a5a1cb23f5758e7d77976d4ce7ab0d7514d541376d0460b3",
-          "id": "d1eea9f4-53de-4dcb-b948-37b1b9d00466",
-          "name": "Scheme A candidate 01f05a27",
+          "id": "adccf75f-2b86-4608-9e61-879014903138",
+          "name": "Scheme A candidate e77b64ff",
           "rationale": "Scheme A A1 verified candidate",
           "geometries": [
             {
@@ -194,15 +194,15 @@
           "acceptance_summary": {
             "status": "passed",
             "review_required": false,
-            "acceptance_plan_id": "ap:36fcb938274f48e7809a",
+            "acceptance_plan_id": "ap:0f5dbee020ba476bba2f",
             "requirement_coverage": "structured_contract_only",
-            "scene_version": "cand:a3:028501f05a27",
-            "scene_revision": "338ded83af7fcc959ff61432",
+            "scene_version": "cand:a3:8418e77b64ff",
+            "scene_revision": "d97e1e06fa496180978300a3",
             "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
             "candidate_revision": 1,
             "evidence": [
               {
-                "evidence_id": "ev:dca5eb9ea12dd52310b471e52aa9f6f9",
+                "evidence_id": "ev:2da7053417bfff652da2bb10d8433d3c",
                 "evidence_type": "measurement",
                 "tool_id": "measure.endpoints",
                 "tool_version": "a1",
@@ -213,8 +213,8 @@
                 "object_roles": [
                   "measured"
                 ],
-                "scene_version": "cand:a3:028501f05a27",
-                "scene_revision": "338ded83af7fcc959ff61432",
+                "scene_version": "cand:a3:8418e77b64ff",
+                "scene_revision": "d97e1e06fa496180978300a3",
                 "candidate_revision": 1,
                 "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                 "property": "start_x_mm",
@@ -230,7 +230,7 @@
                 "source": "verifier"
               },
               {
-                "evidence_id": "ev:8cd3d1cfa8c9f7f5a2ef8d4daddb4469",
+                "evidence_id": "ev:e79dc24ee6a6f2f22916faf466826e3b",
                 "evidence_type": "measurement",
                 "tool_id": "measure.endpoints",
                 "tool_version": "a1",
@@ -241,8 +241,8 @@
                 "object_roles": [
                   "measured"
                 ],
-                "scene_version": "cand:a3:028501f05a27",
-                "scene_revision": "338ded83af7fcc959ff61432",
+                "scene_version": "cand:a3:8418e77b64ff",
+                "scene_revision": "d97e1e06fa496180978300a3",
                 "candidate_revision": 1,
                 "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                 "property": "start_y_mm",
@@ -258,7 +258,7 @@
                 "source": "verifier"
               },
               {
-                "evidence_id": "ev:637b7e8449777de44d96c8d0b4cdaffa",
+                "evidence_id": "ev:ca54a62d82c142b7fabbd9fa955b2a0c",
                 "evidence_type": "measurement",
                 "tool_id": "measure.endpoints",
                 "tool_version": "a1",
@@ -269,8 +269,8 @@
                 "object_roles": [
                   "measured"
                 ],
-                "scene_version": "cand:a3:028501f05a27",
-                "scene_revision": "338ded83af7fcc959ff61432",
+                "scene_version": "cand:a3:8418e77b64ff",
+                "scene_revision": "d97e1e06fa496180978300a3",
                 "candidate_revision": 1,
                 "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                 "property": "end_x_mm",
@@ -286,7 +286,7 @@
                 "source": "verifier"
               },
               {
-                "evidence_id": "ev:0dec9ecc1a0db32392d2ea6adefac1d4",
+                "evidence_id": "ev:827541d981f4528cc5756acb2b2c32bc",
                 "evidence_type": "measurement",
                 "tool_id": "measure.endpoints",
                 "tool_version": "a1",
@@ -297,8 +297,8 @@
                 "object_roles": [
                   "measured"
                 ],
-                "scene_version": "cand:a3:028501f05a27",
-                "scene_revision": "338ded83af7fcc959ff61432",
+                "scene_version": "cand:a3:8418e77b64ff",
+                "scene_revision": "d97e1e06fa496180978300a3",
                 "candidate_revision": 1,
                 "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                 "property": "end_y_mm",
@@ -314,7 +314,7 @@
                 "source": "verifier"
               },
               {
-                "evidence_id": "ev:336ffba455e86e203279bf8e8b1bc643",
+                "evidence_id": "ev:d532b4d73635887e18eda84397a68b8b",
                 "evidence_type": "measurement",
                 "tool_id": "measure.length",
                 "tool_version": "a1",
@@ -325,8 +325,8 @@
                 "object_roles": [
                   "target"
                 ],
-                "scene_version": "cand:a3:028501f05a27",
-                "scene_revision": "338ded83af7fcc959ff61432",
+                "scene_version": "cand:a3:8418e77b64ff",
+                "scene_revision": "d97e1e06fa496180978300a3",
                 "candidate_revision": 1,
                 "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                 "property": "length_mm",
@@ -342,15 +342,15 @@
                 "source": "verifier"
               },
               {
-                "evidence_id": "ev:2b5d51b2db4270312344a1236134b41f",
+                "evidence_id": "ev:f6366c2dc2d8958eac0bf299b5864401",
                 "evidence_type": "measurement",
                 "tool_id": "scene.get",
                 "tool_version": "a1",
                 "capability": "scene.get",
                 "object_ids": [],
                 "object_roles": [],
-                "scene_version": "cand:a3:028501f05a27",
-                "scene_revision": "338ded83af7fcc959ff61432",
+                "scene_version": "cand:a3:8418e77b64ff",
+                "scene_revision": "d97e1e06fa496180978300a3",
                 "candidate_revision": 1,
                 "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                 "property": "geometry_count",
@@ -393,7 +393,7 @@
             }
           ],
           "selected": false,
-          "created_at": "2026-12-03T15:34:36.448472+00:00",
+          "created_at": "2026-12-03T16:42:43.964288+00:00",
           "logical_objects": [
             {
               "object_id": "obj_line_1",
@@ -420,13 +420,13 @@
             "relations": []
           },
           "execution_context": {
-            "scheme_a_candidate_id": "cand:a3:028501f05a27",
+            "scheme_a_candidate_id": "cand:a3:8418e77b64ff",
             "scheme_a_candidate_revision": 1,
-            "scheme_a_scene_version": "cand:a3:028501f05a27",
-            "scheme_a_scene_revision": "338ded83af7fcc959ff61432",
+            "scheme_a_scene_version": "cand:a3:8418e77b64ff",
+            "scheme_a_scene_revision": "d97e1e06fa496180978300a3",
             "scheme_a_geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
-            "scheme_a_acceptance_plan_id": "ap:36fcb938274f48e7809a",
-            "scheme_a_acceptance_sha256": "49025fddaadb6732cccd99c283ad5ce48d952693f10b2b243fd262d70b4fd457"
+            "scheme_a_acceptance_plan_id": "ap:0f5dbee020ba476bba2f",
+            "scheme_a_acceptance_sha256": "852eefe8e9c8d8665a4a79f92e5b0ab5341c1c7c7c7f954db4b1702e7627d088"
           },
           "execution_context_hash": null,
           "parent_version_id": null,
@@ -437,11 +437,11 @@
             "plan": {
               "schema_version": "cad.construction-plan.v1",
               "units": "mm",
-              "project_id": "a107e606-02e6-4262-9e4c-e2acfec9f3ca",
+              "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
               "source_version": null,
               "steps": [
                 {
-                  "step_id": "step:01f05a27:line:1",
+                  "step_id": "step:e77b64ff:line:1",
                   "output_ref": "ref:line:1",
                   "layer_id": 1,
                   "semantic": {
@@ -626,11 +626,11 @@
               "plan": {
                 "schema_version": "cad.construction-plan.v1",
                 "units": "mm",
-                "project_id": "a107e606-02e6-4262-9e4c-e2acfec9f3ca",
+                "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
                 "source_version": null,
                 "steps": [
                   {
-                    "step_id": "step:01f05a27:line:1",
+                    "step_id": "step:e77b64ff:line:1",
                     "output_ref": "ref:line:1",
                     "layer_id": 1,
                     "semantic": {
@@ -869,7 +869,7 @@
               }
             },
             "last_operation": {
-              "operation_id": "op:01f05a27:1",
+              "operation_id": "op:e77b64ff:1",
               "tool_id": "construct.line",
               "parameters": {
                 "start": {
@@ -886,15 +886,15 @@
             "acceptance_summary": {
               "status": "passed",
               "review_required": false,
-              "acceptance_plan_id": "ap:36fcb938274f48e7809a",
+              "acceptance_plan_id": "ap:0f5dbee020ba476bba2f",
               "requirement_coverage": "structured_contract_only",
-              "scene_version": "cand:a3:028501f05a27",
-              "scene_revision": "338ded83af7fcc959ff61432",
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "d97e1e06fa496180978300a3",
               "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
               "candidate_revision": 1,
               "evidence": [
                 {
-                  "evidence_id": "ev:dca5eb9ea12dd52310b471e52aa9f6f9",
+                  "evidence_id": "ev:2da7053417bfff652da2bb10d8433d3c",
                   "evidence_type": "measurement",
                   "tool_id": "measure.endpoints",
                   "tool_version": "a1",
@@ -905,8 +905,8 @@
                   "object_roles": [
                     "measured"
                   ],
-                  "scene_version": "cand:a3:028501f05a27",
-                  "scene_revision": "338ded83af7fcc959ff61432",
+                  "scene_version": "cand:a3:8418e77b64ff",
+                  "scene_revision": "d97e1e06fa496180978300a3",
                   "candidate_revision": 1,
                   "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                   "property": "start_x_mm",
@@ -922,7 +922,7 @@
                   "source": "verifier"
                 },
                 {
-                  "evidence_id": "ev:8cd3d1cfa8c9f7f5a2ef8d4daddb4469",
+                  "evidence_id": "ev:e79dc24ee6a6f2f22916faf466826e3b",
                   "evidence_type": "measurement",
                   "tool_id": "measure.endpoints",
                   "tool_version": "a1",
@@ -933,8 +933,8 @@
                   "object_roles": [
                     "measured"
                   ],
-                  "scene_version": "cand:a3:028501f05a27",
-                  "scene_revision": "338ded83af7fcc959ff61432",
+                  "scene_version": "cand:a3:8418e77b64ff",
+                  "scene_revision": "d97e1e06fa496180978300a3",
                   "candidate_revision": 1,
                   "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                   "property": "start_y_mm",
@@ -950,7 +950,7 @@
                   "source": "verifier"
                 },
                 {
-                  "evidence_id": "ev:637b7e8449777de44d96c8d0b4cdaffa",
+                  "evidence_id": "ev:ca54a62d82c142b7fabbd9fa955b2a0c",
                   "evidence_type": "measurement",
                   "tool_id": "measure.endpoints",
                   "tool_version": "a1",
@@ -961,8 +961,8 @@
                   "object_roles": [
                     "measured"
                   ],
-                  "scene_version": "cand:a3:028501f05a27",
-                  "scene_revision": "338ded83af7fcc959ff61432",
+                  "scene_version": "cand:a3:8418e77b64ff",
+                  "scene_revision": "d97e1e06fa496180978300a3",
                   "candidate_revision": 1,
                   "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                   "property": "end_x_mm",
@@ -978,7 +978,7 @@
                   "source": "verifier"
                 },
                 {
-                  "evidence_id": "ev:0dec9ecc1a0db32392d2ea6adefac1d4",
+                  "evidence_id": "ev:827541d981f4528cc5756acb2b2c32bc",
                   "evidence_type": "measurement",
                   "tool_id": "measure.endpoints",
                   "tool_version": "a1",
@@ -989,8 +989,8 @@
                   "object_roles": [
                     "measured"
                   ],
-                  "scene_version": "cand:a3:028501f05a27",
-                  "scene_revision": "338ded83af7fcc959ff61432",
+                  "scene_version": "cand:a3:8418e77b64ff",
+                  "scene_revision": "d97e1e06fa496180978300a3",
                   "candidate_revision": 1,
                   "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                   "property": "end_y_mm",
@@ -1006,7 +1006,7 @@
                   "source": "verifier"
                 },
                 {
-                  "evidence_id": "ev:336ffba455e86e203279bf8e8b1bc643",
+                  "evidence_id": "ev:d532b4d73635887e18eda84397a68b8b",
                   "evidence_type": "measurement",
                   "tool_id": "measure.length",
                   "tool_version": "a1",
@@ -1017,8 +1017,8 @@
                   "object_roles": [
                     "target"
                   ],
-                  "scene_version": "cand:a3:028501f05a27",
-                  "scene_revision": "338ded83af7fcc959ff61432",
+                  "scene_version": "cand:a3:8418e77b64ff",
+                  "scene_revision": "d97e1e06fa496180978300a3",
                   "candidate_revision": 1,
                   "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                   "property": "length_mm",
@@ -1034,15 +1034,15 @@
                   "source": "verifier"
                 },
                 {
-                  "evidence_id": "ev:2b5d51b2db4270312344a1236134b41f",
+                  "evidence_id": "ev:f6366c2dc2d8958eac0bf299b5864401",
                   "evidence_type": "measurement",
                   "tool_id": "scene.get",
                   "tool_version": "a1",
                   "capability": "scene.get",
                   "object_ids": [],
                   "object_roles": [],
-                  "scene_version": "cand:a3:028501f05a27",
-                  "scene_revision": "338ded83af7fcc959ff61432",
+                  "scene_version": "cand:a3:8418e77b64ff",
+                  "scene_revision": "d97e1e06fa496180978300a3",
                   "candidate_revision": 1,
                   "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                   "property": "geometry_count",
@@ -1075,8 +1075,8 @@
           },
           "reference_mapping": {
             "creation_binding": {
-              "project_id": "a107e606-02e6-4262-9e4c-e2acfec9f3ca",
-              "variant_id": "d1eea9f4-53de-4dcb-b948-37b1b9d00466",
+              "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+              "variant_id": "adccf75f-2b86-4608-9e61-879014903138",
               "parent_variant_id": null,
               "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0"
             },
@@ -1084,18 +1084,18 @@
           }
         }
       ],
-      "created_at": "2026-12-03T15:34:35.804280+00:00",
-      "updated_at": "2026-12-03T15:34:36.448472+00:00",
+      "created_at": "2026-12-03T16:42:43.453103+00:00",
+      "updated_at": "2026-12-03T16:42:43.965329+00:00",
       "events": [
         {
-          "at": "2026-12-03T15:34:35.804280+00:00",
+          "at": "2026-12-03T16:42:43.453103+00:00",
           "type": "created",
           "message": "项目已创建，状态为 ready_for_design"
         },
         {
-          "at": "2026-12-03T15:34:36.448472+00:00",
+          "at": "2026-12-03T16:42:43.965329+00:00",
           "type": "variant_added",
-          "message": "新增方案：Scheme A candidate 01f05a27"
+          "message": "新增方案：Scheme A candidate e77b64ff"
         }
       ],
       "requirement_state": {

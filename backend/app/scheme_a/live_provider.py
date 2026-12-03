@@ -1346,6 +1346,7 @@ class DeepSeekLiveAdapter:
         prior_source: str = "initial",
         run_id: str,
         code_version: str,
+        stage: str = "",
     ) -> dict[str, Any]:
         # Check the frozen switch before hashing, credentials or transport.
         if not self.policy.send_enabled:
@@ -1399,6 +1400,7 @@ class DeepSeekLiveAdapter:
                 input_tokens=bound,
                 output_tokens=max_output_tokens,
                 cost_usd=reserved_cost,
+                stage=stage,
             )
             if shared_reservation is None:
                 self._trace_event(

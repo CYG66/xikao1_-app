@@ -16,6 +16,7 @@ from typing import Any
 
 from .a3_generator import GenerationBudget, GenerationRequest, LLMFirstGenerator
 from .a5_budget import BudgetLimits, SharedBudgetLedger
+from .failure_routing import classify_acceptance_failure
 from .a5_obligations import ObligationLedger, obligation_feedback
 from .a3_handoff import (
     CandidateReferenceError,
@@ -55,6 +56,9 @@ class DualAgentBudget:
     max_cost_usd: float = 0.30
     max_elapsed_seconds: float = 300.0
     max_repairs: int = 2
+    max_initial_generation_requests: int = 8
+    max_initial_verification_requests: int = 8
+    max_repair_requests: int = 4
 
     def __post_init__(self) -> None:
         for name in (
@@ -72,6 +76,14 @@ class DualAgentBudget:
             raise ValueError("max_cost_usd must be finite and non-negative")
         if not math.isfinite(float(self.max_elapsed_seconds)) or float(self.max_elapsed_seconds) <= 0:
             raise ValueError("max_elapsed_seconds must be finite and positive")
+        for name in (
+            "max_initial_generation_requests",
+            "max_initial_verification_requests",
+            "max_repair_requests",
+        ):
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
 
 
 @dataclass(frozen=True)
@@ -135,6 +147,9 @@ class DualAgentOrchestrator:
             "status": "running",
             "reason": "",
             "repairs": 0,
+            "verification_retries": 0,
+            "pending_verification": None,
+            "failure_matrix": [],
             "attempts": [],
             "candidate_refs": [],
             "acceptance_refs": [],
@@ -154,6 +169,9 @@ class DualAgentOrchestrator:
                     max_cost_usd=budget.max_cost_usd,
                     max_elapsed_seconds=budget.max_elapsed_seconds,
                     max_repairs=budget.max_repairs,
+                    max_initial_generation_requests=budget.max_initial_generation_requests,
+                    max_initial_verification_requests=budget.max_initial_verification_requests,
+                    max_repair_requests=budget.max_repair_requests,
                 ),
             ),
             "budget_boundary": "ok",
@@ -187,26 +205,54 @@ class DualAgentOrchestrator:
                 return self._result("preflight_rejected", preflight, state, request)
             while state["repairs"] <= budget.max_repairs:
                 self._check_global(request, budget, state, started)
-                repair_feedback = state["failures"][-1]["feedback"] if state["failures"] else None
-                generation = self._generate(request, budget, state, generator_model, repair_feedback)
-                state["attempts"].append({
-                    "phase": "initial" if state["repairs"] == 0 else f"repair_{state['repairs']}",
-                    "generation": generation,
-                })
-                if generation.get("status") != "completed" or not generation.get("candidate_handoff"):
-                    self._record_generation_failure(state, generation, repair_feedback, started)
-                    self._check_global(request, budget, state, started)
-                    if state["repairs"] >= budget.max_repairs:
-                        return self._result(
-                            "generation_failed", "generation did not produce a trusted candidate", state, request,
-                        )
-                    state["repairs"] += 1
-                    continue
-                candidate_ref = generation["candidate_handoff"]["reference"]
-                state["candidate_refs"].append(candidate_ref)
-                verification = self._verify(request, budget, state, verifier_model, candidate_ref)
+                pending = state.get("pending_verification")
+                if pending:
+                    # A/B/C correction path: same trusted candidate, same
+                    # revision and geometry hash, new acceptance process only.
+                    candidate_ref = pending["candidate_ref"]
+                    repair_feedback = pending.get("feedback")
+                    verification_feedback = pending.get("feedback")
+                    state["attempts"].append({
+                        "phase": "verification_retry",
+                        "verification_retry": True,
+                        "candidate_ref": candidate_ref,
+                    })
+                else:
+                    repair_feedback = state["failures"][-1]["feedback"] if state["failures"] else None
+                    generation = self._generate(request, budget, state, generator_model, repair_feedback)
+                    state["attempts"].append({
+                        "phase": "initial" if state["repairs"] == 0 else f"repair_{state['repairs']}",
+                        "generation": generation,
+                    })
+                    if generation.get("status") != "completed" or not generation.get("candidate_handoff"):
+                        self._record_generation_failure(state, generation, repair_feedback, started)
+                        self._check_global(request, budget, state, started)
+                        if state["repairs"] >= budget.max_repairs:
+                            return self._result(
+                                "generation_failed", "generation did not produce a trusted candidate", state, request,
+                            )
+                        state["repairs"] += 1
+                        continue
+                    candidate_ref = generation["candidate_handoff"]["reference"]
+                    state["candidate_refs"].append(candidate_ref)
+                    verification_feedback = None
+                verification = self._verify(
+                    request, budget, state, verifier_model, candidate_ref,
+                    verification_feedback=verification_feedback,
+                )
                 state["attempts"][-1]["verification"] = verification
                 state["acceptance_refs"].append(verification.get("acceptance_ref"))
+                if pending:
+                    if (
+                        verification.get("candidate_revision") != pending.get("revision")
+                        or verification.get("geometry_hash") != pending.get("geometry_hash")
+                    ):
+                        return self._result(
+                            "acceptance_protocol_failed",
+                            "trusted candidate changed while correcting the acceptance protocol",
+                            state, request,
+                        )
+                state["pending_verification"] = None
                 self._record_verified(state, verification)
                 violations = state["obligations"].check(verification)
                 if violations:
@@ -283,14 +329,76 @@ class DualAgentOrchestrator:
                         "extracted obligations passed but complete request coverage was not established"
                     )
                     state["attempts"][-1]["verification"] = verification
-                state["failures"].append(self._acceptance_failure(verification, request))
-                if state["repairs"] >= budget.max_repairs:
+                failure = self._acceptance_failure(verification, request)
+                classification = classify_acceptance_failure(
+                    verification,
+                    coverage_status=verification.get("coverage_status"),
+                    measurement_attempts=int(verification.get("measurement_attempts") or 0),
+                    measurements_executed=int(verification.get("measurements_executed") or 0),
+                )
+                failure["failure_type"] = classification["failure_type"]
+                failure["routing"] = classification
+                failure["feedback"]["failure_type"] = classification["failure_type"]
+                failure["feedback"]["routing"] = classification["routing"]
+                failure["candidate_revision"] = verification.get("candidate_revision")
+                failure["geometry_hash"] = verification.get("geometry_hash")
+                state["failure_matrix"].append({
+                    "candidate_ref": candidate_ref,
+                    "candidate_revision": verification.get("candidate_revision"),
+                    "geometry_hash": verification.get("geometry_hash"),
+                    **classification,
+                })
+                state["failures"].append(failure)
+                if classification["failure_type"] in {"A", "B", "C"}:
+                    # Same trusted candidate: repair the acceptance process, not
+                    # the geometry.  One bounded retry, never a regeneration.
+                    if state["verification_retries"] < 1:
+                        state["verification_retries"] += 1
+                        state["pending_verification"] = {
+                            "candidate_ref": candidate_ref,
+                            "feedback": failure["feedback"],
+                            "revision": verification.get("candidate_revision"),
+                            "geometry_hash": verification.get("geometry_hash"),
+                            "failure_type": classification["failure_type"],
+                        }
+                        continue
                     return self._result(
-                        "repair_exhausted",
-                        "independent acceptance still fails after two bounded repairs",
+                        "acceptance_protocol_failed",
+                        f"failure type {classification['failure_type']} persisted on the "
+                        "same trusted candidate; geometry was not regenerated",
                         state, request,
                     )
-                state["repairs"] += 1
+                if classification["failure_type"] == "D":
+                    state["pending_verification"] = None
+                    usage = state["usage"]
+                    for stage in ("repair_generation", "repair_verification"):
+                        remaining = usage.stage_remaining(stage)
+                        if remaining is not None and remaining <= 0:
+                            return self._result(
+                                "budget_exhausted",
+                                f"no remaining {stage} capacity for a repair and re-verification cycle",
+                                state, request,
+                            )
+                    if state["repairs"] >= budget.max_repairs:
+                        return self._result(
+                            "repair_exhausted",
+                            "independent acceptance still fails after two bounded repairs",
+                            state, request,
+                        )
+                    state["repairs"] += 1
+                    continue
+                if classification["failure_type"] == "E":
+                    return self._result(
+                        "needs_clarification",
+                        classification["detail"], state, request,
+                    )
+                if classification["failure_type"] == "F":
+                    return self._result(
+                        "unsupported", classification["detail"], state, request,
+                    )
+                return self._result(
+                    "budget_exhausted", classification["detail"], state, request,
+                )
             return self._result("repair_exhausted", "bounded repair budget exhausted", state, request)
         except DualAgentStopped as stop:
             return self._result(stop.status, stop.reason, state, request)
@@ -395,6 +503,10 @@ class DualAgentOrchestrator:
     def _generate(self, request, budget, state, model, repair_feedback):
         usage = state["usage"]
         self._require_capacity(request, state, role="generator")
+        if hasattr(model, "stage"):
+            model.stage = (
+                "initial_generation" if state["repairs"] == 0 else "repair_generation"
+            )
         prior_workspace = state.get("last_candidate_workspace")
         prior_ref = state["candidate_refs"][-1] if state["candidate_refs"] else None
         resume = (
@@ -508,9 +620,13 @@ class DualAgentOrchestrator:
         })
 
     # ---------------------------------------------------------------- verify
-    def _verify(self, request, budget, state, model, candidate_ref):
+    def _verify(self, request, budget, state, model, candidate_ref, verification_feedback=None):
         usage = state["usage"]
         self._require_capacity(request, state, role="verifier")
+        if hasattr(model, "stage"):
+            model.stage = (
+                "initial_verification" if state["repairs"] == 0 else "repair_verification"
+            )
         verification_budget = VerificationBudget(
             max_model_requests=max(1, int(usage.remaining("max_model_requests"))),
             max_measurements=max(1, min(32, int(usage.remaining("max_tool_calls")))),
@@ -535,6 +651,7 @@ class DualAgentOrchestrator:
                     base_version_id=request.version_id,
                     protected_object_ids=tuple(request.protected_object_ids),
                     budget=verification_budget,
+                    verification_feedback=copy.deepcopy(verification_feedback),
                 ),
                 model,
             )
@@ -977,6 +1094,8 @@ class DualAgentOrchestrator:
             "candidate_refs": list(state["candidate_refs"]),
             "acceptance_refs": list(state["acceptance_refs"]),
             "failures": list(state["failures"]),
+            "failure_matrix": list(state["failure_matrix"]),
+            "verification_retries": state["verification_retries"],
             "candidate_preserved": state["candidate_preserved"],
             "preview_only": state["preview_only"],
             "formal_submission": state["formal_submission"],

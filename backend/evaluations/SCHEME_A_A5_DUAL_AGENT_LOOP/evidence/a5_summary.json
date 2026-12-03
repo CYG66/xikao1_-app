@@ -1,0 +1,46 @@
+{
+  "task": "SCHEME-A / A5-DUAL-AGENT-CLOSED-LOOP-01",
+  "schema": "cad.a5-dual-agent-result.v1",
+  "orchestrator": "backend/app/scheme_a/a5_orchestrator.py",
+  "repair_limit": 2,
+  "provider": "scripted",
+  "agents": {
+    "generator": "LLMFirstGenerator",
+    "verifier": "IndependentAcceptanceVerifier"
+  },
+  "handoff": {
+    "candidate": "candref:",
+    "acceptance": "accref:",
+    "transaction": "transaction.persist_candidate"
+  },
+  "tests": {
+    "a5": "20 passed",
+    "a5_r01_r04": "13 passed",
+    "scheme_a": "209 passed, 2 skipped",
+    "a4": "34 passed",
+    "native": "CI native-cad-gate",
+    "full_offline": "2770 collected / 9 failed / 2723 passed / 38 skipped / 734.31s",
+    "frozen_comparison": "A4 9 / A5 9; new 0; fixed 0; symmetric difference empty",
+    "remote_ci": "run 47025797260 @ 0c007be; 9/9 success (pre-R01-R04); final CI pending"
+  },
+  "usage": {
+    "usage_available": false,
+    "real_model_calls": 0,
+    "network_requests": 0
+  },
+  "final_integrity_gate": {
+    "R01_candidate_lifecycle": "implemented and targeted counterexamples green",
+    "R02_obligation_ledger": "implemented and five omission/relaxation/rebinding/regression/disappearance counterexamples green",
+    "R03_shared_budget": "implemented; exact vs over distinct; reservations and combined token cap enforced",
+    "R04_transaction_readback": "implemented; head CAS in the write lock, readback covers parent/source mapping/empty expected set/side effects"
+  },
+  "frozen": {
+    "model": "MODEL_FROZEN",
+    "deploy": "DEPLOY_NO_GO",
+    "device_started": false,
+    "ocp_activated": false,
+    "sqlite_phase5_started": false,
+    "production_entry_wired": false
+  },
+  "status": "A5_R01_R04_CLOSED / SCHEME_A_GREEN / FROZEN_FAILURES_UNCHANGED / LIVE_PILOT_PREPARATION_READY / MODEL_FROZEN / DEPLOY_NO_GO"
+}

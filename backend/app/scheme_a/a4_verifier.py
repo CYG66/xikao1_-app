@@ -56,6 +56,7 @@ class VerificationBudget:
     max_output_tokens: int = 200000
     max_cost_usd: float = 1.0
     max_elapsed_seconds: float = 30.0
+    max_total_tokens: int = 0
 
     def __post_init__(self) -> None:
         for name in (
@@ -65,6 +66,8 @@ class VerificationBudget:
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
                 raise ValueError(f"{name} must be a positive integer")
+        if type(self.max_total_tokens) is not int or self.max_total_tokens < 0:
+            raise ValueError("max_total_tokens must be a non-negative integer")
         if not math.isfinite(float(self.max_cost_usd)) or float(self.max_cost_usd) < 0:
             raise ValueError("max_cost_usd must be finite and non-negative")
         if not math.isfinite(float(self.max_elapsed_seconds)) or float(self.max_elapsed_seconds) <= 0:
@@ -232,6 +235,12 @@ class IndependentAcceptanceVerifier:
                 estimated_input = self._tokens(json.dumps(payload, ensure_ascii=False, sort_keys=True))
                 if state["input_tokens"] + estimated_input > (request.budget or VerificationBudget()).max_input_tokens:
                     raise _A4Stop("budget_exhausted", "max_input_tokens reached")
+                if (
+                    (request.budget or VerificationBudget()).max_total_tokens
+                    and state["input_tokens"] + state["output_tokens"] + estimated_input
+                    > (request.budget or VerificationBudget()).max_total_tokens
+                ):
+                    raise _A4Stop("budget_exhausted", "max_total_tokens reached before send")
                 try:
                     response = model.respond(
                         messages=copy.deepcopy(messages),
@@ -251,6 +260,12 @@ class IndependentAcceptanceVerifier:
                 state["estimated_output_tokens"] += estimated_output
                 if state["output_tokens"] > (request.budget or VerificationBudget()).max_output_tokens:
                     raise _A4Stop("budget_exhausted", "max_output_tokens reached")
+                if (
+                    (request.budget or VerificationBudget()).max_total_tokens
+                    and state["input_tokens"] + state["output_tokens"]
+                    > (request.budget or VerificationBudget()).max_total_tokens
+                ):
+                    raise _A4Stop("budget_exhausted", "max_total_tokens reached after response")
                 state["estimated_cost_usd"] += float(getattr(model, "cost_per_request", 0.0) or 0.0)
                 state["cost_usd"] = (
                     state["actual_cost_usd"] if state["usage_available"]

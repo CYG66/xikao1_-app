@@ -411,11 +411,26 @@ class CreativeProjectStore:
                      machine_assertions: dict[str, Any] | None = None,
                      construction_record: dict[str, Any] | None = None,
                      acceptance_summary: dict[str, Any] | None = None,
-                     execution_context: dict[str, Any] | None = None) -> dict[str, Any] | None:
+                     execution_context: dict[str, Any] | None = None,
+                     expected_head_variant_id: str | None = None,
+                     enforce_parent_head: bool = False) -> dict[str, Any] | None:
         with self._lock:
             project = self._projects.get(project_id)
             if project is None or project.get("deleted_at"):
                 return None
+            if enforce_parent_head:
+                variants_for_head = [
+                    item for item in (project.get("variants") or [])
+                    if isinstance(item, dict)
+                ]
+                current_head = str(
+                    project.get("selected_variant_id")
+                    or project.get("design_base_variant_id")
+                    or (variants_for_head[-1].get("id") if variants_for_head else "")
+                )
+                expected_head = str(expected_head_variant_id or "")
+                if current_head != expected_head:
+                    return None
             # Normalize the editable contract and geometry before deriving the
             # content identity, so identical work hashes to the same key.
             if isinstance(edit_contract, dict):

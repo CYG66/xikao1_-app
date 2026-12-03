@@ -55,6 +55,7 @@ class GenerationBudget:
     max_output_tokens: int
     max_cost_usd: float
     max_elapsed_seconds: float
+    max_total_tokens: int = 0
     max_repairs: int = 2
 
     def __post_init__(self) -> None:
@@ -65,6 +66,8 @@ class GenerationBudget:
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
                 raise ValueError(f"{name} must be a positive integer")
+        if type(self.max_total_tokens) is not int or self.max_total_tokens < 0:
+            raise ValueError("max_total_tokens must be a non-negative integer")
         if not math.isfinite(float(self.max_cost_usd)) or float(self.max_cost_usd) < 0:
             raise ValueError("max_cost_usd must be finite and non-negative")
         if not math.isfinite(float(self.max_elapsed_seconds)) or float(self.max_elapsed_seconds) <= 0:
@@ -83,6 +86,12 @@ class GenerationRequest:
     budget: GenerationBudget | None = None
     device_request: bool = False
     device_authorized: bool = False
+    repair_feedback: dict[str, Any] | None = None
+    repair_strategy: str = "regenerate_candidate"
+    resume_workspace: CandidateWorkspace | None = None
+    prior_candidate_ref: str | None = None
+    prior_candidate_id: str | None = None
+    prior_candidate_revision: int | None = None
 
 
 _ALLOWED_ACTIONS = {
@@ -92,6 +101,7 @@ _ALLOWED_ACTIONS = {
     "tool_calls",
     "execute_plan",
     "output_candidate",
+    "regenerate_candidate",
     "unsupported",
     "failure",
 }
@@ -171,12 +181,23 @@ class LLMFirstGenerator:
             }
 
         base_scene = preflight["scene"]
-        workspace = CandidateWorkspace(
-            service=self.scene_service,
-            project_id=request.project_id,
-            base_scene=base_scene,
-            candidate_id=f"cand:a3:{secrets.token_hex(6)}",
-        )
+        lifecycle = {
+            "strategy": str(request.repair_strategy or "regenerate_candidate"),
+            "candidate_origin": "generated",
+            "prior_candidate_ref": request.prior_candidate_ref,
+            "prior_candidate_id": request.prior_candidate_id,
+            "prior_candidate_revision": request.prior_candidate_revision,
+            "source_candidate_preserved": False,
+            "regeneration_count": 0,
+        }
+        workspace = self._new_workspace(request, base_scene)
+        if (
+            request.repair_strategy == "repair_existing_candidate"
+            and request.resume_workspace is not None
+        ):
+            workspace = self._resume_workspace(request, base_scene)
+            lifecycle["candidate_origin"] = "repair_existing_candidate"
+            lifecycle["source_candidate_preserved"] = True
         ledger = EvidenceLedger()
         state = {
             "model_requests": 0,
@@ -210,6 +231,7 @@ class LLMFirstGenerator:
             "observations": [],
             "last_fingerprint": None,
             "repeat_count": 0,
+            "lifecycle": lifecycle,
             "_max_tool_calls": request.budget.max_tool_calls,
             "_max_candidate_operations": request.budget.max_candidate_operations,
             "_max_repairs": request.budget.max_repairs,
@@ -235,6 +257,30 @@ class LLMFirstGenerator:
             },
             {"role": "user", "content": request.user_text},
         ]
+        if request.repair_feedback:
+            messages.append({
+                "role": "user",
+                "content": (
+                    "Bounded repair feedback from independent acceptance. The original "
+                    "request above remains authoritative. Fix only the reported failures; "
+                    "do not delete obligations, relax tolerances, or claim a pass. "
+                    + json.dumps(request.repair_feedback, ensure_ascii=False, sort_keys=True)
+                ),
+            })
+        if lifecycle["candidate_origin"] == "repair_existing_candidate":
+            messages.append({
+                "role": "user",
+                "content": (
+                    "A previous trusted candidate is already loaded with its formal parent, "
+                    "object identities and correct geometry preserved. Modify only the "
+                    "reported failed objects. Do not rebuild unrelated entities. If the "
+                    "repair requires a fresh construction, return "
+                    '{"action":"regenerate_candidate","reason":"..."} explicitly; the '
+                    "server will record that as regeneration, never as a local edit. "
+                    f"Prior candidate: {request.prior_candidate_ref} "
+                    f"revision={request.prior_candidate_revision}."
+                ),
+            })
 
         try:
             for turn in range(1, request.budget.max_model_requests + 1):
@@ -251,6 +297,12 @@ class LLMFirstGenerator:
                 )
                 if state["input_tokens"] + estimated_input > request.budget.max_input_tokens:
                     raise _Stop("budget_exhausted", "max_input_tokens reached")
+                if (
+                    request.budget.max_total_tokens
+                    and state["input_tokens"] + state["output_tokens"] + estimated_input
+                    > request.budget.max_total_tokens
+                ):
+                    raise _Stop("budget_exhausted", "max_total_tokens reached before send")
                 response = model.respond(
                     messages=copy.deepcopy(messages),
                     tools=copy.deepcopy(self._catalog),
@@ -267,6 +319,11 @@ class LLMFirstGenerator:
                     raise _Stop("budget_exhausted", "max_output_tokens reached")
                 state["output_tokens"] += estimated_output
                 state["estimated_output_tokens"] += estimated_output
+                if (
+                    request.budget.max_total_tokens
+                    and state["input_tokens"] + state["output_tokens"] > request.budget.max_total_tokens
+                ):
+                    raise _Stop("budget_exhausted", "max_total_tokens reached after response")
                 estimated_cost = float(getattr(model, "cost_per_request", 0.0) or 0.0)
                 state["estimated_cost_usd"] += estimated_cost
                 state["cost_usd"] = (
@@ -278,6 +335,37 @@ class LLMFirstGenerator:
                     raise _Stop("budget_exhausted", "max_cost_usd reached")
                 messages.append({"role": "assistant", "content": output_text})
                 action = self._action(response)
+                if action == "regenerate_candidate":
+                    if state["lifecycle"]["regeneration_count"] >= 1:
+                        raise _Stop("failed", "regeneration_candidate may be selected only once")
+                    state["lifecycle"]["regeneration_count"] += 1
+                    state["lifecycle"]["strategy"] = "regenerate_candidate"
+                    state["lifecycle"]["candidate_origin"] = "regenerated"
+                    state["lifecycle"]["source_candidate_preserved"] = False
+                    state["lifecycle"]["regeneration_reason"] = str(
+                        response.get("reason") or "model selected explicit regeneration"
+                    )
+                    workspace = self._new_workspace(request, base_scene)
+                    ledger = EvidenceLedger()
+                    state["workspace_mutations"] = 0
+                    state["read_observations"] = 0
+                    state["completed_tasks"] = []
+                    state["failed_tasks"] = []
+                    state["remaining_tasks"] = []
+                    state["unresolved_failures"] = []
+                    state["last_fingerprint"] = None
+                    state["repeat_count"] = 0
+                    messages.append({
+                        "role": "tool",
+                        "content": json.dumps({
+                            "observation": "candidate_regenerated",
+                            "strategy": "regenerate_candidate",
+                            "reason": state["lifecycle"]["regeneration_reason"],
+                            "candidate_id": workspace.candidate_id,
+                            "base_version_id": workspace.base_version_id,
+                        }, ensure_ascii=False),
+                    })
+                    continue
                 if action == "output_candidate":
                     return self._finish(
                         request, workspace, ledger, state, preflight, response
@@ -331,6 +419,61 @@ class LLMFirstGenerator:
             return self._terminal(request, state, preflight, stop.status, stop.reason)
         except RealModelBlocked as exc:
             return self._terminal(request, state, preflight, "blocked_real_provider", str(exc))
+
+    # --------------------------------------------------------------- lifecycle
+    def _new_workspace(self, request: GenerationRequest, base_scene: SceneContext) -> CandidateWorkspace:
+        return CandidateWorkspace(
+            service=self.scene_service,
+            project_id=request.project_id,
+            base_scene=base_scene,
+            candidate_id=f"cand:a3:{secrets.token_hex(6)}",
+        )
+
+    def _resume_workspace(self, request: GenerationRequest, base_scene: SceneContext) -> CandidateWorkspace:
+        """Clone the previous trusted candidate instead of rebuilding it.
+
+        The clone keeps the formal parent scene, all existing geometry and
+        logical identities, and the previous revision as its starting point.
+        The new candidate and reference are fresh, and the revision is advanced
+        so no stale acceptance plan can authorize it.
+        """
+        prior = request.resume_workspace
+        if prior is None:
+            raise _Stop("failed", "repair_existing_candidate requires a trusted prior workspace")
+        if prior.project_id != request.project_id:
+            raise _Stop("failed", "prior candidate belongs to another project")
+        workspace = CandidateWorkspace(
+            service=self.scene_service,
+            project_id=request.project_id,
+            base_scene=prior.base_scene,
+            candidate_id=f"cand:a3:{secrets.token_hex(6)}",
+        )
+        workspace.restore(prior.snapshot())
+        workspace.version_id = workspace.candidate_id
+        workspace.revision = int(prior.revision) + 1
+        workspace.operations.append({
+            "operation": "repair_resume",
+            "schema": "cad.a5-candidate-lifecycle.v1",
+            "prior_candidate_id": prior.candidate_id,
+            "prior_candidate_revision": prior.revision,
+            "prior_candidate_ref": request.prior_candidate_ref,
+            "preserved_object_ids": [
+                str(item.get("object_id") or item.get("id") or "")
+                for item in workspace.logical_objects
+            ],
+            "base_version_id": workspace.base_version_id,
+            "original_request": request.user_text,
+        })
+        workspace.construction_record = {
+            **workspace.construction_record,
+            "candidate_lifecycle": {
+                "strategy": "repair_existing_candidate",
+                "prior_candidate_id": prior.candidate_id,
+                "prior_candidate_revision": prior.revision,
+                "base_version_id": workspace.base_version_id,
+            },
+        }
+        return workspace
 
     # --------------------------------------------------------------- preflight
     def _preflight(self, request: GenerationRequest, model: ModelAdapter) -> dict[str, Any]:
@@ -890,6 +1033,7 @@ class LLMFirstGenerator:
             "usage_available": state["usage_available"],
             "cost_usd": state["cost_usd"],
             "no_progress_repeat_count": state["repeat_count"],
+            "candidate_lifecycle": dict(state["lifecycle"]),
             "generation_loop_finished": False,
             "candidate_ready": False,
             "timeout_hard_interrupt": False,
@@ -953,6 +1097,8 @@ class LLMFirstGenerator:
                 "geometry_hash": artifact.geometry_hash,
                 "geometry_count": len(artifact.geometries),
                 "status": artifact.status,
+                "candidate_origin": state["lifecycle"]["candidate_origin"],
+                "prior_candidate_ref": state["lifecycle"]["prior_candidate_ref"],
             },
             "candidate_handoff": None,
             "a4_interface": {

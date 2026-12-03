@@ -304,6 +304,13 @@ jobs:
           python -m pytest tests/scheme_a/test_a4_verifier.py -q | tee "$RUNNER_TEMP/a4/pytest.txt"
           echo "A4_RESULT=$(tail -n 1 "$RUNNER_TEMP/a4/pytest.txt")"
 
+      - name: Run A5 dual-agent closed-loop offline tests
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/a5"
+          python -m pytest tests/scheme_a/test_a5_orchestrator.py -q | tee "$RUNNER_TEMP/a5/pytest.txt"
+          echo "A5_RESULT=$(tail -n 1 "$RUNNER_TEMP/a5/pytest.txt")"
+
       - name: Upload CAD JUnit report
         if: always()
         uses: actions/upload-artifact@v4

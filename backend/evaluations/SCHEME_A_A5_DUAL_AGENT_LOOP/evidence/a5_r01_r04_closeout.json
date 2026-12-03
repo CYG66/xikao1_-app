@@ -1,0 +1,86 @@
+{
+  "task": "SCHEME-A / A5-R01-R04-FINAL-INTEGRITY-GATE",
+  "baseline": {
+    "branch": "scheme-a/a5-dual-agent-closed-loop-01",
+    "head": "0c007bed2c90b06ec4005ee455e158ce6ef0f69c",
+    "tree": "233e38a98de55b6a2db87df758a8b41876ff5e5d",
+    "formal_main": "b81851d16d45fdf229efc533d82022e65c837089"
+  },
+  "gates": {
+    "R01_candidate_lifecycle": {
+      "implemented": "repair_existing_candidate resumes a trusted CandidateWorkspace snapshot; regenerate_candidate is explicit and audited",
+      "preserved": [
+        "formal parent version",
+        "original request",
+        "candidate source",
+        "logical object identity",
+        "non-target objects",
+        "already-correct geometry",
+        "global repair count"
+      ],
+      "tests": [
+        "tests/scheme_a/test_a5_r01_r04_gates.py::test_a5_r01_resume_preserves_unrelated_candidate_entities",
+        "tests/scheme_a/test_a5_r01_r04_gates.py::test_a5_r01_explicit_regeneration_is_recorded"
+      ]
+    },
+    "R02_obligation_ledger": {
+      "implemented": "all verified/failed/unverified/unsupported obligations persist across rounds with source, object, property, target, unit, tolerance and relation identity",
+      "counterexamples": [
+        "failed obligation omitted in the next round",
+        "tolerance widened in the next round",
+        "same requirement_id rebound to another relation",
+        "verified obligation regressed while fixing another property",
+        "unsupported obligation disappeared"
+      ],
+      "tests": "5 targeted cases in test_a5_r01_r04_gates.py"
+    },
+    "R03_shared_budget": {
+      "implemented": "one SharedBudgetLedger for generator and verifier; exact and over boundaries are distinct; reservations prevent overlapping sub-agent balances",
+      "counters": [
+        "agent_rounds",
+        "model_requests",
+        "model_send_attempts",
+        "generation_requests",
+        "verification_requests",
+        "tool_attempts",
+        "tool_executions",
+        "tool_rejections",
+        "candidate_operations",
+        "estimated/actual input/output tokens",
+        "cached tokens",
+        "estimated/actual cost",
+        "repairs"
+      ],
+      "combined_token_cap": "enforced before and after each generation/verification response",
+      "tests": "4 targeted cases in test_a5_r01_r04_gates.py"
+    },
+    "R04_transaction_readback": {
+      "implemented": "store-level expected-head CAS inside the same lock as the write; readback compares geometry, parent, source mapping and even an empty expected object set; rejected transactions report side effects",
+      "counterexamples": [
+        "head changed between check and write",
+        "readback hash mismatch",
+        "logical object binding mismatch",
+        "source mapping mismatch",
+        "missing formal parent",
+        "duplicate/blocked formal submit"
+      ],
+      "tests": "5 targeted cases in test_a5_r01_r04_gates.py plus existing A5 transaction tests"
+    }
+  },
+  "usage": {
+    "real_model_calls": 0,
+    "provider": "scripted",
+    "network_requests": 0
+  },
+  "frozen": {
+    "model": "MODEL_FROZEN",
+    "deploy": "DEPLOY_NO_GO",
+    "device_started": false,
+    "ocp_activated": false,
+    "sqlite_phase5_started": false,
+    "production_entry_wired": false,
+    "a6_started": false,
+    "a8_started": false
+  },
+  "status": "A5_R01_R04_IMPLEMENTED / TARGETED_COUNTEREXAMPLES_GREEN / SCHEME_A_GREEN / MODEL_FROZEN / DEPLOY_NO_GO"
+}

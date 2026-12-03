@@ -2,9 +2,34 @@
   "schema": "cad.live-pilot-l0-live-preflight.v1",
   "run_id": "SCHEME-A-L0-20261203-02",
   "case_id": "L0-01",
-  "status": "blocked",
-  "blocking_issue": "provider_credential_missing",
-  "real_request_sent": false,
-  "run_id_consumed": false,
-  "checked_at": 1796293174.0772777
+  "status": "ready",
+  "checks": {
+    "manifest_sha256": "d4bb582e7d1fb1297e7ce8fa2022c1b5f2fdd6638c08daee05e35784139b5d5d",
+    "code_sha256": "66b3d1a7752525204e467650423b430d5bbdfa87370e2accb297c050d6c407f3",
+    "code_version": "code-sha256:66b3d1a7752525204e467650423b430d5bbdfa87370e2accb297c050d6c407f3",
+    "case_text_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+    "generator_prompt_sha256": "859e105910f1f7eaa4bf1fccf7d58c5d9487dde37820f863ccbfe4800643f5c4",
+    "verifier_prompt_sha256": "71db35223b89aee621d7a733e4f2e00b578580d69577b302b4c948d2f8c28e3f",
+    "generator_tools_sha256": "7893f20344b0b2bfdb86db7c1552601d0bb3edb8c5846c4aca8e0e4738e5fe24",
+    "verifier_tools_sha256": "e524d45ce0b49d1d3448ef6a58791531392996e51a525ddbaf213aa67d359cf2",
+    "message_builder_version": "scheme-a-live-message-builder.v1",
+    "model": "deepseek-flash",
+    "thinking": {
+      "type": "disabled"
+    },
+    "budget": {
+      "requests": 8,
+      "input_tokens": 100000,
+      "output_tokens": 20000,
+      "cost_usd": 0.3,
+      "wall_seconds": 300
+    },
+    "prices": {
+      "input_usd_per_mtok": 0.3,
+      "output_usd_per_mtok": 1.2
+    },
+    "credential_present": true,
+    "status": "ready",
+    "workspace_pristine": true
+  }
 }

@@ -201,11 +201,11 @@
     "forced_equal_messages_sha256": false
   },
   "authorization": {
-    "L0": "AUTHORIZED_SINGLE_RUN_CONDITIONAL",
+    "L0": "RUN_CONSUMED",
     "L1": "NOT_AUTHORIZED",
     "L2": "NOT_AUTHORIZED"
   },
-  "real_send_authorized": true,
+  "real_send_authorized": false,
   "preflight_required": true,
   "experiment_runs": 1,
   "auto_retry": 0,
@@ -279,6 +279,18 @@
     "case_pin_changed": false,
     "task_scope_changed": false
   },
-  "blocking_issues": [],
-  "final_state": "L0_SECOND_RUN_READY / AUTHORIZED_SINGLE_RUN_CONDITIONAL / MODEL_FROZEN / DEPLOY_NO_GO"
+  "blocking_issues": [
+    "RUN_ALREADY_CONSUMED"
+  ],
+  "final_state": "L0_CALIBRATION_FAILED / MODEL_REFROZEN / DEPLOY_NO_GO",
+  "post_run": {
+    "run_id_consumed": true,
+    "result_status": "failed",
+    "actual_send_attempts": 3,
+    "confirmed_token_usage": 21578,
+    "confirmed_cost_estimate": 0.006891,
+    "failure_class": "model_or_verification_failure",
+    "failure_reason": "tool_not_allowlisted:output_candidate",
+    "record": "l0_live_record_02.json"
+  }
 }

@@ -78,9 +78,38 @@
 - [x] 确认无自动重试，最多一次实验
 - [x] 确认首次实验 2 次请求和风险预留仍在项目累计账本中
 
-## 7. 当前结论
+## 7. 执行结果
 
-`AUTHORIZED_SINGLE_RUN_CONDITIONAL / PREFLIGHT_BLOCKED_CREDENTIAL_MISSING / MODEL_FROZEN / DEPLOY_NO_GO`
+`L0_CALIBRATION_FAILED / RUN_CONSUMED / MODEL_REFROZEN / DEPLOY_NO_GO`
 
-主控授权已生效，但当前执行环境未注入 `DEEPSEEK_API_KEY`；预检在建立工作区和打开网络前阻断，
-真实请求 0，run_id 未消费。凭据注入后可在同一授权下重跑 `run_l0_live_02.py`。
+凭据注入后预检通过，唯一一次 `SCHEME-A-L0-20261203-02` 已真实执行并结束：
+
+| 项目 | 结果 |
+|---|---:|
+| 真实发送 | 3 |
+| 成功响应 | 2 |
+| 失败响应 | 1 |
+| 输入 tokens | 21114 |
+| 输出 tokens | 464 |
+| 已确认 tokens | 21578 |
+| 已确认费用 | 0.006891 USD |
+| 未释放风险预留 | 0 USD |
+| 候选 | 无 |
+| 事务 / 回读 | 无 |
+| 独立数学评价 | 未执行（无候选） |
+| 01 + 02 累计发送 | 5 |
+| 01 + 02 累计 tokens | 26851 |
+| 01 + 02 累计确认费用 | 0.008571 USD |
+| 01 + 02 累计风险 | 0.0144711 USD |
+| 01 + 02 已知费用 + 风险 | 0.0230421 USD |
+
+三轮响应均为 HTTP 200、`deepseek-flash`、可信 usage。第 1、2 轮为合法原生
+`tool_calls`；第 3 轮模型发起原生工具调用 `output_candidate`，该名称是 A3 内部终止动作，
+不在冻结的 37 项 CAD 工具目录内，被 `LiveModelAdapter` 以
+`tool_not_allowlisted:output_candidate` 拒绝，实验立即停止。
+
+R01 的消息协议修复已在真实请求中得到验证：第 2 轮请求携带第 1 轮原生 assistant
+`tool_calls` 与配对观察，供应商正常返回，无协议错误、无模型身份错误、无 usage 未知。
+
+run_id 已消费，不允许复用；发送开关已关闭；不开展第三次实验；不进入 L1/L2；
+不合并 PR #32。

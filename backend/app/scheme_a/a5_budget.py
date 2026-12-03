@@ -232,6 +232,47 @@ class SharedBudgetLedger:
             self._record_tokens_and_cost(result, estimated_cost=estimated_cost)
         self.entries.append(self._entry("verifier", result))
 
+    def record_aborted_phase(
+        self,
+        role: str,
+        summary: dict[str, Any] | None,
+        *,
+        reason: str = "",
+    ) -> None:
+        """Backfill observable counters when an agent raises before returning.
+
+        Send attempts and token/cost settlement are already owned by the live
+        ledger.  This method only fills the phase/tool counters from the
+        event-level trace, so an exception cannot make real CAD attempts look
+        like zero.
+        """
+        summary = dict(summary or {})
+        self.agent_rounds += 1
+        if role == "generator":
+            self.generation_requests += 1
+        elif role == "verifier":
+            self.verification_requests += 1
+        else:
+            raise ValueError(f"unknown role {role!r}")
+        self.tool_attempts += int(summary.get("tool_attempts") or 0)
+        self.tool_executions += int(summary.get("tool_executions") or 0)
+        self.tool_rejections += int(summary.get("tool_rejections") or 0)
+        self.tool_calls += int(summary.get("tool_calls") or 0)
+        self.candidate_operations += int(summary.get("candidate_operations") or 0)
+        self.entries.append(
+            {
+                "role": role,
+                "status": "aborted",
+                "reason": str(reason),
+                "model_requests": int(summary.get("model_requests") or 0),
+                "tool_attempts": int(summary.get("tool_attempts") or 0),
+                "tool_executions": int(summary.get("tool_executions") or 0),
+                "usage_available": self.usage_available,
+                "cost_usd": self.actual_cost_usd,
+                "trace_sha256": summary.get("trace_sha256"),
+            }
+        )
+
     def _record_tokens_and_cost(self, result: dict[str, Any], *, estimated_cost: float) -> None:
         estimated_input = int(
             result.get("estimated_input_tokens")

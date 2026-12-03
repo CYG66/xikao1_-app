@@ -167,6 +167,7 @@ class DualAgentOrchestrator:
             "live_usage_accounted": bool(
                 getattr(generator_model, "usage_accounted", False)
             ),
+            "_trace": getattr(generator_model, "trace", None),
         }
         try:
             # Every live adapter must spend from this exact ledger.  Binding is
@@ -411,29 +412,46 @@ class DualAgentOrchestrator:
             max_cost_usd=max(0.0, float(usage.remaining("max_cost_usd"))),
             max_elapsed_seconds=max(0.1, budget.max_elapsed_seconds - usage.elapsed_seconds),
         )
-        result = self.generator.generate(
-            GenerationRequest(
-                project_id=request.project_id,
-                user_text=request.user_text,
-                authorized_project_ids=request.authorized_project_ids,
-                version_id=request.version_id,
-                selected_object_ids=request.selected_object_ids,
-                budget=generation_budget,
-                repair_feedback=copy.deepcopy(repair_feedback),
-                repair_strategy=(
-                    "repair_existing_candidate" if resume else "regenerate_candidate"
+        try:
+            result = self.generator.generate(
+                GenerationRequest(
+                    project_id=request.project_id,
+                    user_text=request.user_text,
+                    authorized_project_ids=request.authorized_project_ids,
+                    version_id=request.version_id,
+                    selected_object_ids=request.selected_object_ids,
+                    budget=generation_budget,
+                    repair_feedback=copy.deepcopy(repair_feedback),
+                    repair_strategy=(
+                        "repair_existing_candidate" if resume else "regenerate_candidate"
+                    ),
+                    resume_workspace=prior_workspace if resume else None,
+                    prior_candidate_ref=prior_ref if resume else None,
+                    prior_candidate_id=(
+                        prior_workspace.candidate_id if resume and prior_workspace is not None else None
+                    ),
+                    prior_candidate_revision=(
+                        prior_workspace.revision if resume and prior_workspace is not None else None
+                    ),
                 ),
-                resume_workspace=prior_workspace if resume else None,
-                prior_candidate_ref=prior_ref if resume else None,
-                prior_candidate_id=(
-                    prior_workspace.candidate_id if resume and prior_workspace is not None else None
-                ),
-                prior_candidate_revision=(
-                    prior_workspace.revision if resume and prior_workspace is not None else None
-                ),
-            ),
-            model,
-        )
+                model,
+            )
+        except Exception as exc:
+            trace = getattr(model, "trace", None)
+            summary = trace.summary() if trace is not None else None
+            usage.record_aborted_phase(
+                "generator", summary, reason=f"{type(exc).__name__}: {exc}"
+            )
+            state["attempts"].append({
+                "phase": "initial" if state["repairs"] == 0 else f"repair_{state['repairs']}",
+                "generation": {
+                    "status": "failed",
+                    "reason": f"generator raised: {type(exc).__name__}: {exc}",
+                },
+                "execution_trace": summary,
+            })
+            state["execution_trace"] = summary
+            raise
         usage.record_generation(result)
         handoff = result.get("candidate_handoff") or {}
         if handoff.get("reference"):
@@ -501,20 +519,37 @@ class DualAgentOrchestrator:
                 0.1, budget.max_elapsed_seconds - usage.elapsed_seconds,
             ),
         )
-        result = self.verifier.verify(
-            VerificationRequest(
-                project_id=request.project_id,
-                user_text=request.user_text,
-                candidate_ref=candidate_ref,
-                authorized_project_ids=request.authorized_project_ids,
-                history_requirements=(),
-                selected_object_ids=tuple(request.selected_object_ids),
-                base_version_id=request.version_id,
-                protected_object_ids=tuple(request.protected_object_ids),
-                budget=verification_budget,
-            ),
-            model,
-        )
+        try:
+            result = self.verifier.verify(
+                VerificationRequest(
+                    project_id=request.project_id,
+                    user_text=request.user_text,
+                    candidate_ref=candidate_ref,
+                    authorized_project_ids=request.authorized_project_ids,
+                    history_requirements=(),
+                    selected_object_ids=tuple(request.selected_object_ids),
+                    base_version_id=request.version_id,
+                    protected_object_ids=tuple(request.protected_object_ids),
+                    budget=verification_budget,
+                ),
+                model,
+            )
+        except Exception as exc:
+            trace = getattr(model, "trace", None)
+            summary = trace.summary() if trace is not None else None
+            usage.record_aborted_phase(
+                "verifier", summary, reason=f"{type(exc).__name__}: {exc}"
+            )
+            state["attempts"].append({
+                "phase": "initial" if state["repairs"] == 0 else f"repair_{state['repairs']}",
+                "verification": {
+                    "status": "failed",
+                    "reason": f"verifier raised: {type(exc).__name__}: {exc}",
+                },
+                "execution_trace": summary,
+            })
+            state["execution_trace"] = summary
+            raise
         usage.record_verification(result)
         return result
 
@@ -924,6 +959,8 @@ class DualAgentOrchestrator:
     def _result(self, status: str, reason: str, state, request) -> dict[str, Any]:
         usage = state["usage"]
         usage.elapsed_seconds = time.monotonic() - state["started"]
+        if state.get("_trace") is not None:
+            state["execution_trace"] = state["_trace"].summary()
         return {
             "schema": "cad.a5-dual-agent-result.v1",
             "status": status,
@@ -964,6 +1001,7 @@ class DualAgentOrchestrator:
                 state.get("live_usage_accounted", False)
             ),
             "provider_route": state.get("provider_route", "scripted"),
+            "execution_trace": state.get("execution_trace"),
             "model_frozen": True,
             "deploy": "NO_GO",
         }

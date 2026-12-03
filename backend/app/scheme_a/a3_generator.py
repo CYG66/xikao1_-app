@@ -21,6 +21,11 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from .a3_handoff import TrustedCandidateRegistry
+from .agent_control import (
+    ControlSchemaError,
+    action_for_tool_id,
+    validate_control_call,
+)
 from .contracts import SceneContext, utc_now_iso
 from .evidence import EvidenceLedger
 from .scene import SceneContextService
@@ -33,9 +38,23 @@ GENERATOR_SYSTEM_PROMPT = (
     "only source of intent. Do not assume a task from a keyword. "
     "Use the real CAD tools; every observation must come from a tool "
     "call. You cannot mint evidence, issue roles, persist a candidate, "
-    "or emit Python/Shell/SQL. Return one JSON action per turn: "
-    "query_scene, query_tools, clarify, tool_calls, execute_plan, "
-    "output_candidate, unsupported, or failure. A tool call is "
+    "or emit Python/Shell/SQL. "
+    "The provider exposes two tool layers. (1) Ordinary CAD tools use "
+    "their native tool names and arguments. (2) Agent control tools use "
+    "the native names agent__query_scene, agent__query_tools, "
+    "agent__execute_plan, agent__output_candidate, "
+    "agent__regenerate_candidate, agent__clarify, agent__unsupported and "
+    "agent__failure. Never invent or suffix-match a tool name. "
+    "agent__output_candidate only requests the end of generation; the server "
+    "decides whether the candidate is complete. agent__regenerate_candidate "
+    "abandons local repair and may be used at most once. "
+    "Do not mix a control tool and CAD tools in one turn. If a control "
+    "request and CAD calls are mixed, the server rejects the whole batch "
+    "without executing any CAD call. "
+    "If the client cannot issue native function calls, one JSON action per "
+    "turn remains supported for compatibility: query_scene, query_tools, "
+    "clarify, tool_calls, execute_plan, output_candidate, "
+    "regenerate_candidate, unsupported, or failure. A tool call is "
     '{"tool_id": "...", "arguments": {...}}. An execute_plan has '
     'tasks: [{"task_id": "...", "depends_on": [], "calls": [...]}]. '
     "An output_candidate may declare task_kind=query|no_change|modify|"
@@ -252,6 +271,8 @@ class LLMFirstGenerator:
             "_max_tool_calls": request.budget.max_tool_calls,
             "_max_candidate_operations": request.budget.max_candidate_operations,
             "_max_repairs": request.budget.max_repairs,
+            "_trace": getattr(model, "trace", None),
+            "_model": model,
         }
         initial_scene = self._scene_summary(base_scene, phase="initial")
         messages: list[dict[str, Any]] = [
@@ -342,6 +363,104 @@ class LLMFirstGenerator:
                 messages.append(
                     self._assistant_message(output_text, provider_message)
                 )
+                control_calls = response.get("control_calls") if isinstance(response, dict) else None
+                if control_calls:
+                    control_calls = list(control_calls)
+                    if response.get("mixed_control_and_cad") or response.get("action") == "tool_calls":
+                        diagnostic = {
+                            "observation": "control_batch_rejected",
+                            "status": "rejected",
+                            "error_code": "MIXED_CONTROL_AND_CAD",
+                            "message": (
+                                "control tools and CAD tools may not be mixed in one turn; "
+                                "no CAD call was executed. Choose one layer."
+                            ),
+                            "control_actions": [
+                                item.get("action") for item in control_calls
+                            ],
+                            "cad_tool_ids": [
+                                item.get("tool_id") for item in response.get("calls") or []
+                            ],
+                            "executed": False,
+                        }
+                        self._trace_control(
+                            state, "control_rejection", control_calls,
+                            status="rejected", error_code="MIXED_CONTROL_AND_CAD",
+                            result=diagnostic,
+                        )
+                        state["diagnostics"].append(
+                            "MIXED_CONTROL_AND_CAD: no CAD call executed"
+                        )
+                        self._append_observation(
+                            messages, provider_message,
+                            json.dumps(diagnostic, ensure_ascii=False),
+                        )
+                        state["observations"].append(diagnostic)
+                        continue
+                    if len(control_calls) != 1:
+                        diagnostic = {
+                            "observation": "control_batch_rejected",
+                            "status": "rejected",
+                            "error_code": "MULTIPLE_CONTROL_CALLS",
+                            "message": "exactly one control action is allowed per turn",
+                            "control_actions": [
+                                item.get("action") for item in control_calls
+                            ],
+                            "executed": False,
+                        }
+                        self._trace_control(
+                            state, "control_rejection", control_calls,
+                            status="rejected", error_code="MULTIPLE_CONTROL_CALLS",
+                            result=diagnostic,
+                        )
+                        self._append_observation(
+                            messages, provider_message,
+                            json.dumps(diagnostic, ensure_ascii=False),
+                        )
+                        state["observations"].append(diagnostic)
+                        continue
+                    control = control_calls[0]
+                    control_action = str(control.get("action") or "")
+                    try:
+                        arguments = validate_control_call(
+                            "generator", control_action, control.get("arguments")
+                        )
+                    except ControlSchemaError as error:
+                        diagnostic = {
+                            "observation": "control_rejected",
+                            "status": "rejected",
+                            "error_code": error.code,
+                            "action": control_action,
+                            "message": error.detail or error.code,
+                            "executed": False,
+                        }
+                        self._trace_control(
+                            state, "control_rejection", control_calls,
+                            status="rejected", error_code=error.code,
+                            result=diagnostic,
+                        )
+                        state["diagnostics"].append(
+                            f"control_schema_invalid:{error.code}:{control_action}"
+                        )
+                        self._append_observation(
+                            messages, provider_message,
+                            json.dumps(diagnostic, ensure_ascii=False),
+                        )
+                        state["observations"].append(diagnostic)
+                        continue
+                    response = {
+                        **response,
+                        **arguments,
+                        "action": control_action,
+                    }
+                    self._trace_control(
+                        state, "control_execution", control_calls,
+                        status="executed", result={"action": control_action},
+                    )
+                    self._trace_control(
+                        state, "control_observation", control_calls,
+                        status="observed", result={"action": control_action},
+                    )
                 action = self._action(response)
                 if action == "regenerate_candidate":
                     if state["lifecycle"]["regeneration_count"] >= 1:
@@ -422,6 +541,7 @@ class LLMFirstGenerator:
                         json.dumps(feedback, ensure_ascii=False),
                         per_call=per_call,
                     )
+                    self._trace_tool_observations(state, calls, feedback)
                     state["observations"].append(feedback)
                     self._note_mutation_progress(action, calls, workspace, state)
                     continue
@@ -585,6 +705,56 @@ class LLMFirstGenerator:
             )
         )
 
+    def _trace_control(
+        self,
+        state: dict[str, Any],
+        event_type: str,
+        control_calls: list[dict[str, Any]],
+        *,
+        status: str,
+        error_code: str | None = None,
+        result: Any = None,
+    ) -> None:
+        trace = state.get("_trace")
+        if trace is None:
+            return
+        for item in control_calls:
+            trace.record(
+                event_type,
+                agent_role="generator",
+                turn=state.get("model_requests"),
+                provider_tool_call_id=item.get("provider_call_id"),
+                action=item.get("action"),
+                tool_id=item.get("tool_id"),
+                arguments=item.get("arguments"),
+                status=status,
+                error_code=error_code,
+                result=result,
+                workspace_revision=state.get("workspace_revision"),
+            )
+
+    def _trace_tool_observations(
+        self,
+        state: dict[str, Any],
+        calls: list[dict[str, Any]],
+        feedback: Any,
+    ) -> None:
+        trace = state.get("_trace")
+        if trace is None:
+            return
+        for call in calls:
+            trace.record(
+                "tool_observation",
+                agent_role="generator",
+                turn=state.get("model_requests"),
+                provider_tool_call_id=call.get("provider_call_id"),
+                action="cad_tool_observation",
+                tool_id=call.get("tool_id"),
+                arguments=call.get("arguments"),
+                status="observed",
+                result=feedback,
+            )
+
     def _record_usage(self, model: ModelAdapter, state: dict[str, Any]) -> None:
         usage = getattr(model, "last_usage", None)
         if not isinstance(usage, dict):
@@ -683,7 +853,7 @@ class LLMFirstGenerator:
         }
         if selected:
             params["selected_object_ids"] = [str(item) for item in selected]
-        outcome = self._invoke("scene.get", params, workspace, ledger, state, "call:query_scene")
+        outcome = self._invoke("scene.get", params, workspace, ledger, state, None)
         state["read_observations"] += 1
         result = {
             "observation": "scene",
@@ -719,6 +889,20 @@ class LLMFirstGenerator:
 
     def _invoke(self, tool_id, params, workspace, ledger, state, call_id) -> dict[str, Any]:
         state["tool_attempts"] += 1
+        trace = state.get("_trace")
+        if trace is not None:
+            trace.record(
+                "tool_attempt",
+                agent_role="generator",
+                turn=state.get("model_requests"),
+                provider_tool_call_id=call_id,
+                action="cad_tool_call",
+                tool_id=tool_id,
+                arguments=params,
+                status="attempted",
+                workspace_revision=workspace.revision,
+                geometry_hash=workspace.scene().geometry_hash,
+            )
         if state["tool_attempts"] > state.get("_max_tool_calls", 10**9):
             raise _Stop("budget_exhausted", "max_tool_calls reached")
         if tool_id not in self._descriptors:
@@ -737,6 +921,21 @@ class LLMFirstGenerator:
                 "geometry_hash": workspace.scene().geometry_hash,
             }
             state["tool_log"].append(entry)
+            if trace is not None:
+                trace.record(
+                    "tool_rejection",
+                    agent_role="generator",
+                    turn=state.get("model_requests"),
+                    provider_tool_call_id=call_id,
+                    action="cad_tool_call",
+                    tool_id=tool_id,
+                    arguments=params,
+                    status="rejected",
+                    error_code="TOOL_NOT_EXPOSED",
+                    result=entry,
+                    workspace_revision=workspace.revision,
+                    geometry_hash=workspace.scene().geometry_hash,
+                )
             self._record_failure(state, entry, count_repair=False)
             return entry
         descriptor = self._descriptors[tool_id]
@@ -777,9 +976,43 @@ class LLMFirstGenerator:
             **payload,
         }
         state["tool_log"].append(entry)
+        if trace is not None:
+            trace.record(
+                "tool_execution",
+                agent_role="generator",
+                turn=state.get("model_requests"),
+                provider_tool_call_id=call_id,
+                action="cad_tool_call",
+                tool_id=tool_id,
+                arguments=params,
+                status=str(payload.get("status") or "unknown"),
+                error_code=payload.get("error_code"),
+                result={
+                    "status": payload.get("status"),
+                    "error_code": payload.get("error_code"),
+                    "message": payload.get("message"),
+                    "result": payload.get("result"),
+                },
+                evidence_ids=payload.get("evidence"),
+                workspace_revision=workspace.revision,
+                geometry_hash=workspace.scene().geometry_hash,
+            )
         if payload.get("status") == "ok":
             if descriptor.get("side_effects") == "workspace_only":
                 state["workspace_mutations"] += 1
+                if trace is not None:
+                    trace.record(
+                        "candidate_operation",
+                        agent_role="generator",
+                        turn=state.get("model_requests"),
+                        provider_tool_call_id=call_id,
+                        action="candidate_mutation",
+                        tool_id=tool_id,
+                        arguments=params,
+                        status="executed",
+                        workspace_revision=workspace.revision,
+                        geometry_hash=workspace.scene().geometry_hash,
+                    )
             elif descriptor.get("side_effects") == "none":
                 state["read_observations"] += 1
             self._resolve_failures(state, entry)
@@ -919,7 +1152,7 @@ class LLMFirstGenerator:
             try:
                 outcome = self._invoke(
                     call["tool_id"], call["arguments"], workspace, ledger, state,
-                    call["call_id"],
+                    call.get("provider_call_id") or call["call_id"],
                 )
             except _Stop:
                 raise
@@ -1131,6 +1364,7 @@ class LLMFirstGenerator:
         status: str,
         reason: str,
     ) -> dict[str, Any]:
+        trace = state.get("_trace")
         return {
             "schema": "cad.a3-generation-result.v1",
             "status": status,
@@ -1174,6 +1408,7 @@ class LLMFirstGenerator:
             "timeout_hard_interrupt": False,
             "model_frozen": True,
             "deploy": "NO_GO",
+            "execution_trace": trace.summary() if trace is not None else None,
         }
 
     def _finish(

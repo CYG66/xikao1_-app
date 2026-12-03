@@ -23,24 +23,34 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from .acceptance import AcceptancePlanner, AcceptanceVerifier
+from .agent_control import ControlSchemaError, validate_control_call
 
 
 VERIFIER_SYSTEM_PROMPT = (
     "You are the independent A4 acceptance verifier. You did not generate "
     "this candidate and you must not trust any generator claim. Extract "
     "acceptance obligations from the user's original wording and the "
-    "authoritative history requirements only. Return JSON actions: "
-    "query, acceptance_plan, measure, coverage_review, finish, clarify, "
-    "failure. You may query the current candidate, authoritative parent, "
-    "object data, selection, history, tool capabilities and object-level "
-    "parent/candidate diff before or after the plan. Queries and "
-    "measurements both consume budget. An acceptance_plan must contain "
-    "obligations with requirement_id, text_span [start,end], source "
-    "(user|history), source_text, property, expected_value, unit, "
-    "tolerance, object_ids, and candidate_revision. After the plan and "
-    "measurements, submit coverage_review with semantic units that "
-    "decompose the whole request and map every unit to obligation ids "
-    "or explicitly mark it unsupported/ambiguous. A single obligation "
+    "authoritative history requirements only. "
+    "The provider exposes two tool layers. (1) Read-only measurement tools "
+    "use their native names and arguments. (2) Agent control tools use the "
+    "native names agent__query, agent__acceptance_plan, agent__measure, "
+    "agent__coverage_review, agent__finish, agent__clarify and "
+    "agent__failure. Never invent or suffix-match a tool name. "
+    "agent__finish only requests the end of verification; the deterministic "
+    "AcceptanceVerifier and A5 transaction gate decide the verdict. "
+    "Do not mix a control tool and measurement tools in one turn. "
+    "If the client cannot issue native function calls, one JSON action per "
+    "turn remains supported for compatibility: query, acceptance_plan, "
+    "measure, coverage_review, finish, clarify, failure. "
+    "You may query the current candidate, authoritative parent, object data, "
+    "selection, history, tool capabilities and object-level parent/candidate "
+    "diff before or after the plan. Queries and measurements both consume "
+    "budget. An acceptance_plan must contain obligations with requirement_id, "
+    "text_span [start,end], source (user|history), source_text, property, "
+    "expected_value, unit, tolerance, object_ids, and candidate_revision. "
+    "After the plan and measurements, submit coverage_review with semantic "
+    "units that decompose the whole request and map every unit to obligation "
+    "ids or explicitly mark it unsupported/ambiguous. A single obligation "
     "quoting the whole request does not prove that every requirement was "
     "extracted. Never lower a user-specified tolerance or apply a "
     "millimetre tolerance to degrees, area or counts. Use only the "
@@ -244,6 +254,8 @@ class IndependentAcceptanceVerifier:
             "protected_object_ids": list(preflight.get("protected", [])),
             "authoritative_diff": preflight.get("diff"),
             "tolerance_ambiguities": [],
+            "_trace": getattr(model, "trace", None),
+            "_model": model,
         }
         messages = self._initial_messages(request, scene, preflight)
         plan: AcceptancePlan | None = None
@@ -308,6 +320,101 @@ class IndependentAcceptanceVerifier:
                 if state["cost_usd"] > (request.budget or VerificationBudget()).max_cost_usd + 1e-12:
                     raise _A4Stop("budget_exhausted", "max_cost_usd reached")
                 messages.append(self._assistant_message(response_text, provider_message))
+                control_calls = response.get("control_calls") if isinstance(response, dict) else None
+                if control_calls:
+                    control_calls = list(control_calls)
+                    if response.get("mixed_control_and_cad") or response.get("action") == "measure":
+                        diagnostic = {
+                            "observation": "control_batch_rejected",
+                            "status": "rejected",
+                            "error_code": "MIXED_CONTROL_AND_CAD",
+                            "message": (
+                                "control tools and measurement tools may not be mixed "
+                                "in one turn; no measurement was executed."
+                            ),
+                            "control_actions": [
+                                item.get("action") for item in control_calls
+                            ],
+                            "executed": False,
+                        }
+                        self._trace_control(
+                            state, "control_rejection", control_calls,
+                            status="rejected", error_code="MIXED_CONTROL_AND_CAD",
+                            result=diagnostic,
+                        )
+                        state["diagnostics"].append(
+                            "MIXED_CONTROL_AND_CAD: no measurement executed"
+                        )
+                        self._append_observation(
+                            messages, provider_message,
+                            json.dumps(diagnostic, ensure_ascii=False),
+                        )
+                        state["observations"].append(diagnostic)
+                        continue
+                    if len(control_calls) != 1:
+                        diagnostic = {
+                            "observation": "control_batch_rejected",
+                            "status": "rejected",
+                            "error_code": "MULTIPLE_CONTROL_CALLS",
+                            "message": "exactly one control action is allowed per turn",
+                            "control_actions": [
+                                item.get("action") for item in control_calls
+                            ],
+                            "executed": False,
+                        }
+                        self._trace_control(
+                            state, "control_rejection", control_calls,
+                            status="rejected", error_code="MULTIPLE_CONTROL_CALLS",
+                            result=diagnostic,
+                        )
+                        self._append_observation(
+                            messages, provider_message,
+                            json.dumps(diagnostic, ensure_ascii=False),
+                        )
+                        state["observations"].append(diagnostic)
+                        continue
+                    control = control_calls[0]
+                    control_action = str(control.get("action") or "")
+                    try:
+                        arguments = validate_control_call(
+                            "verifier", control_action, control.get("arguments")
+                        )
+                    except ControlSchemaError as error:
+                        diagnostic = {
+                            "observation": "control_rejected",
+                            "status": "rejected",
+                            "error_code": error.code,
+                            "action": control_action,
+                            "message": error.detail or error.code,
+                            "executed": False,
+                        }
+                        self._trace_control(
+                            state, "control_rejection", control_calls,
+                            status="rejected", error_code=error.code,
+                            result=diagnostic,
+                        )
+                        state["diagnostics"].append(
+                            f"control_schema_invalid:{error.code}:{control_action}"
+                        )
+                        self._append_observation(
+                            messages, provider_message,
+                            json.dumps(diagnostic, ensure_ascii=False),
+                        )
+                        state["observations"].append(diagnostic)
+                        continue
+                    response = {
+                        **response,
+                        **arguments,
+                        "action": control_action,
+                    }
+                    self._trace_control(
+                        state, "control_execution", control_calls,
+                        status="executed", result={"action": control_action},
+                    )
+                    self._trace_control(
+                        state, "control_observation", control_calls,
+                        status="observed", result={"action": control_action},
+                    )
                 action = self._action(response)
                 if action == "clarify":
                     clarifications = self._clarifications(response)
@@ -370,6 +477,20 @@ class IndependentAcceptanceVerifier:
                     for item in measurements:
                         self._check_time(request.budget, state)
                         observation = self._measure(view, ledger, plan, item, state, request.budget)
+                        if state.get("_trace") is not None:
+                            state["_trace"].record(
+                                "tool_observation",
+                                agent_role="verifier",
+                                turn=state.get("model_requests"),
+                                provider_tool_call_id=item.get("provider_call_id"),
+                                action="measurement_tool_observation",
+                                tool_id=item.get("tool_id"),
+                                arguments=item.get("arguments"),
+                                status="observed",
+                                result=observation,
+                                workspace_revision=view.revision,
+                                geometry_hash=view.scene().geometry_hash,
+                            )
                         state["observations"].append(observation)
                         observations.append(observation)
                     self._append_observation(
@@ -760,13 +881,27 @@ class IndependentAcceptanceVerifier:
             raise _A4Stop("failed", "measurement entry must be an object")
         state["tool_attempts"] += 1
         state["measurements"] += 1
+        trace = state.get("_trace")
+        tool_id = str(item.get("tool_id") or "")
+        requirement_id = str(item.get("requirement_id") or "")
+        if trace is not None:
+            trace.record(
+                "tool_attempt",
+                agent_role="verifier",
+                turn=state.get("model_requests"),
+                provider_tool_call_id=item.get("provider_call_id"),
+                action="measurement_tool_call",
+                tool_id=tool_id,
+                arguments=item.get("arguments"),
+                status="attempted",
+                workspace_revision=view.revision,
+                geometry_hash=view.scene().geometry_hash,
+            )
         if state["measurements"] > (budget or VerificationBudget()).max_measurements:
             raise _A4Stop("budget_exhausted", "max_measurements reached")
-        requirement_id = str(item.get("requirement_id") or "")
         obligation = plan.obligation(requirement_id)
         if obligation is None:
             raise _A4Stop("failed", f"measurement references unknown obligation {requirement_id}")
-        tool_id = str(item.get("tool_id") or "")
         if tool_id.startswith(_FORBIDDEN_PREFIXES) or tool_id not in _ALLOWED_READONLY:
             entry = {
                 "observation": "measurement",
@@ -779,6 +914,21 @@ class IndependentAcceptanceVerifier:
             }
             state["tool_rejections"].append(entry)
             state["unresolved_failures"].append(entry)
+            if trace is not None:
+                trace.record(
+                    "tool_rejection",
+                    agent_role="verifier",
+                    turn=state.get("model_requests"),
+                    provider_tool_call_id=item.get("provider_call_id"),
+                    action="measurement_tool_call",
+                    tool_id=tool_id,
+                    arguments=item.get("arguments"),
+                    status="rejected",
+                    error_code="READ_ONLY_SCOPE_VIOLATION",
+                    result=entry,
+                    workspace_revision=view.revision,
+                    geometry_hash=view.scene().geometry_hash,
+                )
             return entry
         expected_tool = _PROPERTY_SPECS[obligation.property]["tools"][0]
         if tool_id != expected_tool:
@@ -794,6 +944,21 @@ class IndependentAcceptanceVerifier:
             }
             state["tool_rejections"].append(entry)
             state["unresolved_failures"].append(entry)
+            if trace is not None:
+                trace.record(
+                    "tool_rejection",
+                    agent_role="verifier",
+                    turn=state.get("model_requests"),
+                    provider_tool_call_id=item.get("provider_call_id"),
+                    action="measurement_tool_call",
+                    tool_id=tool_id,
+                    arguments=item.get("arguments"),
+                    status="rejected",
+                    error_code="TOOL_PROPERTY_MISMATCH",
+                    result=entry,
+                    workspace_revision=view.revision,
+                    geometry_hash=view.scene().geometry_hash,
+                )
             return entry
         arguments = item.get("arguments")
         if not isinstance(arguments, dict):
@@ -828,6 +993,27 @@ class IndependentAcceptanceVerifier:
         }
         if payload.get("status") != "ok":
             state["unresolved_failures"].append(entry)
+        if trace is not None:
+            trace.record(
+                "tool_execution",
+                agent_role="verifier",
+                turn=state.get("model_requests"),
+                provider_tool_call_id=item.get("provider_call_id"),
+                action="measurement_tool_call",
+                tool_id=tool_id,
+                arguments=arguments,
+                status=str(payload.get("status") or "unknown"),
+                error_code=payload.get("error_code"),
+                result={
+                    "status": payload.get("status"),
+                    "error_code": payload.get("error_code"),
+                    "message": payload.get("message"),
+                    "result": payload.get("result"),
+                },
+                evidence_ids=payload.get("evidence"),
+                workspace_revision=view.revision,
+                geometry_hash=view.scene().geometry_hash,
+            )
         return entry
 
     @staticmethod
@@ -1277,6 +1463,9 @@ class IndependentAcceptanceVerifier:
             },
             "model_frozen": True,
             "deploy": "NO_GO",
+            "execution_trace": (
+                state["_trace"].summary() if state.get("_trace") is not None else None
+            ),
         }
         if self.acceptance_registry is not None and plan is not None:
             try:
@@ -1622,6 +1811,34 @@ class IndependentAcceptanceVerifier:
     @staticmethod
     def _tokens(value: str) -> int:
         return max(1, len(value) // 4)
+
+    @staticmethod
+    def _trace_control(
+        state,
+        event_type: str,
+        control_calls: list[dict[str, Any]],
+        *,
+        status: str,
+        error_code: str | None = None,
+        result: Any = None,
+    ) -> None:
+        trace = state.get("_trace")
+        if trace is None:
+            return
+        for item in control_calls:
+            trace.record(
+                event_type,
+                agent_role="verifier",
+                turn=state.get("model_requests"),
+                provider_tool_call_id=item.get("provider_call_id"),
+                action=item.get("action"),
+                tool_id=item.get("tool_id"),
+                arguments=item.get("arguments"),
+                status=status,
+                error_code=error_code,
+                result=result,
+                workspace_revision=state.get("candidate_revision"),
+            )
 
     def _record_usage(self, model, state) -> None:
         if getattr(model, "provider", None) == "scripted":

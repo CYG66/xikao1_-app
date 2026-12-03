@@ -1261,6 +1261,9 @@ class DeepSeekLiveAdapter:
         self._env = os.environ if environ is None else environ
         self.offline = bool(offline)
         self.last_usage: dict[str, Any] | None = None
+        self.last_diagnostic: dict[str, Any] | None = None
+        self.last_request_id: str | None = None
+        self.last_payload_sha256: str | None = None
 
     def _get_transport(self) -> ProviderTransport:
         if self._transport is not None:
@@ -1365,6 +1368,8 @@ class DeepSeekLiveAdapter:
         # in the shared budget immediately so a later failure cannot erase it.
         if shared_reservation is not None and budget is not None:
             budget.record_send_attempt(shared_reservation)
+        self.last_request_id = reservation.request_id
+        self.last_payload_sha256 = payload_sha
         transport: ProviderTransport | None = None
         connection: Any = None
         response: Any = None
@@ -1393,6 +1398,7 @@ class DeepSeekLiveAdapter:
                 body_sha256=body_sha,
                 provider_request_id=provider_request_id,
             )
+            self.last_diagnostic = diagnostic
             if diagnostic["classification"] != "VALID_RESPONSE":
                 # The ledger records the classification and freezes the run;
                 # unknown usage keeps the worst-case reservation.
@@ -1444,7 +1450,9 @@ class DeepSeekLiveAdapter:
                 "cost_usd": float(record["cost_usd"] or 0.0),
                 "usage_available": True,
                 "reservation_id": reservation.request_id,
+                "provider_request_id": diagnostic.get("provider_request_id"),
                 "response_classification": record.get("response_classification"),
+                "response_sha256": diagnostic.get("body_sha256"),
             }
             if rejection is not None:
                 raise rejection

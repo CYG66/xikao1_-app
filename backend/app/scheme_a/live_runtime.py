@@ -20,6 +20,15 @@ import copy
 import json
 from typing import Any, Mapping
 
+from .agent_control import (
+    ControlSchemaError,
+    action_for_tool_id,
+    control_catalog_sha256,
+    is_control_tool_id,
+    provider_name_map,
+    provider_tools,
+    validate_control_call,
+)
 from .live_provider import (
     MESSAGE_BUILDER_VERSION,
     DeepSeekLiveAdapter,
@@ -68,11 +77,15 @@ def _provider_tool(descriptor: Mapping[str, Any]) -> dict[str, Any]:
 def build_role_catalog(
     descriptors: list[Mapping[str, Any]] | tuple[Mapping[str, Any], ...],
     role: str,
+    *,
+    include_control: bool = True,
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Build the provider-format catalogue and its name -> tool_id map.
 
-    The descriptor list comes from A2/A3/A4; this function never adds a tool
-    that is absent from the authoritative registry view it is given.
+    The descriptor list comes from A2/A3/A4; this function never adds a CAD tool
+    that is absent from the authoritative registry view it is given.  The
+    separate ``agent.*`` control layer is added explicitly and is never derived
+    from a model-supplied name.
     """
     if role not in {"generator", "verifier"}:
         raise ValueError(f"unknown role {role!r}")
@@ -82,6 +95,8 @@ def build_role_catalog(
         tool_id = str(descriptor.get("tool_id") or "")
         if not tool_id:
             continue
+        if is_control_tool_id(tool_id):
+            raise ValueError(f"CAD descriptor may not claim control tool {tool_id}")
         if role == "verifier" and (
             tool_id.startswith(FORBIDDEN_VERIFIER_PREFIXES)
             or tool_id in FORBIDDEN_VERIFIER_TOOLS
@@ -93,6 +108,14 @@ def build_role_catalog(
             raise ValueError(f"provider tool name collision: {name}")
         names[name] = tool_id
         tools.append(tool)
+    if include_control:
+        for tool in provider_tools(role):
+            name = tool["function"]["name"]
+            internal = provider_name_map(role)[name]
+            if name in names:
+                raise ValueError(f"provider control name collision: {name}")
+            names[name] = internal
+            tools.append(tool)
     tools.sort(key=lambda item: item["function"]["name"])
     return tools, names
 
@@ -101,24 +124,37 @@ def role_catalog_sha256(tools: list[dict[str, Any]]) -> str:
     return canonical_hash(tools)
 
 
-def tool_provider_payload(
-    platform, role: str,
-) -> tuple[list[dict[str, Any]], dict[str, str], str]:
-    """Derive a role catalogue directly from the A2 ToolRegistry.
-
-    ``allowed_roles`` in the registry is a coarse declaration; the verifier's
-    actual read-only boundary is enforced by A4, so the registry view is
-    intersected with that boundary instead of hard-coding a second list.
-    """
+def _role_descriptors(platform, role: str) -> list[Mapping[str, Any]]:
     from .a4_verifier import READONLY_TOOL_IDS
 
-    descriptors = [
+    return [
         item for item in platform.registry.descriptors_json()
         if item.get("status") == "available"
         and role in (item.get("allowed_roles") or [])
         and (role != "verifier" or item.get("tool_id") in READONLY_TOOL_IDS)
     ]
-    tools, names = build_role_catalog(descriptors, role)
+
+
+def cad_tool_provider_payload(
+    platform, role: str,
+) -> tuple[list[dict[str, Any]], dict[str, str], str]:
+    """CAD/measurement layer only, with no control tools."""
+    tools, names = build_role_catalog(
+        _role_descriptors(platform, role), role, include_control=False
+    )
+    return tools, names, role_catalog_sha256(tools)
+
+
+def tool_provider_payload(
+    platform, role: str,
+) -> tuple[list[dict[str, Any]], dict[str, str], str]:
+    """Derive the complete role catalogue from the A2 ToolRegistry and control layer.
+
+    ``allowed_roles`` in the registry is a coarse declaration; the verifier's
+    actual read-only boundary is enforced by A4, so the registry view is
+    intersected with that boundary instead of hard-coding a second list.
+    """
+    tools, names = build_role_catalog(_role_descriptors(platform, role), role)
     return tools, names, role_catalog_sha256(tools)
 
 
@@ -147,6 +183,7 @@ class LiveModelAdapter:
         transport=None,
         offline: bool = False,
         environ: Mapping[str, str] | None = None,
+        trace=None,
     ) -> None:
         if role not in {"generator", "verifier"}:
             raise ValueError(f"unknown role {role!r}")
@@ -158,6 +195,7 @@ class LiveModelAdapter:
         self.run_id = run_id
         self.code_version = code_version
         self.offline = bool(offline)
+        self.trace = trace
         self._turn = 0
         self._budget = None
         self.last_usage: dict[str, Any] | None = None
@@ -202,6 +240,7 @@ class LiveModelAdapter:
             if system_sha != self.policy.system_prompt_pin(self.agent_role):
                 raise LiveSendBlocked("system_prompt_hash_mismatch", self.agent_role)
         self._turn += 1
+        turn = self._turn
         prior = str(messages[-1].get("role") or "") if messages else ""
         prior_source = {
             "tool": "trusted_tool_observation",
@@ -216,27 +255,82 @@ class LiveModelAdapter:
             )
         ):
             prior_source = "trusted_tool_observation"
-        result = self._send.send(
-            agent_role=self.agent_role,
-            case_id=self.case_id,
-            context_id=f"{'generation' if self.agent_role == 'generator' else 'verification'}:{self.case_id}:turn-{self._turn}",
-            messages=messages,
-            tools=role_tools,
-            max_output_tokens=min(
-                MAX_OUTPUT_TOKENS_PER_REQUEST,
-                max(1, int((budget_state or {}).get("max_output_tokens") or MAX_OUTPUT_TOKENS_PER_REQUEST)),
-            ),
-            allowed_tools=frozenset(names.values()),
-            tool_names=names,
-            case_text=self.case_text,
-            budget=self._budget,
-            turn=self._turn,
-            prior_source=prior_source,
-            run_id=self.run_id,
-            code_version=self.code_version,
-        )
+        if self.trace is not None:
+            self.trace.record(
+                "model_request",
+                agent_role=self.agent_role,
+                turn=turn,
+                action="model_request",
+                status="sent",
+                result={
+                    "messages_sha256": canonical_hash(messages),
+                    "tools_sha256": actual_tools,
+                    "provider": self.policy.provider,
+                    "model": self.policy.model,
+                    "prior_source": prior_source,
+                },
+            )
+        try:
+            result = self._send.send(
+                agent_role=self.agent_role,
+                case_id=self.case_id,
+                context_id=f"{'generation' if self.agent_role == 'generator' else 'verification'}:{self.case_id}:turn-{turn}",
+                messages=messages,
+                tools=role_tools,
+                max_output_tokens=min(
+                    MAX_OUTPUT_TOKENS_PER_REQUEST,
+                    max(1, int((budget_state or {}).get("max_output_tokens") or MAX_OUTPUT_TOKENS_PER_REQUEST)),
+                ),
+                allowed_tools=frozenset(names.values()),
+                tool_names=names,
+                case_text=self.case_text,
+                budget=self._budget,
+                turn=turn,
+                prior_source=prior_source,
+                run_id=self.run_id,
+                code_version=self.code_version,
+            )
+        except Exception as error:
+            diagnostic = dict(self._send.last_diagnostic or {})
+            if self.trace is not None:
+                self.trace.record(
+                    "model_exception",
+                    agent_role=self.agent_role,
+                    turn=turn,
+                    provider_request_id=diagnostic.get("provider_request_id")
+                    or self._send.last_request_id,
+                    action="model_exception",
+                    status="error",
+                    error_code=getattr(error, "code", None) or type(error).__name__,
+                    result={
+                        "classification": diagnostic.get("classification"),
+                        "output_rejection": diagnostic.get("output_rejection"),
+                        "usage": self._send.last_usage,
+                        "response_sha256": diagnostic.get("body_sha256"),
+                    },
+                )
+            raise
         self.last_usage = self._send.last_usage
-        return self._to_action(result["structured_output"])
+        diagnostic = dict(result.get("response_diagnostic") or {})
+        structured = result["structured_output"]
+        if self.trace is not None:
+            self.trace.record(
+                "model_response",
+                agent_role=self.agent_role,
+                turn=turn,
+                provider_request_id=diagnostic.get("provider_request_id")
+                or self._send.last_request_id,
+                action="model_response",
+                status="ok",
+                result={
+                    "classification": diagnostic.get("classification"),
+                    "finish_reason": diagnostic.get("finish_reason"),
+                    "usage": self.last_usage,
+                    "response_sha256": diagnostic.get("body_sha256"),
+                    "tool_call_count": len(structured.get("actions") or []),
+                },
+            )
+        return self._to_action(structured)
 
     # ------------------------------------------------------------- conversion
     def _to_action(self, structured: Mapping[str, Any]) -> dict[str, Any]:
@@ -246,6 +340,78 @@ class LiveModelAdapter:
         if tool_calls:
             if len(tool_calls) != len(actions):
                 raise ModelOutputRejected("mixed_tool_calls_and_text")
+            control_calls = [
+                item for item in tool_calls if is_control_tool_id(str(item.get("tool_id")))
+            ]
+            cad_calls = [
+                item for item in tool_calls if not is_control_tool_id(str(item.get("tool_id")))
+            ]
+            if control_calls:
+                normalised = []
+                for item in control_calls:
+                    action = action_for_tool_id(str(item["tool_id"]))
+                    try:
+                        arguments = validate_control_call(
+                            self.agent_role, str(action), item.get("arguments")
+                        )
+                    except ControlSchemaError as error:
+                        if self.trace is not None:
+                            self.trace.record(
+                                "control_rejection",
+                                agent_role=self.agent_role,
+                                turn=self._turn,
+                                provider_tool_call_id=item.get("provider_call_id"),
+                                action=str(action),
+                                tool_id=str(item["tool_id"]),
+                                arguments=item.get("arguments"),
+                                status="rejected",
+                                error_code=error.code,
+                                detail=error.detail,
+                            )
+                        raise ModelOutputRejected(
+                            f"control_schema_invalid:{error.code}:{action}"
+                        ) from error
+                    if self.trace is not None:
+                        self.trace.record(
+                            "control_attempt",
+                            agent_role=self.agent_role,
+                            turn=self._turn,
+                            provider_tool_call_id=item.get("provider_call_id"),
+                            action=str(action),
+                            tool_id=str(item["tool_id"]),
+                            arguments=arguments,
+                            status="accepted",
+                            result={"schema": "valid"},
+                        )
+                    normalised.append(
+                        {
+                            "action": action,
+                            "arguments": arguments,
+                            "provider_call_id": item.get("provider_call_id"),
+                            "provider_function_name": item.get("provider_function_name"),
+                            "tool_id": item.get("tool_id"),
+                        }
+                    )
+                payload: dict[str, Any] = {
+                    "action": "control_calls",
+                    "control_calls": normalised,
+                    "_live_provider_message": assistant_message,
+                }
+                if cad_calls:
+                    # The adapter does not execute either half of a mixed
+                    # batch.  It returns both sides so the agent can issue a
+                    # visible diagnostic and choose one layer next turn.
+                    payload["mixed_control_and_cad"] = True
+                    payload["calls"] = [
+                        {
+                            "tool_id": item["tool_id"],
+                            "arguments": item["arguments"],
+                            "provider_call_id": item.get("provider_call_id"),
+                            "provider_function_name": item.get("provider_function_name"),
+                        }
+                        for item in cad_calls
+                    ]
+                return payload
             if self.agent_role == "generator":
                 return {
                     "action": "tool_calls",
@@ -272,6 +438,10 @@ class LiveModelAdapter:
             raise ModelOutputRejected("content_not_json") from error
         if not isinstance(payload, dict) or not payload.get("action"):
             raise ModelOutputRejected("content_action_missing")
+        if "control_calls" in payload:
+            # Control tools are native-only.  A content action may not smuggle
+            # a control batch past the provider's function-call catalog.
+            raise ModelOutputRejected("content_control_calls_forbidden")
         if isinstance(assistant_message, Mapping):
             payload["_live_provider_message"] = dict(assistant_message)
         return payload
@@ -313,8 +483,12 @@ def authorization_manifest(
     price_basis: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Build the machine-readable L0 authorization manifest (no send)."""
-    generator_tools, _, generator_sha = tool_provider_payload(platform, "generator")
-    verifier_tools, _, verifier_sha = tool_provider_payload(platform, "verifier")
+    generator_tools, generator_names, generator_sha = tool_provider_payload(platform, "generator")
+    verifier_tools, verifier_names, verifier_sha = tool_provider_payload(platform, "verifier")
+    cad_generator_tools, _, cad_generator_sha = cad_tool_provider_payload(platform, "generator")
+    cad_verifier_tools, _, cad_verifier_sha = cad_tool_provider_payload(platform, "verifier")
+    from .agent_control import action_mapping
+
     return {
         "schema": "cad.live-pilot-authorization-manifest.v1",
         "status": "AUTH_MANIFEST_READY",
@@ -354,15 +528,38 @@ def authorization_manifest(
             "thinking": {"type": "disabled"},
             "generator_tools_sha256": generator_sha,
             "verifier_tools_sha256": verifier_sha,
+            "cad_generator_tools_sha256": cad_generator_sha,
+            "cad_verifier_tools_sha256": cad_verifier_sha,
+            "agent_control_generator_sha256": control_catalog_sha256("generator"),
+            "agent_control_verifier_sha256": control_catalog_sha256("verifier"),
+            "complete_provider_schema_sha256": {
+                "generator": generator_sha,
+                "verifier": verifier_sha,
+            },
+            "agent_control_action_map": action_mapping(),
             "generator_tool_ids": [
                 item["function"]["name"] for item in generator_tools
             ],
             "verifier_tool_ids": [
                 item["function"]["name"] for item in verifier_tools
             ],
+            "cad_generator_tool_ids": [
+                item["function"]["name"] for item in cad_generator_tools
+            ],
+            "cad_verifier_tool_ids": [
+                item["function"]["name"] for item in cad_verifier_tools
+            ],
+            "agent_control_tool_ids": {
+                "generator": [
+                    item["function"]["name"] for item in provider_tools("generator")
+                ],
+                "verifier": [
+                    item["function"]["name"] for item in provider_tools("verifier")
+                ],
+            },
             "provider_name_to_tool_id": {
-                "generator": tool_provider_payload(platform, "generator")[1],
-                "verifier": tool_provider_payload(platform, "verifier")[1],
+                "generator": generator_names,
+                "verifier": verifier_names,
             },
         },
         "dynamic": {
@@ -381,6 +578,7 @@ __all__ = [
     "LiveModelAdapter",
     "authorization_manifest",
     "build_role_catalog",
+    "cad_tool_provider_payload",
     "provider_tool_name",
     "role_catalog_sha256",
     "tool_provider_payload",

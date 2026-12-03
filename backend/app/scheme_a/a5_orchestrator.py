@@ -49,6 +49,7 @@ class DualAgentBudget:
     max_candidate_operations: int = 80
     max_input_tokens: int = 600000
     max_output_tokens: int = 600000
+    max_total_tokens: int = 600000
     max_cost_usd: float = 3.0
     max_elapsed_seconds: float = 120.0
     max_repairs: int = 2
@@ -58,7 +59,7 @@ class DualAgentBudget:
             "max_model_requests", "max_generation_requests",
             "max_verification_requests", "max_tool_calls",
             "max_candidate_operations", "max_input_tokens",
-            "max_output_tokens", "max_repairs",
+            "max_output_tokens", "max_total_tokens", "max_repairs",
         ):
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
@@ -267,6 +268,7 @@ class DualAgentOrchestrator:
             ("max_candidate_operations", usage.candidate_operations, budget.max_candidate_operations),
             ("max_input_tokens", usage.input_tokens, budget.max_input_tokens),
             ("max_output_tokens", usage.output_tokens, budget.max_output_tokens),
+            ("max_total_tokens", usage.input_tokens + usage.output_tokens, budget.max_total_tokens),
             ("max_cost_usd", usage.cost_usd, budget.max_cost_usd),
         ]
         for name, used, limit in checks:

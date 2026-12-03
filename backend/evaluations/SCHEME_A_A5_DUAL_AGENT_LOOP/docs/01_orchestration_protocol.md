@@ -20,9 +20,9 @@ The coordinator holds:
 ## 2. Global budget
 
 `DualAgentBudget` limits model requests, generator requests, verifier requests,
-tool calls, candidate operations, input/output tokens, cost, elapsed time and
-repair rounds. Repairs are fixed at two and cannot be reset by recreating an
-agent, candidate or task session.
+tool calls, candidate operations, input tokens, output tokens, their combined
+total, cost, elapsed time and repair rounds. Repairs are fixed at two and cannot
+be reset by recreating an agent, candidate or task session.
 
 Each attempt receives the remaining budget. Usage is recorded after every
 generation and verification. Exhaustion returns `budget_exhausted` and never

@@ -1,7 +1,7 @@
 {
   "schema": "cad.l1-pilot-authorization-manifest.v1",
   "batch_id": "L1-PILOT-01",
-  "status": "AUTH_MANIFEST_READY",
+  "status": "BATCH_STOPPED_PROVIDER_402",
   "model": {"candidate_model": "deepseek-flash", "thinking": "disabled"},
   "provider": "DeepSeek official direct",
   "price": {"status": "OFFICIAL_VERIFIED", "input_usd_per_mtok": 0.30, "output_usd_per_mtok": 1.20},
@@ -36,6 +36,18 @@
   },
   "code_sha256": "9ce1e5f47fd339da314f67fbe8fb1e2a66002c47875980d7b85c4546879195b9",
   "real_send_authorized": false,
+  "batch_actual": {
+    "final_state": "L1_PILOT_STOPPED",
+    "failure": "provider_http_402_insufficient_balance",
+    "requests": 3,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "total_tokens": 0,
+    "cost_usd": 0.0,
+    "per_case_requests": {"C01": 1, "C02": 1, "C03": 1},
+    "retries": 0,
+    "reruns": 0
+  },
   "authorization": {
     "basis": "SCHEME-A / L1-PILOT-01 conditional authorization",
     "gates_passed": {
@@ -45,7 +57,7 @@
       "three_case_offline_rehearsal": "C01/C02/C03 committed, external passed",
       "scheme_a_regression": "326 passed, 2 skipped",
       "nine_frozen_failures": "9 failed, exact_match=true",
-      "final_ci": "pending"
+      "final_ci": {"run_id": 47303620893, "conclusion": "success", "jobs": "9/9"}
     }
   },
   "model_frozen": true,

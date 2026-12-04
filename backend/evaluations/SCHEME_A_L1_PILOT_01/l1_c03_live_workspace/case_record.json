@@ -1,0 +1,292 @@
+{
+  "schema": "cad.l1-pilot-case-record.v1",
+  "batch_id": "L1-PILOT-01",
+  "case_id": "C03",
+  "mode": "live",
+  "case_text_sha256": "752c858ec23c11df000021e503ad5146680a486e0cdb02f32f07a659ff0cfabd",
+  "seed_scene": {
+    "schema_version": "cad.scene-context.v1",
+    "project_id": "23cd55d1-bef3-4003-b818-717eac7e10e1",
+    "version_id": "cand:0ba1053a92004d2f816de70a",
+    "candidate_id": "cand:0ba1053a92004d2f816de70a",
+    "candidate_revision": 2,
+    "native_version_id": "0a6066b4-3e8e-41ee-8fd4-23bdf38d45b9",
+    "scene_revision": "9192efbd72417dcb54f57b08",
+    "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+    "logical_object_ids": [
+      "obj_circle_1",
+      "obj_circle_2"
+    ],
+    "native_geometry_ids": [
+      1,
+      2
+    ],
+    "source_mapping": {
+      "status": "unknown",
+      "reason": "no_source_mapping_in_version"
+    },
+    "selected_object_ids": [],
+    "active_constraints": [],
+    "effective_requirements": {
+      "project": {},
+      "version": {},
+      "acceptance_status": "passed"
+    },
+    "coordinate_system": {
+      "name": "drawing_xy",
+      "origin": "drawing_origin",
+      "x_axis": "right",
+      "y_axis": "up",
+      "z_axis": "out_of_plane"
+    },
+    "units": "mm",
+    "candidate_state": "accepted",
+    "authority_chain": [
+      {
+        "level": "raw_geometry",
+        "authority": "native_geometry",
+        "ids": [
+          1,
+          2
+        ],
+        "note": "unique authority for coordinates; previews are derived"
+      },
+      {
+        "level": "logical_object",
+        "authority": "logical_object",
+        "ids": [
+          "obj_circle_1",
+          "obj_circle_2"
+        ],
+        "note": "identity/grouping layer; references, not a second geometry store"
+      },
+      {
+        "level": "exact_member",
+        "authority": "source_mapping",
+        "ids": [],
+        "note": "version-bound symbol mapping; empty when unbound"
+      },
+      {
+        "level": "derived_preview",
+        "authority": "preview_only",
+        "ids": [],
+        "note": "never accepted as measurement or authority"
+      }
+    ],
+    "objects": [
+      {
+        "object_id": "1",
+        "object_type": "geometry",
+        "geometry_type": "circle",
+        "native_geometry_ids": [
+          1
+        ],
+        "logical_object_id": "obj_circle_1",
+        "authority": "native_geometry",
+        "metadata": {
+          "layer_id": 1
+        }
+      },
+      {
+        "object_id": "2",
+        "object_type": "geometry",
+        "geometry_type": "circle",
+        "native_geometry_ids": [
+          2
+        ],
+        "logical_object_id": "obj_circle_2",
+        "authority": "native_geometry",
+        "metadata": {
+          "layer_id": 1
+        }
+      },
+      {
+        "object_id": "obj_circle_1",
+        "object_type": "logical_object",
+        "geometry_type": "circle",
+        "native_geometry_ids": [
+          1
+        ],
+        "logical_object_id": "obj_circle_1",
+        "authority": "logical_object",
+        "metadata": {
+          "label": "圆",
+          "bounds": {
+            "min_x": -5.0,
+            "min_y": -5.0,
+            "max_x": 5.0,
+            "max_y": 5.0
+          },
+          "parent_object_id": null
+        }
+      },
+      {
+        "object_id": "obj_circle_2",
+        "object_type": "logical_object",
+        "geometry_type": "circle",
+        "native_geometry_ids": [
+          2
+        ],
+        "logical_object_id": "obj_circle_2",
+        "authority": "logical_object",
+        "metadata": {
+          "label": "圆",
+          "bounds": {
+            "min_x": 15.0,
+            "min_y": -5.0,
+            "max_x": 25.0,
+            "max_y": 5.0
+          },
+          "parent_object_id": null
+        }
+      }
+    ]
+  },
+  "status": "failed",
+  "reason": "dual-agent exception: http_error",
+  "formal_submission": false,
+  "readback": null,
+  "transaction": null,
+  "acceptance_diagnostics": [
+    {
+      "phase": "initial",
+      "verification_status": null,
+      "verification_reason": null
+    }
+  ],
+  "repairs": 0,
+  "usage": {
+    "agent_rounds": 1,
+    "model_requests": 1,
+    "model_send_attempts": 1,
+    "actual_send_attempts": 1,
+    "generator_requests": 1,
+    "verifier_requests": 0,
+    "settled_requests": 0,
+    "successful_responses": 0,
+    "failed_responses": 1,
+    "usage_known_requests": 0,
+    "usage_unknown_requests": 1,
+    "confirmed_token_usage": 0,
+    "confirmed_cost_estimate": 0.0,
+    "reserved_requests": 1,
+    "retained_risk_exposure": 0.0090669,
+    "all_usage_available": false,
+    "generation_requests": 1,
+    "verification_requests": 0,
+    "initial_generation_requests": 1,
+    "initial_verification_requests": 0,
+    "repair_generation_requests": 0,
+    "repair_verification_requests": 0,
+    "stage_limits": {
+      "initial_generation": 8,
+      "initial_verification": 8,
+      "repair": 4
+    },
+    "stage_transfers": [],
+    "tool_attempts": 0,
+    "tool_executions": 0,
+    "tool_rejections": 0,
+    "tool_calls": 0,
+    "candidate_operations": 0,
+    "estimated_input_tokens": 0,
+    "estimated_output_tokens": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "total_tokens": 0,
+    "actual_input_tokens": 0,
+    "actual_output_tokens": 0,
+    "cached_input_tokens": 0,
+    "usage_available": false,
+    "estimated_cost_usd": 0.0,
+    "actual_cost_usd": 0.0,
+    "cost_usd": 0.0,
+    "elapsed_seconds": 0.5779999999977008,
+    "repairs": 0,
+    "entries": [
+      {
+        "role": "generator",
+        "status": "aborted",
+        "reason": "LiveUsageError: http_error",
+        "model_requests": 1,
+        "tool_attempts": 0,
+        "tool_executions": 0,
+        "usage_available": false,
+        "cost_usd": 0.0,
+        "trace_sha256": "090d3ee975eadd78103edf3a4e98e61538866c2898315667747f4f2aea7c0163"
+      }
+    ],
+    "reservations": [
+      {
+        "reservation_id": "bres:a006b3be229c0454",
+        "role": "generator",
+        "requests": 1,
+        "input_tokens": 22223,
+        "output_tokens": 2000,
+        "cost_usd": 0.0090669,
+        "settled": false,
+        "attempt_counted": true,
+        "outcome": "risk_retained:http_error"
+      }
+    ],
+    "boundary": "ok",
+    "limits": {
+      "max_model_requests": 20,
+      "max_generation_requests": 20,
+      "max_verification_requests": 20,
+      "max_tool_calls": 80,
+      "max_candidate_operations": 80,
+      "max_input_tokens": 300000,
+      "max_output_tokens": 40000,
+      "max_total_tokens": 340000,
+      "max_cost_usd": 0.3,
+      "max_repairs": 2
+    }
+  },
+  "trace": {
+    "schema": "cad.live-execution-summary.v1",
+    "run_id": "SCHEME-A-L1-C03",
+    "case_id": "C03",
+    "event_count": 6,
+    "agent_rounds": 1,
+    "model_requests": 1,
+    "generator_requests": 1,
+    "verifier_requests": 0,
+    "successful_responses": 0,
+    "failed_responses": 1,
+    "tool_attempts": 0,
+    "tool_executions": 0,
+    "tool_rejections": 0,
+    "tool_calls": 0,
+    "control_attempts": 0,
+    "control_executions": 0,
+    "control_rejections": 0,
+    "candidate_operations": 0,
+    "send_preflights": 1,
+    "budget_reservations": 1,
+    "send_attempts": 1,
+    "responses_settled": 0,
+    "send_blocks": 0,
+    "send_exceptions": 0,
+    "requests_sent": 1,
+    "provider_tool_call_pairs": [],
+    "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_L1_PILOT_01\\l1_c03_live_workspace\\live-trace.jsonl",
+    "trace_sha256": "090d3ee975eadd78103edf3a4e98e61538866c2898315667747f4f2aea7c0163"
+  },
+  "variant": null,
+  "external_evaluation": {
+    "status": "failed",
+    "checks": {
+      "count": false,
+      "entity_1.type": false,
+      "entity_1.center": false,
+      "entity_1.radius": false,
+      "entity_2.type": false,
+      "entity_2.center": false,
+      "entity_2.radius": false,
+      "identity_1": false,
+      "identity_2": false
+    }
+  },
+  "elapsed_seconds": 0.578
+}

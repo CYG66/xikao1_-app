@@ -1,0 +1,38 @@
+{
+  "schema": "cad.live-execution-summary.v1",
+  "run_id": "SCHEME-A-L0-R02-REHEARSAL",
+  "case_id": "L0-01",
+  "event_count": 16,
+  "agent_rounds": 1,
+  "model_requests": 3,
+  "generator_requests": 3,
+  "verifier_requests": 0,
+  "successful_responses": 2,
+  "failed_responses": 1,
+  "tool_attempts": 2,
+  "tool_executions": 2,
+  "tool_rejections": 0,
+  "tool_calls": 2,
+  "control_attempts": 1,
+  "control_executions": 1,
+  "control_rejections": 0,
+  "candidate_operations": 1,
+  "provider_tool_call_pairs": [
+    {
+      "provider_tool_call_id": "g1-0",
+      "attempted": true,
+      "executed": true,
+      "rejected": false,
+      "observation_event_seq": 5
+    },
+    {
+      "provider_tool_call_id": "g2-0",
+      "attempted": true,
+      "executed": true,
+      "rejected": false,
+      "observation_event_seq": 13
+    }
+  ],
+  "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_LIVE_PILOT_00\\r02_exception_trace.jsonl",
+  "trace_sha256": "004fde067b3a43065b0385ca2556ac359ecb6973cd8fcbf1c273f1740c782e7b"
+}

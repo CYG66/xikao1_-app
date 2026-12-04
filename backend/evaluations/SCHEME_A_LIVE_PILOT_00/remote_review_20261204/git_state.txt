@@ -1,0 +1,10 @@
+d795030bb592fd3577afbafc6044734a6cd93626
+2839aafe58883729cf0cdd8434facce70d69cdf2
+d795030bb592fd3577afbafc6044734a6cd93626 docs(scheme-a): record reliability commit and push status
+9c55c6c775aa494ab85f463ea9a6b3a70effd9f1 feat(scheme-a): unify source resolution and agent reliability gates
+e46cd62d8f81b17e16b1d23ef3b69070d5861391 Correct L0-04 reserved cost in archive
+?? backend/evaluations/SCHEME_A_LIVE_PILOT_00/NEXT_LIVE_BUDGET_REQUEST.md
+?? backend/evaluations/SCHEME_A_LIVE_PILOT_00/authorization_manifest_05_pending.json
+?? backend/evaluations/SCHEME_A_LIVE_PILOT_00/l0_dry_run_workspace/
+?? backend/evaluations/SCHEME_A_LIVE_PILOT_00/remote_review_20261204/
+?? pytest_iso_acceptance_rework/

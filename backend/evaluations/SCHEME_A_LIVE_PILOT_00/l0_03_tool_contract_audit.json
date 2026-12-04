@@ -1,0 +1,1596 @@
+{
+  "schema": "cad.l0-03-tool-contract-audit.v1",
+  "generated_at": "2026-12-03T14:41:19.941101+00:00",
+  "code_sha256": "fab5a480f12c07f036794bbf1fb74839b83df68fcdddf51e25968c1c583fcc10",
+  "baseline_exposed": {
+    "source": "authorization_manifest_03.json before L0-03",
+    "generator_count": 45,
+    "verifier_count": 22,
+    "verifier_ids": [
+      "agent__acceptance_plan",
+      "agent__clarify",
+      "agent__coverage_review",
+      "agent__failure",
+      "agent__finish",
+      "agent__measure",
+      "agent__query",
+      "constraint__verify",
+      "measure__angle",
+      "measure__area",
+      "measure__boundary_distance",
+      "measure__center",
+      "measure__center_distance",
+      "measure__closure",
+      "measure__diameter",
+      "measure__distance",
+      "measure__endpoints",
+      "measure__height",
+      "measure__length",
+      "measure__radius",
+      "measure__width_height",
+      "scene__get"
+    ]
+  },
+  "current_exposed": {
+    "generator_count": 45,
+    "generator_cad_count": 37,
+    "generator_control_count": 8,
+    "verifier_count": 7,
+    "verifier_cad_count": 0,
+    "verifier_control_count": 7,
+    "generator_tools_sha256": "efe58c747e5c516710bbfc5500555f50abd6d80fdc3541f9b105e6455b4cd0e4",
+    "generator_cad_tools_sha256": "7893f20344b0b2bfdb86db7c1552601d0bb3edb8c5846c4aca8e0e4738e5fe24",
+    "verifier_tools_sha256": "3e789d8e835d3790e4aa0c1516cfc998243b6075fc4175e908f18e3fae854931",
+    "verifier_cad_tools_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "baseline_contract_mismatches": [
+    {
+      "tool_id": "constraint.verify",
+      "issued_as": "constraint__verify",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "constraint_id",
+        "constraints",
+        "symbol_table"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.angle",
+      "issued_as": "measure__angle",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.area",
+      "issued_as": "measure__area",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "geometry_id"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.boundary_distance",
+      "issued_as": "measure__boundary_distance",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.center",
+      "issued_as": "measure__center",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "axis",
+        "geometry_id"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.center_distance",
+      "issued_as": "measure__center_distance",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.closure",
+      "issued_as": "measure__closure",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "geometry_id",
+        "tolerance_mm"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.diameter",
+      "issued_as": "measure__diameter",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "geometry_id"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.distance",
+      "issued_as": "measure__distance",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "object_a",
+        "object_b",
+        "tolerance_mm"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.endpoints",
+      "issued_as": "measure__endpoints",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "axis",
+        "end",
+        "geometry_id"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.height",
+      "issued_as": "measure__height",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "geometry_id"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.length",
+      "issued_as": "measure__length",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "object_id",
+        "tolerance_mm"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.radius",
+      "issued_as": "measure__radius",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "object_id",
+        "tolerance_mm"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.width_height",
+      "issued_as": "measure__width_height",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "geometry_id"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    },
+    {
+      "tool_id": "scene.get",
+      "issued_as": "scene__get",
+      "issued": "direct verifier function before L0-03",
+      "missing_public_field": "requirement_id",
+      "declared_properties": [
+        "include_draft",
+        "project_id",
+        "selected_object_ids",
+        "version_id"
+      ],
+      "reason": "LiveModelAdapter._verifier_tool_action required requirement_id while the public A2 schema did not declare it",
+      "resolution": "removed from model-visible verifier catalogue; use agent__measure / agent__query"
+    }
+  ],
+  "baseline_verifier_tools": [
+    {
+      "tool_id": "agent.acceptance_plan",
+      "provider_name": "agent__acceptance_plan",
+      "public_properties": [],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": false,
+      "disposition": "retained_as_agent_control",
+      "current_exposure": "agent__acceptance_plan"
+    },
+    {
+      "tool_id": "agent.clarify",
+      "provider_name": "agent__clarify",
+      "public_properties": [],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": false,
+      "disposition": "retained_as_agent_control",
+      "current_exposure": "agent__clarify"
+    },
+    {
+      "tool_id": "agent.coverage_review",
+      "provider_name": "agent__coverage_review",
+      "public_properties": [],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": false,
+      "disposition": "retained_as_agent_control",
+      "current_exposure": "agent__coverage_review"
+    },
+    {
+      "tool_id": "agent.failure",
+      "provider_name": "agent__failure",
+      "public_properties": [],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": false,
+      "disposition": "retained_as_agent_control",
+      "current_exposure": "agent__failure"
+    },
+    {
+      "tool_id": "agent.finish",
+      "provider_name": "agent__finish",
+      "public_properties": [],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": false,
+      "disposition": "retained_as_agent_control",
+      "current_exposure": "agent__finish"
+    },
+    {
+      "tool_id": "agent.measure",
+      "provider_name": "agent__measure",
+      "public_properties": [],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": false,
+      "disposition": "retained_as_agent_control",
+      "current_exposure": "agent__measure"
+    },
+    {
+      "tool_id": "agent.query",
+      "provider_name": "agent__query",
+      "public_properties": [],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": false,
+      "disposition": "retained_as_agent_control",
+      "current_exposure": "agent__query"
+    },
+    {
+      "tool_id": "constraint.verify",
+      "provider_name": "constraint__verify",
+      "public_properties": [
+        "constraint_id",
+        "constraints",
+        "symbol_table"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.angle",
+      "provider_name": "measure__angle",
+      "public_properties": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.area",
+      "provider_name": "measure__area",
+      "public_properties": [
+        "geometry_id"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.boundary_distance",
+      "provider_name": "measure__boundary_distance",
+      "public_properties": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.center",
+      "provider_name": "measure__center",
+      "public_properties": [
+        "axis",
+        "geometry_id"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.center_distance",
+      "provider_name": "measure__center_distance",
+      "public_properties": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.closure",
+      "provider_name": "measure__closure",
+      "public_properties": [
+        "geometry_id",
+        "tolerance_mm"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.diameter",
+      "provider_name": "measure__diameter",
+      "public_properties": [
+        "geometry_id"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.distance",
+      "provider_name": "measure__distance",
+      "public_properties": [
+        "object_a",
+        "object_b",
+        "tolerance_mm"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.endpoints",
+      "provider_name": "measure__endpoints",
+      "public_properties": [
+        "axis",
+        "end",
+        "geometry_id"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.height",
+      "provider_name": "measure__height",
+      "public_properties": [
+        "geometry_id"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.length",
+      "provider_name": "measure__length",
+      "public_properties": [
+        "object_id",
+        "tolerance_mm"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.radius",
+      "provider_name": "measure__radius",
+      "public_properties": [
+        "object_id",
+        "tolerance_mm"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "measure.width_height",
+      "provider_name": "measure__width_height",
+      "public_properties": [
+        "geometry_id"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    },
+    {
+      "tool_id": "scene.get",
+      "provider_name": "scene__get",
+      "public_properties": [
+        "include_draft",
+        "project_id",
+        "selected_object_ids",
+        "version_id"
+      ],
+      "requirement_id_declared": false,
+      "adapter_required_requirement_id": true,
+      "disposition": "removed_from_model_surface",
+      "current_exposure": "agent__measure / agent__query"
+    }
+  ],
+  "generator_tools": [
+    {
+      "tool_id": "agent.clarify",
+      "provider_name": "agent__clarify",
+      "layer": "control",
+      "dispatch_path": "a3_generator.generate:clarify",
+      "schema_properties": [
+        "message"
+      ],
+      "required": [
+        "message"
+      ],
+      "consumed_arguments": [
+        "message"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.execute_plan",
+      "provider_name": "agent__execute_plan",
+      "layer": "control",
+      "dispatch_path": "a3_generator.generate:execute_plan",
+      "schema_properties": [
+        "tasks"
+      ],
+      "required": [
+        "tasks"
+      ],
+      "consumed_arguments": [
+        "tasks"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.failure",
+      "provider_name": "agent__failure",
+      "layer": "control",
+      "dispatch_path": "a3_generator.generate:failure",
+      "schema_properties": [
+        "reason"
+      ],
+      "required": [
+        "reason"
+      ],
+      "consumed_arguments": [
+        "reason"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.output_candidate",
+      "provider_name": "agent__output_candidate",
+      "layer": "control",
+      "dispatch_path": "a3_generator.generate:output_candidate",
+      "schema_properties": [
+        "reason",
+        "task_kind"
+      ],
+      "required": [],
+      "consumed_arguments": [
+        "reason",
+        "task_kind"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.query_scene",
+      "provider_name": "agent__query_scene",
+      "layer": "control",
+      "dispatch_path": "a3_generator.generate:query_scene",
+      "schema_properties": [
+        "selected_object_ids"
+      ],
+      "required": [],
+      "consumed_arguments": [
+        "selected_object_ids"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.query_tools",
+      "provider_name": "agent__query_tools",
+      "layer": "control",
+      "dispatch_path": "a3_generator.generate:query_tools",
+      "schema_properties": [
+        "tool_ids"
+      ],
+      "required": [],
+      "consumed_arguments": [
+        "tool_ids"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.regenerate_candidate",
+      "provider_name": "agent__regenerate_candidate",
+      "layer": "control",
+      "dispatch_path": "a3_generator.generate:regenerate_candidate",
+      "schema_properties": [
+        "reason"
+      ],
+      "required": [
+        "reason"
+      ],
+      "consumed_arguments": [
+        "reason"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.unsupported",
+      "provider_name": "agent__unsupported",
+      "layer": "control",
+      "dispatch_path": "a3_generator.generate:unsupported",
+      "schema_properties": [
+        "reason"
+      ],
+      "required": [
+        "reason"
+      ],
+      "consumed_arguments": [
+        "reason"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "constraint.capabilities",
+      "provider_name": "constraint__capabilities",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [],
+      "required": [],
+      "consumed_arguments": [],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "constraint.solve",
+      "provider_name": "constraint__solve",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "backend",
+        "constraints",
+        "symbol_table",
+        "unit_scale"
+      ],
+      "required": [
+        "constraints",
+        "symbol_table"
+      ],
+      "consumed_arguments": [
+        "backend",
+        "constraints",
+        "symbol_table",
+        "unit_scale"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "constraint.verify",
+      "provider_name": "constraint__verify",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "constraint_id",
+        "constraints",
+        "symbol_table"
+      ],
+      "required": [
+        "constraints"
+      ],
+      "consumed_arguments": [
+        "constraint_id",
+        "constraints",
+        "symbol_table"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.arc",
+      "provider_name": "construct__arc",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "center",
+        "clockwise",
+        "end_angle_deg",
+        "label",
+        "radius_mm",
+        "start_angle_deg"
+      ],
+      "required": [
+        "center",
+        "end_angle_deg",
+        "radius_mm",
+        "start_angle_deg"
+      ],
+      "consumed_arguments": [
+        "center",
+        "clockwise",
+        "end_angle_deg",
+        "label",
+        "radius_mm",
+        "start_angle_deg"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.bezier",
+      "provider_name": "construct__bezier",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "control_points",
+        "label"
+      ],
+      "required": [
+        "control_points"
+      ],
+      "consumed_arguments": [
+        "control_points",
+        "label"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.centered_rectangle",
+      "provider_name": "construct__centered_rectangle",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "center",
+        "height_mm",
+        "label",
+        "rotation_deg",
+        "width_mm"
+      ],
+      "required": [
+        "center",
+        "height_mm",
+        "width_mm"
+      ],
+      "consumed_arguments": [
+        "center",
+        "height_mm",
+        "label",
+        "rotation_deg",
+        "width_mm"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.circle",
+      "provider_name": "construct__circle",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "center",
+        "label",
+        "radius_mm"
+      ],
+      "required": [
+        "center",
+        "radius_mm"
+      ],
+      "consumed_arguments": [
+        "center",
+        "label",
+        "radius_mm"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.composite_path",
+      "provider_name": "construct__composite_path",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "closed",
+        "continuity",
+        "label",
+        "segments"
+      ],
+      "required": [
+        "segments"
+      ],
+      "consumed_arguments": [
+        "closed",
+        "continuity",
+        "label",
+        "segments"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.ellipse",
+      "provider_name": "construct__ellipse",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "center",
+        "end_angle_deg",
+        "label",
+        "major_radius_mm",
+        "minor_radius_mm",
+        "rotation_deg",
+        "start_angle_deg"
+      ],
+      "required": [
+        "center",
+        "major_radius_mm",
+        "minor_radius_mm"
+      ],
+      "consumed_arguments": [
+        "center",
+        "end_angle_deg",
+        "label",
+        "major_radius_mm",
+        "minor_radius_mm",
+        "rotation_deg",
+        "start_angle_deg"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.line",
+      "provider_name": "construct__line",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "end",
+        "label",
+        "start"
+      ],
+      "required": [
+        "end",
+        "start"
+      ],
+      "consumed_arguments": [
+        "end",
+        "label",
+        "start"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.polyline",
+      "provider_name": "construct__polyline",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "closed",
+        "label",
+        "vertices"
+      ],
+      "required": [
+        "vertices"
+      ],
+      "consumed_arguments": [
+        "closed",
+        "label",
+        "vertices"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.rectangle",
+      "provider_name": "construct__rectangle",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "height_mm",
+        "label",
+        "origin",
+        "rotation_deg",
+        "width_mm"
+      ],
+      "required": [
+        "height_mm",
+        "origin",
+        "width_mm"
+      ],
+      "consumed_arguments": [
+        "height_mm",
+        "label",
+        "origin",
+        "rotation_deg",
+        "width_mm"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.rotational_path",
+      "provider_name": "construct__rotational_path",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "center",
+        "count",
+        "fit_height_mm",
+        "fit_width_mm",
+        "label",
+        "segments"
+      ],
+      "required": [
+        "count",
+        "segments"
+      ],
+      "consumed_arguments": [
+        "center",
+        "count",
+        "fit_height_mm",
+        "fit_width_mm",
+        "label",
+        "segments"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "construct.spline",
+      "provider_name": "construct__spline",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "closed",
+        "control_points",
+        "degree",
+        "label"
+      ],
+      "required": [
+        "control_points"
+      ],
+      "consumed_arguments": [
+        "closed",
+        "control_points",
+        "degree",
+        "label"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "edit.array",
+      "provider_name": "edit__array",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "angle_degrees",
+        "column_spacing_mm",
+        "columns",
+        "count",
+        "geometry_ids",
+        "mode",
+        "row_spacing_mm",
+        "rows"
+      ],
+      "required": [
+        "geometry_ids",
+        "mode"
+      ],
+      "consumed_arguments": [
+        "angle_degrees",
+        "column_spacing_mm",
+        "columns",
+        "count",
+        "geometry_ids",
+        "mode",
+        "row_spacing_mm",
+        "rows"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "edit.delete",
+      "provider_name": "edit__delete",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "geometry_ids"
+      ],
+      "required": [
+        "geometry_ids"
+      ],
+      "consumed_arguments": [
+        "geometry_ids"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "edit.duplicate",
+      "provider_name": "edit__duplicate",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "direction",
+        "distance_mm",
+        "geometry_ids",
+        "placement"
+      ],
+      "required": [
+        "direction",
+        "distance_mm",
+        "geometry_ids"
+      ],
+      "consumed_arguments": [
+        "direction",
+        "distance_mm",
+        "geometry_ids",
+        "placement"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "edit.mirror",
+      "provider_name": "edit__mirror",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "axis",
+        "coordinate_mm",
+        "geometry_ids",
+        "keep_source"
+      ],
+      "required": [
+        "axis",
+        "geometry_ids"
+      ],
+      "consumed_arguments": [
+        "axis",
+        "coordinate_mm",
+        "geometry_ids",
+        "keep_source"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "edit.rotate",
+      "provider_name": "edit__rotate",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "angle_degrees",
+        "geometry_ids"
+      ],
+      "required": [
+        "angle_degrees",
+        "geometry_ids"
+      ],
+      "consumed_arguments": [
+        "angle_degrees",
+        "geometry_ids"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "edit.scale",
+      "provider_name": "edit__scale",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "factor",
+        "geometry_ids"
+      ],
+      "required": [
+        "factor",
+        "geometry_ids"
+      ],
+      "consumed_arguments": [
+        "factor",
+        "geometry_ids"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "edit.translate",
+      "provider_name": "edit__translate",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "dx_mm",
+        "dy_mm",
+        "geometry_ids"
+      ],
+      "required": [
+        "dx_mm",
+        "dy_mm",
+        "geometry_ids"
+      ],
+      "consumed_arguments": [
+        "dx_mm",
+        "dy_mm",
+        "geometry_ids"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.angle",
+      "provider_name": "measure__angle",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "required": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "consumed_arguments": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.area",
+      "provider_name": "measure__area",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "geometry_id"
+      ],
+      "required": [
+        "geometry_id"
+      ],
+      "consumed_arguments": [
+        "geometry_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.boundary_distance",
+      "provider_name": "measure__boundary_distance",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "required": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "consumed_arguments": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.center",
+      "provider_name": "measure__center",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "axis",
+        "geometry_id"
+      ],
+      "required": [
+        "geometry_id"
+      ],
+      "consumed_arguments": [
+        "axis",
+        "geometry_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.center_distance",
+      "provider_name": "measure__center_distance",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "required": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "consumed_arguments": [
+        "first_geometry_id",
+        "second_geometry_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.closure",
+      "provider_name": "measure__closure",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "geometry_id",
+        "tolerance_mm"
+      ],
+      "required": [
+        "geometry_id"
+      ],
+      "consumed_arguments": [
+        "geometry_id",
+        "tolerance_mm"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.diameter",
+      "provider_name": "measure__diameter",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "geometry_id"
+      ],
+      "required": [
+        "geometry_id"
+      ],
+      "consumed_arguments": [
+        "geometry_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.distance",
+      "provider_name": "measure__distance",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "object_a",
+        "object_b",
+        "tolerance_mm"
+      ],
+      "required": [
+        "object_a",
+        "object_b"
+      ],
+      "consumed_arguments": [
+        "object_a",
+        "object_b",
+        "tolerance_mm"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.endpoints",
+      "provider_name": "measure__endpoints",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "axis",
+        "end",
+        "geometry_id"
+      ],
+      "required": [
+        "geometry_id"
+      ],
+      "consumed_arguments": [
+        "axis",
+        "end",
+        "geometry_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.height",
+      "provider_name": "measure__height",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "geometry_id"
+      ],
+      "required": [
+        "geometry_id"
+      ],
+      "consumed_arguments": [
+        "geometry_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.length",
+      "provider_name": "measure__length",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "object_id",
+        "tolerance_mm"
+      ],
+      "required": [
+        "object_id"
+      ],
+      "consumed_arguments": [
+        "object_id",
+        "tolerance_mm"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.radius",
+      "provider_name": "measure__radius",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "object_id",
+        "tolerance_mm"
+      ],
+      "required": [
+        "object_id"
+      ],
+      "consumed_arguments": [
+        "object_id",
+        "tolerance_mm"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "measure.width_height",
+      "provider_name": "measure__width_height",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "geometry_id"
+      ],
+      "required": [
+        "geometry_id"
+      ],
+      "consumed_arguments": [
+        "geometry_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "scene.get",
+      "provider_name": "scene__get",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "include_draft",
+        "project_id",
+        "selected_object_ids",
+        "version_id"
+      ],
+      "required": [
+        "project_id"
+      ],
+      "consumed_arguments": [
+        "include_draft",
+        "project_id",
+        "selected_object_ids",
+        "version_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "scene.get_object",
+      "provider_name": "scene__get_object",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "object_id",
+        "object_type",
+        "project_id",
+        "version_id"
+      ],
+      "required": [
+        "object_id",
+        "project_id"
+      ],
+      "consumed_arguments": [
+        "object_id",
+        "object_type",
+        "project_id",
+        "version_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "version.diff",
+      "provider_name": "version__diff",
+      "layer": "cad",
+      "dispatch_path": "a3_generator._invoke -> platform.registry.invoke",
+      "schema_properties": [
+        "left_version_id",
+        "project_id",
+        "right_version_id"
+      ],
+      "required": [
+        "left_version_id",
+        "project_id",
+        "right_version_id"
+      ],
+      "consumed_arguments": [
+        "left_version_id",
+        "project_id",
+        "right_version_id"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    }
+  ],
+  "verifier_tools": [
+    {
+      "tool_id": "agent.acceptance_plan",
+      "provider_name": "agent__acceptance_plan",
+      "layer": "control",
+      "dispatch_path": "a4_verifier.verify:acceptance_plan",
+      "schema_properties": [
+        "obligations"
+      ],
+      "required": [
+        "obligations"
+      ],
+      "consumed_arguments": [
+        "obligations"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.clarify",
+      "provider_name": "agent__clarify",
+      "layer": "control",
+      "dispatch_path": "a4_verifier.verify:clarify",
+      "schema_properties": [
+        "message"
+      ],
+      "required": [
+        "message"
+      ],
+      "consumed_arguments": [
+        "message"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.coverage_review",
+      "provider_name": "agent__coverage_review",
+      "layer": "control",
+      "dispatch_path": "a4_verifier.verify:coverage_review",
+      "schema_properties": [
+        "uncovered",
+        "units"
+      ],
+      "required": [
+        "units"
+      ],
+      "consumed_arguments": [
+        "uncovered",
+        "units"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.failure",
+      "provider_name": "agent__failure",
+      "layer": "control",
+      "dispatch_path": "a4_verifier.verify:failure",
+      "schema_properties": [
+        "reason"
+      ],
+      "required": [
+        "reason"
+      ],
+      "consumed_arguments": [
+        "reason"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.finish",
+      "provider_name": "agent__finish",
+      "layer": "control",
+      "dispatch_path": "a4_verifier.verify:finish",
+      "schema_properties": [
+        "reason"
+      ],
+      "required": [],
+      "consumed_arguments": [
+        "reason"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.measure",
+      "provider_name": "agent__measure",
+      "layer": "control",
+      "dispatch_path": "a4_verifier.verify:measure",
+      "schema_properties": [
+        "measurements"
+      ],
+      "required": [
+        "measurements"
+      ],
+      "consumed_arguments": [
+        "measurements"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    },
+    {
+      "tool_id": "agent.query",
+      "provider_name": "agent__query",
+      "layer": "control",
+      "dispatch_path": "a4_verifier.verify:query",
+      "schema_properties": [
+        "queries"
+      ],
+      "required": [
+        "queries"
+      ],
+      "consumed_arguments": [
+        "queries"
+      ],
+      "required_not_declared": [],
+      "declared_not_consumed": [],
+      "dispatchable": true
+    }
+  ],
+  "verifier_direct_measurement_surface": [],
+  "all_required_declared": true,
+  "all_exposed_dispatchable": true,
+  "unused_declared_parameters": {
+    "generator": [],
+    "verifier": []
+  }
+}

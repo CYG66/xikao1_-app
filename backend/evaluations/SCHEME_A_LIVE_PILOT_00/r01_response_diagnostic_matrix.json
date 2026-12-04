@@ -1,0 +1,177 @@
+{
+  "schema": "cad.live-pilot-r01-response-diagnostic-matrix.v1",
+  "network_used": false,
+  "model_call_used": false,
+  "expected_model": "deepseek-flash",
+  "results": {
+    "http_400": {
+      "classification": "HTTP_ERROR",
+      "http_status": 400,
+      "model_present": false,
+      "actual_response_model": null,
+      "error_code": "invalid_request_error",
+      "error_type": "invalid_request_error",
+      "error_message": "bad messages key [REDACTED_KEY]",
+      "finish_reason": null,
+      "usage_present": false,
+      "usage_valid": false,
+      "usage_trusted": false,
+      "response_body_sha256": "1fbcaae62241b4fecb68990e799392cf676cb9f10bfd9a1e87fc7ec1c072d19f",
+      "top_level_keys": [
+        "error"
+      ]
+    },
+    "http_200_error_body": {
+      "classification": "PROVIDER_API_ERROR",
+      "http_status": 200,
+      "model_present": false,
+      "actual_response_model": null,
+      "error_code": "invalid_request_error",
+      "error_type": "invalid_request_error",
+      "error_message": "bad message order",
+      "finish_reason": null,
+      "usage_present": true,
+      "usage_valid": true,
+      "usage_trusted": false,
+      "response_body_sha256": "8b46b2c86fb3618612bcbee974433936a235a42a1d9303d1a43abc03e07b119c",
+      "top_level_keys": [
+        "error",
+        "usage"
+      ]
+    },
+    "schema_invalid": {
+      "classification": "RESPONSE_SCHEMA_INVALID",
+      "http_status": 200,
+      "model_present": false,
+      "actual_response_model": null,
+      "error_code": null,
+      "error_type": null,
+      "error_message": "single_choice_with_message_required",
+      "finish_reason": null,
+      "usage_present": false,
+      "usage_valid": false,
+      "usage_trusted": false,
+      "response_body_sha256": "261d0edb470622f6f2907d218d89a5fe18f2f2c63635e302a325342f93a96c18",
+      "top_level_keys": [
+        "model"
+      ]
+    },
+    "model_missing": {
+      "classification": "RESPONSE_MODEL_MISSING",
+      "http_status": 200,
+      "model_present": false,
+      "actual_response_model": null,
+      "error_code": null,
+      "error_type": null,
+      "error_message": null,
+      "finish_reason": "stop",
+      "usage_present": true,
+      "usage_valid": true,
+      "usage_trusted": false,
+      "response_body_sha256": "652edb0dfdf5f742bf0c669f74d9716acef506a391ccc0deb369c18e997cffd9",
+      "top_level_keys": [
+        "choices",
+        "id",
+        "usage"
+      ]
+    },
+    "model_unknown": {
+      "classification": "RESPONSE_MODEL_MISMATCH",
+      "http_status": 200,
+      "model_present": true,
+      "actual_response_model": "deepseek-unknown",
+      "error_code": null,
+      "error_type": null,
+      "error_message": null,
+      "finish_reason": "stop",
+      "usage_present": true,
+      "usage_valid": true,
+      "usage_trusted": false,
+      "response_body_sha256": "04c63367c10b2a34af2eb7657b4330ac17c89d7c14b924e68ab17bd969df45d4",
+      "top_level_keys": [
+        "choices",
+        "id",
+        "model",
+        "usage"
+      ]
+    },
+    "usage_missing": {
+      "classification": "USAGE_MISSING",
+      "http_status": 200,
+      "model_present": true,
+      "actual_response_model": "deepseek-flash",
+      "error_code": null,
+      "error_type": null,
+      "error_message": null,
+      "finish_reason": "stop",
+      "usage_present": false,
+      "usage_valid": false,
+      "usage_trusted": false,
+      "response_body_sha256": "5478d5358bfb24bcd6ab7d27cf1a3ca4ea32d11dc8d45f931b3c3b42541000ae",
+      "top_level_keys": [
+        "choices",
+        "id",
+        "model"
+      ]
+    },
+    "usage_invalid": {
+      "classification": "USAGE_INVALID",
+      "http_status": 200,
+      "model_present": true,
+      "actual_response_model": "deepseek-flash",
+      "error_code": null,
+      "error_type": null,
+      "error_message": null,
+      "finish_reason": "stop",
+      "usage_present": true,
+      "usage_valid": false,
+      "usage_trusted": false,
+      "response_body_sha256": "64965e02a05e5be0d14ebaadc43099f071cfe95281446f34ac4a0062f7b61932",
+      "top_level_keys": [
+        "choices",
+        "id",
+        "model",
+        "usage"
+      ]
+    },
+    "valid": {
+      "classification": "VALID_RESPONSE",
+      "http_status": 200,
+      "model_present": true,
+      "actual_response_model": "deepseek-flash",
+      "error_code": null,
+      "error_type": null,
+      "error_message": null,
+      "finish_reason": "stop",
+      "usage_present": true,
+      "usage_valid": true,
+      "usage_trusted": true,
+      "response_body_sha256": "c91ae4cb54bc8a7af559a801bc3547ba0fba68d55b09c818e3ad2f84321cc1e7",
+      "top_level_keys": [
+        "choices",
+        "id",
+        "model",
+        "usage"
+      ]
+    }
+  },
+  "coverage": {
+    "response_classes": [
+      "HTTP_ERROR",
+      "PROVIDER_API_ERROR",
+      "RESPONSE_MODEL_MISMATCH",
+      "RESPONSE_MODEL_MISSING",
+      "RESPONSE_SCHEMA_INVALID",
+      "USAGE_INVALID",
+      "USAGE_MISSING",
+      "VALID_RESPONSE"
+    ],
+    "output_rejected": "covered separately by test_output_rejected_uses_known_usage_and_stops"
+  },
+  "safety": {
+    "api_key_or_auth_header_stored": false,
+    "hidden_chain_of_thought_stored": false,
+    "raw_body_stored": false,
+    "error_message_redacted": "bad messages key [REDACTED_KEY]"
+  }
+}

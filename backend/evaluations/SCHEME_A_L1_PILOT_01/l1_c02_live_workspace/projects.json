@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "projects": [
+    {
+      "id": "464986d5-af6f-49c8-a931-e108b474410a",
+      "name": "C02",
+      "owner_conversation_id": null,
+      "original_prompt": "在空白草图中创建两个圆。第一个圆的圆心为(0,0)，半径5 mm；第二个圆的圆心为(40,0)，半径8 mm。仅创建这两个圆，不添加其他对象。",
+      "requirements": {},
+      "constraints": {},
+      "missing_parameters": [],
+      "status": "ready_for_design",
+      "variants": [],
+      "created_at": "2026-12-04T09:13:24.875090+00:00",
+      "updated_at": "2026-12-04T09:13:24.875090+00:00",
+      "events": [
+        {
+          "at": "2026-12-04T09:13:24.875090+00:00",
+          "type": "created",
+          "message": "项目已创建，状态为 ready_for_design"
+        }
+      ],
+      "requirement_state": {
+        "schema": "cad.requirement-state.v1",
+        "status": "ready",
+        "missing": [],
+        "conflicts": [],
+        "revision": "08591520f94525eaadb9f75ae9fd84a2bce9f062efd0c10694a892067eb431e1"
+      }
+    }
+  ]
+}

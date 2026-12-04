@@ -1,0 +1,1478 @@
+{
+  "schema": "cad.live-pilot-l0-live-record.v1",
+  "run_id": "SCHEME-A-L0-20261204-05",
+  "case_id": "L0-01",
+  "mode": "real_deepseek_official_direct_non_thinking",
+  "synthetic_pressure_test": false,
+  "synthetic_usage_note": "",
+  "network_used": true,
+  "started_at": 1796358515.7960927,
+  "elapsed_seconds": 4.068048000335693,
+  "manifest_sha256": "910d77929ccb3b9cfd647a3193146df2d93f7a937db8affa6abf2a8bd43d751a",
+  "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+  "code_sha256": "d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+  "provider": "deepseek",
+  "model": "deepseek-flash",
+  "thinking": {
+    "type": "disabled"
+  },
+  "preflight": {
+    "manifest_sha256": "910d77929ccb3b9cfd647a3193146df2d93f7a937db8affa6abf2a8bd43d751a",
+    "code_sha256": "d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+    "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+    "case_text_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+    "generator_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
+    "verifier_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
+    "generator_tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+    "verifier_tools_sha256": "66e56a9df921e074cb4e8329cd505b575432a6c0694453cfd44f784eb8bb3779",
+    "generator_tool_count": 45,
+    "verifier_tool_count": 7,
+    "generator_tool_ids": [
+      "agent.clarify",
+      "agent.execute_plan",
+      "agent.failure",
+      "agent.output_candidate",
+      "agent.query_scene",
+      "agent.query_tools",
+      "agent.regenerate_candidate",
+      "agent.unsupported",
+      "constraint.capabilities",
+      "constraint.solve",
+      "constraint.verify",
+      "construct.arc",
+      "construct.bezier",
+      "construct.centered_rectangle",
+      "construct.circle",
+      "construct.composite_path",
+      "construct.ellipse",
+      "construct.line",
+      "construct.polyline",
+      "construct.rectangle",
+      "construct.rotational_path",
+      "construct.spline",
+      "edit.array",
+      "edit.delete",
+      "edit.duplicate",
+      "edit.mirror",
+      "edit.rotate",
+      "edit.scale",
+      "edit.translate",
+      "measure.angle",
+      "measure.area",
+      "measure.boundary_distance",
+      "measure.center",
+      "measure.center_distance",
+      "measure.closure",
+      "measure.diameter",
+      "measure.distance",
+      "measure.endpoints",
+      "measure.height",
+      "measure.length",
+      "measure.radius",
+      "measure.width_height",
+      "scene.get",
+      "scene.get_object",
+      "version.diff"
+    ],
+    "verifier_tool_ids": [
+      "agent.acceptance_plan",
+      "agent.clarify",
+      "agent.coverage_review",
+      "agent.failure",
+      "agent.finish",
+      "agent.measure",
+      "agent.query"
+    ],
+    "message_builder_version": "scheme-a-live-message-builder.v1",
+    "model": "deepseek-flash",
+    "thinking": {
+      "type": "disabled"
+    },
+    "budget": {
+      "requests": 20,
+      "input_tokens": 300000,
+      "output_tokens": 40000,
+      "max_total_tokens": 340000,
+      "cost_usd": 0.3,
+      "wall_seconds": 300,
+      "max_repairs": 2,
+      "automatic_retries": 0,
+      "initial_generation_requests": 8,
+      "initial_verification_requests": 8,
+      "repair_requests": 4,
+      "max_output_tokens_per_request": 2000
+    },
+    "prices": {
+      "input_usd_per_mtok": 0.3,
+      "output_usd_per_mtok": 1.2
+    },
+    "offline_rehearsal": false,
+    "credential_present": true,
+    "status": "ready",
+    "workspace_pristine": true
+  },
+  "budget_limits": {
+    "request_limit": 20,
+    "input_tokens": 300000,
+    "output_tokens": 40000,
+    "max_total_tokens": 340000,
+    "cost_usd": 0.3,
+    "wall_seconds": 300,
+    "max_repairs": 2,
+    "automatic_retries": 0,
+    "initial_generation_requests": 8,
+    "initial_verification_requests": 8,
+    "repair_requests": 4,
+    "max_output_tokens_per_request": 2000,
+    "experiment_runs": 1
+  },
+  "result_status": "failed",
+  "status": "failed",
+  "reason": "dual-agent exception: shared_budget_stage:repair_generation",
+  "formal_submission": false,
+  "provider_route": "deepseek",
+  "usage_accounted": true,
+  "candidate": null,
+  "candidate_revision": null,
+  "geometry_hash": null,
+  "attempts": [
+    {
+      "phase": "initial",
+      "generation": {
+        "schema": "cad.a3-generation-result.v1",
+        "status": "failed",
+        "reason": "STRUCTURED_TASK_CONTRACT_REQUIRED: construction calls must declare a source-bound task contract",
+        "route": "llm_first",
+        "legacy_route_invoked": false,
+        "original_request": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 100 mm；只创建这一条直线，不要添加其他对象。",
+        "preflight": {
+          "permission": "allowed",
+          "project_state": "empty",
+          "request_legality": "valid",
+          "budget": "present",
+          "device_scope": "not_requested",
+          "intent_inferred": false,
+          "real_provider": "live_gated"
+        },
+        "observations": [],
+        "tool_log": [],
+        "completed_tasks": [],
+        "failed_tasks": [],
+        "remaining_tasks": [],
+        "diagnostics": [],
+        "model_requests": 1,
+        "tool_attempts": 0,
+        "tool_executions": 0,
+        "tool_calls": 0,
+        "candidate_operations": 0,
+        "tool_failures": 0,
+        "repair_rounds": 0,
+        "repairs": 0,
+        "unresolved_failures": [],
+        "workspace_mutations": 0,
+        "read_observations": 0,
+        "estimated_input_tokens": 5488,
+        "estimated_output_tokens": 63,
+        "input_tokens": 5488,
+        "output_tokens": 63,
+        "estimated_cost_usd": 0.0,
+        "actual_input_tokens": 6653,
+        "actual_output_tokens": 103,
+        "actual_cost_usd": 0.0021195,
+        "usage_available": true,
+        "usage_accounted": true,
+        "cost_usd": 0.0021195,
+        "no_progress_repeat_count": 0,
+        "candidate_lifecycle": {
+          "strategy": "regenerate_candidate",
+          "candidate_origin": "generated",
+          "prior_candidate_ref": null,
+          "prior_candidate_id": null,
+          "prior_candidate_revision": null,
+          "source_candidate_preserved": false,
+          "regeneration_count": 0
+        },
+        "generation_loop_finished": false,
+        "candidate_ready": false,
+        "timeout_hard_interrupt": false,
+        "model_frozen": true,
+        "deploy": "NO_GO",
+        "execution_trace": {
+          "schema": "cad.live-execution-summary.v1",
+          "run_id": "SCHEME-A-L0-20261204-05",
+          "case_id": "L0-01",
+          "event_count": 6,
+          "agent_rounds": 1,
+          "model_requests": 1,
+          "generator_requests": 1,
+          "verifier_requests": 0,
+          "successful_responses": 1,
+          "failed_responses": 0,
+          "tool_attempts": 0,
+          "tool_executions": 0,
+          "tool_rejections": 0,
+          "tool_calls": 0,
+          "control_attempts": 0,
+          "control_executions": 0,
+          "control_rejections": 0,
+          "candidate_operations": 0,
+          "send_preflights": 1,
+          "budget_reservations": 1,
+          "send_attempts": 1,
+          "responses_settled": 1,
+          "send_blocks": 0,
+          "send_exceptions": 0,
+          "requests_sent": 1,
+          "provider_tool_call_pairs": [],
+          "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_LIVE_PILOT_00\\l0_05_live_workspace\\live-trace.jsonl",
+          "trace_sha256": "4c02ff9f348513c548cc39ff7dd321b464cbc670666fdb48d3814a5d6aebe924"
+        }
+      }
+    },
+    {
+      "phase": "repair_1",
+      "generation": {
+        "status": "failed",
+        "reason": "generator raised: LiveSendBlocked: shared_budget_stage:repair_generation",
+        "candidate_state": "draft"
+      },
+      "draft_snapshot": {
+        "schema": "cad.a5-draft-workspace-snapshot.v1",
+        "candidate_id": "cand:a3:ce8024a24dd8",
+        "candidate_revision": 1,
+        "candidate_state": "draft",
+        "project_id": "e8065dbc-ab91-42ee-b8a5-e3a413cfefb9",
+        "base_version_id": "workspace-draft",
+        "geometry_count": 1,
+        "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+        "snapshot": {
+          "geometries": [
+            {
+              "id": 1,
+              "layer_id": 1,
+              "type": "line",
+              "start": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "end": {
+                "x": 100.0,
+                "y": 0.0,
+                "z": 0.0
+              }
+            }
+          ],
+          "logical_objects": [
+            {
+              "object_id": "obj_line_1",
+              "object_type": "line",
+              "label": "horizontal_line_100",
+              "geometry_refs": [
+                1
+              ],
+              "bounds": {
+                "min_x": 0.0,
+                "min_y": 0.0,
+                "max_x": 100.0,
+                "max_y": 0.0
+              },
+              "confirmed": true,
+              "confidence": 1.0,
+              "assembly_id": "assembly:obj_line_1",
+              "assembly_label": "horizontal_line_100"
+            }
+          ],
+          "topology": {
+            "schema_version": "cad.topology.v1",
+            "shared_geometries": [],
+            "relations": []
+          },
+          "construction_record": {
+            "schema": "cad.construction-record.v1",
+            "parser": "scheme_a_a1",
+            "confidence": 1.0,
+            "plan": {
+              "schema_version": "cad.construction-plan.v1",
+              "units": "mm",
+              "project_id": "e8065dbc-ab91-42ee-b8a5-e3a413cfefb9",
+              "source_version": null,
+              "steps": [
+                {
+                  "step_id": "step:24a24dd8:line:1",
+                  "output_ref": "ref:line:1",
+                  "layer_id": 1,
+                  "semantic": {
+                    "assembly_id": null,
+                    "assembly_label": null,
+                    "object_id": "obj_line_1",
+                    "object_type": "line",
+                    "label": "horizontal_line_100",
+                    "role": null
+                  },
+                  "op": "add_line",
+                  "start": {
+                    "x": 0.0,
+                    "y": 0.0
+                  },
+                  "end": {
+                    "x": 100.0,
+                    "y": 0.0
+                  }
+                }
+              ],
+              "constraints": [],
+              "constraint_backend": "auto",
+              "assertions": [],
+              "budgets": {
+                "max_steps": 100,
+                "max_entities": 500
+              },
+              "free_outline_layout": []
+            },
+            "assertions": {
+              "ok": true,
+              "count": 0
+            },
+            "feasibility": {
+              "ok": true,
+              "errors": [],
+              "warnings": [
+                "存在 1 条未闭合路径；开放路径不一定错误，请确认设计意图"
+              ],
+              "geometry_count": 1,
+              "preview_path_count": 1,
+              "printing_length_m": 0.1,
+              "topology": {
+                "ok": true,
+                "errors": [],
+                "warnings": [
+                  "存在 1 条未闭合路径；开放路径不一定错误，请确认设计意图"
+                ],
+                "open_chain_count": 1,
+                "closed_loop_count": 0,
+                "self_intersection_count": 0,
+                "path_self_intersection_count": 0,
+                "preview_curve_self_intersection_count": 0,
+                "confirmed_curve_self_intersection_count": 0,
+                "cross_path_intersection_count": 0,
+                "duplicate_geometry_count": 0,
+                "unsupported_duplicate_diagnostic_count": 0,
+                "disconnected_component_count": 1,
+                "endpoint_count": 2,
+                "precision": {
+                  "schema": "cad.topology-precision.v1",
+                  "authority": "exact_vertices",
+                  "acceptance_authority": "exact_vertices_and_exact_composite_only",
+                  "linework_geometry_count": 1,
+                  "exact_linework_geometry_ids": [
+                    1
+                  ],
+                  "exact_composite_geometry_ids": [],
+                  "preview_curve_geometry_ids": [],
+                  "unsupported_geometry_ids": [],
+                  "exact_composite_contact_count": 0,
+                  "authorized_exact_composite_contact_count": 0,
+                  "blocking_exact_composite_contact_count": 0,
+                  "unresolved_exact_composite_ids": [],
+                  "curve_preview_is_acceptance_evidence": false,
+                  "ok_semantics": "no blocking evidence found; this is a rejection gate, not a certificate that unproved preview-curve topology is correct",
+                  "field_evidence": {
+                    "path_self_intersection_count": {
+                      "level": "exact_linework_and_exact_composite",
+                      "acceptance": true
+                    },
+                    "confirmed_curve_self_intersection_count": {
+                      "level": "high_resolution_sampled_curve_rejection",
+                      "acceptance": false,
+                      "rejection": true,
+                      "resolution_pieces": 2048
+                    },
+                    "duplicate_geometry_count": {
+                      "level": "exact_signature",
+                      "acceptance": true,
+                      "unsupported_preview_excluded": true
+                    },
+                    "unresolved_exact_composite_ids": {
+                      "level": "fail_closed",
+                      "acceptance": true
+                    },
+                    "self_intersection_count": {
+                      "level": "mixed_including_sampled_diagnostic",
+                      "acceptance": false
+                    },
+                    "cross_path_intersection_count": {
+                      "level": "sampled_or_exact_diagnostic",
+                      "acceptance": false
+                    },
+                    "preview_curve_self_intersection_count": {
+                      "level": "sampled_diagnostic_only",
+                      "acceptance": false
+                    },
+                    "open_chain_count": {
+                      "level": "sampled_endpoint_diagnostic",
+                      "acceptance": false
+                    }
+                  }
+                }
+              },
+              "bounds": {
+                "min_x_mm": 0.0,
+                "max_x_mm": 100.0,
+                "min_y_mm": 0.0,
+                "max_y_mm": 0.0,
+                "width_mm": 100.0,
+                "height_mm": 0.0
+              },
+              "boundary_check": {
+                "ok": true,
+                "bounds": {
+                  "min_x_mm": 0.0,
+                  "max_x_mm": 100.0,
+                  "min_y_mm": 0.0,
+                  "max_y_mm": 0.0,
+                  "width_mm": 100.0,
+                  "height_mm": 0.0
+                },
+                "errors": [],
+                "warnings": [],
+                "precision": {
+                  "method": "exact_geometry_bounds",
+                  "acceptance": true,
+                  "source": "exact_composite_and_analytic_curve_bounds",
+                  "display_preview_used": false
+                }
+              }
+            },
+            "constraint_solve": {
+              "schema": "cad.constraint-solve.v1",
+              "requested_backend": "auto",
+              "backend": "builtin",
+              "external_backends": {
+                "builtin": {
+                  "available": true,
+                  "executable": null,
+                  "transport": "in_process"
+                },
+                "solvespace": {
+                  "available": false,
+                  "executable": null,
+                  "transport": "isolated_python_worker",
+                  "package": "slvs"
+                },
+                "planegcs": {
+                  "available": false,
+                  "executable": null,
+                  "transport": "isolated_python_worker",
+                  "package": "planegcs"
+                }
+              },
+              "verified": true,
+              "constraint_count": 0,
+              "constraints": [],
+              "native_result": null,
+              "constraint_graph": {
+                "enabled": false
+              },
+              "residual_failed_constraint_ids": [],
+              "builtin_fallback_constraint_ids": [],
+              "geometry_is_authoritative": true
+            },
+            "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+            "result": {
+              "schema": "cad.construction-result.v1",
+              "plan": {
+                "schema_version": "cad.construction-plan.v1",
+                "units": "mm",
+                "project_id": "e8065dbc-ab91-42ee-b8a5-e3a413cfefb9",
+                "source_version": null,
+                "steps": [
+                  {
+                    "step_id": "step:24a24dd8:line:1",
+                    "output_ref": "ref:line:1",
+                    "layer_id": 1,
+                    "semantic": {
+                      "assembly_id": null,
+                      "assembly_label": null,
+                      "object_id": "obj_line_1",
+                      "object_type": "line",
+                      "label": "horizontal_line_100",
+                      "role": null
+                    },
+                    "op": "add_line",
+                    "start": {
+                      "x": 0.0,
+                      "y": 0.0
+                    },
+                    "end": {
+                      "x": 100.0,
+                      "y": 0.0
+                    }
+                  }
+                ],
+                "constraints": [],
+                "constraint_backend": "auto",
+                "assertions": [],
+                "budgets": {
+                  "max_steps": 100,
+                  "max_entities": 500
+                },
+                "free_outline_layout": []
+              },
+              "geometries": [
+                {
+                  "id": 1,
+                  "layer_id": 1,
+                  "type": "line",
+                  "start": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  },
+                  "end": {
+                    "x": 100.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  }
+                }
+              ],
+              "logical_objects": [
+                {
+                  "object_id": "obj_line_1",
+                  "object_type": "line",
+                  "label": "horizontal_line_100",
+                  "geometry_refs": [
+                    1
+                  ],
+                  "bounds": {
+                    "min_x": 0.0,
+                    "min_y": 0.0,
+                    "max_x": 100.0,
+                    "max_y": 0.0
+                  },
+                  "confirmed": true,
+                  "confidence": 1.0,
+                  "assembly_id": "assembly:obj_line_1",
+                  "assembly_label": "horizontal_line_100"
+                }
+              ],
+              "topology": {
+                "schema_version": "cad.topology.v1",
+                "shared_geometries": [],
+                "relations": []
+              },
+              "symbol_table": {
+                "ref:line:1": [
+                  1
+                ]
+              },
+              "assertions": {
+                "ok": true,
+                "count": 0
+              },
+              "constraint_solve": {
+                "schema": "cad.constraint-solve.v1",
+                "requested_backend": "auto",
+                "backend": "builtin",
+                "external_backends": {
+                  "builtin": {
+                    "available": true,
+                    "executable": null,
+                    "transport": "in_process"
+                  },
+                  "solvespace": {
+                    "available": false,
+                    "executable": null,
+                    "transport": "isolated_python_worker",
+                    "package": "slvs"
+                  },
+                  "planegcs": {
+                    "available": false,
+                    "executable": null,
+                    "transport": "isolated_python_worker",
+                    "package": "planegcs"
+                  }
+                },
+                "verified": true,
+                "constraint_count": 0,
+                "constraints": [],
+                "native_result": null,
+                "constraint_graph": {
+                  "enabled": false
+                },
+                "residual_failed_constraint_ids": [],
+                "builtin_fallback_constraint_ids": [],
+                "geometry_is_authoritative": true
+              },
+              "curve_quality": [],
+              "layout_quality": [],
+              "feasibility": {
+                "ok": true,
+                "errors": [],
+                "warnings": [
+                  "存在 1 条未闭合路径；开放路径不一定错误，请确认设计意图"
+                ],
+                "geometry_count": 1,
+                "preview_path_count": 1,
+                "printing_length_m": 0.1,
+                "topology": {
+                  "ok": true,
+                  "errors": [],
+                  "warnings": [
+                    "存在 1 条未闭合路径；开放路径不一定错误，请确认设计意图"
+                  ],
+                  "open_chain_count": 1,
+                  "closed_loop_count": 0,
+                  "self_intersection_count": 0,
+                  "path_self_intersection_count": 0,
+                  "preview_curve_self_intersection_count": 0,
+                  "confirmed_curve_self_intersection_count": 0,
+                  "cross_path_intersection_count": 0,
+                  "duplicate_geometry_count": 0,
+                  "unsupported_duplicate_diagnostic_count": 0,
+                  "disconnected_component_count": 1,
+                  "endpoint_count": 2,
+                  "precision": {
+                    "schema": "cad.topology-precision.v1",
+                    "authority": "exact_vertices",
+                    "acceptance_authority": "exact_vertices_and_exact_composite_only",
+                    "linework_geometry_count": 1,
+                    "exact_linework_geometry_ids": [
+                      1
+                    ],
+                    "exact_composite_geometry_ids": [],
+                    "preview_curve_geometry_ids": [],
+                    "unsupported_geometry_ids": [],
+                    "exact_composite_contact_count": 0,
+                    "authorized_exact_composite_contact_count": 0,
+                    "blocking_exact_composite_contact_count": 0,
+                    "unresolved_exact_composite_ids": [],
+                    "curve_preview_is_acceptance_evidence": false,
+                    "ok_semantics": "no blocking evidence found; this is a rejection gate, not a certificate that unproved preview-curve topology is correct",
+                    "field_evidence": {
+                      "path_self_intersection_count": {
+                        "level": "exact_linework_and_exact_composite",
+                        "acceptance": true
+                      },
+                      "confirmed_curve_self_intersection_count": {
+                        "level": "high_resolution_sampled_curve_rejection",
+                        "acceptance": false,
+                        "rejection": true,
+                        "resolution_pieces": 2048
+                      },
+                      "duplicate_geometry_count": {
+                        "level": "exact_signature",
+                        "acceptance": true,
+                        "unsupported_preview_excluded": true
+                      },
+                      "unresolved_exact_composite_ids": {
+                        "level": "fail_closed",
+                        "acceptance": true
+                      },
+                      "self_intersection_count": {
+                        "level": "mixed_including_sampled_diagnostic",
+                        "acceptance": false
+                      },
+                      "cross_path_intersection_count": {
+                        "level": "sampled_or_exact_diagnostic",
+                        "acceptance": false
+                      },
+                      "preview_curve_self_intersection_count": {
+                        "level": "sampled_diagnostic_only",
+                        "acceptance": false
+                      },
+                      "open_chain_count": {
+                        "level": "sampled_endpoint_diagnostic",
+                        "acceptance": false
+                      }
+                    }
+                  }
+                },
+                "bounds": {
+                  "min_x_mm": 0.0,
+                  "max_x_mm": 100.0,
+                  "min_y_mm": 0.0,
+                  "max_y_mm": 0.0,
+                  "width_mm": 100.0,
+                  "height_mm": 0.0
+                },
+                "boundary_check": {
+                  "ok": true,
+                  "bounds": {
+                    "min_x_mm": 0.0,
+                    "max_x_mm": 100.0,
+                    "min_y_mm": 0.0,
+                    "max_y_mm": 0.0,
+                    "width_mm": 100.0,
+                    "height_mm": 0.0
+                  },
+                  "errors": [],
+                  "warnings": [],
+                  "precision": {
+                    "method": "exact_geometry_bounds",
+                    "acceptance": true,
+                    "source": "exact_composite_and_analytic_curve_bounds",
+                    "display_preview_used": false
+                  }
+                }
+              },
+              "graph_validation": {
+                "schema": "cad.logical-validation.v1",
+                "verified": true,
+                "errors": [],
+                "object_count": 1,
+                "shared_geometry_count": 0,
+                "relation_count": 0,
+                "fingerprint": "ecf153bf25d109aaa0e4fde64ce4a2e8d98e146cb9f8973d05b9dd0d2ef0c253"
+              }
+            },
+            "last_operation": {
+              "operation_id": "op:24a24dd8:1",
+              "tool_id": "construct.line",
+              "parameters": {
+                "end": {
+                  "x": 100,
+                  "y": 0
+                },
+                "label": "horizontal_line_100",
+                "start": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              "units": "mm"
+            }
+          },
+          "operations": [
+            {
+              "operation_id": "op:24a24dd8:1",
+              "tool_id": "construct.line",
+              "parameters": {
+                "end": {
+                  "x": 100,
+                  "y": 0
+                },
+                "label": "horizontal_line_100",
+                "start": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              "units": "mm"
+            }
+          ],
+          "revision": 1
+        },
+        "reason": "LiveSendBlocked: shared_budget_stage:repair_generation",
+        "committed": false
+      },
+      "execution_trace": {
+        "schema": "cad.live-execution-summary.v1",
+        "run_id": "SCHEME-A-L0-20261204-05",
+        "case_id": "L0-01",
+        "event_count": 54,
+        "agent_rounds": 1,
+        "model_requests": 6,
+        "generator_requests": 6,
+        "verifier_requests": 0,
+        "successful_responses": 5,
+        "failed_responses": 1,
+        "tool_attempts": 3,
+        "tool_executions": 2,
+        "tool_rejections": 1,
+        "tool_calls": 2,
+        "control_attempts": 4,
+        "control_executions": 4,
+        "control_rejections": 0,
+        "candidate_operations": 1,
+        "send_preflights": 6,
+        "budget_reservations": 5,
+        "send_attempts": 5,
+        "responses_settled": 5,
+        "send_blocks": 1,
+        "send_exceptions": 0,
+        "requests_sent": 5,
+        "provider_tool_call_pairs": [
+          {
+            "provider_tool_call_id": "call:1",
+            "attempted": true,
+            "executed": true,
+            "rejected": true,
+            "observation_event_seq": null
+          },
+          {
+            "provider_tool_call_id": "call_00_M1zA3silz9wO3qT6PQUq6023",
+            "attempted": true,
+            "executed": true,
+            "rejected": false,
+            "observation_event_seq": 47
+          },
+          {
+            "provider_tool_call_id": "call_00_NgUe6LNe3mmTKI117VrZ0290",
+            "attempted": true,
+            "executed": true,
+            "rejected": false,
+            "observation_event_seq": 35
+          },
+          {
+            "provider_tool_call_id": "call_00_ZrxWwg6fwM8BPteyOE4c0515",
+            "attempted": true,
+            "executed": true,
+            "rejected": false,
+            "observation_event_seq": 26
+          },
+          {
+            "provider_tool_call_id": "call_00_aRMJGsIAqXBW9tr8SjzV6215",
+            "attempted": true,
+            "executed": true,
+            "rejected": false,
+            "observation_event_seq": 15
+          }
+        ],
+        "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_LIVE_PILOT_00\\l0_05_live_workspace\\live-trace.jsonl",
+        "trace_sha256": "76b1c0e11a70994a6c4d45b307fa475ea38802dfcb5b65cafbeec42928beec7e"
+      }
+    }
+  ],
+  "global_usage": {
+    "agent_rounds": 2,
+    "model_requests": 5,
+    "model_send_attempts": 5,
+    "actual_send_attempts": 5,
+    "generator_requests": 5,
+    "verifier_requests": 0,
+    "settled_requests": 5,
+    "successful_responses": 5,
+    "failed_responses": 0,
+    "usage_known_requests": 5,
+    "usage_unknown_requests": 0,
+    "confirmed_token_usage": 47896,
+    "confirmed_cost_estimate": 0.014841299999999998,
+    "reserved_requests": 0,
+    "retained_risk_exposure": 0.0,
+    "all_usage_available": true,
+    "generation_requests": 2,
+    "verification_requests": 0,
+    "initial_generation_requests": 1,
+    "initial_verification_requests": 0,
+    "repair_generation_requests": 4,
+    "repair_verification_requests": 0,
+    "stage_limits": {
+      "initial_generation": 8,
+      "initial_verification": 8,
+      "repair": 4
+    },
+    "stage_transfers": [],
+    "tool_attempts": 3,
+    "tool_executions": 2,
+    "tool_rejections": 1,
+    "tool_calls": 2,
+    "candidate_operations": 1,
+    "estimated_input_tokens": 0,
+    "estimated_output_tokens": 0,
+    "input_tokens": 47371,
+    "output_tokens": 525,
+    "total_tokens": 47896,
+    "actual_input_tokens": 47371,
+    "actual_output_tokens": 525,
+    "cached_input_tokens": 0,
+    "usage_available": true,
+    "estimated_cost_usd": 0.0,
+    "actual_cost_usd": 0.014841299999999998,
+    "cost_usd": 0.014841299999999998,
+    "elapsed_seconds": 4.016000000000076,
+    "repairs": 0,
+    "entries": [
+      {
+        "role": "generator",
+        "status": "succeeded",
+        "reservation_id": "bres:8849fe587f09234f",
+        "input_tokens": 6653,
+        "output_tokens": 103,
+        "usage_available": true,
+        "cost_usd": 0.0021195
+      },
+      {
+        "role": "generator",
+        "status": "failed",
+        "model_requests": 1,
+        "tool_attempts": 0,
+        "tool_executions": 0,
+        "input_tokens": 6653,
+        "output_tokens": 103,
+        "usage_available": true,
+        "cost_usd": 0.0021195,
+        "reservation_id": null
+      },
+      {
+        "role": "generator",
+        "status": "succeeded",
+        "reservation_id": "bres:8c2efa7a5f3cce3d",
+        "input_tokens": 6809,
+        "output_tokens": 188,
+        "usage_available": true,
+        "cost_usd": 0.0022682999999999996
+      },
+      {
+        "role": "generator",
+        "status": "succeeded",
+        "reservation_id": "bres:7b4b6e12fdc8c72e",
+        "input_tokens": 7286,
+        "output_tokens": 24,
+        "usage_available": true,
+        "cost_usd": 0.0022145999999999997
+      },
+      {
+        "role": "generator",
+        "status": "succeeded",
+        "reservation_id": "bres:2ca57dd5f6eb8588",
+        "input_tokens": 12728,
+        "output_tokens": 186,
+        "usage_available": true,
+        "cost_usd": 0.004041599999999999
+      },
+      {
+        "role": "generator",
+        "status": "succeeded",
+        "reservation_id": "bres:522fdbc5b4896f95",
+        "input_tokens": 13895,
+        "output_tokens": 24,
+        "usage_available": true,
+        "cost_usd": 0.0041973
+      },
+      {
+        "role": "generator",
+        "status": "aborted",
+        "reason": "LiveSendBlocked: shared_budget_stage:repair_generation",
+        "model_requests": 6,
+        "tool_attempts": 3,
+        "tool_executions": 2,
+        "usage_available": true,
+        "cost_usd": 0.014841299999999998,
+        "trace_sha256": "76b1c0e11a70994a6c4d45b307fa475ea38802dfcb5b65cafbeec42928beec7e"
+      }
+    ],
+    "reservations": [
+      {
+        "reservation_id": "bres:8849fe587f09234f",
+        "role": "generator",
+        "requests": 1,
+        "input_tokens": 47412,
+        "output_tokens": 2000,
+        "cost_usd": 0.0166236,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:8c2efa7a5f3cce3d",
+        "role": "generator",
+        "requests": 1,
+        "input_tokens": 48117,
+        "output_tokens": 2000,
+        "cost_usd": 0.0168351,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:7b4b6e12fdc8c72e",
+        "role": "generator",
+        "requests": 1,
+        "input_tokens": 49844,
+        "output_tokens": 2000,
+        "cost_usd": 0.017353199999999996,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:2ca57dd5f6eb8588",
+        "role": "generator",
+        "requests": 1,
+        "input_tokens": 72153,
+        "output_tokens": 2000,
+        "cost_usd": 0.0240459,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:522fdbc5b4896f95",
+        "role": "generator",
+        "requests": 1,
+        "input_tokens": 75651,
+        "output_tokens": 2000,
+        "cost_usd": 0.0250953,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      }
+    ],
+    "boundary": "ok",
+    "limits": {
+      "max_model_requests": 20,
+      "max_generation_requests": 20,
+      "max_verification_requests": 20,
+      "max_tool_calls": 80,
+      "max_candidate_operations": 80,
+      "max_input_tokens": 300000,
+      "max_output_tokens": 40000,
+      "max_total_tokens": 340000,
+      "max_cost_usd": 0.3,
+      "max_repairs": 2
+    }
+  },
+  "transaction": {},
+  "readback": null,
+  "independent_math_evaluation": {
+    "schema": "cad.l0-independent-math-evaluation.v1",
+    "source": "external evaluator; never injected into either agent",
+    "basis": "no_candidate",
+    "case_id": "L0-01",
+    "checks": {},
+    "verified": false,
+    "unverified": [
+      "no_candidate_geometry"
+    ]
+  },
+  "rehearsal_acceptance_protocol": null,
+  "execution_trace": {
+    "schema": "cad.live-execution-summary.v1",
+    "run_id": "SCHEME-A-L0-20261204-05",
+    "case_id": "L0-01",
+    "event_count": 55,
+    "agent_rounds": 1,
+    "model_requests": 6,
+    "generator_requests": 6,
+    "verifier_requests": 0,
+    "successful_responses": 5,
+    "failed_responses": 1,
+    "tool_attempts": 3,
+    "tool_executions": 2,
+    "tool_rejections": 1,
+    "tool_calls": 2,
+    "control_attempts": 4,
+    "control_executions": 4,
+    "control_rejections": 0,
+    "candidate_operations": 1,
+    "send_preflights": 6,
+    "budget_reservations": 5,
+    "send_attempts": 5,
+    "responses_settled": 5,
+    "send_blocks": 1,
+    "send_exceptions": 0,
+    "requests_sent": 5,
+    "provider_tool_call_pairs": [
+      {
+        "provider_tool_call_id": "call:1",
+        "attempted": true,
+        "executed": true,
+        "rejected": true,
+        "observation_event_seq": null
+      },
+      {
+        "provider_tool_call_id": "call_00_M1zA3silz9wO3qT6PQUq6023",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 47
+      },
+      {
+        "provider_tool_call_id": "call_00_NgUe6LNe3mmTKI117VrZ0290",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 35
+      },
+      {
+        "provider_tool_call_id": "call_00_ZrxWwg6fwM8BPteyOE4c0515",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 26
+      },
+      {
+        "provider_tool_call_id": "call_00_aRMJGsIAqXBW9tr8SjzV6215",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 15
+      }
+    ],
+    "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_LIVE_PILOT_00\\l0_05_live_workspace\\live-trace.jsonl",
+    "trace_sha256": "605b77a5d1743ee1ba38ab66a5e91d5d29a20e15d8cc6b7c1942319fe413177a"
+  },
+  "requests": [
+    {
+      "request_id": "live-68a02c1639434e52aba6e2781c26c8d8",
+      "agent_role": "generator",
+      "case_id": "L0-01",
+      "context_id": "generation:L0-01:turn-1",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261204-05",
+      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
+      "payload_sha256": "198f1c1e6b90f4a267d68eba36aef72fac2ec37132d091a19c30f94dc7083729",
+      "tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "stage": "initial_generation",
+      "turn": 1,
+      "prior_observation_source": "user_or_system",
+      "input_upper_bound": 47412,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.0166236,
+      "started_at": 1796358515.8515596,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 6653,
+      "completion_tokens": 103,
+      "total_tokens": 6756,
+      "cached_tokens": 128,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.0021195,
+      "elapsed_seconds": 0.6869999999998981,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796358516.5483787,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 6653,
+          "completion_tokens": 103,
+          "total_tokens": 6756,
+          "cached_tokens": 128
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "ebd4d6783fcc36e1f023724e68d95107b9823e1e7ef433f6047f4c19e2aeddef",
+        "top_level_keys": [
+          "choices",
+          "created",
+          "id",
+          "model",
+          "object",
+          "system_fingerprint",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-312dd65015284e2f8baa9ea5705e798f",
+      "agent_role": "generator",
+      "case_id": "L0-01",
+      "context_id": "generation:L0-01:turn-2",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261204-05",
+      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
+      "payload_sha256": "cef424abdea93140e92e749e8884b943a7476493cd990cb074ddc48c9ab2cb2c",
+      "tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "stage": "repair_generation",
+      "turn": 2,
+      "prior_observation_source": "user_or_system",
+      "input_upper_bound": 48117,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.0168351,
+      "started_at": 1796358516.576575,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 6809,
+      "completion_tokens": 188,
+      "total_tokens": 6997,
+      "cached_tokens": 6528,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.0022682999999999996,
+      "elapsed_seconds": 0.9059999999999491,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796358517.4907484,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 6809,
+          "completion_tokens": 188,
+          "total_tokens": 6997,
+          "cached_tokens": 6528
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "dabd98dad97f90ad69543d6ba5d82fb752bcae8addd1727c54c3aa70bc99c540",
+        "top_level_keys": [
+          "choices",
+          "created",
+          "id",
+          "model",
+          "object",
+          "system_fingerprint",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-cc7320d8900e424e9cb0ddcd0e249d50",
+      "agent_role": "generator",
+      "case_id": "L0-01",
+      "context_id": "generation:L0-01:turn-3",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261204-05",
+      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
+      "payload_sha256": "2c2dcb50257d5a33f28dbcd557b45a57e8f737cf831c909caa5882c4ba2fa1a4",
+      "tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "stage": "repair_generation",
+      "turn": 3,
+      "prior_observation_source": "trusted_tool_observation",
+      "input_upper_bound": 49844,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.017353199999999996,
+      "started_at": 1796358517.5057566,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 7286,
+      "completion_tokens": 24,
+      "total_tokens": 7310,
+      "cached_tokens": 6912,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.0022145999999999997,
+      "elapsed_seconds": 0.43699999999989814,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796358517.9576023,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 7286,
+          "completion_tokens": 24,
+          "total_tokens": 7310,
+          "cached_tokens": 6912
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "9c8155d305adc5cf64bbedd9a3cdd9f27963df634162bcea3c4c1ea039e2cf17",
+        "top_level_keys": [
+          "choices",
+          "created",
+          "id",
+          "model",
+          "object",
+          "system_fingerprint",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-98e98a7a527645899ee94b5d5631b82c",
+      "agent_role": "generator",
+      "case_id": "L0-01",
+      "context_id": "generation:L0-01:turn-4",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261204-05",
+      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
+      "payload_sha256": "bb694983ba74a9ff85cd61183f11610dfe59459fa4c7d52b877f15e54f049208",
+      "tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "stage": "repair_generation",
+      "turn": 4,
+      "prior_observation_source": "trusted_tool_observation",
+      "input_upper_bound": 72153,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.0240459,
+      "started_at": 1796358517.9822137,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 12728,
+      "completion_tokens": 186,
+      "total_tokens": 12914,
+      "cached_tokens": 7296,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.004041599999999999,
+      "elapsed_seconds": 0.9679999999998472,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796358518.9562035,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 12728,
+          "completion_tokens": 186,
+          "total_tokens": 12914,
+          "cached_tokens": 7296
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "67b2c32b0db8eff8441b5847b3c013fa97586879f7fb42c89175dcd697ce9465",
+        "top_level_keys": [
+          "choices",
+          "created",
+          "id",
+          "model",
+          "object",
+          "system_fingerprint",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-dc7b536b6b184fbf8ded6637f2a3cc04",
+      "agent_role": "generator",
+      "case_id": "L0-01",
+      "context_id": "generation:L0-01:turn-5",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261204-05",
+      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
+      "payload_sha256": "057523eac8d82428ff9bd0385ce81ffd6cf127a105c9d007a2699939a0d9cbe0",
+      "tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "stage": "repair_generation",
+      "turn": 5,
+      "prior_observation_source": "trusted_tool_observation",
+      "input_upper_bound": 75651,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.0250953,
+      "started_at": 1796358519.0142095,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 13895,
+      "completion_tokens": 24,
+      "total_tokens": 13919,
+      "cached_tokens": 12800,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.0041973,
+      "elapsed_seconds": 0.7959999999998217,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796358519.819502,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 13895,
+          "completion_tokens": 24,
+          "total_tokens": 13919,
+          "cached_tokens": 12800
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "c2f961205b55524cc8a39570d21dff54c64e38060e89988a670869389965a814",
+        "top_level_keys": [
+          "choices",
+          "created",
+          "id",
+          "model",
+          "object",
+          "system_fingerprint",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    }
+  ],
+  "accounting": {
+    "actual_cost_usd_estimate": 0.014841299999999998,
+    "conservative_reserved_cost_usd": 0.09995309999999999,
+    "cost_basis": "actual prompt/completion tokens x official frozen price; not an invoice",
+    "conservative_upper_bound_usd": 0.138
+  },
+  "failure_class": "model_or_verification_failure",
+  "error": null,
+  "refrozen": {
+    "send_switch_after": "off",
+    "run_id_consumed": true,
+    "second_run_performed": false,
+    "model_state": "MODEL_REFROZEN",
+    "deploy": "NO_GO"
+  }
+}

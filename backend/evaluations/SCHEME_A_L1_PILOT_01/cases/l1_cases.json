@@ -1,0 +1,51 @@
+{
+  "schema": "cad.l1-frozen-development-cases.v1",
+  "batch_id": "L1-PILOT-01",
+  "frozen": true,
+  "cases": [
+    {
+      "case_id": "C01",
+      "source": "L0-01 original",
+      "user_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 100 mm；只创建这一条直线，不要添加其他对象。",
+      "initial_scene": "blank",
+      "selected_object_ids": [],
+      "protected_object_ids": []
+    },
+    {
+      "case_id": "C02",
+      "source": "L1-PILOT-01 development",
+      "user_text": "在空白草图中创建两个圆。第一个圆的圆心为(0,0)，半径5 mm；第二个圆的圆心为(40,0)，半径8 mm。仅创建这两个圆，不添加其他对象。",
+      "initial_scene": "blank",
+      "selected_object_ids": [],
+      "protected_object_ids": []
+    },
+    {
+      "case_id": "C03",
+      "source": "L1-PILOT-01 development",
+      "user_text": "将当前选中的圆向右平移5毫米，半径保持不变，其他对象不得修改或新增。",
+      "initial_scene": "two_circles",
+      "initial_circles": [
+        {
+          "center": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "radius_mm": 5.0
+        },
+        {
+          "center": {
+            "x": 20.0,
+            "y": 0.0
+          },
+          "radius_mm": 5.0
+        }
+      ],
+      "selected_object_ids": [
+        "1"
+      ],
+      "protected_object_ids": [
+        "2"
+      ]
+    }
+  ]
+}

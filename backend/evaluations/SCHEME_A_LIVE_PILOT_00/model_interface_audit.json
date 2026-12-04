@@ -1,0 +1,1135 @@
+{
+  "schema": "scheme-a.model-interface-audit.v1",
+  "source": "A2 ToolRegistry + agent_control schemas + live_runtime provider adapter",
+  "real_model_requests": 0,
+  "case_text": "画一条从 (0,0) 到 (100,0) 的水平直线",
+  "generator_structured": {
+    "role": "generator",
+    "structured": true,
+    "catalog_sha256": "7fce08c3399c54a053bf004a7be47b6fbe38445de9762ebfdbb38fa16e2d4321",
+    "tool_count": 26,
+    "schema_bytes": 10669,
+    "duplicate_provider_names": [],
+    "unresolved_provider_names": [],
+    "roundtrip_failures": [],
+    "mutating_direct_tools": [],
+    "interfaces": [
+      {
+        "provider_name": "agent__clarify",
+        "internal_tool_id": "agent.clarify",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "message"
+        ],
+        "properties": [
+          "message"
+        ],
+        "schema_bytes": 309
+      },
+      {
+        "provider_name": "agent__execute_plan",
+        "internal_tool_id": "agent.execute_plan",
+        "dispatch_path": "control:agent__execute_plan -> A2 registry inner call",
+        "required": [
+          "tasks"
+        ],
+        "properties": [
+          "tasks"
+        ],
+        "schema_bytes": 1735
+      },
+      {
+        "provider_name": "agent__failure",
+        "internal_tool_id": "agent.failure",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "reason"
+        ],
+        "properties": [
+          "reason"
+        ],
+        "schema_bytes": 297
+      },
+      {
+        "provider_name": "agent__output_candidate",
+        "internal_tool_id": "agent.output_candidate",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [],
+        "properties": [
+          "reason",
+          "task_kind"
+        ],
+        "schema_bytes": 469
+      },
+      {
+        "provider_name": "agent__query_scene",
+        "internal_tool_id": "agent.query_scene",
+        "dispatch_path": "control:agent__query -> A2 registry read-only query",
+        "required": [],
+        "properties": [
+          "selected_object_ids"
+        ],
+        "schema_bytes": 420
+      },
+      {
+        "provider_name": "agent__query_tools",
+        "internal_tool_id": "agent.query_tools",
+        "dispatch_path": "control:agent__query -> A2 registry read-only query",
+        "required": [],
+        "properties": [
+          "tool_ids"
+        ],
+        "schema_bytes": 371
+      },
+      {
+        "provider_name": "agent__regenerate_candidate",
+        "internal_tool_id": "agent.regenerate_candidate",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "reason"
+        ],
+        "properties": [
+          "reason"
+        ],
+        "schema_bytes": 362
+      },
+      {
+        "provider_name": "agent__unsupported",
+        "internal_tool_id": "agent.unsupported",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "reason"
+        ],
+        "properties": [
+          "reason"
+        ],
+        "schema_bytes": 324
+      },
+      {
+        "provider_name": "constraint__capabilities",
+        "internal_tool_id": "constraint.capabilities",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [],
+        "properties": [],
+        "schema_bytes": 218
+      },
+      {
+        "provider_name": "constraint__verify",
+        "internal_tool_id": "constraint.verify",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "constraints"
+        ],
+        "properties": [
+          "constraint_id",
+          "constraints",
+          "symbol_table"
+        ],
+        "schema_bytes": 417
+      },
+      {
+        "provider_name": "measure__angle",
+        "internal_tool_id": "measure.angle",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "properties": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "schema_bytes": 363
+      },
+      {
+        "provider_name": "measure__area",
+        "internal_tool_id": "measure.area",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "geometry_id"
+        ],
+        "schema_bytes": 299
+      },
+      {
+        "provider_name": "measure__boundary_distance",
+        "internal_tool_id": "measure.boundary_distance",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "properties": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "schema_bytes": 396
+      },
+      {
+        "provider_name": "measure__center",
+        "internal_tool_id": "measure.center",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "axis",
+          "geometry_id"
+        ],
+        "schema_bytes": 399
+      },
+      {
+        "provider_name": "measure__center_distance",
+        "internal_tool_id": "measure.center_distance",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "properties": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "schema_bytes": 370
+      },
+      {
+        "provider_name": "measure__closure",
+        "internal_tool_id": "measure.closure",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "geometry_id",
+          "tolerance_mm"
+        ],
+        "schema_bytes": 325
+      },
+      {
+        "provider_name": "measure__diameter",
+        "internal_tool_id": "measure.diameter",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "geometry_id"
+        ],
+        "schema_bytes": 282
+      },
+      {
+        "provider_name": "measure__distance",
+        "internal_tool_id": "measure.distance",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "object_a",
+          "object_b"
+        ],
+        "properties": [
+          "object_a",
+          "object_b",
+          "tolerance_mm"
+        ],
+        "schema_bytes": 433
+      },
+      {
+        "provider_name": "measure__endpoints",
+        "internal_tool_id": "measure.endpoints",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "axis",
+          "end",
+          "geometry_id"
+        ],
+        "schema_bytes": 449
+      },
+      {
+        "provider_name": "measure__height",
+        "internal_tool_id": "measure.height",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "geometry_id"
+        ],
+        "schema_bytes": 286
+      },
+      {
+        "provider_name": "measure__length",
+        "internal_tool_id": "measure.length",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "object_id"
+        ],
+        "properties": [
+          "object_id",
+          "tolerance_mm"
+        ],
+        "schema_bytes": 345
+      },
+      {
+        "provider_name": "measure__radius",
+        "internal_tool_id": "measure.radius",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "object_id"
+        ],
+        "properties": [
+          "object_id",
+          "tolerance_mm"
+        ],
+        "schema_bytes": 339
+      },
+      {
+        "provider_name": "measure__width_height",
+        "internal_tool_id": "measure.width_height",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "geometry_id"
+        ],
+        "schema_bytes": 293
+      },
+      {
+        "provider_name": "scene__get",
+        "internal_tool_id": "scene.get",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "project_id"
+        ],
+        "properties": [
+          "include_draft",
+          "project_id",
+          "selected_object_ids",
+          "version_id"
+        ],
+        "schema_bytes": 395
+      },
+      {
+        "provider_name": "scene__get_object",
+        "internal_tool_id": "scene.get_object",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "project_id",
+          "object_id"
+        ],
+        "properties": [
+          "object_id",
+          "object_type",
+          "project_id",
+          "version_id"
+        ],
+        "schema_bytes": 389
+      },
+      {
+        "provider_name": "version__diff",
+        "internal_tool_id": "version.diff",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "project_id",
+          "left_version_id",
+          "right_version_id"
+        ],
+        "properties": [
+          "left_version_id",
+          "project_id",
+          "right_version_id"
+        ],
+        "schema_bytes": 384
+      }
+    ]
+  },
+  "generator_legacy": {
+    "role": "generator",
+    "structured": false,
+    "catalog_sha256": "449a24b948e7ca80a61c4f0555fac71751bcfedd2173f5418565f990445219da",
+    "tool_count": 45,
+    "schema_bytes": 22559,
+    "duplicate_provider_names": [],
+    "unresolved_provider_names": [],
+    "roundtrip_failures": [],
+    "mutating_direct_tools": [
+      "constraint__solve",
+      "construct__arc",
+      "construct__bezier",
+      "construct__centered_rectangle",
+      "construct__circle",
+      "construct__composite_path",
+      "construct__ellipse",
+      "construct__line",
+      "construct__polyline",
+      "construct__rectangle",
+      "construct__rotational_path",
+      "construct__spline",
+      "edit__array",
+      "edit__delete",
+      "edit__duplicate",
+      "edit__mirror",
+      "edit__rotate",
+      "edit__scale",
+      "edit__translate"
+    ],
+    "interfaces": [
+      {
+        "provider_name": "agent__clarify",
+        "internal_tool_id": "agent.clarify",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "message"
+        ],
+        "properties": [
+          "message"
+        ],
+        "schema_bytes": 309
+      },
+      {
+        "provider_name": "agent__execute_plan",
+        "internal_tool_id": "agent.execute_plan",
+        "dispatch_path": "control:agent__execute_plan -> A2 registry inner call",
+        "required": [
+          "tasks"
+        ],
+        "properties": [
+          "tasks"
+        ],
+        "schema_bytes": 1735
+      },
+      {
+        "provider_name": "agent__failure",
+        "internal_tool_id": "agent.failure",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "reason"
+        ],
+        "properties": [
+          "reason"
+        ],
+        "schema_bytes": 297
+      },
+      {
+        "provider_name": "agent__output_candidate",
+        "internal_tool_id": "agent.output_candidate",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [],
+        "properties": [
+          "reason",
+          "task_kind"
+        ],
+        "schema_bytes": 469
+      },
+      {
+        "provider_name": "agent__query_scene",
+        "internal_tool_id": "agent.query_scene",
+        "dispatch_path": "control:agent__query -> A2 registry read-only query",
+        "required": [],
+        "properties": [
+          "selected_object_ids"
+        ],
+        "schema_bytes": 420
+      },
+      {
+        "provider_name": "agent__query_tools",
+        "internal_tool_id": "agent.query_tools",
+        "dispatch_path": "control:agent__query -> A2 registry read-only query",
+        "required": [],
+        "properties": [
+          "tool_ids"
+        ],
+        "schema_bytes": 371
+      },
+      {
+        "provider_name": "agent__regenerate_candidate",
+        "internal_tool_id": "agent.regenerate_candidate",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "reason"
+        ],
+        "properties": [
+          "reason"
+        ],
+        "schema_bytes": 362
+      },
+      {
+        "provider_name": "agent__unsupported",
+        "internal_tool_id": "agent.unsupported",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "reason"
+        ],
+        "properties": [
+          "reason"
+        ],
+        "schema_bytes": 324
+      },
+      {
+        "provider_name": "constraint__capabilities",
+        "internal_tool_id": "constraint.capabilities",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [],
+        "properties": [],
+        "schema_bytes": 218
+      },
+      {
+        "provider_name": "constraint__solve",
+        "internal_tool_id": "constraint.solve",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "constraints",
+          "symbol_table"
+        ],
+        "properties": [
+          "backend",
+          "constraints",
+          "symbol_table",
+          "unit_scale"
+        ],
+        "schema_bytes": 535
+      },
+      {
+        "provider_name": "constraint__verify",
+        "internal_tool_id": "constraint.verify",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "constraints"
+        ],
+        "properties": [
+          "constraint_id",
+          "constraints",
+          "symbol_table"
+        ],
+        "schema_bytes": 417
+      },
+      {
+        "provider_name": "construct__arc",
+        "internal_tool_id": "construct.arc",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "center",
+          "radius_mm",
+          "start_angle_deg",
+          "end_angle_deg"
+        ],
+        "properties": [
+          "center",
+          "clockwise",
+          "end_angle_deg",
+          "label",
+          "radius_mm",
+          "start_angle_deg"
+        ],
+        "schema_bytes": 635
+      },
+      {
+        "provider_name": "construct__bezier",
+        "internal_tool_id": "construct.bezier",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "control_points"
+        ],
+        "properties": [
+          "control_points",
+          "label"
+        ],
+        "schema_bytes": 494
+      },
+      {
+        "provider_name": "construct__centered_rectangle",
+        "internal_tool_id": "construct.centered_rectangle",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "center",
+          "width_mm",
+          "height_mm"
+        ],
+        "properties": [
+          "center",
+          "height_mm",
+          "label",
+          "rotation_deg",
+          "width_mm"
+        ],
+        "schema_bytes": 604
+      },
+      {
+        "provider_name": "construct__circle",
+        "internal_tool_id": "construct.circle",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "center",
+          "radius_mm"
+        ],
+        "properties": [
+          "center",
+          "label",
+          "radius_mm"
+        ],
+        "schema_bytes": 457
+      },
+      {
+        "provider_name": "construct__composite_path",
+        "internal_tool_id": "construct.composite_path",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "segments"
+        ],
+        "properties": [
+          "closed",
+          "continuity",
+          "label",
+          "segments"
+        ],
+        "schema_bytes": 1409
+      },
+      {
+        "provider_name": "construct__ellipse",
+        "internal_tool_id": "construct.ellipse",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "center",
+          "major_radius_mm",
+          "minor_radius_mm"
+        ],
+        "properties": [
+          "center",
+          "end_angle_deg",
+          "label",
+          "major_radius_mm",
+          "minor_radius_mm",
+          "rotation_deg",
+          "start_angle_deg"
+        ],
+        "schema_bytes": 686
+      },
+      {
+        "provider_name": "construct__line",
+        "internal_tool_id": "construct.line",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": [
+          "end",
+          "label",
+          "start"
+        ],
+        "schema_bytes": 514
+      },
+      {
+        "provider_name": "construct__polyline",
+        "internal_tool_id": "construct.polyline",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "vertices"
+        ],
+        "properties": [
+          "closed",
+          "label",
+          "vertices"
+        ],
+        "schema_bytes": 505
+      },
+      {
+        "provider_name": "construct__rectangle",
+        "internal_tool_id": "construct.rectangle",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "origin",
+          "width_mm",
+          "height_mm"
+        ],
+        "properties": [
+          "height_mm",
+          "label",
+          "origin",
+          "rotation_deg",
+          "width_mm"
+        ],
+        "schema_bytes": 595
+      },
+      {
+        "provider_name": "construct__rotational_path",
+        "internal_tool_id": "construct.rotational_path",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "segments",
+          "count"
+        ],
+        "properties": [
+          "center",
+          "count",
+          "fit_height_mm",
+          "fit_width_mm",
+          "label",
+          "segments"
+        ],
+        "schema_bytes": 1619
+      },
+      {
+        "provider_name": "construct__spline",
+        "internal_tool_id": "construct.spline",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "control_points"
+        ],
+        "properties": [
+          "closed",
+          "control_points",
+          "degree",
+          "label"
+        ],
+        "schema_bytes": 590
+      },
+      {
+        "provider_name": "edit__array",
+        "internal_tool_id": "edit.array",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "geometry_ids",
+          "mode"
+        ],
+        "properties": [
+          "angle_degrees",
+          "column_spacing_mm",
+          "columns",
+          "count",
+          "geometry_ids",
+          "mode",
+          "row_spacing_mm",
+          "rows"
+        ],
+        "schema_bytes": 709
+      },
+      {
+        "provider_name": "edit__delete",
+        "internal_tool_id": "edit.delete",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "geometry_ids"
+        ],
+        "properties": [
+          "geometry_ids"
+        ],
+        "schema_bytes": 333
+      },
+      {
+        "provider_name": "edit__duplicate",
+        "internal_tool_id": "edit.duplicate",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "geometry_ids",
+          "direction",
+          "distance_mm"
+        ],
+        "properties": [
+          "direction",
+          "distance_mm",
+          "geometry_ids",
+          "placement"
+        ],
+        "schema_bytes": 549
+      },
+      {
+        "provider_name": "edit__mirror",
+        "internal_tool_id": "edit.mirror",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "geometry_ids",
+          "axis"
+        ],
+        "properties": [
+          "axis",
+          "coordinate_mm",
+          "geometry_ids",
+          "keep_source"
+        ],
+        "schema_bytes": 473
+      },
+      {
+        "provider_name": "edit__rotate",
+        "internal_tool_id": "edit.rotate",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "geometry_ids",
+          "angle_degrees"
+        ],
+        "properties": [
+          "angle_degrees",
+          "geometry_ids"
+        ],
+        "schema_bytes": 389
+      },
+      {
+        "provider_name": "edit__scale",
+        "internal_tool_id": "edit.scale",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "geometry_ids",
+          "factor"
+        ],
+        "properties": [
+          "factor",
+          "geometry_ids"
+        ],
+        "schema_bytes": 384
+      },
+      {
+        "provider_name": "edit__translate",
+        "internal_tool_id": "edit.translate",
+        "dispatch_path": "direct CAD mutation (non-structured mode only)",
+        "required": [
+          "geometry_ids",
+          "dx_mm",
+          "dy_mm"
+        ],
+        "properties": [
+          "dx_mm",
+          "dy_mm",
+          "geometry_ids"
+        ],
+        "schema_bytes": 410
+      },
+      {
+        "provider_name": "measure__angle",
+        "internal_tool_id": "measure.angle",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "properties": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "schema_bytes": 363
+      },
+      {
+        "provider_name": "measure__area",
+        "internal_tool_id": "measure.area",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "geometry_id"
+        ],
+        "schema_bytes": 299
+      },
+      {
+        "provider_name": "measure__boundary_distance",
+        "internal_tool_id": "measure.boundary_distance",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "properties": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "schema_bytes": 396
+      },
+      {
+        "provider_name": "measure__center",
+        "internal_tool_id": "measure.center",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "axis",
+          "geometry_id"
+        ],
+        "schema_bytes": 399
+      },
+      {
+        "provider_name": "measure__center_distance",
+        "internal_tool_id": "measure.center_distance",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "properties": [
+          "first_geometry_id",
+          "second_geometry_id"
+        ],
+        "schema_bytes": 370
+      },
+      {
+        "provider_name": "measure__closure",
+        "internal_tool_id": "measure.closure",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "geometry_id",
+          "tolerance_mm"
+        ],
+        "schema_bytes": 325
+      },
+      {
+        "provider_name": "measure__diameter",
+        "internal_tool_id": "measure.diameter",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "geometry_id"
+        ],
+        "schema_bytes": 282
+      },
+      {
+        "provider_name": "measure__distance",
+        "internal_tool_id": "measure.distance",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "object_a",
+          "object_b"
+        ],
+        "properties": [
+          "object_a",
+          "object_b",
+          "tolerance_mm"
+        ],
+        "schema_bytes": 433
+      },
+      {
+        "provider_name": "measure__endpoints",
+        "internal_tool_id": "measure.endpoints",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "axis",
+          "end",
+          "geometry_id"
+        ],
+        "schema_bytes": 449
+      },
+      {
+        "provider_name": "measure__height",
+        "internal_tool_id": "measure.height",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "geometry_id"
+        ],
+        "schema_bytes": 286
+      },
+      {
+        "provider_name": "measure__length",
+        "internal_tool_id": "measure.length",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "object_id"
+        ],
+        "properties": [
+          "object_id",
+          "tolerance_mm"
+        ],
+        "schema_bytes": 345
+      },
+      {
+        "provider_name": "measure__radius",
+        "internal_tool_id": "measure.radius",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "object_id"
+        ],
+        "properties": [
+          "object_id",
+          "tolerance_mm"
+        ],
+        "schema_bytes": 339
+      },
+      {
+        "provider_name": "measure__width_height",
+        "internal_tool_id": "measure.width_height",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "geometry_id"
+        ],
+        "properties": [
+          "geometry_id"
+        ],
+        "schema_bytes": 293
+      },
+      {
+        "provider_name": "scene__get",
+        "internal_tool_id": "scene.get",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "project_id"
+        ],
+        "properties": [
+          "include_draft",
+          "project_id",
+          "selected_object_ids",
+          "version_id"
+        ],
+        "schema_bytes": 395
+      },
+      {
+        "provider_name": "scene__get_object",
+        "internal_tool_id": "scene.get_object",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "project_id",
+          "object_id"
+        ],
+        "properties": [
+          "object_id",
+          "object_type",
+          "project_id",
+          "version_id"
+        ],
+        "schema_bytes": 389
+      },
+      {
+        "provider_name": "version__diff",
+        "internal_tool_id": "version.diff",
+        "dispatch_path": "direct CAD read-only",
+        "required": [
+          "project_id",
+          "left_version_id",
+          "right_version_id"
+        ],
+        "properties": [
+          "left_version_id",
+          "project_id",
+          "right_version_id"
+        ],
+        "schema_bytes": 384
+      }
+    ]
+  },
+  "verifier": {
+    "role": "verifier",
+    "structured": false,
+    "catalog_sha256": "66e56a9df921e074cb4e8329cd505b575432a6c0694453cfd44f784eb8bb3779",
+    "tool_count": 7,
+    "schema_bytes": 5414,
+    "duplicate_provider_names": [],
+    "unresolved_provider_names": [],
+    "roundtrip_failures": [],
+    "mutating_direct_tools": [],
+    "interfaces": [
+      {
+        "provider_name": "agent__acceptance_plan",
+        "internal_tool_id": "agent.acceptance_plan",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "obligations"
+        ],
+        "properties": [
+          "obligations"
+        ],
+        "schema_bytes": 1807
+      },
+      {
+        "provider_name": "agent__clarify",
+        "internal_tool_id": "agent.clarify",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "message"
+        ],
+        "properties": [
+          "message"
+        ],
+        "schema_bytes": 311
+      },
+      {
+        "provider_name": "agent__coverage_review",
+        "internal_tool_id": "agent.coverage_review",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "units"
+        ],
+        "properties": [
+          "uncovered",
+          "units"
+        ],
+        "schema_bytes": 1218
+      },
+      {
+        "provider_name": "agent__failure",
+        "internal_tool_id": "agent.failure",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [
+          "reason"
+        ],
+        "properties": [
+          "reason"
+        ],
+        "schema_bytes": 299
+      },
+      {
+        "provider_name": "agent__finish",
+        "internal_tool_id": "agent.finish",
+        "dispatch_path": "control:plan/task bookkeeping",
+        "required": [],
+        "properties": [
+          "reason"
+        ],
+        "schema_bytes": 349
+      },
+      {
+        "provider_name": "agent__measure",
+        "internal_tool_id": "agent.measure",
+        "dispatch_path": "control:agent__measure -> A2 registry read-only inner call",
+        "required": [
+          "measurements"
+        ],
+        "properties": [
+          "measurements"
+        ],
+        "schema_bytes": 787
+      },
+      {
+        "provider_name": "agent__query",
+        "internal_tool_id": "agent.query",
+        "dispatch_path": "control:agent__query -> A2 registry read-only query",
+        "required": [
+          "queries"
+        ],
+        "properties": [
+          "queries"
+        ],
+        "schema_bytes": 643
+      }
+    ]
+  },
+  "complexity_change": {
+    "generator_tools_before": 45,
+    "generator_tools_after": 26,
+    "generator_tools_delta": -19,
+    "generator_schema_bytes_before": 22559,
+    "generator_schema_bytes_after": 10669,
+    "generator_schema_bytes_delta": -11890,
+    "synthetic_input_tokens_before": 6209,
+    "synthetic_input_tokens_after": 3276,
+    "synthetic_request_count": 1
+  },
+  "checks": {
+    "all_provider_names_resolve": true,
+    "all_names_roundtrip": true,
+    "no_duplicate_names": true,
+    "structured_hides_direct_mutators": true,
+    "execute_plan_exposed": true,
+    "verifier_has_no_direct_mutators": true
+  }
+}

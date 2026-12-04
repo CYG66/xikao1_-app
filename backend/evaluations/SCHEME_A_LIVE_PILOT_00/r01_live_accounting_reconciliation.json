@@ -1,0 +1,120 @@
+{
+  "schema": "cad.live-pilot-r01-accounting-reconciliation.v1",
+  "run_id": "SCHEME-A-L0-20261203-01",
+  "authority": "request_started events in live-ledger.jsonl",
+  "ledger_path": "live-ledger.jsonl",
+  "ledger_sha256": "24e153d66ac9ff24641233675573e01c62e46c86f9e2f1de4d2017bd397d31f2",
+  "record_path": "l0_live_record.json",
+  "record_sha256": "abdf2d0dc0cc0be046c5fb1717ca7a9eb22e5e331b4262c6784522ce33ee393b",
+  "historical_record_modified": false,
+  "request_ids": {
+    "started": [
+      "live-5604abec2b3f455298df2ed735e28bfd",
+      "live-90b4d78b084742af854c3c8a90317b44"
+    ],
+    "settled_with_usage": [
+      "live-90b4d78b084742af854c3c8a90317b44"
+    ],
+    "unknown_usage": [
+      "live-5604abec2b3f455298df2ed735e28bfd"
+    ]
+  },
+  "ledger_stop_reasons": [
+    "response_model_mismatch"
+  ],
+  "computed_from_ledger": {
+    "reserved_requests": 1,
+    "actual_send_attempts": 2,
+    "settled_requests": 1,
+    "successful_responses": 1,
+    "failed_responses": 1,
+    "generator_requests": 2,
+    "verifier_requests": 0,
+    "usage_known_requests": 1,
+    "usage_unknown_requests": 1,
+    "confirmed_token_usage": 5273,
+    "confirmed_cost_estimate": 0.00168,
+    "retained_risk_exposure": 0.0144711,
+    "total_known_plus_risk_usd": 0.0161511,
+    "all_usage_available": false
+  },
+  "historical_global_usage": {
+    "model_requests": 1,
+    "model_send_attempts": 1,
+    "generation_requests": 0,
+    "verification_requests": 0,
+    "input_tokens": 5164,
+    "output_tokens": 109,
+    "actual_cost_usd": 0.00168,
+    "usage_available": true
+  },
+  "deltas": {
+    "reserved_requests": {
+      "historical_equivalent": null,
+      "from_live_ledger": 1,
+      "delta": null
+    },
+    "actual_send_attempts": {
+      "historical_equivalent": 1,
+      "from_live_ledger": 2,
+      "delta": 1
+    },
+    "settled_requests": {
+      "historical_equivalent": 1,
+      "from_live_ledger": 1,
+      "delta": 0
+    },
+    "successful_responses": {
+      "historical_equivalent": 1,
+      "from_live_ledger": 1,
+      "delta": 0
+    },
+    "failed_responses": {
+      "historical_equivalent": 0,
+      "from_live_ledger": 1,
+      "delta": 1
+    },
+    "generator_requests": {
+      "historical_equivalent": null,
+      "from_live_ledger": 2,
+      "delta": null
+    },
+    "verifier_requests": {
+      "historical_equivalent": null,
+      "from_live_ledger": 0,
+      "delta": null
+    },
+    "usage_known_requests": {
+      "historical_equivalent": 1,
+      "from_live_ledger": 1,
+      "delta": 0
+    },
+    "usage_unknown_requests": {
+      "historical_equivalent": 0,
+      "from_live_ledger": 1,
+      "delta": 1
+    },
+    "confirmed_token_usage": {
+      "historical_equivalent": 5273,
+      "from_live_ledger": 5273,
+      "delta": 0
+    },
+    "confirmed_cost_estimate": {
+      "historical_equivalent": 0.00168,
+      "from_live_ledger": 0.00168,
+      "delta": 0.0
+    },
+    "retained_risk_exposure": {
+      "historical_equivalent": 0.0144711,
+      "from_live_ledger": 0.0144711,
+      "delta": 0.0
+    },
+    "total_known_plus_risk_usd": {
+      "historical_equivalent": null,
+      "from_live_ledger": 0.0161511,
+      "delta": null
+    }
+  },
+  "errata": "The historical A5 aggregate counted one send because the second request was rejected before usage settlement. The live ledger's two request_started events are authoritative. The historical file is preserved unchanged; this reconciliation is the correction of record for reporting and cumulative project cost.",
+  "verdict": "RECONCILED_WITH_HISTORICAL_DELTA"
+}

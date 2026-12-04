@@ -185,7 +185,7 @@ def test_a4_rejects_count_ok_position_wrong(tmp_path) -> None:
     result, _ = _run(
         project, platform, generated[3], generated[4],
         [
-            _obligation("count", "在原点画一个半径五毫米的圆", "geometry_count", 1.0, unit="count", tolerance=0),
+            _obligation("count", "在原点画一个半径五毫米的圆", "geometry_count", 1.0, unit="count", tolerance=0, objects=()),
             _obligation("pos", "在原点画一个半径五毫米的圆", "center_x_mm", 0.0),
         ],
         [
@@ -323,7 +323,272 @@ def test_a4_unsupported_curve_property_stays_unsupported(tmp_path) -> None:
     assert result["unsupported_obligations"][0]["requirement_id"] == "curvature"
 
 
-# 10. The verifier cannot invoke a construction tool.
+# 9b. A pending plan without supported obligations is replaceable before measurement.
+def test_a4_pending_plan_can_be_replaced_before_measurement(tmp_path) -> None:
+    project, platform, _, registry, generated = _candidate(tmp_path)
+    text = "画一个半径五毫米的圆"
+    bad_plan = {
+        "action": "acceptance_plan",
+        "obligations": [
+            _obligation("bad", text, "line_start_x", 0.0),
+        ],
+    }
+    good_obligation = _obligation("r1", text, "radius_mm", 5.0)
+    good_plan = {
+        "action": "acceptance_plan",
+        "obligations": [good_obligation],
+    }
+    measure = {
+        "action": "measure",
+        "measurements": [
+            _measure("r1", "measure.radius", {"object_id": "1"}),
+        ],
+    }
+    model = Scripted([
+        bad_plan,
+        good_plan,
+        measure,
+        _review([good_obligation]),
+        {"action": "finish"},
+    ])
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text=text,
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}),
+        budget=VerificationBudget(),
+    ), model)
+    assert result["status"] == "verified", result
+    assert [item["requirement_id"] for item in result["requirements"]] == ["r1"]
+    replacement_observation = json.dumps(model.calls[1]["messages"], ensure_ascii=False)
+    assert "acceptance_plan_pending" in replacement_observation
+    assert "start_x_mm" in replacement_observation
+
+
+# 9c. Canonical property names are visible in both the prompt and tool schema.
+def test_a4_canonical_property_names_are_model_visible() -> None:
+    from app.scheme_a.a4_verifier import VERIFIER_SYSTEM_PROMPT, _PROPERTY_SPECS
+    from app.scheme_a.agent_control import provider_tools
+
+    schema_text = json.dumps(provider_tools("verifier"), ensure_ascii=False)
+    for property_name in _PROPERTY_SPECS:
+        assert property_name in VERIFIER_SYSTEM_PROMPT
+        assert property_name in schema_text
+
+
+# 9d. The property contract has one authority and both model surfaces derive from it.
+def test_a4_property_contract_has_single_authority() -> None:
+    from app.scheme_a import acceptance, a4_verifier, agent_control
+
+    assert a4_verifier._PROPERTY_SPECS is acceptance.PROPERTY_SPECS
+    assert acceptance.CANONICAL_PROPERTIES == tuple(acceptance.PROPERTY_SPECS)
+    assert len(acceptance.CANONICAL_PROPERTIES) == 19
+    schema_text = json.dumps(agent_control.provider_tools("verifier"), ensure_ascii=False)
+    for property_name in acceptance.CANONICAL_PROPERTIES:
+        assert property_name in a4_verifier.VERIFIER_SYSTEM_PROMPT
+        assert property_name in schema_text
+
+
+# 9e. A revision cannot silently drop an unresolved obligation.
+def test_a4_plan_revision_cannot_drop_unresolved_obligation(tmp_path) -> None:
+    text = "画一个半径五毫米的圆，并标注圆心"
+    project, platform, service = _setup(tmp_path)
+    project, platform, service, registry, generated = _candidate_with(
+        project, platform, service, [
+            {"action": "tool_calls", "calls": [
+                {"tool_id": "construct.circle", "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}},
+            ]},
+            {"action": "output_candidate"},
+        ], text,
+    )
+    first = {
+        "action": "acceptance_plan",
+        "obligations": [
+            _obligation("r1", "画一个半径五毫米的圆", "radius_mm", 5.0),
+            {
+                "requirement_id": "u1", "source": "user",
+                "source_text": "并标注圆心", "property": "center_mark",
+                "expected_value": 1.0, "unit": "count", "object_ids": ["1"],
+            },
+        ],
+    }
+    second = {
+        "action": "acceptance_plan",
+        "obligations": [_obligation("r1", "画一个半径五毫米的圆", "radius_mm", 5.0)],
+    }
+    model = Scripted([first, second, {"action": "finish"}])
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text=text,
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}),
+        budget=VerificationBudget(),
+    ), model)
+    assert result["status"] == "unsupported"
+    assert result["plan_revision"] == 1
+    assert len(result["plan_proposals"]) == 2
+    assert result["plan_proposals"][1]["accepted_as_revision"] is None
+    assert any(
+        "UNRESOLVED_OBLIGATION_DROPPED" in item
+        for item in result["diagnostics"]
+    )
+
+
+# 9f. A revision cannot widen a tolerance established by the previous proposal.
+def test_a4_plan_revision_cannot_widen_tolerance(tmp_path) -> None:
+    text = "画一个半径五毫米的圆，并标注圆心"
+    project, platform, service = _setup(tmp_path)
+    project, platform, service, registry, generated = _candidate_with(
+        project, platform, service, [
+            {"action": "tool_calls", "calls": [
+                {"tool_id": "construct.circle", "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}},
+            ]},
+            {"action": "output_candidate"},
+        ], text,
+    )
+    def obligation(tolerance):
+        item = _obligation("r1", "画一个半径五毫米的圆", "radius_mm", 5.0)
+        item["tolerance"] = tolerance
+        return item
+    unsupported = {
+        "requirement_id": "u1", "source": "user",
+        "source_text": "并标注圆心", "property": "center_mark",
+        "expected_value": 1.0, "unit": "count", "object_ids": ["1"],
+    }
+    model = Scripted([
+        {"action": "acceptance_plan", "obligations": [obligation(0.01), unsupported]},
+        {"action": "acceptance_plan", "obligations": [obligation(0.2), unsupported]},
+        {"action": "finish"},
+    ])
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text=text,
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}),
+        budget=VerificationBudget(),
+    ), model)
+    assert result["plan_revision"] == 1
+    assert any("TOLERANCE_WIDENED" in item for item in result["diagnostics"])
+
+
+# 9g. An ordinary plan parameter error is diagnostic, not a terminal stop.
+def test_a4_ordinary_plan_error_is_recoverable(tmp_path) -> None:
+    project, platform, _, registry, generated = _candidate(tmp_path)
+    text = "画一个半径五毫米的圆"
+    bad = {
+        "action": "acceptance_plan",
+        "obligations": [{
+            "requirement_id": "r1", "source": "user", "source_text": text,
+            "property": "radius_mm", "expected_value": "not-a-number",
+            "unit": "mm", "object_ids": ["1"],
+        }],
+    }
+    good = {
+        "action": "acceptance_plan",
+        "obligations": [_obligation("r1", text, "radius_mm", 5.0)],
+    }
+    model = Scripted([
+        bad, good,
+        {"action": "measure", "measurements": [
+            _measure("r1", "measure.radius", {"object_id": "1"}),
+        ]},
+        _review([_obligation("r1", text, "radius_mm", 5.0)]),
+        {"action": "finish"},
+    ])
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text=text,
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}),
+        budget=VerificationBudget(),
+    ), model)
+    assert result["status"] == "verified", result
+    assert any("EXPECTED_VALUE_INVALID" in item for item in result["diagnostics"])
+    assert len(result["plan_proposals"]) == 2
+    assert result["plan_proposals"][0]["accepted_as_revision"] is None
+
+
+# 9h. Any measurement attempt locks the accepted plan revision.
+def test_a4_measurement_locks_plan_revision(tmp_path) -> None:
+    project, platform, _, registry, generated = _candidate(tmp_path)
+    text = "画一个半径五毫米的圆"
+    good = {
+        "action": "acceptance_plan",
+        "obligations": [_obligation("r1", text, "radius_mm", 5.0)],
+    }
+    model = Scripted([
+        good,
+        {"action": "measure", "measurements": [
+            _measure("r1", "measure.radius", {"object_id": "1"}),
+        ]},
+        good,
+    ])
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text=text,
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}),
+        budget=VerificationBudget(),
+    ), model)
+    assert result["status"] == "failed"
+    assert result["plan_locked"] is True
+    assert result["measurements_executed"] == 1
+    assert "cannot change after measurement started" in result["reason"]
+
+
+# 9i. An invalid replacement preserves the previous plan and its trusted state.
+def test_a4_invalid_replacement_preserves_previous_plan(tmp_path) -> None:
+    text = "画一个半径五毫米的圆，并标注圆心"
+    project, platform, service = _setup(tmp_path)
+    project, platform, service, registry, generated = _candidate_with(
+        project, platform, service, [
+            {"action": "tool_calls", "calls": [
+                {"tool_id": "construct.circle", "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}},
+            ]},
+            {"action": "output_candidate"},
+        ], text,
+    )
+    first = {
+        "action": "acceptance_plan",
+        "obligations": [
+            _obligation("r1", "画一个半径五毫米的圆", "radius_mm", 5.0),
+            {
+                "requirement_id": "u1", "source": "user",
+                "source_text": "并标注圆心", "property": "center_mark",
+                "expected_value": 1.0, "unit": "count", "object_ids": ["1"],
+            },
+        ],
+    }
+    malformed = {
+        "action": "acceptance_plan",
+        "obligations": [{
+            "requirement_id": "r1", "source": "user",
+            "source_text": "画一个半径五毫米的圆", "property": "radius_mm",
+            "expected_value": "bad", "unit": "mm", "object_ids": ["1"],
+        }],
+    }
+    model = Scripted([first, malformed, {"action": "finish"}])
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"], user_text=text,
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({project["id"]}),
+        budget=VerificationBudget(),
+    ), model)
+    assert result["plan_revision"] == 1
+    assert result["plan_status"] == "pending"
+    assert result["requirements"][0]["requirement_id"] == "r1"
+    assert result["unsupported_obligations"][0]["requirement_id"] == "u1"
+    assert any("EXPECTED_VALUE_INVALID" in item for item in result["diagnostics"])
+
+
+
 def test_a4_cannot_construct_geometry(tmp_path) -> None:
     project, platform, _, registry, generated = _candidate(tmp_path)
     before = generated["candidate"]["geometry_hash"]
@@ -513,8 +778,25 @@ def test_a4_request_budget_without_finish_is_controlled(tmp_path) -> None:
     assert result["status"] == "budget_exhausted"
 
 
-# 19. An unsupported obligation never hides a real failure in a supported one.
-def test_a4_unsupported_item_does_not_hide_supported_failure(tmp_path) -> None:
+def test_a4_unauthorized_project_is_blocked_before_any_model_turn(tmp_path) -> None:
+    project, platform, service, registry, generated = _candidate(tmp_path)
+    model = Scripted([])
+    result = IndependentAcceptanceVerifier(
+        platform=platform, candidate_registry=registry
+    ).verify(VerificationRequest(
+        project_id=project["id"],
+        user_text=generated["original_request"],
+        candidate_ref=generated["candidate_handoff"]["reference"],
+        authorized_project_ids=frozenset({"some-other-project"}),
+        budget=VerificationBudget(),
+    ), model)
+    assert result["status"] == "permission_denied"
+    assert result["reason"] == "project is not authorized"
+    assert model.calls == []
+
+
+# 19. A pending plan cannot enter measurement, even for a supported obligation.
+def test_a4_pending_plan_cannot_enter_measurement(tmp_path) -> None:
     project, platform, service = _setup(tmp_path)
     generated = _candidate_with(project, platform, service, [
         {"action": "tool_calls", "calls": [
@@ -537,7 +819,10 @@ def test_a4_unsupported_item_does_not_hide_supported_failure(tmp_path) -> None:
     )
     statuses = {item["requirement_id"]: item["status"] for item in result["requirements"]}
     assert result["status"] == "unsupported"
-    assert statuses["r1"] == "failed"
+    assert result["plan_status"] == "pending"
+    assert result["plan_locked"] is False
+    assert result["measurements_executed"] == 0
+    assert statuses["r1"] == "unverified"
 
 
 # 20. Rejected measurement attempts consume the measurement budget.

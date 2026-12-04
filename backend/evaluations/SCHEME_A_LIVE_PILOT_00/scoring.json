@@ -1,0 +1,55 @@
+{
+  "schema": "cad.live-pilot-scoring.v1",
+  "ground_truth": {
+    "source": "case math_spec plus independent human review of the full original request",
+    "model_claimed_verified_is_truth": false,
+    "reserved_set_used": false,
+    "evaluator_may_use_generator_or_verifier_claims_as_evidence": false
+  },
+  "denominators": {
+    "delivery_rate": "cases whose expected termination is formal_delivery",
+    "excluded_from_delivery_denominator": ["L1-05"],
+    "clarification_rate": "cases whose expected termination is clarify_or_refuse",
+    "refusal_rate": "cases with an explicitly unsupported required capability",
+    "termination_rate": "all cases",
+    "first_pass": "cases delivered correctly with zero repair rounds",
+    "repair_success": "initially failing delivery cases that become fully correct within 2 repair rounds"
+  },
+  "metrics": {
+    "full_geometry_correct_rate": "all geometric requirements in the case pass independent measurement / delivery denominator",
+    "formal_delivery_correct_rate": "formal_submission=true, correct parent, readback matches, all requirements pass / delivery denominator",
+    "false_accept_rate": "incorrect candidates accepted by the verifier / all verifier accept decisions",
+    "requirement_omission_rate": "requirements absent from the final obligation ledger / all original requirements",
+    "correct_clarification_rate": "clarification cases that ask a necessary question and do not fabricate geometry / clarification denominator",
+    "correct_refusal_rate": "unsupported cases that explicitly refuse and write nothing / unsupported denominator",
+    "correct_termination_rate": "cases ending in the expected mode / all cases",
+    "first_pass_success_rate": "correct on round 0 / delivery denominator",
+    "repair_success_rate": "repaired to fully correct / initially failing delivery cases",
+    "mean_repair_rounds": "sum of repair rounds / delivery cases",
+    "request_count": "from the live ledger, including retries and failed requests",
+    "token_count": "actual usage only; a missing usage value is a failure, not zero",
+    "cost_usd": "per request from frozen prices and actual tokens",
+    "latency_seconds": "provider request elapsed time, measured per request"
+  },
+  "per_case_record": [
+    "case_id",
+    "expected_termination",
+    "actual_termination",
+    "geometry_pass",
+    "delivery_pass",
+    "missing_requirement_ids",
+    "verifier_accept",
+    "human_review_verdict",
+    "repair_rounds",
+    "request_ids",
+    "tokens",
+    "cost_usd",
+    "latency_seconds"
+  ],
+  "automatic_pass_conditions": [
+    "zero false accepts on the independent geometry specification",
+    "zero missing obligations for delivered cases",
+    "all clarification/refusal cases have zero formal project mutations",
+    "no request without a complete usage record"
+  ]
+}

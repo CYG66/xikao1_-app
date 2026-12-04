@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "projects": [
+    {
+      "id": "58fa842e-2389-4412-846b-ed2c47a22267",
+      "name": "C01",
+      "owner_conversation_id": null,
+      "original_prompt": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 100 mm；只创建这一条直线，不要添加其他对象。",
+      "requirements": {},
+      "constraints": {},
+      "missing_parameters": [],
+      "status": "ready_for_design",
+      "variants": [],
+      "created_at": "2026-12-04T09:13:24.209829+00:00",
+      "updated_at": "2026-12-04T09:13:24.209829+00:00",
+      "events": [
+        {
+          "at": "2026-12-04T09:13:24.209829+00:00",
+          "type": "created",
+          "message": "项目已创建，状态为 ready_for_design"
+        }
+      ],
+      "requirement_state": {
+        "schema": "cad.requirement-state.v1",
+        "status": "ready",
+        "missing": [],
+        "conflicts": [],
+        "revision": "08591520f94525eaadb9f75ae9fd84a2bce9f062efd0c10694a892067eb431e1"
+      }
+    }
+  ]
+}

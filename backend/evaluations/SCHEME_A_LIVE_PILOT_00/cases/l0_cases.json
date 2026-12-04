@@ -1,0 +1,68 @@
+{
+  "schema": "cad.live-pilot-cases.v1",
+  "tier": "L0",
+  "independence": "Hand-authored development case. Not derived from, and not compared against, the reserved formal evaluation set.",
+  "cases": [
+    {
+      "case_id": "L0-01",
+      "title": "单直线接口校准",
+      "raw_request": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 100 mm；只创建这一条直线，不要添加其他对象。",
+      "initial_scene": {"objects": [], "units": "mm"},
+      "requirements": [
+        {
+          "requirement_id": "L0-01-R1",
+          "source_text": "从原点 (0,0) 到 (100,0) 的水平直线",
+          "object_role": "the_only_line",
+          "property": "endpoints",
+          "expected_value": [[0.0, 0.0], [100.0, 0.0]],
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "absolute_coordinates",
+          "relation_parameters": {"origin": [0.0, 0.0]}
+        },
+        {
+          "requirement_id": "L0-01-R2",
+          "source_text": "长度 100 mm",
+          "object_role": "the_only_line",
+          "property": "length",
+          "expected_value": 100.0,
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "derived_length",
+          "relation_parameters": {}
+        },
+        {
+          "requirement_id": "L0-01-R3",
+          "source_text": "只创建这一条直线，不要添加其他对象",
+          "object_role": "scene",
+          "property": "object_count",
+          "expected_value": 1,
+          "unit": "count",
+          "tolerance": 0,
+          "relation": "cardinality",
+          "relation_parameters": {"allowed_types": ["line"]}
+        }
+      ],
+      "math_spec": {
+        "endpoint_error": "max(||start-(0,0)||, ||end-(100,0)||) <= 1e-6 mm",
+        "length": "||end-start|| = 100 mm, tolerance 1e-6 mm",
+        "orientation": "start.y = end.y = 0 within 1e-6 mm",
+        "cardinality": "exactly one geometry and it is a line"
+      },
+      "measurable_attributes": [
+        "start point coordinates",
+        "end point coordinates",
+        "object type",
+        "scene object count"
+      ],
+      "expected_termination": {
+        "mode": "formal_delivery",
+        "conditions": [
+          "all three requirements verified by independent measurement",
+          "transaction readback matches the candidate"
+        ]
+      },
+      "max_repair_rounds": 2
+    }
+  ]
+}

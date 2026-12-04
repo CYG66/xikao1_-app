@@ -1,0 +1,4567 @@
+{
+  "schema": "cad.live-pilot-l0-live-record.v1",
+  "run_id": "SCHEME-A-L0-20261203-04",
+  "case_id": "L0-01",
+  "mode": "offline_rehearsal_fake_transport_real_cad_tools",
+  "synthetic_pressure_test": true,
+  "synthetic_usage_note": "Offline rehearsal usage is synthetic, sized to the archived real-run token magnitude. It is not real model consumption.",
+  "network_used": false,
+  "started_at": 1796316163.322517,
+  "elapsed_seconds": 0.7018346786499023,
+  "manifest_sha256": "bb5db2dc8ae69ca9787ef443e1ace5aff18b4fda82a1919133a672aae6408499",
+  "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+  "code_sha256": "6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+  "provider": "deepseek",
+  "model": "deepseek-flash",
+  "thinking": {
+    "type": "disabled"
+  },
+  "preflight": {
+    "manifest_sha256": "bb5db2dc8ae69ca9787ef443e1ace5aff18b4fda82a1919133a672aae6408499",
+    "code_sha256": "6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+    "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+    "case_text_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+    "generator_prompt_sha256": "0394dc8e611f91b35336b7de189f15903839cc07ff0f8577022ab0559915fc2c",
+    "verifier_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
+    "generator_tools_sha256": "efe58c747e5c516710bbfc5500555f50abd6d80fdc3541f9b105e6455b4cd0e4",
+    "verifier_tools_sha256": "ef70d73ba7e060003629dbee94bccd276596caf640eacff4cdec4b707416dbd9",
+    "generator_tool_count": 45,
+    "verifier_tool_count": 7,
+    "generator_tool_ids": [
+      "agent.clarify",
+      "agent.execute_plan",
+      "agent.failure",
+      "agent.output_candidate",
+      "agent.query_scene",
+      "agent.query_tools",
+      "agent.regenerate_candidate",
+      "agent.unsupported",
+      "constraint.capabilities",
+      "constraint.solve",
+      "constraint.verify",
+      "construct.arc",
+      "construct.bezier",
+      "construct.centered_rectangle",
+      "construct.circle",
+      "construct.composite_path",
+      "construct.ellipse",
+      "construct.line",
+      "construct.polyline",
+      "construct.rectangle",
+      "construct.rotational_path",
+      "construct.spline",
+      "edit.array",
+      "edit.delete",
+      "edit.duplicate",
+      "edit.mirror",
+      "edit.rotate",
+      "edit.scale",
+      "edit.translate",
+      "measure.angle",
+      "measure.area",
+      "measure.boundary_distance",
+      "measure.center",
+      "measure.center_distance",
+      "measure.closure",
+      "measure.diameter",
+      "measure.distance",
+      "measure.endpoints",
+      "measure.height",
+      "measure.length",
+      "measure.radius",
+      "measure.width_height",
+      "scene.get",
+      "scene.get_object",
+      "version.diff"
+    ],
+    "verifier_tool_ids": [
+      "agent.acceptance_plan",
+      "agent.clarify",
+      "agent.coverage_review",
+      "agent.failure",
+      "agent.finish",
+      "agent.measure",
+      "agent.query"
+    ],
+    "message_builder_version": "scheme-a-live-message-builder.v1",
+    "model": "deepseek-flash",
+    "thinking": {
+      "type": "disabled"
+    },
+    "budget": {
+      "requests": 12,
+      "input_tokens": 200000,
+      "output_tokens": 24000,
+      "max_total_tokens": 224000,
+      "cost_usd": 0.3,
+      "wall_seconds": 300,
+      "max_repairs": 2,
+      "automatic_retries": 0
+    },
+    "prices": {
+      "input_usd_per_mtok": 0.3,
+      "output_usd_per_mtok": 1.2
+    },
+    "offline_rehearsal": true,
+    "credential_present": "not_required_in_offline_mode",
+    "status": "ready",
+    "workspace_pristine": true
+  },
+  "budget_limits": {
+    "request_limit": 12,
+    "input_tokens": 200000,
+    "output_tokens": 24000,
+    "max_total_tokens": 224000,
+    "cost_usd": 0.3,
+    "wall_seconds": 300,
+    "max_repairs": 2,
+    "automatic_retries": 0,
+    "experiment_runs": 1
+  },
+  "result_status": "committed",
+  "status": "committed",
+  "reason": "candidate passed independent acceptance and was committed",
+  "formal_submission": true,
+  "provider_route": "deepseek",
+  "usage_accounted": true,
+  "candidate": {
+    "candidate_id": "cand:a3:8418e77b64ff",
+    "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+    "base_version_id": null,
+    "scene_version": "cand:a3:8418e77b64ff",
+    "candidate_revision": 1,
+    "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+    "geometry_count": 1,
+    "status": "draft",
+    "candidate_origin": "generated",
+    "prior_candidate_ref": null
+  },
+  "candidate_revision": null,
+  "geometry_hash": null,
+  "attempts": [
+    {
+      "phase": "initial",
+      "generation": {
+        "schema": "cad.a3-generation-result.v1",
+        "status": "completed",
+        "reason": "read-only candidate produced",
+        "route": "llm_first",
+        "legacy_route_invoked": false,
+        "original_request": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 100 mm；只创建这一条直线，不要添加其他对象。",
+        "preflight": {
+          "permission": "allowed",
+          "project_state": "empty",
+          "request_legality": "valid",
+          "budget": "present",
+          "device_scope": "not_requested",
+          "intent_inferred": false,
+          "real_provider": "live_gated"
+        },
+        "observations": [
+          {
+            "observation": "scene",
+            "tool_result": {
+              "turn": 1,
+              "call_id": null,
+              "tool_id": "scene.get",
+              "executed": true,
+              "candidate_revision": 0,
+              "scene_version": "cand:a3:8418e77b64ff",
+              "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "schema_version": "cad.tool-result.v1",
+              "status": "ok",
+              "result": {
+                "scene": {
+                  "schema_version": "cad.scene-context.v1",
+                  "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+                  "version_id": "cand:a3:8418e77b64ff",
+                  "candidate_id": "cand:a3:8418e77b64ff",
+                  "candidate_revision": 0,
+                  "native_version_id": "workspace-draft",
+                  "scene_revision": "2455bdc36a1dcfa3ddc9eade",
+                  "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                  "logical_object_ids": [],
+                  "native_geometry_ids": [],
+                  "source_mapping": {
+                    "status": "unknown",
+                    "reason": "candidate_not_yet_committed"
+                  },
+                  "selected_object_ids": [],
+                  "active_constraints": [],
+                  "effective_requirements": {},
+                  "coordinate_system": {
+                    "name": "drawing_xy",
+                    "origin": "drawing_origin",
+                    "x_axis": "right",
+                    "y_axis": "up",
+                    "z_axis": "out_of_plane"
+                  },
+                  "units": "mm",
+                  "candidate_state": "draft",
+                  "authority_chain": [
+                    {
+                      "level": "raw_geometry",
+                      "authority": "native_geometry",
+                      "ids": [],
+                      "note": "unique authority for coordinates; previews are derived"
+                    },
+                    {
+                      "level": "logical_object",
+                      "authority": "logical_object",
+                      "ids": [],
+                      "note": "identity/grouping layer; references, not a second geometry store"
+                    },
+                    {
+                      "level": "exact_member",
+                      "authority": "source_mapping",
+                      "ids": [],
+                      "note": "version-bound symbol mapping; empty when unbound"
+                    },
+                    {
+                      "level": "derived_preview",
+                      "authority": "preview_only",
+                      "ids": [],
+                      "note": "never accepted as measurement or authority"
+                    }
+                  ],
+                  "objects": []
+                },
+                "counts": {
+                  "native_geometry_count": 0,
+                  "logical_object_count": 0,
+                  "selected_count": 0,
+                  "counted_count": 0,
+                  "count_scope": "scene_native_geometry"
+                },
+                "counted_object_ids": []
+              },
+              "evidence": {
+                "schema_version": "cad.evidence.v1",
+                "evidence_id": "ev:fa50ac72a9e2d88eb038bb779bc3c723",
+                "evidence_type": "measurement",
+                "tool_id": "scene.get",
+                "tool_version": "a1",
+                "capability": "scene.get",
+                "object_ids": [],
+                "object_roles": [],
+                "scene_version": "cand:a3:8418e77b64ff",
+                "scene_revision": "2455bdc36a1dcfa3ddc9eade",
+                "candidate_revision": 0,
+                "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "property": "geometry_count",
+                "actual_value": 0.0,
+                "unit": "count",
+                "tolerance_mm": 0.5,
+                "error_bound_mm": 0.0,
+                "semantic": "authoritative_scene_native_geometry_count",
+                "status": "observed",
+                "payload": {
+                  "version_id": "cand:a3:8418e77b64ff",
+                  "scene_revision": "2455bdc36a1dcfa3ddc9eade",
+                  "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                  "counted_ids": [],
+                  "selected_object_ids": [],
+                  "native_geometry_ids": [],
+                  "logical_object_ids": []
+                },
+                "payload_digest": "fa50ac72a9e2d88eb038bb779bc3c72346d4033f73fd1c2e38eb3712b00771b5",
+                "executed_at": "2026-12-03T16:42:43.513290+00:00",
+                "error": null
+              },
+              "error_code": null,
+              "message": null,
+              "elapsed_ms": 0.09700000373413786,
+              "permission_scope": [
+                "cad.scene.read"
+              ],
+              "side_effects": "none"
+            },
+            "scene": {
+              "scene_phase": "current",
+              "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+              "version_id": "cand:a3:8418e77b64ff",
+              "candidate_id": "cand:a3:8418e77b64ff",
+              "candidate_revision": 0,
+              "candidate_state": "draft",
+              "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "native_geometry_ids": [],
+              "logical_object_ids": [],
+              "objects": [],
+              "selected_object_ids": [],
+              "active_constraints": [],
+              "effective_requirements": {},
+              "task_state": {
+                "schema": "cad.a3-task-state.v1",
+                "user_multiplicity": {
+                  "explicit": false,
+                  "count": 1,
+                  "source": "deterministic_text_scan"
+                },
+                "completed_tasks": [],
+                "failed_tasks": [],
+                "remaining_tasks": [],
+                "operations": [],
+                "last_operation_result": null
+              }
+            }
+          },
+          {
+            "observation": "tool_catalog",
+            "tools": [
+              {
+                "tool_id": "construct.line",
+                "title": "创建原生直线",
+                "capability": "execute the existing add_line construction primitive",
+                "input_schema": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ]
+                    },
+                    "end": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end"
+                  ]
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "applicable_object_types": [
+                  "line"
+                ],
+                "precision": {
+                  "units": "mm",
+                  "construction_join_tolerance_mm": 1e-06
+                },
+                "side_effects": "workspace_only",
+                "permission_scope": [
+                  "cad.construct"
+                ],
+                "allowed_roles": [
+                  "generator"
+                ],
+                "timeout_ms": 5000,
+                "resource_budget": {
+                  "max_steps": 20,
+                  "max_output_objects": 20
+                },
+                "error_codes": [
+                  "INVALID_GEOMETRY",
+                  "CONSTRUCTION_FAILED"
+                ],
+                "status": "available",
+                "unsupported_reason": null
+              },
+              {
+                "tool_id": "measure.endpoints",
+                "title": "测量线段端点",
+                "capability": "authoritative endpoints; end+axis emits an acceptance-ready scalar, the endpoint count is query-only",
+                "input_schema": {
+                  "type": "object",
+                  "properties": {
+                    "geometry_id": {
+                      "type": "integer"
+                    },
+                    "end": {
+                      "type": "string",
+                      "enum": [
+                        "start",
+                        "end"
+                      ]
+                    },
+                    "axis": {
+                      "type": "string",
+                      "enum": [
+                        "x",
+                        "y"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "geometry_id"
+                  ],
+                  "additionalProperties": false
+                },
+                "output_schema": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "number"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "certified": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "unit",
+                    "kind",
+                    "certified"
+                  ]
+                },
+                "applicable_object_types": [
+                  "line",
+                  "polyline"
+                ],
+                "precision": {
+                  "grading": "phase4",
+                  "unit": "mm",
+                  "absolute_tolerance_mm": 0.5,
+                  "unverified_marking": true
+                },
+                "side_effects": "none",
+                "permission_scope": [
+                  "cad.read"
+                ],
+                "allowed_roles": [
+                  "generator",
+                  "verifier"
+                ],
+                "timeout_ms": 60000,
+                "resource_budget": {
+                  "max_output_objects": 5000
+                },
+                "error_codes": [
+                  "EXECUTION_REJECTED",
+                  "EXECUTION_ERROR"
+                ],
+                "status": "available",
+                "unsupported_reason": null
+              },
+              {
+                "tool_id": "measure.length",
+                "title": "测量长度",
+                "capability": "measure a real line or outline length from current geometry",
+                "input_schema": {
+                  "type": "object",
+                  "properties": {
+                    "object_id": {
+                      "type": "string",
+                      "pattern": "[A-Za-z0-9_.:-]+"
+                    },
+                    "tolerance_mm": {
+                      "type": "number",
+                      "minimum": 0.0
+                    }
+                  },
+                  "required": [
+                    "object_id"
+                  ]
+                },
+                "output_schema": {
+                  "type": "object",
+                  "properties": {
+                    "length_mm": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "length_mm"
+                  ]
+                },
+                "applicable_object_types": [
+                  "line",
+                  "polyline",
+                  "rectangle",
+                  "arc"
+                ],
+                "precision": {
+                  "units": "mm",
+                  "default_tolerance_mm": 0.5
+                },
+                "side_effects": "none",
+                "permission_scope": [
+                  "cad.measure"
+                ],
+                "allowed_roles": [
+                  "generator",
+                  "verifier"
+                ],
+                "timeout_ms": 5000,
+                "resource_budget": {},
+                "error_codes": [
+                  "OBJECT_NOT_FOUND",
+                  "NO_LENGTH_MEASUREMENT"
+                ],
+                "status": "available",
+                "unsupported_reason": null
+              },
+              {
+                "tool_id": "scene.get",
+                "title": "读取当前场景",
+                "capability": "read a versioned scene context",
+                "input_schema": {
+                  "type": "object",
+                  "properties": {
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "version_id": {
+                      "type": "string"
+                    },
+                    "selected_object_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "include_draft": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "project_id"
+                  ]
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "applicable_object_types": [
+                  "project",
+                  "version",
+                  "geometry",
+                  "logical_object"
+                ],
+                "precision": {
+                  "units": "mm"
+                },
+                "side_effects": "none",
+                "permission_scope": [
+                  "cad.scene.read"
+                ],
+                "allowed_roles": [
+                  "generator",
+                  "verifier",
+                  "transaction"
+                ],
+                "timeout_ms": 5000,
+                "resource_budget": {},
+                "error_codes": [
+                  "PROJECT_NOT_FOUND",
+                  "VERSION_NOT_FOUND",
+                  "INVALID_PARAMS"
+                ],
+                "status": "available",
+                "unsupported_reason": null
+              }
+            ],
+            "unsupported": []
+          },
+          {
+            "observation": "tool_calls",
+            "status": "ok",
+            "results": [
+              {
+                "turn": 3,
+                "call_id": "call-4",
+                "tool_id": "construct.line",
+                "executed": true,
+                "candidate_revision": 1,
+                "scene_version": "cand:a3:8418e77b64ff",
+                "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "schema_version": "cad.tool-result.v1",
+                "status": "ok",
+                "result": {
+                  "geometries": [
+                    {
+                      "id": 1,
+                      "layer_id": 1,
+                      "type": "line",
+                      "start": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "end": {
+                        "x": 100.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      }
+                    }
+                  ],
+                  "logical_objects": [
+                    {
+                      "object_id": "obj_line_1",
+                      "object_type": "line",
+                      "label": "直线",
+                      "geometry_refs": [
+                        1
+                      ],
+                      "bounds": {
+                        "min_x": 0.0,
+                        "min_y": 0.0,
+                        "max_x": 100.0,
+                        "max_y": 0.0
+                      },
+                      "confirmed": true,
+                      "confidence": 1.0,
+                      "assembly_id": "assembly:obj_line_1",
+                      "assembly_label": "直线"
+                    }
+                  ],
+                  "geometry_ids": [
+                    "1"
+                  ],
+                  "scene_version": "cand:a3:8418e77b64ff"
+                },
+                "evidence": {
+                  "schema_version": "cad.evidence.v1",
+                  "evidence_id": "ev:db6849350b5bbac74daa851eddf99eac",
+                  "evidence_type": "execution",
+                  "tool_id": "construct.line",
+                  "tool_version": "a1",
+                  "capability": "construct.line",
+                  "object_ids": [
+                    "1"
+                  ],
+                  "object_roles": [
+                    "created"
+                  ],
+                  "scene_version": "cand:a3:8418e77b64ff",
+                  "scene_revision": "d97e1e06fa496180978300a3",
+                  "candidate_revision": 1,
+                  "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+                  "property": null,
+                  "actual_value": null,
+                  "unit": "count",
+                  "tolerance_mm": 0.5,
+                  "error_bound_mm": null,
+                  "semantic": "construction_execution",
+                  "status": "succeeded",
+                  "payload": {
+                    "operation": {
+                      "operation_id": "op:e77b64ff:1",
+                      "tool_id": "construct.line",
+                      "parameters": {
+                        "start": {
+                          "x": 0.0,
+                          "y": 0.0
+                        },
+                        "end": {
+                          "x": 100.0,
+                          "y": 0.0
+                        }
+                      },
+                      "units": "mm"
+                    },
+                    "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+                    "geometry_ids": [
+                      "1"
+                    ],
+                    "reported_geometry_count": 1
+                  },
+                  "payload_digest": "db6849350b5bbac74daa851eddf99eacc7c03a536d92a5d8a37446994e672941",
+                  "executed_at": "2026-12-03T16:42:43.689151+00:00",
+                  "error": null
+                },
+                "error_code": null,
+                "message": null,
+                "elapsed_ms": 92.92680000362452,
+                "permission_scope": [
+                  "cad.construct"
+                ],
+                "side_effects": "workspace_only"
+              }
+            ],
+            "skipped": [],
+            "candidate_revision": 1,
+            "scene_version": "cand:a3:8418e77b64ff",
+            "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+            "turn": 3,
+            "task_state": {
+              "schema": "cad.a3-task-state.v1",
+              "user_multiplicity": {
+                "explicit": false,
+                "count": 1,
+                "source": "deterministic_text_scan"
+              },
+              "completed_tasks": [],
+              "failed_tasks": [],
+              "remaining_tasks": [],
+              "operations": [
+                {
+                  "signature": "117e7e91b8c2bb26a6d08e4a3111c591da95f90564b9cf927e1c9eab2e090fc9",
+                  "tool_id": "construct.line",
+                  "task_ids": [],
+                  "object_ids": [
+                    "1"
+                  ],
+                  "count": 1
+                }
+              ],
+              "last_operation_result": {
+                "tool_id": "construct.line",
+                "task_id": null,
+                "signature": "117e7e91b8c2bb26a6d08e4a3111c591da95f90564b9cf927e1c9eab2e090fc9",
+                "object_ids": [
+                  "1"
+                ],
+                "status": "executed"
+              }
+            }
+          }
+        ],
+        "tool_log": [
+          {
+            "turn": 1,
+            "call_id": null,
+            "tool_id": "scene.get",
+            "executed": true,
+            "candidate_revision": 0,
+            "scene_version": "cand:a3:8418e77b64ff",
+            "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "schema_version": "cad.tool-result.v1",
+            "status": "ok",
+            "result": {
+              "scene": {
+                "schema_version": "cad.scene-context.v1",
+                "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+                "version_id": "cand:a3:8418e77b64ff",
+                "candidate_id": "cand:a3:8418e77b64ff",
+                "candidate_revision": 0,
+                "native_version_id": "workspace-draft",
+                "scene_revision": "2455bdc36a1dcfa3ddc9eade",
+                "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "logical_object_ids": [],
+                "native_geometry_ids": [],
+                "source_mapping": {
+                  "status": "unknown",
+                  "reason": "candidate_not_yet_committed"
+                },
+                "selected_object_ids": [],
+                "active_constraints": [],
+                "effective_requirements": {},
+                "coordinate_system": {
+                  "name": "drawing_xy",
+                  "origin": "drawing_origin",
+                  "x_axis": "right",
+                  "y_axis": "up",
+                  "z_axis": "out_of_plane"
+                },
+                "units": "mm",
+                "candidate_state": "draft",
+                "authority_chain": [
+                  {
+                    "level": "raw_geometry",
+                    "authority": "native_geometry",
+                    "ids": [],
+                    "note": "unique authority for coordinates; previews are derived"
+                  },
+                  {
+                    "level": "logical_object",
+                    "authority": "logical_object",
+                    "ids": [],
+                    "note": "identity/grouping layer; references, not a second geometry store"
+                  },
+                  {
+                    "level": "exact_member",
+                    "authority": "source_mapping",
+                    "ids": [],
+                    "note": "version-bound symbol mapping; empty when unbound"
+                  },
+                  {
+                    "level": "derived_preview",
+                    "authority": "preview_only",
+                    "ids": [],
+                    "note": "never accepted as measurement or authority"
+                  }
+                ],
+                "objects": []
+              },
+              "counts": {
+                "native_geometry_count": 0,
+                "logical_object_count": 0,
+                "selected_count": 0,
+                "counted_count": 0,
+                "count_scope": "scene_native_geometry"
+              },
+              "counted_object_ids": []
+            },
+            "evidence": {
+              "schema_version": "cad.evidence.v1",
+              "evidence_id": "ev:fa50ac72a9e2d88eb038bb779bc3c723",
+              "evidence_type": "measurement",
+              "tool_id": "scene.get",
+              "tool_version": "a1",
+              "capability": "scene.get",
+              "object_ids": [],
+              "object_roles": [],
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "2455bdc36a1dcfa3ddc9eade",
+              "candidate_revision": 0,
+              "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "property": "geometry_count",
+              "actual_value": 0.0,
+              "unit": "count",
+              "tolerance_mm": 0.5,
+              "error_bound_mm": 0.0,
+              "semantic": "authoritative_scene_native_geometry_count",
+              "status": "observed",
+              "payload": {
+                "version_id": "cand:a3:8418e77b64ff",
+                "scene_revision": "2455bdc36a1dcfa3ddc9eade",
+                "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "counted_ids": [],
+                "selected_object_ids": [],
+                "native_geometry_ids": [],
+                "logical_object_ids": []
+              },
+              "payload_digest": "fa50ac72a9e2d88eb038bb779bc3c72346d4033f73fd1c2e38eb3712b00771b5",
+              "executed_at": "2026-12-03T16:42:43.513290+00:00",
+              "error": null
+            },
+            "error_code": null,
+            "message": null,
+            "elapsed_ms": 0.09700000373413786,
+            "permission_scope": [
+              "cad.scene.read"
+            ],
+            "side_effects": "none"
+          },
+          {
+            "turn": 3,
+            "call_id": "call-4",
+            "tool_id": "construct.line",
+            "executed": true,
+            "candidate_revision": 1,
+            "scene_version": "cand:a3:8418e77b64ff",
+            "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "schema_version": "cad.tool-result.v1",
+            "status": "ok",
+            "result": {
+              "geometries": [
+                {
+                  "id": 1,
+                  "layer_id": 1,
+                  "type": "line",
+                  "start": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  },
+                  "end": {
+                    "x": 100.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  }
+                }
+              ],
+              "logical_objects": [
+                {
+                  "object_id": "obj_line_1",
+                  "object_type": "line",
+                  "label": "直线",
+                  "geometry_refs": [
+                    1
+                  ],
+                  "bounds": {
+                    "min_x": 0.0,
+                    "min_y": 0.0,
+                    "max_x": 100.0,
+                    "max_y": 0.0
+                  },
+                  "confirmed": true,
+                  "confidence": 1.0,
+                  "assembly_id": "assembly:obj_line_1",
+                  "assembly_label": "直线"
+                }
+              ],
+              "geometry_ids": [
+                "1"
+              ],
+              "scene_version": "cand:a3:8418e77b64ff"
+            },
+            "evidence": {
+              "schema_version": "cad.evidence.v1",
+              "evidence_id": "ev:db6849350b5bbac74daa851eddf99eac",
+              "evidence_type": "execution",
+              "tool_id": "construct.line",
+              "tool_version": "a1",
+              "capability": "construct.line",
+              "object_ids": [
+                "1"
+              ],
+              "object_roles": [
+                "created"
+              ],
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "d97e1e06fa496180978300a3",
+              "candidate_revision": 1,
+              "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+              "property": null,
+              "actual_value": null,
+              "unit": "count",
+              "tolerance_mm": 0.5,
+              "error_bound_mm": null,
+              "semantic": "construction_execution",
+              "status": "succeeded",
+              "payload": {
+                "operation": {
+                  "operation_id": "op:e77b64ff:1",
+                  "tool_id": "construct.line",
+                  "parameters": {
+                    "start": {
+                      "x": 0.0,
+                      "y": 0.0
+                    },
+                    "end": {
+                      "x": 100.0,
+                      "y": 0.0
+                    }
+                  },
+                  "units": "mm"
+                },
+                "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+                "geometry_ids": [
+                  "1"
+                ],
+                "reported_geometry_count": 1
+              },
+              "payload_digest": "db6849350b5bbac74daa851eddf99eacc7c03a536d92a5d8a37446994e672941",
+              "executed_at": "2026-12-03T16:42:43.689151+00:00",
+              "error": null
+            },
+            "error_code": null,
+            "message": null,
+            "elapsed_ms": 92.92680000362452,
+            "permission_scope": [
+              "cad.construct"
+            ],
+            "side_effects": "workspace_only"
+          }
+        ],
+        "completed_tasks": [],
+        "failed_tasks": [],
+        "remaining_tasks": [],
+        "diagnostics": [],
+        "model_requests": 4,
+        "tool_attempts": 2,
+        "tool_executions": 2,
+        "tool_calls": 2,
+        "candidate_operations": 1,
+        "tool_failures": 0,
+        "repair_rounds": 0,
+        "repairs": 0,
+        "unresolved_failures": [],
+        "workspace_mutations": 1,
+        "read_observations": 3,
+        "estimated_input_tokens": 26913,
+        "estimated_output_tokens": 242,
+        "input_tokens": 26913,
+        "output_tokens": 242,
+        "estimated_cost_usd": 0.0,
+        "actual_input_tokens": 19960,
+        "actual_output_tokens": 3610,
+        "actual_cost_usd": 0.01032,
+        "usage_available": true,
+        "usage_accounted": true,
+        "cost_usd": 0.01032,
+        "no_progress_repeat_count": 1,
+        "candidate_lifecycle": {
+          "strategy": "regenerate_candidate",
+          "candidate_origin": "generated",
+          "prior_candidate_ref": null,
+          "prior_candidate_id": null,
+          "prior_candidate_revision": null,
+          "source_candidate_preserved": false,
+          "regeneration_count": 0,
+          "finish_reason": "native candidate handoff"
+        },
+        "generation_loop_finished": true,
+        "candidate_ready": true,
+        "timeout_hard_interrupt": false,
+        "model_frozen": true,
+        "deploy": "NO_GO",
+        "execution_trace": {
+          "schema": "cad.live-execution-summary.v1",
+          "run_id": "SCHEME-A-L0-20261203-04",
+          "case_id": "L0-01",
+          "event_count": 40,
+          "agent_rounds": 1,
+          "model_requests": 4,
+          "generator_requests": 4,
+          "verifier_requests": 0,
+          "successful_responses": 4,
+          "failed_responses": 0,
+          "tool_attempts": 2,
+          "tool_executions": 2,
+          "tool_rejections": 0,
+          "tool_calls": 2,
+          "control_attempts": 3,
+          "control_executions": 3,
+          "control_rejections": 0,
+          "candidate_operations": 1,
+          "send_preflights": 4,
+          "budget_reservations": 4,
+          "send_attempts": 4,
+          "responses_settled": 4,
+          "send_blocks": 0,
+          "send_exceptions": 0,
+          "requests_sent": 4,
+          "provider_tool_call_pairs": [
+            {
+              "provider_tool_call_id": "call-2",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 9
+            },
+            {
+              "provider_tool_call_id": "call-3",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 20
+            },
+            {
+              "provider_tool_call_id": "call-4",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 30
+            },
+            {
+              "provider_tool_call_id": "call-5",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 39
+            }
+          ],
+          "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_LIVE_PILOT_00\\l0_04_rehearsal_workspace\\live-trace.jsonl",
+          "trace_sha256": "2128eae16c32417cafe7c2dc2c3c525e0a9601b842866e8c97f06d640313ffb3"
+        },
+        "completion": {
+          "task_kind": "modify",
+          "candidate_ready": true,
+          "mutated": true,
+          "geometry_changed": true,
+          "read_observations": 3,
+          "unresolved_failures": 0,
+          "failed_tasks": [],
+          "remaining_tasks": [],
+          "reasons": []
+        },
+        "candidate_artifact": {
+          "schema_version": "cad.candidate-artifact.v1",
+          "candidate_id": "cand:a3:8418e77b64ff",
+          "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+          "base_version_id": null,
+          "base_geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "scene_version": "cand:a3:8418e77b64ff",
+          "candidate_revision": 1,
+          "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+          "geometries": [
+            {
+              "id": 1,
+              "layer_id": 1,
+              "type": "line",
+              "start": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "end": {
+                "x": 100.0,
+                "y": 0.0,
+                "z": 0.0
+              }
+            }
+          ],
+          "logical_objects": [
+            {
+              "object_id": "obj_line_1",
+              "object_type": "line",
+              "label": "直线",
+              "geometry_refs": [
+                1
+              ],
+              "bounds": {
+                "min_x": 0.0,
+                "min_y": 0.0,
+                "max_x": 100.0,
+                "max_y": 0.0
+              },
+              "confirmed": true,
+              "confidence": 1.0,
+              "assembly_id": "assembly:obj_line_1",
+              "assembly_label": "直线"
+            }
+          ],
+          "topology": {
+            "schema_version": "cad.topology.v1",
+            "shared_geometries": [],
+            "relations": []
+          },
+          "construction_record": {
+            "schema": "cad.construction-record.v1",
+            "parser": "scheme_a_a1",
+            "confidence": 1.0,
+            "plan": {
+              "schema_version": "cad.construction-plan.v1",
+              "units": "mm",
+              "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+              "source_version": null,
+              "steps": [
+                {
+                  "step_id": "step:e77b64ff:line:1",
+                  "output_ref": "ref:line:1",
+                  "layer_id": 1,
+                  "semantic": {
+                    "assembly_id": null,
+                    "assembly_label": null,
+                    "object_id": "obj_line_1",
+                    "object_type": "line",
+                    "label": "直线",
+                    "role": null
+                  },
+                  "op": "add_line",
+                  "start": {
+                    "x": 0.0,
+                    "y": 0.0
+                  },
+                  "end": {
+                    "x": 100.0,
+                    "y": 0.0
+                  }
+                }
+              ],
+              "constraints": [],
+              "constraint_backend": "auto",
+              "assertions": [],
+              "budgets": {
+                "max_steps": 100,
+                "max_entities": 500
+              },
+              "free_outline_layout": []
+            },
+            "assertions": {
+              "ok": true,
+              "count": 0
+            },
+            "feasibility": {
+              "ok": true,
+              "errors": [],
+              "warnings": [
+                "存在 1 条未闭合路径；开放路径不一定错误，请确认设计意图"
+              ],
+              "geometry_count": 1,
+              "preview_path_count": 1,
+              "printing_length_m": 0.1,
+              "topology": {
+                "ok": true,
+                "errors": [],
+                "warnings": [
+                  "存在 1 条未闭合路径；开放路径不一定错误，请确认设计意图"
+                ],
+                "open_chain_count": 1,
+                "closed_loop_count": 0,
+                "self_intersection_count": 0,
+                "path_self_intersection_count": 0,
+                "preview_curve_self_intersection_count": 0,
+                "confirmed_curve_self_intersection_count": 0,
+                "cross_path_intersection_count": 0,
+                "duplicate_geometry_count": 0,
+                "unsupported_duplicate_diagnostic_count": 0,
+                "disconnected_component_count": 1,
+                "endpoint_count": 2,
+                "precision": {
+                  "schema": "cad.topology-precision.v1",
+                  "authority": "exact_vertices",
+                  "acceptance_authority": "exact_vertices_and_exact_composite_only",
+                  "linework_geometry_count": 1,
+                  "exact_linework_geometry_ids": [
+                    1
+                  ],
+                  "exact_composite_geometry_ids": [],
+                  "preview_curve_geometry_ids": [],
+                  "unsupported_geometry_ids": [],
+                  "exact_composite_contact_count": 0,
+                  "authorized_exact_composite_contact_count": 0,
+                  "blocking_exact_composite_contact_count": 0,
+                  "unresolved_exact_composite_ids": [],
+                  "curve_preview_is_acceptance_evidence": false,
+                  "ok_semantics": "no blocking evidence found; this is a rejection gate, not a certificate that unproved preview-curve topology is correct",
+                  "field_evidence": {
+                    "path_self_intersection_count": {
+                      "level": "exact_linework_and_exact_composite",
+                      "acceptance": true
+                    },
+                    "confirmed_curve_self_intersection_count": {
+                      "level": "high_resolution_sampled_curve_rejection",
+                      "acceptance": false,
+                      "rejection": true,
+                      "resolution_pieces": 2048
+                    },
+                    "duplicate_geometry_count": {
+                      "level": "exact_signature",
+                      "acceptance": true,
+                      "unsupported_preview_excluded": true
+                    },
+                    "unresolved_exact_composite_ids": {
+                      "level": "fail_closed",
+                      "acceptance": true
+                    },
+                    "self_intersection_count": {
+                      "level": "mixed_including_sampled_diagnostic",
+                      "acceptance": false
+                    },
+                    "cross_path_intersection_count": {
+                      "level": "sampled_or_exact_diagnostic",
+                      "acceptance": false
+                    },
+                    "preview_curve_self_intersection_count": {
+                      "level": "sampled_diagnostic_only",
+                      "acceptance": false
+                    },
+                    "open_chain_count": {
+                      "level": "sampled_endpoint_diagnostic",
+                      "acceptance": false
+                    }
+                  }
+                }
+              },
+              "bounds": {
+                "min_x_mm": 0.0,
+                "max_x_mm": 100.0,
+                "min_y_mm": 0.0,
+                "max_y_mm": 0.0,
+                "width_mm": 100.0,
+                "height_mm": 0.0
+              },
+              "boundary_check": {
+                "ok": true,
+                "bounds": {
+                  "min_x_mm": 0.0,
+                  "max_x_mm": 100.0,
+                  "min_y_mm": 0.0,
+                  "max_y_mm": 0.0,
+                  "width_mm": 100.0,
+                  "height_mm": 0.0
+                },
+                "errors": [],
+                "warnings": [],
+                "precision": {
+                  "method": "exact_geometry_bounds",
+                  "acceptance": true,
+                  "source": "exact_composite_and_analytic_curve_bounds",
+                  "display_preview_used": false
+                }
+              }
+            },
+            "constraint_solve": {
+              "schema": "cad.constraint-solve.v1",
+              "requested_backend": "auto",
+              "backend": "builtin",
+              "external_backends": {
+                "builtin": {
+                  "available": true,
+                  "executable": null,
+                  "transport": "in_process"
+                },
+                "solvespace": {
+                  "available": false,
+                  "executable": null,
+                  "transport": "isolated_python_worker",
+                  "package": "slvs"
+                },
+                "planegcs": {
+                  "available": false,
+                  "executable": null,
+                  "transport": "isolated_python_worker",
+                  "package": "planegcs"
+                }
+              },
+              "verified": true,
+              "constraint_count": 0,
+              "constraints": [],
+              "native_result": null,
+              "constraint_graph": {
+                "enabled": false
+              },
+              "residual_failed_constraint_ids": [],
+              "builtin_fallback_constraint_ids": [],
+              "geometry_is_authoritative": true
+            },
+            "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+            "result": {
+              "schema": "cad.construction-result.v1",
+              "plan": {
+                "schema_version": "cad.construction-plan.v1",
+                "units": "mm",
+                "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+                "source_version": null,
+                "steps": [
+                  {
+                    "step_id": "step:e77b64ff:line:1",
+                    "output_ref": "ref:line:1",
+                    "layer_id": 1,
+                    "semantic": {
+                      "assembly_id": null,
+                      "assembly_label": null,
+                      "object_id": "obj_line_1",
+                      "object_type": "line",
+                      "label": "直线",
+                      "role": null
+                    },
+                    "op": "add_line",
+                    "start": {
+                      "x": 0.0,
+                      "y": 0.0
+                    },
+                    "end": {
+                      "x": 100.0,
+                      "y": 0.0
+                    }
+                  }
+                ],
+                "constraints": [],
+                "constraint_backend": "auto",
+                "assertions": [],
+                "budgets": {
+                  "max_steps": 100,
+                  "max_entities": 500
+                },
+                "free_outline_layout": []
+              },
+              "geometries": [
+                {
+                  "id": 1,
+                  "layer_id": 1,
+                  "type": "line",
+                  "start": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  },
+                  "end": {
+                    "x": 100.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  }
+                }
+              ],
+              "logical_objects": [
+                {
+                  "object_id": "obj_line_1",
+                  "object_type": "line",
+                  "label": "直线",
+                  "geometry_refs": [
+                    1
+                  ],
+                  "bounds": {
+                    "min_x": 0.0,
+                    "min_y": 0.0,
+                    "max_x": 100.0,
+                    "max_y": 0.0
+                  },
+                  "confirmed": true,
+                  "confidence": 1.0,
+                  "assembly_id": "assembly:obj_line_1",
+                  "assembly_label": "直线"
+                }
+              ],
+              "topology": {
+                "schema_version": "cad.topology.v1",
+                "shared_geometries": [],
+                "relations": []
+              },
+              "symbol_table": {
+                "ref:line:1": [
+                  1
+                ]
+              },
+              "assertions": {
+                "ok": true,
+                "count": 0
+              },
+              "constraint_solve": {
+                "schema": "cad.constraint-solve.v1",
+                "requested_backend": "auto",
+                "backend": "builtin",
+                "external_backends": {
+                  "builtin": {
+                    "available": true,
+                    "executable": null,
+                    "transport": "in_process"
+                  },
+                  "solvespace": {
+                    "available": false,
+                    "executable": null,
+                    "transport": "isolated_python_worker",
+                    "package": "slvs"
+                  },
+                  "planegcs": {
+                    "available": false,
+                    "executable": null,
+                    "transport": "isolated_python_worker",
+                    "package": "planegcs"
+                  }
+                },
+                "verified": true,
+                "constraint_count": 0,
+                "constraints": [],
+                "native_result": null,
+                "constraint_graph": {
+                  "enabled": false
+                },
+                "residual_failed_constraint_ids": [],
+                "builtin_fallback_constraint_ids": [],
+                "geometry_is_authoritative": true
+              },
+              "curve_quality": [],
+              "layout_quality": [],
+              "feasibility": {
+                "ok": true,
+                "errors": [],
+                "warnings": [
+                  "存在 1 条未闭合路径；开放路径不一定错误，请确认设计意图"
+                ],
+                "geometry_count": 1,
+                "preview_path_count": 1,
+                "printing_length_m": 0.1,
+                "topology": {
+                  "ok": true,
+                  "errors": [],
+                  "warnings": [
+                    "存在 1 条未闭合路径；开放路径不一定错误，请确认设计意图"
+                  ],
+                  "open_chain_count": 1,
+                  "closed_loop_count": 0,
+                  "self_intersection_count": 0,
+                  "path_self_intersection_count": 0,
+                  "preview_curve_self_intersection_count": 0,
+                  "confirmed_curve_self_intersection_count": 0,
+                  "cross_path_intersection_count": 0,
+                  "duplicate_geometry_count": 0,
+                  "unsupported_duplicate_diagnostic_count": 0,
+                  "disconnected_component_count": 1,
+                  "endpoint_count": 2,
+                  "precision": {
+                    "schema": "cad.topology-precision.v1",
+                    "authority": "exact_vertices",
+                    "acceptance_authority": "exact_vertices_and_exact_composite_only",
+                    "linework_geometry_count": 1,
+                    "exact_linework_geometry_ids": [
+                      1
+                    ],
+                    "exact_composite_geometry_ids": [],
+                    "preview_curve_geometry_ids": [],
+                    "unsupported_geometry_ids": [],
+                    "exact_composite_contact_count": 0,
+                    "authorized_exact_composite_contact_count": 0,
+                    "blocking_exact_composite_contact_count": 0,
+                    "unresolved_exact_composite_ids": [],
+                    "curve_preview_is_acceptance_evidence": false,
+                    "ok_semantics": "no blocking evidence found; this is a rejection gate, not a certificate that unproved preview-curve topology is correct",
+                    "field_evidence": {
+                      "path_self_intersection_count": {
+                        "level": "exact_linework_and_exact_composite",
+                        "acceptance": true
+                      },
+                      "confirmed_curve_self_intersection_count": {
+                        "level": "high_resolution_sampled_curve_rejection",
+                        "acceptance": false,
+                        "rejection": true,
+                        "resolution_pieces": 2048
+                      },
+                      "duplicate_geometry_count": {
+                        "level": "exact_signature",
+                        "acceptance": true,
+                        "unsupported_preview_excluded": true
+                      },
+                      "unresolved_exact_composite_ids": {
+                        "level": "fail_closed",
+                        "acceptance": true
+                      },
+                      "self_intersection_count": {
+                        "level": "mixed_including_sampled_diagnostic",
+                        "acceptance": false
+                      },
+                      "cross_path_intersection_count": {
+                        "level": "sampled_or_exact_diagnostic",
+                        "acceptance": false
+                      },
+                      "preview_curve_self_intersection_count": {
+                        "level": "sampled_diagnostic_only",
+                        "acceptance": false
+                      },
+                      "open_chain_count": {
+                        "level": "sampled_endpoint_diagnostic",
+                        "acceptance": false
+                      }
+                    }
+                  }
+                },
+                "bounds": {
+                  "min_x_mm": 0.0,
+                  "max_x_mm": 100.0,
+                  "min_y_mm": 0.0,
+                  "max_y_mm": 0.0,
+                  "width_mm": 100.0,
+                  "height_mm": 0.0
+                },
+                "boundary_check": {
+                  "ok": true,
+                  "bounds": {
+                    "min_x_mm": 0.0,
+                    "max_x_mm": 100.0,
+                    "min_y_mm": 0.0,
+                    "max_y_mm": 0.0,
+                    "width_mm": 100.0,
+                    "height_mm": 0.0
+                  },
+                  "errors": [],
+                  "warnings": [],
+                  "precision": {
+                    "method": "exact_geometry_bounds",
+                    "acceptance": true,
+                    "source": "exact_composite_and_analytic_curve_bounds",
+                    "display_preview_used": false
+                  }
+                }
+              },
+              "graph_validation": {
+                "schema": "cad.logical-validation.v1",
+                "verified": true,
+                "errors": [],
+                "object_count": 1,
+                "shared_geometry_count": 0,
+                "relation_count": 0,
+                "fingerprint": "b4bd617ae28e23d73fa8d96013fbeca5d1a914a135581ec3139f7bb4a39959e6"
+              }
+            },
+            "last_operation": {
+              "operation_id": "op:e77b64ff:1",
+              "tool_id": "construct.line",
+              "parameters": {
+                "start": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "end": {
+                  "x": 100.0,
+                  "y": 0.0
+                }
+              },
+              "units": "mm"
+            }
+          },
+          "operations": [
+            {
+              "operation_id": "op:e77b64ff:1",
+              "tool_id": "construct.line",
+              "parameters": {
+                "start": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "end": {
+                  "x": 100.0,
+                  "y": 0.0
+                }
+              },
+              "units": "mm"
+            }
+          ],
+          "evidence": [
+            {
+              "schema_version": "cad.evidence.v1",
+              "evidence_id": "ev:fa50ac72a9e2d88eb038bb779bc3c723",
+              "evidence_type": "measurement",
+              "tool_id": "scene.get",
+              "tool_version": "a1",
+              "capability": "scene.get",
+              "object_ids": [],
+              "object_roles": [],
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "2455bdc36a1dcfa3ddc9eade",
+              "candidate_revision": 0,
+              "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "property": "geometry_count",
+              "actual_value": 0.0,
+              "unit": "count",
+              "tolerance_mm": 0.5,
+              "error_bound_mm": 0.0,
+              "semantic": "authoritative_scene_native_geometry_count",
+              "status": "observed",
+              "payload": {
+                "version_id": "cand:a3:8418e77b64ff",
+                "scene_revision": "2455bdc36a1dcfa3ddc9eade",
+                "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "counted_ids": [],
+                "selected_object_ids": [],
+                "native_geometry_ids": [],
+                "logical_object_ids": []
+              },
+              "payload_digest": "fa50ac72a9e2d88eb038bb779bc3c72346d4033f73fd1c2e38eb3712b00771b5",
+              "executed_at": "2026-12-03T16:42:43.513290+00:00",
+              "error": null
+            },
+            {
+              "schema_version": "cad.evidence.v1",
+              "evidence_id": "ev:db6849350b5bbac74daa851eddf99eac",
+              "evidence_type": "execution",
+              "tool_id": "construct.line",
+              "tool_version": "a1",
+              "capability": "construct.line",
+              "object_ids": [
+                "1"
+              ],
+              "object_roles": [
+                "created"
+              ],
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "d97e1e06fa496180978300a3",
+              "candidate_revision": 1,
+              "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+              "property": null,
+              "actual_value": null,
+              "unit": "count",
+              "tolerance_mm": 0.5,
+              "error_bound_mm": null,
+              "semantic": "construction_execution",
+              "status": "succeeded",
+              "payload": {
+                "operation": {
+                  "operation_id": "op:e77b64ff:1",
+                  "tool_id": "construct.line",
+                  "parameters": {
+                    "start": {
+                      "x": 0.0,
+                      "y": 0.0
+                    },
+                    "end": {
+                      "x": 100.0,
+                      "y": 0.0
+                    }
+                  },
+                  "units": "mm"
+                },
+                "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+                "geometry_ids": [
+                  "1"
+                ],
+                "reported_geometry_count": 1
+              },
+              "payload_digest": "db6849350b5bbac74daa851eddf99eacc7c03a536d92a5d8a37446994e672941",
+              "executed_at": "2026-12-03T16:42:43.689151+00:00",
+              "error": null
+            }
+          ],
+          "acceptance_plan": null,
+          "status": "draft"
+        },
+        "candidate_artifact_is_authority": false,
+        "candidate": {
+          "candidate_id": "cand:a3:8418e77b64ff",
+          "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+          "base_version_id": null,
+          "scene_version": "cand:a3:8418e77b64ff",
+          "candidate_revision": 1,
+          "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+          "geometry_count": 1,
+          "status": "draft",
+          "candidate_origin": "generated",
+          "prior_candidate_ref": null
+        },
+        "candidate_handoff": {
+          "schema": "cad.a3-trusted-candidate-ref.v1",
+          "reference": "candref:Ol_P6_FW32CSbAnngvWS8OC3sxTNOg7457VIELhe5aw",
+          "candidate_revision": 1,
+          "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+          "issuer": "server_candidate_registry"
+        },
+        "a4_interface": {
+          "schema": "cad.a4-generator-handoff.v1",
+          "original_request": {
+            "text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 100 mm；只创建这一条直线，不要添加其他对象。",
+            "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+            "version_id": null
+          },
+          "candidate": {
+            "candidate_id": "cand:a3:8418e77b64ff",
+            "scene_version": "cand:a3:8418e77b64ff",
+            "candidate_revision": 1,
+            "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0"
+          },
+          "trusted_candidate_ref": "candref:Ol_P6_FW32CSbAnngvWS8OC3sxTNOg7457VIELhe5aw",
+          "completed_tasks": [],
+          "remaining_tasks": [],
+          "diagnostics": [],
+          "evidence_ids": [
+            "ev:fa50ac72a9e2d88eb038bb779bc3c723",
+            "ev:db6849350b5bbac74daa851eddf99eac"
+          ],
+          "read_only": true,
+          "acceptance_verdict": null
+        },
+        "evidence_ids": [
+          "ev:fa50ac72a9e2d88eb038bb779bc3c723",
+          "ev:db6849350b5bbac74daa851eddf99eac"
+        ]
+      },
+      "verification": {
+        "schema": "cad.a4-independent-verification.v1",
+        "status": "verified",
+        "reason": "all independent obligations are verified by deterministic evidence",
+        "finish_reason": "all obligations measured",
+        "verification_scope": "full_task",
+        "extracted_obligations_all_verified": true,
+        "full_task_verified": true,
+        "original_request_ref": {
+          "text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 100 mm；只创建这一条直线，不要添加其他对象。",
+          "source": "independent_user_request",
+          "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+          "base_version_id": "workspace-draft",
+          "base_geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "effective_history_requirements": [],
+        "authoritative_context": {
+          "history_source": "CandidateSession.effective_requirements",
+          "selection_source": "CandidateSession.selected_object_ids",
+          "base_version_source": "CandidateSession.base_version_id",
+          "base_geometry_hash_source": "CandidateSession.base_geometry_hash",
+          "base_version_id": "workspace-draft",
+          "base_geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "selected_object_ids": [],
+          "protected_object_ids": [],
+          "diff": {
+            "source": "authoritative_parent_bundle_vs_trusted_candidate_snapshot",
+            "parent_version_id": "workspace-draft",
+            "parent_geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "candidate_geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+            "same_geometry_hash": false,
+            "changed_object_ids": [],
+            "added_object_ids": [
+              "obj_line_1"
+            ],
+            "removed_object_ids": [],
+            "identity_changes": [],
+            "before_object_count": 0,
+            "after_object_count": 1
+          }
+        },
+        "candidate_ref": "candref:Ol_P6_FW32CSbAnngvWS8OC3sxTNOg7457VIELhe5aw",
+        "candidate_revision": 1,
+        "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+        "scene_version": "cand:a3:8418e77b64ff",
+        "candidate_id": "cand:a3:8418e77b64ff",
+        "acceptance_plan": {
+          "schema_version": "cad.acceptance-plan.v1",
+          "acceptance_plan_id": "ap:0f5dbee020ba476bba2f",
+          "task_id": "a4:76c2c7a345c53209",
+          "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+          "candidate_id": "cand:a3:8418e77b64ff",
+          "scene_version": "cand:a3:8418e77b64ff",
+          "scene_revision": "d97e1e06fa496180978300a3",
+          "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+          "candidate_revision": 1,
+          "obligations": [
+            {
+              "requirement_id": "r-start-x",
+              "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+              "source_kind": "user",
+              "object_ids": [
+                "1"
+              ],
+              "property": "start_x_mm",
+              "expected_value": 0.0,
+              "unit": "mm",
+              "tolerance_mm": 1e-06,
+              "capability": "measure.endpoints",
+              "scene_version": "cand:a3:8418e77b64ff",
+              "constraint_id": null,
+              "status": "verified",
+              "actual_value": 0.0,
+              "evidence_ids": [
+                "ev:2da7053417bfff652da2bb10d8433d3c"
+              ],
+              "rejection_reasons": [],
+              "verified_by": "verifier"
+            },
+            {
+              "requirement_id": "r-start-y",
+              "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+              "source_kind": "user",
+              "object_ids": [
+                "1"
+              ],
+              "property": "start_y_mm",
+              "expected_value": 0.0,
+              "unit": "mm",
+              "tolerance_mm": 1e-06,
+              "capability": "measure.endpoints",
+              "scene_version": "cand:a3:8418e77b64ff",
+              "constraint_id": null,
+              "status": "verified",
+              "actual_value": 0.0,
+              "evidence_ids": [
+                "ev:e79dc24ee6a6f2f22916faf466826e3b"
+              ],
+              "rejection_reasons": [],
+              "verified_by": "verifier"
+            },
+            {
+              "requirement_id": "r-end-x",
+              "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+              "source_kind": "user",
+              "object_ids": [
+                "1"
+              ],
+              "property": "end_x_mm",
+              "expected_value": 100.0,
+              "unit": "mm",
+              "tolerance_mm": 1e-06,
+              "capability": "measure.endpoints",
+              "scene_version": "cand:a3:8418e77b64ff",
+              "constraint_id": null,
+              "status": "verified",
+              "actual_value": 100.0,
+              "evidence_ids": [
+                "ev:ca54a62d82c142b7fabbd9fa955b2a0c"
+              ],
+              "rejection_reasons": [],
+              "verified_by": "verifier"
+            },
+            {
+              "requirement_id": "r-end-y",
+              "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+              "source_kind": "user",
+              "object_ids": [
+                "1"
+              ],
+              "property": "end_y_mm",
+              "expected_value": 0.0,
+              "unit": "mm",
+              "tolerance_mm": 1e-06,
+              "capability": "measure.endpoints",
+              "scene_version": "cand:a3:8418e77b64ff",
+              "constraint_id": null,
+              "status": "verified",
+              "actual_value": 0.0,
+              "evidence_ids": [
+                "ev:827541d981f4528cc5756acb2b2c32bc"
+              ],
+              "rejection_reasons": [],
+              "verified_by": "verifier"
+            },
+            {
+              "requirement_id": "r-length",
+              "source_text": "长度 100 mm",
+              "source_kind": "user",
+              "object_ids": [
+                "1"
+              ],
+              "property": "length_mm",
+              "expected_value": 100.0,
+              "unit": "mm",
+              "tolerance_mm": 1e-06,
+              "capability": "measure.length",
+              "scene_version": "cand:a3:8418e77b64ff",
+              "constraint_id": null,
+              "status": "verified",
+              "actual_value": 100.0,
+              "evidence_ids": [
+                "ev:d532b4d73635887e18eda84397a68b8b"
+              ],
+              "rejection_reasons": [],
+              "verified_by": "verifier"
+            },
+            {
+              "requirement_id": "r-count",
+              "source_text": "只创建这一条直线，不要添加其他对象",
+              "source_kind": "user",
+              "object_ids": [],
+              "property": "geometry_count",
+              "expected_value": 1.0,
+              "unit": "count",
+              "tolerance_mm": 0.0,
+              "capability": "scene.get",
+              "scene_version": "cand:a3:8418e77b64ff",
+              "constraint_id": null,
+              "status": "verified",
+              "actual_value": 1.0,
+              "evidence_ids": [
+                "ev:f6366c2dc2d8958eac0bf299b5864401"
+              ],
+              "rejection_reasons": [],
+              "verified_by": "verifier"
+            }
+          ],
+          "status": "verified",
+          "constructed_independently": true
+        },
+        "plan_status": "accepted",
+        "plan_revision": 2,
+        "plan_locked": true,
+        "plan_history": [
+          {
+            "revision": 1,
+            "status": "pending",
+            "obligations": [],
+            "unsupported": [
+              {
+                "requirement_id": "r-start-x",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "line_start_x",
+                "status": "unsupported",
+                "reason": "no read-only tool in the A4 catalog can verify this property"
+              },
+              {
+                "requirement_id": "r-start-y",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "line_start_y",
+                "status": "unsupported",
+                "reason": "no read-only tool in the A4 catalog can verify this property"
+              },
+              {
+                "requirement_id": "r-end-x",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "line_end_x",
+                "status": "unsupported",
+                "reason": "no read-only tool in the A4 catalog can verify this property"
+              },
+              {
+                "requirement_id": "r-end-y",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "line_end_y",
+                "status": "unsupported",
+                "reason": "no read-only tool in the A4 catalog can verify this property"
+              },
+              {
+                "requirement_id": "r-length",
+                "source_text": "长度 100 mm",
+                "property": "line_length",
+                "status": "unsupported",
+                "reason": "no read-only tool in the A4 catalog can verify this property"
+              },
+              {
+                "requirement_id": "r-count",
+                "source_text": "只创建这一条直线，不要添加其他对象",
+                "property": "object_count",
+                "status": "unsupported",
+                "reason": "no read-only tool in the A4 catalog can verify this property"
+              }
+            ]
+          }
+        ],
+        "plan_proposals": [
+          {
+            "revision": 0,
+            "requested_after_revision": 0,
+            "raw_obligations": [
+              {
+                "requirement_id": "r-start-x",
+                "source": "user",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "line_start_x",
+                "expected_value": 0.0,
+                "unit": "mm",
+                "tolerance": 1e-06,
+                "object_ids": [
+                  "1"
+                ]
+              },
+              {
+                "requirement_id": "r-start-y",
+                "source": "user",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "line_start_y",
+                "expected_value": 0.0,
+                "unit": "mm",
+                "tolerance": 1e-06,
+                "object_ids": [
+                  "1"
+                ]
+              },
+              {
+                "requirement_id": "r-end-x",
+                "source": "user",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "line_end_x",
+                "expected_value": 100.0,
+                "unit": "mm",
+                "tolerance": 1e-06,
+                "object_ids": [
+                  "1"
+                ]
+              },
+              {
+                "requirement_id": "r-end-y",
+                "source": "user",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "line_end_y",
+                "expected_value": 0.0,
+                "unit": "mm",
+                "tolerance": 1e-06,
+                "object_ids": [
+                  "1"
+                ]
+              },
+              {
+                "requirement_id": "r-length",
+                "source": "user",
+                "source_text": "长度 100 mm",
+                "property": "line_length",
+                "expected_value": 100.0,
+                "unit": "mm",
+                "tolerance": 1e-06,
+                "object_ids": [
+                  "1"
+                ]
+              },
+              {
+                "requirement_id": "r-count",
+                "source": "user",
+                "source_text": "只创建这一条直线，不要添加其他对象",
+                "property": "object_count",
+                "expected_value": 1.0,
+                "unit": "count",
+                "tolerance": 0,
+                "object_ids": []
+              }
+            ],
+            "accepted_as_revision": 1,
+            "diagnostics": [
+              "unsupported obligations were retained and cannot pass",
+              "plan has no supported obligations; replace it before measurement"
+            ],
+            "plan_status": "pending"
+          },
+          {
+            "revision": 1,
+            "requested_after_revision": 1,
+            "raw_obligations": [
+              {
+                "requirement_id": "r-start-x",
+                "source": "user",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "start_x_mm",
+                "expected_value": 0.0,
+                "unit": "mm",
+                "tolerance": 1e-06,
+                "object_ids": [
+                  "1"
+                ]
+              },
+              {
+                "requirement_id": "r-start-y",
+                "source": "user",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "start_y_mm",
+                "expected_value": 0.0,
+                "unit": "mm",
+                "tolerance": 1e-06,
+                "object_ids": [
+                  "1"
+                ]
+              },
+              {
+                "requirement_id": "r-end-x",
+                "source": "user",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "end_x_mm",
+                "expected_value": 100.0,
+                "unit": "mm",
+                "tolerance": 1e-06,
+                "object_ids": [
+                  "1"
+                ]
+              },
+              {
+                "requirement_id": "r-end-y",
+                "source": "user",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "property": "end_y_mm",
+                "expected_value": 0.0,
+                "unit": "mm",
+                "tolerance": 1e-06,
+                "object_ids": [
+                  "1"
+                ]
+              },
+              {
+                "requirement_id": "r-length",
+                "source": "user",
+                "source_text": "长度 100 mm",
+                "property": "length_mm",
+                "expected_value": 100.0,
+                "unit": "mm",
+                "tolerance": 1e-06,
+                "object_ids": [
+                  "1"
+                ]
+              },
+              {
+                "requirement_id": "r-count",
+                "source": "user",
+                "source_text": "只创建这一条直线，不要添加其他对象",
+                "property": "geometry_count",
+                "expected_value": 1.0,
+                "unit": "count",
+                "tolerance": 0,
+                "object_ids": []
+              }
+            ],
+            "accepted_as_revision": 2,
+            "diagnostics": [],
+            "plan_status": "accepted"
+          }
+        ],
+        "superseded_unresolved": [],
+        "requirements": [
+          {
+            "requirement_id": "r-start-x",
+            "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+            "source_kind": "user",
+            "object_ids": [
+              "1"
+            ],
+            "property": "start_x_mm",
+            "expected_value": 0.0,
+            "unit": "mm",
+            "tolerance_mm": 1e-06,
+            "capability": "measure.endpoints",
+            "scene_version": "cand:a3:8418e77b64ff",
+            "constraint_id": null,
+            "status": "verified",
+            "actual_value": 0.0,
+            "evidence_ids": [
+              "ev:2da7053417bfff652da2bb10d8433d3c"
+            ],
+            "rejection_reasons": [],
+            "verified_by": "verifier",
+            "source_span": {
+              "start": 0,
+              "end": 35
+            },
+            "source_binding": {
+              "schema": "cad.source-binding.v1",
+              "source_kind": "user",
+              "source_index": -1,
+              "message_id": "user:6e99409c6a2c71139f1913ad",
+              "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+              "quote_sha256": "7b91fa6263c38995032fca7b391f44f549adeff541ce0feb912be373d1e7ae0a",
+              "text_span": [
+                0,
+                35
+              ],
+              "authority": "server_exact_match",
+              "occurrence": 0,
+              "match_count": 1,
+              "model_span": null,
+              "model_span_used": false,
+              "model_span_agrees": null
+            },
+            "candidate_revision": 1,
+            "required_evidence": "measure.endpoints"
+          },
+          {
+            "requirement_id": "r-start-y",
+            "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+            "source_kind": "user",
+            "object_ids": [
+              "1"
+            ],
+            "property": "start_y_mm",
+            "expected_value": 0.0,
+            "unit": "mm",
+            "tolerance_mm": 1e-06,
+            "capability": "measure.endpoints",
+            "scene_version": "cand:a3:8418e77b64ff",
+            "constraint_id": null,
+            "status": "verified",
+            "actual_value": 0.0,
+            "evidence_ids": [
+              "ev:e79dc24ee6a6f2f22916faf466826e3b"
+            ],
+            "rejection_reasons": [],
+            "verified_by": "verifier",
+            "source_span": {
+              "start": 0,
+              "end": 35
+            },
+            "source_binding": {
+              "schema": "cad.source-binding.v1",
+              "source_kind": "user",
+              "source_index": -1,
+              "message_id": "user:6e99409c6a2c71139f1913ad",
+              "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+              "quote_sha256": "7b91fa6263c38995032fca7b391f44f549adeff541ce0feb912be373d1e7ae0a",
+              "text_span": [
+                0,
+                35
+              ],
+              "authority": "server_exact_match",
+              "occurrence": 0,
+              "match_count": 1,
+              "model_span": null,
+              "model_span_used": false,
+              "model_span_agrees": null
+            },
+            "candidate_revision": 1,
+            "required_evidence": "measure.endpoints"
+          },
+          {
+            "requirement_id": "r-end-x",
+            "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+            "source_kind": "user",
+            "object_ids": [
+              "1"
+            ],
+            "property": "end_x_mm",
+            "expected_value": 100.0,
+            "unit": "mm",
+            "tolerance_mm": 1e-06,
+            "capability": "measure.endpoints",
+            "scene_version": "cand:a3:8418e77b64ff",
+            "constraint_id": null,
+            "status": "verified",
+            "actual_value": 100.0,
+            "evidence_ids": [
+              "ev:ca54a62d82c142b7fabbd9fa955b2a0c"
+            ],
+            "rejection_reasons": [],
+            "verified_by": "verifier",
+            "source_span": {
+              "start": 0,
+              "end": 35
+            },
+            "source_binding": {
+              "schema": "cad.source-binding.v1",
+              "source_kind": "user",
+              "source_index": -1,
+              "message_id": "user:6e99409c6a2c71139f1913ad",
+              "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+              "quote_sha256": "7b91fa6263c38995032fca7b391f44f549adeff541ce0feb912be373d1e7ae0a",
+              "text_span": [
+                0,
+                35
+              ],
+              "authority": "server_exact_match",
+              "occurrence": 0,
+              "match_count": 1,
+              "model_span": null,
+              "model_span_used": false,
+              "model_span_agrees": null
+            },
+            "candidate_revision": 1,
+            "required_evidence": "measure.endpoints"
+          },
+          {
+            "requirement_id": "r-end-y",
+            "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+            "source_kind": "user",
+            "object_ids": [
+              "1"
+            ],
+            "property": "end_y_mm",
+            "expected_value": 0.0,
+            "unit": "mm",
+            "tolerance_mm": 1e-06,
+            "capability": "measure.endpoints",
+            "scene_version": "cand:a3:8418e77b64ff",
+            "constraint_id": null,
+            "status": "verified",
+            "actual_value": 0.0,
+            "evidence_ids": [
+              "ev:827541d981f4528cc5756acb2b2c32bc"
+            ],
+            "rejection_reasons": [],
+            "verified_by": "verifier",
+            "source_span": {
+              "start": 0,
+              "end": 35
+            },
+            "source_binding": {
+              "schema": "cad.source-binding.v1",
+              "source_kind": "user",
+              "source_index": -1,
+              "message_id": "user:6e99409c6a2c71139f1913ad",
+              "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+              "quote_sha256": "7b91fa6263c38995032fca7b391f44f549adeff541ce0feb912be373d1e7ae0a",
+              "text_span": [
+                0,
+                35
+              ],
+              "authority": "server_exact_match",
+              "occurrence": 0,
+              "match_count": 1,
+              "model_span": null,
+              "model_span_used": false,
+              "model_span_agrees": null
+            },
+            "candidate_revision": 1,
+            "required_evidence": "measure.endpoints"
+          },
+          {
+            "requirement_id": "r-length",
+            "source_text": "长度 100 mm",
+            "source_kind": "user",
+            "object_ids": [
+              "1"
+            ],
+            "property": "length_mm",
+            "expected_value": 100.0,
+            "unit": "mm",
+            "tolerance_mm": 1e-06,
+            "capability": "measure.length",
+            "scene_version": "cand:a3:8418e77b64ff",
+            "constraint_id": null,
+            "status": "verified",
+            "actual_value": 100.0,
+            "evidence_ids": [
+              "ev:d532b4d73635887e18eda84397a68b8b"
+            ],
+            "rejection_reasons": [],
+            "verified_by": "verifier",
+            "source_span": {
+              "start": 36,
+              "end": 45
+            },
+            "source_binding": {
+              "schema": "cad.source-binding.v1",
+              "source_kind": "user",
+              "source_index": -1,
+              "message_id": "user:6e99409c6a2c71139f1913ad",
+              "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+              "quote_sha256": "9b4a218239fe80739aa3ce892e284bfb9af4d166818f344f5bc4ca37697a2a8b",
+              "text_span": [
+                36,
+                45
+              ],
+              "authority": "server_exact_match",
+              "occurrence": 0,
+              "match_count": 1,
+              "model_span": null,
+              "model_span_used": false,
+              "model_span_agrees": null
+            },
+            "candidate_revision": 1,
+            "required_evidence": "measure.length"
+          },
+          {
+            "requirement_id": "r-count",
+            "source_text": "只创建这一条直线，不要添加其他对象",
+            "source_kind": "user",
+            "object_ids": [],
+            "property": "geometry_count",
+            "expected_value": 1.0,
+            "unit": "count",
+            "tolerance_mm": 0.0,
+            "capability": "scene.get",
+            "scene_version": "cand:a3:8418e77b64ff",
+            "constraint_id": null,
+            "status": "verified",
+            "actual_value": 1.0,
+            "evidence_ids": [
+              "ev:f6366c2dc2d8958eac0bf299b5864401"
+            ],
+            "rejection_reasons": [],
+            "verified_by": "verifier",
+            "source_span": {
+              "start": 46,
+              "end": 63
+            },
+            "source_binding": {
+              "schema": "cad.source-binding.v1",
+              "source_kind": "user",
+              "source_index": -1,
+              "message_id": "user:6e99409c6a2c71139f1913ad",
+              "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+              "quote_sha256": "73ebef63ad17e5c366d9e622bdc56932ab13558e50120f456fadefb59429b5f9",
+              "text_span": [
+                46,
+                63
+              ],
+              "authority": "server_exact_match",
+              "occurrence": 0,
+              "match_count": 1,
+              "model_span": null,
+              "model_span_used": false,
+              "model_span_agrees": null
+            },
+            "candidate_revision": 1,
+            "required_evidence": "scene.get"
+          }
+        ],
+        "requirement_coverage": {
+          "status": "complete",
+          "source": "user",
+          "text_range_complete": true,
+          "structured_obligations_complete": true,
+          "covered_spans": [
+            {
+              "start": 0,
+              "end": 35
+            },
+            {
+              "start": 36,
+              "end": 45
+            },
+            {
+              "start": 46,
+              "end": 63
+            }
+          ],
+          "unexplained_spans": [],
+          "unexplained_span_count": 0,
+          "review": {
+            "schema": "cad.a4-semantic-coverage-review.v1",
+            "status": "complete",
+            "units": [
+              {
+                "unit_id": "u1",
+                "source": "user",
+                "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+                "span": {
+                  "start": 0,
+                  "end": 35
+                },
+                "source_binding": {
+                  "schema": "cad.source-binding.v1",
+                  "source_kind": "user",
+                  "source_index": -1,
+                  "message_id": "user:6e99409c6a2c71139f1913ad",
+                  "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+                  "quote_sha256": "7b91fa6263c38995032fca7b391f44f549adeff541ce0feb912be373d1e7ae0a",
+                  "text_span": [
+                    0,
+                    35
+                  ],
+                  "authority": "server_exact_match",
+                  "occurrence": 0,
+                  "match_count": 1,
+                  "model_span": null,
+                  "model_span_used": false,
+                  "model_span_agrees": null
+                },
+                "obligation_ids": [
+                  "r-start-x",
+                  "r-start-y",
+                  "r-end-x",
+                  "r-end-y"
+                ],
+                "status": "covered",
+                "note": ""
+              },
+              {
+                "unit_id": "u2",
+                "source": "user",
+                "source_text": "长度 100 mm",
+                "span": {
+                  "start": 36,
+                  "end": 45
+                },
+                "source_binding": {
+                  "schema": "cad.source-binding.v1",
+                  "source_kind": "user",
+                  "source_index": -1,
+                  "message_id": "user:6e99409c6a2c71139f1913ad",
+                  "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+                  "quote_sha256": "9b4a218239fe80739aa3ce892e284bfb9af4d166818f344f5bc4ca37697a2a8b",
+                  "text_span": [
+                    36,
+                    45
+                  ],
+                  "authority": "server_exact_match",
+                  "occurrence": 0,
+                  "match_count": 1,
+                  "model_span": null,
+                  "model_span_used": false,
+                  "model_span_agrees": null
+                },
+                "obligation_ids": [
+                  "r-length"
+                ],
+                "status": "covered",
+                "note": ""
+              },
+              {
+                "unit_id": "u3",
+                "source": "user",
+                "source_text": "只创建这一条直线，不要添加其他对象",
+                "span": {
+                  "start": 46,
+                  "end": 63
+                },
+                "source_binding": {
+                  "schema": "cad.source-binding.v1",
+                  "source_kind": "user",
+                  "source_index": -1,
+                  "message_id": "user:6e99409c6a2c71139f1913ad",
+                  "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+                  "quote_sha256": "73ebef63ad17e5c366d9e622bdc56932ab13558e50120f456fadefb59429b5f9",
+                  "text_span": [
+                    46,
+                    63
+                  ],
+                  "authority": "server_exact_match",
+                  "occurrence": 0,
+                  "match_count": 1,
+                  "model_span": null,
+                  "model_span_used": false,
+                  "model_span_agrees": null
+                },
+                "obligation_ids": [
+                  "r-count"
+                ],
+                "status": "covered",
+                "note": "cardinality is measured; the line type is checked by the external evaluator"
+              }
+            ],
+            "uncovered": [],
+            "missing_obligation_ids": [],
+            "ambiguous_unit_ids": [],
+            "unsupported_unit_ids": [],
+            "text_gaps": [],
+            "text_range_complete": true,
+            "structured_obligations_complete": true,
+            "semantic_completeness_proven": false,
+            "note": "Model-authored decomposition is an independent coverage check, not a mathematical proof of natural-language completeness."
+          },
+          "semantic_completeness_proven": false,
+          "history": {
+            "required": [],
+            "covered": [],
+            "uncovered": []
+          }
+        },
+        "coverage_status": "complete",
+        "semantic_coverage_review": {
+          "schema": "cad.a4-semantic-coverage-review.v1",
+          "status": "complete",
+          "units": [
+            {
+              "unit_id": "u1",
+              "source": "user",
+              "source_text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线",
+              "span": {
+                "start": 0,
+                "end": 35
+              },
+              "source_binding": {
+                "schema": "cad.source-binding.v1",
+                "source_kind": "user",
+                "source_index": -1,
+                "message_id": "user:6e99409c6a2c71139f1913ad",
+                "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+                "quote_sha256": "7b91fa6263c38995032fca7b391f44f549adeff541ce0feb912be373d1e7ae0a",
+                "text_span": [
+                  0,
+                  35
+                ],
+                "authority": "server_exact_match",
+                "occurrence": 0,
+                "match_count": 1,
+                "model_span": null,
+                "model_span_used": false,
+                "model_span_agrees": null
+              },
+              "obligation_ids": [
+                "r-start-x",
+                "r-start-y",
+                "r-end-x",
+                "r-end-y"
+              ],
+              "status": "covered",
+              "note": ""
+            },
+            {
+              "unit_id": "u2",
+              "source": "user",
+              "source_text": "长度 100 mm",
+              "span": {
+                "start": 36,
+                "end": 45
+              },
+              "source_binding": {
+                "schema": "cad.source-binding.v1",
+                "source_kind": "user",
+                "source_index": -1,
+                "message_id": "user:6e99409c6a2c71139f1913ad",
+                "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+                "quote_sha256": "9b4a218239fe80739aa3ce892e284bfb9af4d166818f344f5bc4ca37697a2a8b",
+                "text_span": [
+                  36,
+                  45
+                ],
+                "authority": "server_exact_match",
+                "occurrence": 0,
+                "match_count": 1,
+                "model_span": null,
+                "model_span_used": false,
+                "model_span_agrees": null
+              },
+              "obligation_ids": [
+                "r-length"
+              ],
+              "status": "covered",
+              "note": ""
+            },
+            {
+              "unit_id": "u3",
+              "source": "user",
+              "source_text": "只创建这一条直线，不要添加其他对象",
+              "span": {
+                "start": 46,
+                "end": 63
+              },
+              "source_binding": {
+                "schema": "cad.source-binding.v1",
+                "source_kind": "user",
+                "source_index": -1,
+                "message_id": "user:6e99409c6a2c71139f1913ad",
+                "message_sha256": "6e99409c6a2c71139f1913ad29a3dca60b2a3a2896eafebf49c83c47a108cbfa",
+                "quote_sha256": "73ebef63ad17e5c366d9e622bdc56932ab13558e50120f456fadefb59429b5f9",
+                "text_span": [
+                  46,
+                  63
+                ],
+                "authority": "server_exact_match",
+                "occurrence": 0,
+                "match_count": 1,
+                "model_span": null,
+                "model_span_used": false,
+                "model_span_agrees": null
+              },
+              "obligation_ids": [
+                "r-count"
+              ],
+              "status": "covered",
+              "note": "cardinality is measured; the line type is checked by the external evaluator"
+            }
+          ],
+          "uncovered": [],
+          "missing_obligation_ids": [],
+          "ambiguous_unit_ids": [],
+          "unsupported_unit_ids": [],
+          "text_gaps": [],
+          "text_range_complete": true,
+          "structured_obligations_complete": true,
+          "semantic_completeness_proven": false,
+          "note": "Model-authored decomposition is an independent coverage check, not a mathematical proof of natural-language completeness."
+        },
+        "tolerance_ambiguities": [],
+        "semantic_completeness_proven": false,
+        "evidence_ids": [
+          "ev:2da7053417bfff652da2bb10d8433d3c",
+          "ev:e79dc24ee6a6f2f22916faf466826e3b",
+          "ev:ca54a62d82c142b7fabbd9fa955b2a0c",
+          "ev:827541d981f4528cc5756acb2b2c32bc",
+          "ev:d532b4d73635887e18eda84397a68b8b",
+          "ev:f6366c2dc2d8958eac0bf299b5864401"
+        ],
+        "measurements": [
+          {
+            "observation": "measurement",
+            "requirement_id": "r-start-x",
+            "tool_id": "measure.endpoints",
+            "executed": true,
+            "candidate_revision": 1,
+            "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+            "schema_version": "cad.tool-result.v1",
+            "status": "ok",
+            "result": {
+              "value": 0.0,
+              "unit": "mm",
+              "kind": "start_point_x",
+              "certified": true,
+              "start_mm": [
+                0.0,
+                0.0
+              ],
+              "end_mm": [
+                100.0,
+                0.0
+              ],
+              "acceptance_property": "start_x_mm"
+            },
+            "evidence": {
+              "schema_version": "cad.evidence.v1",
+              "evidence_id": "ev:2da7053417bfff652da2bb10d8433d3c",
+              "evidence_type": "measurement",
+              "tool_id": "measure.endpoints",
+              "tool_version": "a1",
+              "capability": "measure.endpoints",
+              "object_ids": [
+                "1"
+              ],
+              "object_roles": [
+                "measured"
+              ],
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "d97e1e06fa496180978300a3",
+              "candidate_revision": 1,
+              "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+              "property": "start_x_mm",
+              "actual_value": 0.0,
+              "unit": "mm",
+              "tolerance_mm": 0.5,
+              "error_bound_mm": 0.0,
+              "semantic": "authoritative_start_endpoint_x",
+              "status": "observed",
+              "payload": {
+                "object_ids": [
+                  1
+                ],
+                "property": "start_x_mm",
+                "start_mm": [
+                  0.0,
+                  0.0
+                ],
+                "end_mm": [
+                  100.0,
+                  0.0
+                ],
+                "acceptance_scope": "scalar_component",
+                "precision": {
+                  "method": "exact_primitive",
+                  "certified": true
+                }
+              },
+              "payload_digest": "2da7053417bfff652da2bb10d8433d3cee5d33f71dc97778a87842423526f13f",
+              "executed_at": "2026-12-03T16:42:43.851023+00:00",
+              "error": null
+            },
+            "error_code": null,
+            "message": null,
+            "elapsed_ms": 0.5756000027759001,
+            "scene_version": "cand:a3:8418e77b64ff",
+            "permission_scope": [
+              "cad.read"
+            ],
+            "side_effects": "none"
+          },
+          {
+            "observation": "measurement",
+            "requirement_id": "r-start-y",
+            "tool_id": "measure.endpoints",
+            "executed": true,
+            "candidate_revision": 1,
+            "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+            "schema_version": "cad.tool-result.v1",
+            "status": "ok",
+            "result": {
+              "value": 0.0,
+              "unit": "mm",
+              "kind": "start_point_y",
+              "certified": true,
+              "start_mm": [
+                0.0,
+                0.0
+              ],
+              "end_mm": [
+                100.0,
+                0.0
+              ],
+              "acceptance_property": "start_y_mm"
+            },
+            "evidence": {
+              "schema_version": "cad.evidence.v1",
+              "evidence_id": "ev:e79dc24ee6a6f2f22916faf466826e3b",
+              "evidence_type": "measurement",
+              "tool_id": "measure.endpoints",
+              "tool_version": "a1",
+              "capability": "measure.endpoints",
+              "object_ids": [
+                "1"
+              ],
+              "object_roles": [
+                "measured"
+              ],
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "d97e1e06fa496180978300a3",
+              "candidate_revision": 1,
+              "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+              "property": "start_y_mm",
+              "actual_value": 0.0,
+              "unit": "mm",
+              "tolerance_mm": 0.5,
+              "error_bound_mm": 0.0,
+              "semantic": "authoritative_start_endpoint_y",
+              "status": "observed",
+              "payload": {
+                "object_ids": [
+                  1
+                ],
+                "property": "start_y_mm",
+                "start_mm": [
+                  0.0,
+                  0.0
+                ],
+                "end_mm": [
+                  100.0,
+                  0.0
+                ],
+                "acceptance_scope": "scalar_component",
+                "precision": {
+                  "method": "exact_primitive",
+                  "certified": true
+                }
+              },
+              "payload_digest": "e79dc24ee6a6f2f22916faf466826e3bf8768acd7903721034d3581461bfc5fb",
+              "executed_at": "2026-12-03T16:42:43.854634+00:00",
+              "error": null
+            },
+            "error_code": null,
+            "message": null,
+            "elapsed_ms": 0.5275000003166497,
+            "scene_version": "cand:a3:8418e77b64ff",
+            "permission_scope": [
+              "cad.read"
+            ],
+            "side_effects": "none"
+          },
+          {
+            "observation": "measurement",
+            "requirement_id": "r-end-x",
+            "tool_id": "measure.endpoints",
+            "executed": true,
+            "candidate_revision": 1,
+            "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+            "schema_version": "cad.tool-result.v1",
+            "status": "ok",
+            "result": {
+              "value": 100.0,
+              "unit": "mm",
+              "kind": "end_point_x",
+              "certified": true,
+              "start_mm": [
+                0.0,
+                0.0
+              ],
+              "end_mm": [
+                100.0,
+                0.0
+              ],
+              "acceptance_property": "end_x_mm"
+            },
+            "evidence": {
+              "schema_version": "cad.evidence.v1",
+              "evidence_id": "ev:ca54a62d82c142b7fabbd9fa955b2a0c",
+              "evidence_type": "measurement",
+              "tool_id": "measure.endpoints",
+              "tool_version": "a1",
+              "capability": "measure.endpoints",
+              "object_ids": [
+                "1"
+              ],
+              "object_roles": [
+                "measured"
+              ],
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "d97e1e06fa496180978300a3",
+              "candidate_revision": 1,
+              "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+              "property": "end_x_mm",
+              "actual_value": 100.0,
+              "unit": "mm",
+              "tolerance_mm": 0.5,
+              "error_bound_mm": 0.0,
+              "semantic": "authoritative_end_endpoint_x",
+              "status": "observed",
+              "payload": {
+                "object_ids": [
+                  1
+                ],
+                "property": "end_x_mm",
+                "start_mm": [
+                  0.0,
+                  0.0
+                ],
+                "end_mm": [
+                  100.0,
+                  0.0
+                ],
+                "acceptance_scope": "scalar_component",
+                "precision": {
+                  "method": "exact_primitive",
+                  "certified": true
+                }
+              },
+              "payload_digest": "ca54a62d82c142b7fabbd9fa955b2a0cba95e01369d9e2eff66371c5e2306897",
+              "executed_at": "2026-12-03T16:42:43.857310+00:00",
+              "error": null
+            },
+            "error_code": null,
+            "message": null,
+            "elapsed_ms": 0.3139000036753714,
+            "scene_version": "cand:a3:8418e77b64ff",
+            "permission_scope": [
+              "cad.read"
+            ],
+            "side_effects": "none"
+          },
+          {
+            "observation": "measurement",
+            "requirement_id": "r-end-y",
+            "tool_id": "measure.endpoints",
+            "executed": true,
+            "candidate_revision": 1,
+            "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+            "schema_version": "cad.tool-result.v1",
+            "status": "ok",
+            "result": {
+              "value": 0.0,
+              "unit": "mm",
+              "kind": "end_point_y",
+              "certified": true,
+              "start_mm": [
+                0.0,
+                0.0
+              ],
+              "end_mm": [
+                100.0,
+                0.0
+              ],
+              "acceptance_property": "end_y_mm"
+            },
+            "evidence": {
+              "schema_version": "cad.evidence.v1",
+              "evidence_id": "ev:827541d981f4528cc5756acb2b2c32bc",
+              "evidence_type": "measurement",
+              "tool_id": "measure.endpoints",
+              "tool_version": "a1",
+              "capability": "measure.endpoints",
+              "object_ids": [
+                "1"
+              ],
+              "object_roles": [
+                "measured"
+              ],
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "d97e1e06fa496180978300a3",
+              "candidate_revision": 1,
+              "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+              "property": "end_y_mm",
+              "actual_value": 0.0,
+              "unit": "mm",
+              "tolerance_mm": 0.5,
+              "error_bound_mm": 0.0,
+              "semantic": "authoritative_end_endpoint_y",
+              "status": "observed",
+              "payload": {
+                "object_ids": [
+                  1
+                ],
+                "property": "end_y_mm",
+                "start_mm": [
+                  0.0,
+                  0.0
+                ],
+                "end_mm": [
+                  100.0,
+                  0.0
+                ],
+                "acceptance_scope": "scalar_component",
+                "precision": {
+                  "method": "exact_primitive",
+                  "certified": true
+                }
+              },
+              "payload_digest": "827541d981f4528cc5756acb2b2c32bc6dfe9e2503417a05f7784b2101ff0c04",
+              "executed_at": "2026-12-03T16:42:43.859297+00:00",
+              "error": null
+            },
+            "error_code": null,
+            "message": null,
+            "elapsed_ms": 0.4776999994646758,
+            "scene_version": "cand:a3:8418e77b64ff",
+            "permission_scope": [
+              "cad.read"
+            ],
+            "side_effects": "none"
+          },
+          {
+            "observation": "measurement",
+            "requirement_id": "r-length",
+            "tool_id": "measure.length",
+            "executed": true,
+            "candidate_revision": 1,
+            "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+            "schema_version": "cad.tool-result.v1",
+            "status": "ok",
+            "result": {
+              "length_mm": 100.0,
+              "measurement": {
+                "kind": "line",
+                "geometry_id": 1,
+                "start_mm": [
+                  0.0,
+                  0.0
+                ],
+                "end_mm": [
+                  100.0,
+                  0.0
+                ],
+                "length_mm": 100.0,
+                "bounds": {
+                  "min_x": 0.0,
+                  "min_y": 0.0,
+                  "max_x": 100.0,
+                  "max_y": 0.0
+                }
+              },
+              "certified": true,
+              "error_bound_mm": 1e-09,
+              "semantic": "line_segment_length"
+            },
+            "evidence": {
+              "schema_version": "cad.evidence.v1",
+              "evidence_id": "ev:d532b4d73635887e18eda84397a68b8b",
+              "evidence_type": "measurement",
+              "tool_id": "measure.length",
+              "tool_version": "a1",
+              "capability": "measure.length",
+              "object_ids": [
+                "1"
+              ],
+              "object_roles": [
+                "target"
+              ],
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "d97e1e06fa496180978300a3",
+              "candidate_revision": 1,
+              "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+              "property": "length_mm",
+              "actual_value": 100.0,
+              "unit": "mm",
+              "tolerance_mm": 0.5,
+              "error_bound_mm": 1e-09,
+              "semantic": "line_segment_length",
+              "status": "observed",
+              "payload": {
+                "measurement": {
+                  "kind": "line",
+                  "geometry_id": 1,
+                  "start_mm": [
+                    0.0,
+                    0.0
+                  ],
+                  "end_mm": [
+                    100.0,
+                    0.0
+                  ],
+                  "length_mm": 100.0,
+                  "bounds": {
+                    "min_x": 0.0,
+                    "min_y": 0.0,
+                    "max_x": 100.0,
+                    "max_y": 0.0
+                  }
+                },
+                "certified": true,
+                "error_bound_mm": 1e-09
+              },
+              "payload_digest": "d532b4d73635887e18eda84397a68b8bb171d5af0bc3109e3af93f1175d8ef4b",
+              "executed_at": "2026-12-03T16:42:43.862521+00:00",
+              "error": null
+            },
+            "error_code": null,
+            "message": null,
+            "elapsed_ms": 0.10859999747481197,
+            "scene_version": "cand:a3:8418e77b64ff",
+            "permission_scope": [
+              "cad.measure"
+            ],
+            "side_effects": "none"
+          },
+          {
+            "observation": "measurement",
+            "requirement_id": "r-count",
+            "tool_id": "scene.get",
+            "executed": true,
+            "candidate_revision": 1,
+            "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+            "schema_version": "cad.tool-result.v1",
+            "status": "ok",
+            "result": {
+              "scene": {
+                "schema_version": "cad.scene-context.v1",
+                "project_id": "a7852cda-d6a1-4342-97a9-10c4c65817b9",
+                "version_id": "cand:a3:8418e77b64ff",
+                "candidate_id": "cand:a3:8418e77b64ff",
+                "candidate_revision": 1,
+                "native_version_id": "workspace-draft",
+                "scene_revision": "d97e1e06fa496180978300a3",
+                "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+                "logical_object_ids": [
+                  "obj_line_1"
+                ],
+                "native_geometry_ids": [
+                  1
+                ],
+                "source_mapping": {
+                  "status": "unknown",
+                  "reason": "no_source_mapping_in_version"
+                },
+                "selected_object_ids": [],
+                "active_constraints": [],
+                "effective_requirements": {},
+                "coordinate_system": {
+                  "name": "drawing_xy",
+                  "origin": "drawing_origin",
+                  "x_axis": "right",
+                  "y_axis": "up",
+                  "z_axis": "out_of_plane"
+                },
+                "units": "mm",
+                "candidate_state": "draft",
+                "authority_chain": [
+                  {
+                    "level": "raw_geometry",
+                    "authority": "native_geometry",
+                    "ids": [
+                      1
+                    ],
+                    "note": "unique authority for coordinates; previews are derived"
+                  },
+                  {
+                    "level": "logical_object",
+                    "authority": "logical_object",
+                    "ids": [
+                      "obj_line_1"
+                    ],
+                    "note": "identity/grouping layer; references, not a second geometry store"
+                  },
+                  {
+                    "level": "exact_member",
+                    "authority": "source_mapping",
+                    "ids": [],
+                    "note": "version-bound symbol mapping; empty when unbound"
+                  },
+                  {
+                    "level": "derived_preview",
+                    "authority": "preview_only",
+                    "ids": [],
+                    "note": "never accepted as measurement or authority"
+                  }
+                ],
+                "objects": [
+                  {
+                    "object_id": "1",
+                    "object_type": "geometry",
+                    "geometry_type": "line",
+                    "native_geometry_ids": [
+                      1
+                    ],
+                    "logical_object_id": "obj_line_1",
+                    "authority": "native_geometry",
+                    "metadata": {
+                      "layer_id": 1
+                    }
+                  },
+                  {
+                    "object_id": "obj_line_1",
+                    "object_type": "logical_object",
+                    "geometry_type": "line",
+                    "native_geometry_ids": [
+                      1
+                    ],
+                    "logical_object_id": "obj_line_1",
+                    "authority": "logical_object",
+                    "metadata": {
+                      "label": "直线",
+                      "bounds": {
+                        "min_x": 0.0,
+                        "min_y": 0.0,
+                        "max_x": 100.0,
+                        "max_y": 0.0
+                      },
+                      "parent_object_id": null
+                    }
+                  }
+                ]
+              },
+              "counts": {
+                "native_geometry_count": 1,
+                "logical_object_count": 1,
+                "selected_count": 0,
+                "counted_count": 1,
+                "count_scope": "scene_native_geometry"
+              },
+              "counted_object_ids": [
+                "1"
+              ]
+            },
+            "evidence": {
+              "schema_version": "cad.evidence.v1",
+              "evidence_id": "ev:f6366c2dc2d8958eac0bf299b5864401",
+              "evidence_type": "measurement",
+              "tool_id": "scene.get",
+              "tool_version": "a1",
+              "capability": "scene.get",
+              "object_ids": [],
+              "object_roles": [],
+              "scene_version": "cand:a3:8418e77b64ff",
+              "scene_revision": "d97e1e06fa496180978300a3",
+              "candidate_revision": 1,
+              "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+              "property": "geometry_count",
+              "actual_value": 1.0,
+              "unit": "count",
+              "tolerance_mm": 0.5,
+              "error_bound_mm": 0.0,
+              "semantic": "authoritative_scene_native_geometry_count",
+              "status": "observed",
+              "payload": {
+                "version_id": "cand:a3:8418e77b64ff",
+                "scene_revision": "d97e1e06fa496180978300a3",
+                "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+                "counted_ids": [
+                  "1"
+                ],
+                "selected_object_ids": [],
+                "native_geometry_ids": [
+                  "1"
+                ],
+                "logical_object_ids": [
+                  "obj_line_1"
+                ]
+              },
+              "payload_digest": "f6366c2dc2d8958eac0bf299b5864401f6a242c6f3157bb586b22c67e1a4601b",
+              "executed_at": "2026-12-03T16:42:43.862653+00:00",
+              "error": null
+            },
+            "error_code": null,
+            "message": null,
+            "elapsed_ms": 0.06949999806238338,
+            "scene_version": "cand:a3:8418e77b64ff",
+            "permission_scope": [
+              "cad.scene.read"
+            ],
+            "side_effects": "none"
+          }
+        ],
+        "authoritative_queries": [],
+        "query_attempts": 0,
+        "queries_executed": 0,
+        "failed_obligations": [],
+        "unverified_obligations": [],
+        "unsupported_obligations": [],
+        "clarifications": [],
+        "diagnostics": [
+          "unsupported obligations were retained and cannot pass",
+          "plan has no supported obligations; replace it before measurement"
+        ],
+        "suggested_repair_targets": [],
+        "generator_context_used": false,
+        "generator_completion_claimed": false,
+        "model_can_write_verified": false,
+        "read_only_authority": true,
+        "model_requests": 5,
+        "measurement_attempts": 6,
+        "measurements_executed": 6,
+        "tool_rejections": [],
+        "unresolved_failures": [],
+        "estimated_input_tokens": 21249,
+        "estimated_output_tokens": 1175,
+        "actual_input_tokens": 29100,
+        "actual_output_tokens": 5850,
+        "actual_cost_usd": 0.01575,
+        "usage_available": true,
+        "usage_accounted": true,
+        "cost_usd": 0.01575,
+        "a5_feedback": {
+          "schema": "cad.a4-a5-feedback.v1",
+          "candidate_ref": "candref:Ol_P6_FW32CSbAnngvWS8OC3sxTNOg7457VIELhe5aw",
+          "revision": 1,
+          "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+          "failed_requirement_ids": [],
+          "missing_evidence_requirement_ids": [],
+          "suggested_targets": [],
+          "auto_repair": false,
+          "candidate_mutated": false,
+          "formal_submission": false
+        },
+        "model_frozen": true,
+        "deploy": "NO_GO",
+        "execution_trace": {
+          "schema": "cad.live-execution-summary.v1",
+          "run_id": "SCHEME-A-L0-20261203-04",
+          "case_id": "L0-01",
+          "event_count": 104,
+          "agent_rounds": 2,
+          "model_requests": 9,
+          "generator_requests": 4,
+          "verifier_requests": 5,
+          "successful_responses": 9,
+          "failed_responses": 0,
+          "tool_attempts": 8,
+          "tool_executions": 8,
+          "tool_rejections": 0,
+          "tool_calls": 8,
+          "control_attempts": 8,
+          "control_executions": 8,
+          "control_rejections": 0,
+          "candidate_operations": 1,
+          "send_preflights": 9,
+          "budget_reservations": 9,
+          "send_attempts": 9,
+          "responses_settled": 9,
+          "send_blocks": 0,
+          "send_exceptions": 0,
+          "requests_sent": 9,
+          "provider_tool_call_pairs": [
+            {
+              "provider_tool_call_id": "call-10",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 104
+            },
+            {
+              "provider_tool_call_id": "call-2",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 9
+            },
+            {
+              "provider_tool_call_id": "call-3",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 20
+            },
+            {
+              "provider_tool_call_id": "call-4",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 30
+            },
+            {
+              "provider_tool_call_id": "call-5",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 39
+            },
+            {
+              "provider_tool_call_id": "call-6",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 50
+            },
+            {
+              "provider_tool_call_id": "call-7",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 59
+            },
+            {
+              "provider_tool_call_id": "call-8",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 86
+            },
+            {
+              "provider_tool_call_id": "call-9",
+              "attempted": true,
+              "executed": true,
+              "rejected": false,
+              "observation_event_seq": 95
+            }
+          ],
+          "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_LIVE_PILOT_00\\l0_04_rehearsal_workspace\\live-trace.jsonl",
+          "trace_sha256": "f411ce8dbebe84a04390963d82dcc509ee5984870f3026dc6d938c4eefed533a"
+        },
+        "acceptance_ref": "accref:AFa6pyxK0hD4BjsTh3I32N4d_oK6TNeCwfWh2X6yHN4"
+      }
+    }
+  ],
+  "global_usage": {
+    "agent_rounds": 2,
+    "model_requests": 9,
+    "model_send_attempts": 9,
+    "actual_send_attempts": 9,
+    "generator_requests": 4,
+    "verifier_requests": 5,
+    "settled_requests": 9,
+    "successful_responses": 9,
+    "failed_responses": 0,
+    "usage_known_requests": 9,
+    "usage_unknown_requests": 0,
+    "confirmed_token_usage": 58520,
+    "confirmed_cost_estimate": 0.02607,
+    "reserved_requests": 0,
+    "retained_risk_exposure": 0.0,
+    "all_usage_available": true,
+    "generation_requests": 1,
+    "verification_requests": 1,
+    "initial_generation_requests": 4,
+    "initial_verification_requests": 5,
+    "repair_generation_requests": 0,
+    "repair_verification_requests": 0,
+    "stage_limits": {
+      "initial_generation": 8,
+      "initial_verification": 8,
+      "repair": 4
+    },
+    "tool_attempts": 8,
+    "tool_executions": 8,
+    "tool_rejections": 0,
+    "tool_calls": 8,
+    "candidate_operations": 1,
+    "estimated_input_tokens": 0,
+    "estimated_output_tokens": 0,
+    "input_tokens": 49060,
+    "output_tokens": 9460,
+    "total_tokens": 58520,
+    "actual_input_tokens": 49060,
+    "actual_output_tokens": 9460,
+    "cached_input_tokens": 0,
+    "usage_available": true,
+    "estimated_cost_usd": 0.0,
+    "actual_cost_usd": 0.02607,
+    "cost_usd": 0.02607,
+    "elapsed_seconds": 0.5149999999994179,
+    "repairs": 0,
+    "entries": [
+      {
+        "role": "generator",
+        "status": "succeeded",
+        "reservation_id": "bres:9a4ed2937faa03cf",
+        "input_tokens": 4600,
+        "output_tokens": 820,
+        "usage_available": true,
+        "cost_usd": 0.002364
+      },
+      {
+        "role": "generator",
+        "status": "succeeded",
+        "reservation_id": "bres:53096e1b21ac4cc8",
+        "input_tokens": 4860,
+        "output_tokens": 875,
+        "usage_available": true,
+        "cost_usd": 0.002508
+      },
+      {
+        "role": "generator",
+        "status": "succeeded",
+        "reservation_id": "bres:e1edbcc61a9bbef2",
+        "input_tokens": 5120,
+        "output_tokens": 930,
+        "usage_available": true,
+        "cost_usd": 0.002652
+      },
+      {
+        "role": "generator",
+        "status": "succeeded",
+        "reservation_id": "bres:34a5d73129e05e1c",
+        "input_tokens": 5380,
+        "output_tokens": 985,
+        "usage_available": true,
+        "cost_usd": 0.002796
+      },
+      {
+        "role": "generator",
+        "status": "completed",
+        "model_requests": 4,
+        "tool_attempts": 2,
+        "tool_executions": 2,
+        "input_tokens": 19960,
+        "output_tokens": 3610,
+        "usage_available": true,
+        "cost_usd": 0.01032,
+        "reservation_id": null
+      },
+      {
+        "role": "verifier",
+        "status": "succeeded",
+        "reservation_id": "bres:e6e90965f0234c13",
+        "input_tokens": 5200,
+        "output_tokens": 1040,
+        "usage_available": true,
+        "cost_usd": 0.002808
+      },
+      {
+        "role": "verifier",
+        "status": "succeeded",
+        "reservation_id": "bres:05bcd49ad9c26b22",
+        "input_tokens": 5510,
+        "output_tokens": 1105,
+        "usage_available": true,
+        "cost_usd": 0.002979
+      },
+      {
+        "role": "verifier",
+        "status": "succeeded",
+        "reservation_id": "bres:d62c4dc304d4d274",
+        "input_tokens": 5820,
+        "output_tokens": 1170,
+        "usage_available": true,
+        "cost_usd": 0.00315
+      },
+      {
+        "role": "verifier",
+        "status": "succeeded",
+        "reservation_id": "bres:89f534066623efe8",
+        "input_tokens": 6130,
+        "output_tokens": 1235,
+        "usage_available": true,
+        "cost_usd": 0.003321
+      },
+      {
+        "role": "verifier",
+        "status": "succeeded",
+        "reservation_id": "bres:1c68c3a326fac014",
+        "input_tokens": 6440,
+        "output_tokens": 1300,
+        "usage_available": true,
+        "cost_usd": 0.003492
+      },
+      {
+        "role": "verifier",
+        "status": "verified",
+        "model_requests": 5,
+        "tool_attempts": 6,
+        "tool_executions": 6,
+        "input_tokens": 29100,
+        "output_tokens": 5850,
+        "usage_available": true,
+        "cost_usd": 0.01575,
+        "reservation_id": null
+      }
+    ],
+    "reservations": [
+      {
+        "reservation_id": "bres:9a4ed2937faa03cf",
+        "role": "generator",
+        "requests": 1,
+        "input_tokens": 44573,
+        "output_tokens": 2000,
+        "cost_usd": 0.0157719,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:53096e1b21ac4cc8",
+        "role": "generator",
+        "requests": 1,
+        "input_tokens": 49073,
+        "output_tokens": 2000,
+        "cost_usd": 0.017121900000000002,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:e1edbcc61a9bbef2",
+        "role": "generator",
+        "requests": 1,
+        "input_tokens": 53691,
+        "output_tokens": 2000,
+        "cost_usd": 0.0185073,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:34a5d73129e05e1c",
+        "role": "generator",
+        "requests": 1,
+        "input_tokens": 54100,
+        "output_tokens": 2000,
+        "cost_usd": 0.01863,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:e6e90965f0234c13",
+        "role": "verifier",
+        "requests": 1,
+        "input_tokens": 15334,
+        "output_tokens": 2000,
+        "cost_usd": 0.0070002,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:05bcd49ad9c26b22",
+        "role": "verifier",
+        "requests": 1,
+        "input_tokens": 20025,
+        "output_tokens": 2000,
+        "cost_usd": 0.0084075,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:d62c4dc304d4d274",
+        "role": "verifier",
+        "requests": 1,
+        "input_tokens": 25864,
+        "output_tokens": 2000,
+        "cost_usd": 0.0101592,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:89f534066623efe8",
+        "role": "verifier",
+        "requests": 1,
+        "input_tokens": 40144,
+        "output_tokens": 2000,
+        "cost_usd": 0.014443199999999998,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      },
+      {
+        "reservation_id": "bres:1c68c3a326fac014",
+        "role": "verifier",
+        "requests": 1,
+        "input_tokens": 44282,
+        "output_tokens": 2000,
+        "cost_usd": 0.0156846,
+        "settled": true,
+        "attempt_counted": true,
+        "outcome": "succeeded"
+      }
+    ],
+    "boundary": "ok",
+    "limits": {
+      "max_model_requests": 12,
+      "max_generation_requests": 12,
+      "max_verification_requests": 12,
+      "max_tool_calls": 80,
+      "max_candidate_operations": 80,
+      "max_input_tokens": 200000,
+      "max_output_tokens": 24000,
+      "max_total_tokens": 224000,
+      "max_cost_usd": 0.3,
+      "max_repairs": 2
+    }
+  },
+  "transaction": {
+    "ok": true,
+    "variant_id": "adccf75f-2b86-4608-9e61-879014903138",
+    "candidate_ref": "candref:Ol_P6_FW32CSbAnngvWS8OC3sxTNOg7457VIELhe5aw",
+    "acceptance_ref": "accref:AFa6pyxK0hD4BjsTh3I32N4d_oK6TNeCwfWh2X6yHN4",
+    "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+    "parent_version_id": "workspace-draft",
+    "readback": {
+      "ok": true,
+      "variant_id": "adccf75f-2b86-4608-9e61-879014903138",
+      "variant_ids": [
+        "adccf75f-2b86-4608-9e61-879014903138"
+      ],
+      "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+      "parent_variant_id": "",
+      "source_mapping_checked": true,
+      "logical_object_ids": [
+        "obj_line_1"
+      ],
+      "acceptance_status": "passed",
+      "logical_validation_verified": true,
+      "geometry_count": 1,
+      "parent_version_id": null,
+      "logical_object_count": 1
+    }
+  },
+  "readback": {
+    "ok": true,
+    "variant_id": "adccf75f-2b86-4608-9e61-879014903138",
+    "variant_ids": [
+      "adccf75f-2b86-4608-9e61-879014903138"
+    ],
+    "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+    "parent_variant_id": "",
+    "source_mapping_checked": true,
+    "logical_object_ids": [
+      "obj_line_1"
+    ],
+    "acceptance_status": "passed",
+    "logical_validation_verified": true,
+    "geometry_count": 1,
+    "parent_version_id": null,
+    "logical_object_count": 1
+  },
+  "independent_math_evaluation": {
+    "schema": "cad.l0-independent-math-evaluation.v2",
+    "source": "external evaluator; never injected into either agent",
+    "basis": "committed_readback",
+    "case_id": "L0-01",
+    "checks": {
+      "entity_1.type": {
+        "status": "verified",
+        "actual": "line",
+        "expected": "line",
+        "tolerance": 0,
+        "detail": ""
+      },
+      "entity_1.start_x": {
+        "status": "verified",
+        "actual": 0.0,
+        "expected": 0.0,
+        "tolerance": 1e-06,
+        "detail": ""
+      },
+      "entity_1.start_y": {
+        "status": "verified",
+        "actual": 0.0,
+        "expected": 0.0,
+        "tolerance": 1e-06,
+        "detail": ""
+      },
+      "entity_1.end_x": {
+        "status": "verified",
+        "actual": 100.0,
+        "expected": 100.0,
+        "tolerance": 1e-06,
+        "detail": ""
+      },
+      "entity_1.end_y": {
+        "status": "verified",
+        "actual": 0.0,
+        "expected": 0.0,
+        "tolerance": 1e-06,
+        "detail": ""
+      },
+      "entity_1.horizontal": {
+        "status": "verified",
+        "actual": 0.0,
+        "expected": 0.0,
+        "tolerance": 1e-06,
+        "detail": ""
+      },
+      "entity_1.length": {
+        "status": "verified",
+        "actual": 100.0,
+        "expected": 100.0,
+        "tolerance": 1e-06,
+        "detail": ""
+      },
+      "single_entity_geometry": {
+        "status": "verified",
+        "actual": "entity_1",
+        "expected": "line_0_0_to_100_0",
+        "tolerance": 1e-06,
+        "detail": "first native entity evaluated independently"
+      },
+      "object_cardinality": {
+        "status": "verified",
+        "actual": 1,
+        "expected": 1,
+        "tolerance": 0,
+        "detail": "ok"
+      },
+      "scene_overall": {
+        "status": "verified",
+        "actual": {
+          "count": 1,
+          "extra": []
+        },
+        "expected": {
+          "count": 1
+        },
+        "tolerance": 0,
+        "detail": "single correct entity"
+      },
+      "submission": {
+        "status": "verified",
+        "actual": {
+          "formal_submission": true,
+          "transaction_ok": true
+        },
+        "expected": {
+          "formal_submission": true,
+          "transaction_ok": true
+        },
+        "tolerance": 0,
+        "detail": "formal commit state"
+      },
+      "readback_consistency": {
+        "status": "verified",
+        "actual": {
+          "readback_ok": true,
+          "readback_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
+          "transaction_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0"
+        },
+        "expected": {
+          "readback_ok": true,
+          "same_geometry_hash": true
+        },
+        "tolerance": 0,
+        "detail": "committed readback must agree with the transaction"
+      }
+    },
+    "dimensions": {
+      "single_entity_geometry": "verified",
+      "object_cardinality": "verified",
+      "scene_overall": "verified",
+      "submission": "verified",
+      "readback_consistency": "verified"
+    },
+    "verified": true,
+    "unverified": []
+  },
+  "rehearsal_acceptance_protocol": {
+    "first_plan_pending_with_diagnostic": true,
+    "first_plan_not_accepted": true,
+    "corrected_plan_accepted": true,
+    "plan_locked_before_measurement": true,
+    "measurements_executed": 6,
+    "coverage_reviewed": true,
+    "transaction_committed": true,
+    "readback_verified": true,
+    "full_task_verified": true,
+    "passed": true
+  },
+  "execution_trace": {
+    "schema": "cad.live-execution-summary.v1",
+    "run_id": "SCHEME-A-L0-20261203-04",
+    "case_id": "L0-01",
+    "event_count": 107,
+    "agent_rounds": 2,
+    "model_requests": 9,
+    "generator_requests": 4,
+    "verifier_requests": 5,
+    "successful_responses": 9,
+    "failed_responses": 0,
+    "tool_attempts": 8,
+    "tool_executions": 8,
+    "tool_rejections": 0,
+    "tool_calls": 8,
+    "control_attempts": 8,
+    "control_executions": 8,
+    "control_rejections": 0,
+    "candidate_operations": 1,
+    "send_preflights": 9,
+    "budget_reservations": 9,
+    "send_attempts": 9,
+    "responses_settled": 9,
+    "send_blocks": 0,
+    "send_exceptions": 0,
+    "requests_sent": 9,
+    "provider_tool_call_pairs": [
+      {
+        "provider_tool_call_id": "call-10",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 104
+      },
+      {
+        "provider_tool_call_id": "call-2",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 9
+      },
+      {
+        "provider_tool_call_id": "call-3",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 20
+      },
+      {
+        "provider_tool_call_id": "call-4",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 30
+      },
+      {
+        "provider_tool_call_id": "call-5",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 39
+      },
+      {
+        "provider_tool_call_id": "call-6",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 50
+      },
+      {
+        "provider_tool_call_id": "call-7",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 59
+      },
+      {
+        "provider_tool_call_id": "call-8",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 86
+      },
+      {
+        "provider_tool_call_id": "call-9",
+        "attempted": true,
+        "executed": true,
+        "rejected": false,
+        "observation_event_seq": 95
+      }
+    ],
+    "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_LIVE_PILOT_00\\l0_04_rehearsal_workspace\\live-trace.jsonl",
+    "trace_sha256": "7717c56cd74a9a3cf18ec5121dd84c900feb04694eb84eed6b349f463ab37c81"
+  },
+  "requests": [
+    {
+      "request_id": "live-de4e1499ba0d4a088208622a40f0116b",
+      "agent_role": "generator",
+      "case_id": "L0-01",
+      "context_id": "generation:L0-01:turn-1",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "0394dc8e611f91b35336b7de189f15903839cc07ff0f8577022ab0559915fc2c",
+      "payload_sha256": "43ee98dc671ad1cf8480e634ac8081b18d65753eac237e70e4c7139b322da49f",
+      "tools_sha256": "efe58c747e5c516710bbfc5500555f50abd6d80fdc3541f9b105e6455b4cd0e4",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "turn": 1,
+      "prior_observation_source": "user_or_system",
+      "input_upper_bound": 44573,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.0157719,
+      "started_at": 1796316163.4815123,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 4600,
+      "completion_tokens": 820,
+      "total_tokens": 5420,
+      "cached_tokens": null,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.002364,
+      "elapsed_seconds": 0.0,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796316163.4975667,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 4600,
+          "completion_tokens": 820,
+          "total_tokens": 5420,
+          "cached_tokens": null
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "8fe8864f917f2ef571160c13e5d9f32495d5b10be4e2fc46e56bc6b8950d1e58",
+        "top_level_keys": [
+          "choices",
+          "model",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-bf3164569cab43dda98494f7d650aa13",
+      "agent_role": "generator",
+      "case_id": "L0-01",
+      "context_id": "generation:L0-01:turn-2",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "0394dc8e611f91b35336b7de189f15903839cc07ff0f8577022ab0559915fc2c",
+      "payload_sha256": "763605176a80499c2209437295841dc3d84706d23f3f94e7d5a51a9efb6ab15a",
+      "tools_sha256": "efe58c747e5c516710bbfc5500555f50abd6d80fdc3541f9b105e6455b4cd0e4",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "turn": 2,
+      "prior_observation_source": "trusted_tool_observation",
+      "input_upper_bound": 49073,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.017121900000000002,
+      "started_at": 1796316163.519781,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 4860,
+      "completion_tokens": 875,
+      "total_tokens": 5735,
+      "cached_tokens": null,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.002508,
+      "elapsed_seconds": 0.0,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796316163.5417857,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 4860,
+          "completion_tokens": 875,
+          "total_tokens": 5735,
+          "cached_tokens": null
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "a159d42bd0ffacbaaefaad44f9dab406f9aca5bf57c016f53a5aaf0bdefd1c18",
+        "top_level_keys": [
+          "choices",
+          "model",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-54381bfbb506446c8b9bcebb1bf6668d",
+      "agent_role": "generator",
+      "case_id": "L0-01",
+      "context_id": "generation:L0-01:turn-3",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "0394dc8e611f91b35336b7de189f15903839cc07ff0f8577022ab0559915fc2c",
+      "payload_sha256": "11545e965da4389d7be2cdfd6d9d33b4495c93b799e6b5bd709415633a105e3b",
+      "tools_sha256": "efe58c747e5c516710bbfc5500555f50abd6d80fdc3541f9b105e6455b4cd0e4",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "turn": 3,
+      "prior_observation_source": "trusted_tool_observation",
+      "input_upper_bound": 53691,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.0185073,
+      "started_at": 1796316163.5611868,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 5120,
+      "completion_tokens": 930,
+      "total_tokens": 6050,
+      "cached_tokens": null,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.002652,
+      "elapsed_seconds": 0.0,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796316163.5845041,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 5120,
+          "completion_tokens": 930,
+          "total_tokens": 6050,
+          "cached_tokens": null
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "1bd77aaec0bcd78468d44f3a816be4e19a0add580feb1777f442bca46f819508",
+        "top_level_keys": [
+          "choices",
+          "model",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-b2f1cb4a98a4488d83ad4fb4c2850781",
+      "agent_role": "generator",
+      "case_id": "L0-01",
+      "context_id": "generation:L0-01:turn-4",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "0394dc8e611f91b35336b7de189f15903839cc07ff0f8577022ab0559915fc2c",
+      "payload_sha256": "f49c521bf4967162cb427995600f704ffc7e72107eba610041f75be4072ace5b",
+      "tools_sha256": "efe58c747e5c516710bbfc5500555f50abd6d80fdc3541f9b105e6455b4cd0e4",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "turn": 4,
+      "prior_observation_source": "trusted_tool_observation",
+      "input_upper_bound": 54100,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.01863,
+      "started_at": 1796316163.6990252,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 5380,
+      "completion_tokens": 985,
+      "total_tokens": 6365,
+      "cached_tokens": null,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.002796,
+      "elapsed_seconds": 0.0,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796316163.7193491,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 5380,
+          "completion_tokens": 985,
+          "total_tokens": 6365,
+          "cached_tokens": null
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "6601941bbd445eb4a41afc750b08182caf329ed33eb427d2cdaaf163012cba43",
+        "top_level_keys": [
+          "choices",
+          "model",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-e8b47e7f0d754521ac51b0bbd95474dc",
+      "agent_role": "verifier",
+      "case_id": "L0-01",
+      "context_id": "verification:L0-01:turn-1",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
+      "payload_sha256": "f9e9c808a69e9c19c2c8cc3bcd82cb78a6887bbd3cef4f530c6ec40af3c5de01",
+      "tools_sha256": "ef70d73ba7e060003629dbee94bccd276596caf640eacff4cdec4b707416dbd9",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "turn": 1,
+      "prior_observation_source": "user_or_system",
+      "input_upper_bound": 15334,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.0070002,
+      "started_at": 1796316163.755351,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 5200,
+      "completion_tokens": 1040,
+      "total_tokens": 6240,
+      "cached_tokens": null,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.002808,
+      "elapsed_seconds": 0.0,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796316163.7692237,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 5200,
+          "completion_tokens": 1040,
+          "total_tokens": 6240,
+          "cached_tokens": null
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "214de82703166ea1600eee2ac71b9cbca64d86717938190d66e15ac5b6fbed31",
+        "top_level_keys": [
+          "choices",
+          "model",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-8c0dcb48c56d437881fa11dc21ace099",
+      "agent_role": "verifier",
+      "case_id": "L0-01",
+      "context_id": "verification:L0-01:turn-2",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
+      "payload_sha256": "c29ac243c5bdd8cb27dcf1c80827c18d41e5022eed710f21d418098f359014a7",
+      "tools_sha256": "ef70d73ba7e060003629dbee94bccd276596caf640eacff4cdec4b707416dbd9",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "turn": 2,
+      "prior_observation_source": "trusted_tool_observation",
+      "input_upper_bound": 20025,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.0084075,
+      "started_at": 1796316163.789704,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 5510,
+      "completion_tokens": 1105,
+      "total_tokens": 6615,
+      "cached_tokens": null,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.002979,
+      "elapsed_seconds": 0.0,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796316163.801989,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 5510,
+          "completion_tokens": 1105,
+          "total_tokens": 6615,
+          "cached_tokens": null
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "3ada0b6d7c6b15b167872b002203d5a329a9ffd89bc8e6a86a2162a657187c52",
+        "top_level_keys": [
+          "choices",
+          "model",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-a911b4c207be484ab1d36717c551195c",
+      "agent_role": "verifier",
+      "case_id": "L0-01",
+      "context_id": "verification:L0-01:turn-3",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
+      "payload_sha256": "5a88c2ba7e1f0bdd9ef2d3b82f6e97f5d70649b300d7dd5092018dcdb082e5a9",
+      "tools_sha256": "ef70d73ba7e060003629dbee94bccd276596caf640eacff4cdec4b707416dbd9",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "turn": 3,
+      "prior_observation_source": "trusted_tool_observation",
+      "input_upper_bound": 25864,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.0101592,
+      "started_at": 1796316163.8183799,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 5820,
+      "completion_tokens": 1170,
+      "total_tokens": 6990,
+      "cached_tokens": null,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.00315,
+      "elapsed_seconds": 0.0,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796316163.835839,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 5820,
+          "completion_tokens": 1170,
+          "total_tokens": 6990,
+          "cached_tokens": null
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "6b2e52de1eb1f892287ab2fe185b0ca14e320c6e98c07bc4adb16ab00733389f",
+        "top_level_keys": [
+          "choices",
+          "model",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-6f5b5c39469c499c9fa91fe41195d1e4",
+      "agent_role": "verifier",
+      "case_id": "L0-01",
+      "context_id": "verification:L0-01:turn-4",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
+      "payload_sha256": "7ea14bdba44dbdc858dfb1d143fa47512b2cedea0e897697a391e0b6e9734211",
+      "tools_sha256": "ef70d73ba7e060003629dbee94bccd276596caf640eacff4cdec4b707416dbd9",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "turn": 4,
+      "prior_observation_source": "trusted_tool_observation",
+      "input_upper_bound": 40144,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.014443199999999998,
+      "started_at": 1796316163.8685725,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 6130,
+      "completion_tokens": 1235,
+      "total_tokens": 7365,
+      "cached_tokens": null,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.003321,
+      "elapsed_seconds": 0.0,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796316163.888335,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 6130,
+          "completion_tokens": 1235,
+          "total_tokens": 7365,
+          "cached_tokens": null
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "f7e675faa7e15c30f105a4917e2fd5deeae4effa62ebc3b19dfc240dc8212845",
+        "top_level_keys": [
+          "choices",
+          "model",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    },
+    {
+      "request_id": "live-3efffe383ef54e8486e57142d33ce3fc",
+      "agent_role": "verifier",
+      "case_id": "L0-01",
+      "context_id": "verification:L0-01:turn-5",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "code_version": "code-sha256:6f9a1d3e6fbf7372f65de69487524973746376c1981faf326e48480635701307",
+      "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+      "system_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
+      "payload_sha256": "93100c4648a6a83612d959596e08888179e0fbb9b712abdd2c6accab90d9efd3",
+      "tools_sha256": "ef70d73ba7e060003629dbee94bccd276596caf640eacff4cdec4b707416dbd9",
+      "message_builder_version": "scheme-a-live-message-builder.v1",
+      "turn": 5,
+      "prior_observation_source": "trusted_tool_observation",
+      "input_upper_bound": 44282,
+      "max_output_tokens": 2000,
+      "reserved_cost_usd": 0.0156846,
+      "started_at": 1796316163.9079466,
+      "status": "succeeded",
+      "usage_available": true,
+      "prompt_tokens": 6440,
+      "completion_tokens": 1300,
+      "total_tokens": 7740,
+      "cached_tokens": null,
+      "cost_basis": "actual_prompt_completion_tokens_x_frozen_price",
+      "cost_usd": 0.003492,
+      "elapsed_seconds": 0.0,
+      "finish_reason": "tool_calls",
+      "error": null,
+      "settled_at": 1796316163.9252653,
+      "response_classification": "VALID_RESPONSE",
+      "response_diagnostic": {
+        "schema": "cad.live-response-diagnostic.v1",
+        "http_status": 200,
+        "provider_request_id": null,
+        "expected_model": "deepseek-flash",
+        "actual_response_model": "deepseek-flash",
+        "model_present": true,
+        "error_code": null,
+        "error_type": null,
+        "error_message": null,
+        "finish_reason": "tool_calls",
+        "usage_present": true,
+        "usage_valid": true,
+        "usage_reason": "ok",
+        "usage_observed": {
+          "prompt_tokens": 6440,
+          "completion_tokens": 1300,
+          "total_tokens": 7740,
+          "cached_tokens": null
+        },
+        "usage_trusted": true,
+        "response_body_sha256": "ef0efc1742caa1e12a349d210226579a4c58352fecf3f2414adc2af99a4361c2",
+        "top_level_keys": [
+          "choices",
+          "model",
+          "usage"
+        ],
+        "output_rejection": null,
+        "classification": "VALID_RESPONSE"
+      },
+      "usage_trusted": true
+    }
+  ],
+  "accounting": {
+    "actual_cost_usd_estimate": 0.02607,
+    "conservative_reserved_cost_usd": 0.12572580000000003,
+    "cost_basis": "actual prompt/completion tokens x official frozen price; not an invoice",
+    "conservative_upper_bound_usd": 0.0888
+  },
+  "failure_class": "none",
+  "error": null,
+  "refrozen": {
+    "send_switch_after": "off",
+    "run_id_consumed": false,
+    "second_run_performed": false,
+    "model_state": "MODEL_REFROZEN",
+    "deploy": "NO_GO"
+  }
+}

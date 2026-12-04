@@ -1,0 +1,1126 @@
+{
+  "schema": "cad.live-pilot-authorization-manifest.v1",
+  "status": "L0_04_EXECUTED_AND_SUPERSEDED",
+  "model_frozen": true,
+  "deploy": "NO_GO",
+  "send_enabled": false,
+  "run_id": "SCHEME-A-L0-20261203-04",
+  "case_id": "L0-01",
+  "case_text_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+  "case_pin_matches": true,
+  "code_version": "code-sha256:b8b2c08f01b570e11a7969501dec6fbefca3e950f15beadc4a0186eb5aeb307f",
+  "model": {
+    "candidate_model": "deepseek-flash",
+    "mode": "non-thinking",
+    "formal_id_basis": {
+      "status": "VERIFIED_IN_GATEWAY_CODE",
+      "candidate_model": "deepseek-flash",
+      "evidence": [
+        "backend/app/eval_request_guard.py:29 DEFAULT_EXPECTED_MODEL = 'deepseek-flash'",
+        "backend/app/eval_request_guard.py:34 response allowlist {'deepseek-flash'}",
+        "backend/app/agent_service.py:737 admits {'deepseek-chat','deepseek-reasoner','deepseek-flash'}",
+        "backend/app/agent_service.py:2537 and :3015 emit thinking={'type':'disabled'} for deepseek-flash"
+      ],
+      "gateway_base_url": "https://api.deepseek.com",
+      "note": "Strict exact-match freeze; no prefix, alias or broad string matching."
+    },
+    "provider": "deepseek_official_direct",
+    "thinking": {
+      "type": "disabled"
+    },
+    "frozen": true
+  },
+  "price": {
+    "status": "OFFICIAL_VERIFIED",
+    "authoritative": true,
+    "source": "https://api-docs.deepseek.com/quick_start/pricing/",
+    "verified_date": "2026-12-03",
+    "model": "deepseek-flash",
+    "basis": "peak hours, cache miss, conservative budgeting",
+    "input_usd_per_mtok": 0.3,
+    "output_usd_per_mtok": 1.2,
+    "max_conservative_cost_usd": 0.0888,
+    "max_conservative_cost_derivation": "200000 input * 0.3/1e6 + 24000 output * 1.2/1e6 = 0.0888 USD",
+    "authorized_total_cap_usd": 0.3
+  },
+  "price_rates_in_policy": {
+    "input_usd_per_mtok": 0.3,
+    "output_usd_per_mtok": 1.2,
+    "note": "official verified rates; conservative peak/cache-miss budgeting"
+  },
+  "budget": {
+    "request_limit": 12,
+    "input_tokens": 200000,
+    "output_tokens": 24000,
+    "max_total_tokens": 224000,
+    "cost_usd": 0.3,
+    "wall_seconds": 300,
+    "max_repairs": 2,
+    "automatic_retries": 0
+  },
+  "frozen": {
+    "generator_system_prompt_sha256": "0394dc8e611f91b35336b7de189f15903839cc07ff0f8577022ab0559915fc2c",
+    "verifier_system_prompt_sha256": "60a28caa7f1b8f0033095b2c0b99e25ded6aef154fba8432dbd7483f444f1eed",
+    "message_builder_version": "scheme-a-live-message-builder.v1",
+    "thinking": {
+      "type": "disabled"
+    },
+    "generator_tools_sha256": "efe58c747e5c516710bbfc5500555f50abd6d80fdc3541f9b105e6455b4cd0e4",
+    "verifier_tools_sha256": "ef70d73ba7e060003629dbee94bccd276596caf640eacff4cdec4b707416dbd9",
+    "cad_generator_tools_sha256": "7893f20344b0b2bfdb86db7c1552601d0bb3edb8c5846c4aca8e0e4738e5fe24",
+    "cad_verifier_tools_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "agent_control_generator_sha256": "fd37d378577465af8d34eb7c3679dd9ee29d81a9de402028a78f9f3679b062c3",
+    "agent_control_verifier_sha256": "8f9370253a812a94b11e4c12b407baf38a126e21b4cd330582829cdf36503f15",
+    "complete_provider_schema_sha256": {
+      "generator": "efe58c747e5c516710bbfc5500555f50abd6d80fdc3541f9b105e6455b4cd0e4",
+      "verifier": "ef70d73ba7e060003629dbee94bccd276596caf640eacff4cdec4b707416dbd9"
+    },
+    "agent_control_action_map": [
+      {
+        "role": "generator",
+        "action": "clarify",
+        "internal_tool_id": "agent.clarify",
+        "provider_function_name": "agent__clarify",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "any verification turn",
+        "terminal": true,
+        "requires_observation": false,
+        "budget": "agent_action",
+        "permission": "request_user_clarification"
+      },
+      {
+        "role": "generator",
+        "action": "execute_plan",
+        "internal_tool_id": "agent.execute_plan",
+        "provider_function_name": "agent__execute_plan",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "task_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "depends_on": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "minItems": 0,
+                    "maxItems": 200
+                  },
+                  "calls": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tool_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "arguments": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "provider_call_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 256
+                        }
+                      },
+                      "required": [
+                        "tool_id",
+                        "arguments"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "task_id",
+                  "calls"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 20
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "any generation turn before output_candidate",
+        "terminal": false,
+        "requires_observation": true,
+        "budget": "cad_tool_calls_per_inner_call",
+        "permission": "cad_workspace_write_via_registry"
+      },
+      {
+        "role": "generator",
+        "action": "failure",
+        "internal_tool_id": "agent.failure",
+        "provider_function_name": "agent__failure",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "any verification turn",
+        "terminal": true,
+        "requires_observation": false,
+        "budget": "agent_action",
+        "permission": "report_failure"
+      },
+      {
+        "role": "generator",
+        "action": "output_candidate",
+        "internal_tool_id": "agent.output_candidate",
+        "provider_function_name": "agent__output_candidate",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "task_kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "modify",
+                "query",
+                "delete_all",
+                "no_change",
+                null
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "maxLength": 4000
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "state_condition": "a real CAD execution or read observation exists; no unresolved tool failure or remaining task; deterministic completion gate still decides",
+        "terminal": true,
+        "requires_observation": false,
+        "budget": "agent_action",
+        "permission": "request_generation_finish_only"
+      },
+      {
+        "role": "generator",
+        "action": "query_scene",
+        "internal_tool_id": "agent.query_scene",
+        "provider_function_name": "agent__query_scene",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "selected_object_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "minItems": 0,
+              "maxItems": 200
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "state_condition": "any generation turn",
+        "terminal": false,
+        "requires_observation": true,
+        "budget": "agent_action",
+        "permission": "read_only_control"
+      },
+      {
+        "role": "generator",
+        "action": "query_tools",
+        "internal_tool_id": "agent.query_tools",
+        "provider_function_name": "agent__query_tools",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "tool_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "minItems": 0,
+              "maxItems": 200
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "state_condition": "any generation turn",
+        "terminal": false,
+        "requires_observation": true,
+        "budget": "agent_action",
+        "permission": "read_only_control"
+      },
+      {
+        "role": "generator",
+        "action": "regenerate_candidate",
+        "internal_tool_id": "agent.regenerate_candidate",
+        "provider_function_name": "agent__regenerate_candidate",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "before the single allowed regeneration",
+        "terminal": false,
+        "requires_observation": false,
+        "budget": "agent_action",
+        "permission": "request_regeneration_only"
+      },
+      {
+        "role": "generator",
+        "action": "unsupported",
+        "internal_tool_id": "agent.unsupported",
+        "provider_function_name": "agent__unsupported",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "any generation turn",
+        "terminal": true,
+        "requires_observation": false,
+        "budget": "agent_action",
+        "permission": "report_unsupported"
+      },
+      {
+        "role": "verifier",
+        "action": "acceptance_plan",
+        "internal_tool_id": "agent.acceptance_plan",
+        "provider_function_name": "agent__acceptance_plan",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "obligations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "requirement_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "property": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "Canonical read-only property, derived from PROPERTY_SPECS. Use exactly one of: radius_mm, diameter_mm, length_mm, distance_mm, center_distance_mm, boundary_distance_mm, angle_deg, width_mm, height_mm, area_mm2, geometry_count, geometry_exists, center_x_mm, center_y_mm, start_x_mm, start_y_mm, end_x_mm, end_y_mm, constraint_residual. Unknown aliases are recorded as unsupported and cannot pass acceptance."
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "history"
+                    ]
+                  },
+                  "source_text": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "text_span": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "expected_value": {
+                    "type": "number"
+                  },
+                  "expected": {
+                    "type": "number"
+                  },
+                  "unit": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "tolerance": {
+                    "type": "number"
+                  },
+                  "tolerance_mm": {
+                    "type": "number"
+                  },
+                  "object_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "minItems": 0,
+                    "maxItems": 200
+                  },
+                  "candidate_revision": {
+                    "type": [
+                      "integer",
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "requirement_id",
+                  "property",
+                  "source",
+                  "source_text",
+                  "object_ids"
+                ],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "expected_value"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "expected"
+                    ]
+                  }
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 200
+            }
+          },
+          "required": [
+            "obligations"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "no acceptance plan has been accepted yet",
+        "terminal": false,
+        "requires_observation": false,
+        "budget": "agent_action",
+        "permission": "plan_only_no_measurement_authority"
+      },
+      {
+        "role": "verifier",
+        "action": "clarify",
+        "internal_tool_id": "agent.clarify",
+        "provider_function_name": "agent__clarify",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "any verification turn",
+        "terminal": true,
+        "requires_observation": false,
+        "budget": "agent_action",
+        "permission": "request_user_clarification"
+      },
+      {
+        "role": "verifier",
+        "action": "coverage_review",
+        "internal_tool_id": "agent.coverage_review",
+        "provider_function_name": "agent__coverage_review",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "units": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "unit_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "history"
+                    ]
+                  },
+                  "source_text": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "text_span": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "obligation_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "minItems": 0,
+                    "maxItems": 200
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "covered",
+                      "unsupported",
+                      "ambiguous"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "unit_id",
+                  "source",
+                  "source_text",
+                  "obligation_ids",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 200
+            },
+            "uncovered": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "object"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 200
+            }
+          },
+          "required": [
+            "units"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "an acceptance plan exists",
+        "terminal": false,
+        "requires_observation": false,
+        "budget": "agent_action",
+        "permission": "review_only_no_verdict"
+      },
+      {
+        "role": "verifier",
+        "action": "failure",
+        "internal_tool_id": "agent.failure",
+        "provider_function_name": "agent__failure",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "any verification turn",
+        "terminal": true,
+        "requires_observation": false,
+        "budget": "agent_action",
+        "permission": "report_failure"
+      },
+      {
+        "role": "verifier",
+        "action": "finish",
+        "internal_tool_id": "agent.finish",
+        "provider_function_name": "agent__finish",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "maxLength": 4000
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "state_condition": "an acceptance plan exists; no mixed unexecuted measurement batch; deterministic gate still decides",
+        "terminal": true,
+        "requires_observation": false,
+        "budget": "agent_action",
+        "permission": "request_verification_finish_only"
+      },
+      {
+        "role": "verifier",
+        "action": "measure",
+        "internal_tool_id": "agent.measure",
+        "provider_function_name": "agent__measure",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "measurements": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "requirement_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "tool_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "arguments": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "provider_call_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "requirement_id",
+                  "tool_id",
+                  "arguments"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "measurements"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "an acceptance plan exists; within measurement budget",
+        "terminal": false,
+        "requires_observation": true,
+        "budget": "measurement_budget",
+        "permission": "read_only_measurement_via_registry"
+      },
+      {
+        "role": "verifier",
+        "action": "query",
+        "internal_tool_id": "agent.query",
+        "provider_function_name": "agent__query",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "queries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "query_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "scene",
+                      "parent",
+                      "object",
+                      "selection",
+                      "history",
+                      "tools",
+                      "diff"
+                    ]
+                  },
+                  "object_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 16
+            }
+          },
+          "required": [
+            "queries"
+          ],
+          "additionalProperties": false
+        },
+        "state_condition": "any verification turn within max_queries",
+        "terminal": false,
+        "requires_observation": true,
+        "budget": "agent_action_plus_query_budget",
+        "permission": "read_only_control"
+      }
+    ],
+    "generator_tool_ids": [
+      "agent.clarify",
+      "agent.execute_plan",
+      "agent.failure",
+      "agent.output_candidate",
+      "agent.query_scene",
+      "agent.query_tools",
+      "agent.regenerate_candidate",
+      "agent.unsupported",
+      "constraint.capabilities",
+      "constraint.solve",
+      "constraint.verify",
+      "construct.arc",
+      "construct.bezier",
+      "construct.centered_rectangle",
+      "construct.circle",
+      "construct.composite_path",
+      "construct.ellipse",
+      "construct.line",
+      "construct.polyline",
+      "construct.rectangle",
+      "construct.rotational_path",
+      "construct.spline",
+      "edit.array",
+      "edit.delete",
+      "edit.duplicate",
+      "edit.mirror",
+      "edit.rotate",
+      "edit.scale",
+      "edit.translate",
+      "measure.angle",
+      "measure.area",
+      "measure.boundary_distance",
+      "measure.center",
+      "measure.center_distance",
+      "measure.closure",
+      "measure.diameter",
+      "measure.distance",
+      "measure.endpoints",
+      "measure.height",
+      "measure.length",
+      "measure.radius",
+      "measure.width_height",
+      "scene.get",
+      "scene.get_object",
+      "version.diff"
+    ],
+    "verifier_tool_ids": [
+      "agent.acceptance_plan",
+      "agent.clarify",
+      "agent.coverage_review",
+      "agent.failure",
+      "agent.finish",
+      "agent.measure",
+      "agent.query"
+    ],
+    "cad_generator_tool_ids": [
+      "constraint.capabilities",
+      "constraint.solve",
+      "constraint.verify",
+      "construct.arc",
+      "construct.bezier",
+      "construct.centered_rectangle",
+      "construct.circle",
+      "construct.composite_path",
+      "construct.ellipse",
+      "construct.line",
+      "construct.polyline",
+      "construct.rectangle",
+      "construct.rotational_path",
+      "construct.spline",
+      "edit.array",
+      "edit.delete",
+      "edit.duplicate",
+      "edit.mirror",
+      "edit.rotate",
+      "edit.scale",
+      "edit.translate",
+      "measure.angle",
+      "measure.area",
+      "measure.boundary_distance",
+      "measure.center",
+      "measure.center_distance",
+      "measure.closure",
+      "measure.diameter",
+      "measure.distance",
+      "measure.endpoints",
+      "measure.height",
+      "measure.length",
+      "measure.radius",
+      "measure.width_height",
+      "scene.get",
+      "scene.get_object",
+      "version.diff"
+    ],
+    "cad_verifier_tool_ids": [],
+    "agent_control_tool_ids": {
+      "generator": [
+        "agent.clarify",
+        "agent.execute_plan",
+        "agent.failure",
+        "agent.output_candidate",
+        "agent.query_scene",
+        "agent.query_tools",
+        "agent.regenerate_candidate",
+        "agent.unsupported"
+      ],
+      "verifier": [
+        "agent.acceptance_plan",
+        "agent.clarify",
+        "agent.coverage_review",
+        "agent.failure",
+        "agent.finish",
+        "agent.measure",
+        "agent.query"
+      ]
+    },
+    "provider_name_to_tool_id": {
+      "generator": {
+        "agent__clarify": "agent.clarify",
+        "agent__execute_plan": "agent.execute_plan",
+        "agent__failure": "agent.failure",
+        "agent__output_candidate": "agent.output_candidate",
+        "agent__query_scene": "agent.query_scene",
+        "agent__query_tools": "agent.query_tools",
+        "agent__regenerate_candidate": "agent.regenerate_candidate",
+        "agent__unsupported": "agent.unsupported",
+        "constraint__capabilities": "constraint.capabilities",
+        "constraint__solve": "constraint.solve",
+        "constraint__verify": "constraint.verify",
+        "construct__arc": "construct.arc",
+        "construct__bezier": "construct.bezier",
+        "construct__centered_rectangle": "construct.centered_rectangle",
+        "construct__circle": "construct.circle",
+        "construct__composite_path": "construct.composite_path",
+        "construct__ellipse": "construct.ellipse",
+        "construct__line": "construct.line",
+        "construct__polyline": "construct.polyline",
+        "construct__rectangle": "construct.rectangle",
+        "construct__rotational_path": "construct.rotational_path",
+        "construct__spline": "construct.spline",
+        "edit__array": "edit.array",
+        "edit__delete": "edit.delete",
+        "edit__duplicate": "edit.duplicate",
+        "edit__mirror": "edit.mirror",
+        "edit__rotate": "edit.rotate",
+        "edit__scale": "edit.scale",
+        "edit__translate": "edit.translate",
+        "measure__angle": "measure.angle",
+        "measure__area": "measure.area",
+        "measure__boundary_distance": "measure.boundary_distance",
+        "measure__center": "measure.center",
+        "measure__center_distance": "measure.center_distance",
+        "measure__closure": "measure.closure",
+        "measure__diameter": "measure.diameter",
+        "measure__distance": "measure.distance",
+        "measure__endpoints": "measure.endpoints",
+        "measure__height": "measure.height",
+        "measure__length": "measure.length",
+        "measure__radius": "measure.radius",
+        "measure__width_height": "measure.width_height",
+        "scene__get": "scene.get",
+        "scene__get_object": "scene.get_object",
+        "version__diff": "version.diff"
+      },
+      "verifier": {
+        "agent__acceptance_plan": "agent.acceptance_plan",
+        "agent__clarify": "agent.clarify",
+        "agent__coverage_review": "agent.coverage_review",
+        "agent__failure": "agent.failure",
+        "agent__finish": "agent.finish",
+        "agent__measure": "agent.measure",
+        "agent__query": "agent.query"
+      }
+    },
+    "generator_tool_count": 45,
+    "verifier_tool_count": 7,
+    "tool_contract_audit": {
+      "path": "l0_04_tool_contract_audit.json",
+      "sha256": "8572060c2e2f76740cdce32d72a09b48958d904d0251f3a1db12ae7f5ab0f17b",
+      "all_required_declared": true,
+      "all_exposed_dispatchable": true
+    },
+    "property_specs_sha256": "d070c110ecd940c81e7054f703aa4b9e22b2aadb78c351b8faaa79cdc0d382cf",
+    "canonical_properties": [
+      "radius_mm",
+      "diameter_mm",
+      "length_mm",
+      "distance_mm",
+      "center_distance_mm",
+      "boundary_distance_mm",
+      "angle_deg",
+      "width_mm",
+      "height_mm",
+      "area_mm2",
+      "geometry_count",
+      "geometry_exists",
+      "center_x_mm",
+      "center_y_mm",
+      "start_x_mm",
+      "start_y_mm",
+      "end_x_mm",
+      "end_y_mm",
+      "constraint_residual"
+    ],
+    "independent_math_spec_sha256": "743c0978043fc77654f6a7bf7e628e5ca472b87f1b23f87ce274a718b2794707"
+  },
+  "dynamic": {
+    "payload_hash": "recorded per request; never compared to a constant",
+    "forced_equal_messages_sha256": false
+  },
+  "authorization": {
+    "L0": "CONSUMED",
+    "L1": "NOT_AUTHORIZED",
+    "L2": "NOT_AUTHORIZED"
+  },
+  "real_send_authorized": false,
+  "preflight_required": false,
+  "experiment_runs": 1,
+  "auto_retry": 0,
+  "code_sha256": "b8b2c08f01b570e11a7969501dec6fbefca3e950f15beadc4a0186eb5aeb307f",
+  "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
+  "repository": {
+    "remote": "CYG66/xikao1_-app",
+    "branch": "scheme-a/live-pilot-00-send-gate",
+    "code_commit": "49eb00c995064e9f260be2980498a1c7f371f09f",
+    "pull_request": 32,
+    "merge_allowed": false,
+    "force_push_allowed": false
+  },
+  "model_parameters": {
+    "provider": "deepseek-official-direct",
+    "model": "deepseek-flash",
+    "thinking": {
+      "type": "disabled"
+    },
+    "stream": false,
+    "max_tokens": 2000,
+    "tool_choice": "auto",
+    "temperature": null,
+    "top_p": null,
+    "automatic_retries": 0
+  },
+  "control_protocol": {
+    "schema": "cad.agent-control-tool-schema.v1",
+    "provider_prefix": "agent__",
+    "internal_prefix": "agent.",
+    "generator_actions": [
+      "query_scene",
+      "query_tools",
+      "execute_plan",
+      "output_candidate",
+      "regenerate_candidate",
+      "clarify",
+      "unsupported",
+      "failure"
+    ],
+    "verifier_actions": [
+      "query",
+      "acceptance_plan",
+      "measure",
+      "coverage_review",
+      "finish",
+      "clarify",
+      "failure"
+    ],
+    "mixed_control_and_cad": "rejected as a whole batch; no CAD execution",
+    "output_candidate_is_request_only": true,
+    "finish_is_request_only": true,
+    "control_tools_have_transaction_authority": false
+  },
+  "prior_experiments": [
+    {
+      "run_id": "SCHEME-A-L0-20261203-01",
+      "real_send_attempts": 2,
+      "confirmed_token_usage": 5273,
+      "confirmed_cost_usd": 0.00168,
+      "retained_risk_exposure_usd": 0.0144711,
+      "run_id_consumed": true
+    },
+    {
+      "run_id": "SCHEME-A-L0-20261203-02",
+      "real_send_attempts": 3,
+      "confirmed_token_usage": 21578,
+      "confirmed_cost_usd": 0.006891,
+      "retained_risk_exposure_usd": 0.0,
+      "run_id_consumed": true
+    },
+    {
+      "run_id": "SCHEME-A-L0-20261203-03",
+      "real_send_attempts": 12,
+      "confirmed_token_usage": 89855,
+      "confirmed_cost_usd": 0.0292002,
+      "retained_risk_exposure_usd": 0.0,
+      "run_id_consumed": true,
+      "outcome": "budget_exhausted",
+      "formal_submission": false
+    },
+    {
+      "run_id": "SCHEME-A-L0-20261203-04",
+      "real_send_attempts": 12,
+      "confirmed_token_usage": 96721,
+      "confirmed_cost_usd": 0.0314391,
+      "retained_risk_exposure_usd": 0.0,
+      "run_id_consumed": true,
+      "outcome": "budget_exhausted",
+      "formal_submission": false
+    }
+  ],
+  "cumulative_experiment_accounting": {
+    "prior_costs_reset": false,
+    "prior_included": true,
+    "prior_confirmed_cost_usd": 0.0692103,
+    "prior_retained_risk_usd": 0.0144711,
+    "prior_total_known_plus_risk_usd": 0.0836814,
+    "prior_send_attempts": 29,
+    "prior_confirmed_token_usage": 213427
+  },
+  "experiment_sequence": {
+    "run_index": 4,
+    "prior_run_ids": [
+      "SCHEME-A-L0-20261203-01",
+      "SCHEME-A-L0-20261203-02",
+      "SCHEME-A-L0-20261203-03"
+    ],
+    "new_run_id": "SCHEME-A-L0-20261203-04",
+    "same_case": true,
+    "same_case_id": "L0-01",
+    "case_pin_changed": false,
+    "l0_03_executed": true,
+    "l0_04_is_fourth_real_experiment": true,
+    "l0_04_executed": true,
+    "l0_04_run_id": "SCHEME-A-L0-20261203-04",
+    "l0_04_run_id_consumed": true,
+    "l0_04_was_fourth_real_experiment": true
+  },
+  "blocking_issues": [
+    "L0-04 real run exhausted the 12-request shared budget before an accepted plan, any measurement, coverage review, transaction, or readback.",
+    "Generator handed off candidate rev 3 containing three identical lines while claiming a single unique line; the explicit single-object requirement fails.",
+    "Verifier source_text/text_span pairs were wrong in both plan submissions; the safe SOURCE_SPAN_MISMATCH diagnostic repeated and consumed the remaining three verifier turns."
+  ],
+  "final_state": "L0_04_EXECUTED / REAL_SEND_CONSUMED / ACCEPTANCE_PROTOCOL_REWORKED / MODEL_REFROZEN / DEPLOY_NO_GO",
+  "experiment_runs_consumed": 1,
+  "executed_run": {
+    "run_id": "SCHEME-A-L0-20261203-04",
+    "status": "budget_exhausted",
+    "reason": "shared generator capacity exhausted at the exact boundary: max_model_requests",
+    "failure_class": "request_budget_exhausted",
+    "network_used": true,
+    "formal_submission": false,
+    "transaction": {},
+    "readback": null,
+    "requests": 12,
+    "generator_requests": 9,
+    "verifier_requests": 3,
+    "input_tokens": 94029,
+    "output_tokens": 2692,
+    "total_tokens": 96721,
+    "cost_usd": 0.0314391,
+    "elapsed_seconds": 14.389519453048706,
+    "candidate_id": "cand:a3:a000fe023941",
+    "candidate_revision": 3,
+    "geometry_hash": "13179d3449025a106f9ae0003ffd92d8fb7ac0c26b85be135d0ced475e2158f3",
+    "geometry_count": 3,
+    "verification_status": "budget_exhausted",
+    "measurements_executed": 0,
+    "plan_status": "none",
+    "record_sha256": "de1a5be4c5a41aa6e613398178be10900eaf8ff5ab539862de63315f2e6f851d",
+    "trace_sha256": "ff58380ee0b18dc16a8889d00ed11a693d84c3329b68bb3aaa25e0451a2abcba",
+    "ledger_sha256": "c8d4d7b41f99ce4e7ab970d1f6ee437caa546c3d44ab4b52cec516564af9e057",
+    "preflight_sha256": "97b98398dcd659de60f84b795e05ea8bfe15ff960a71b156ea058d7d723a51d3",
+    "pre_run_manifest_sha256": "80e52f551a48524f5c169aade11ffddf66a74814bf51f94891c20cc29b93a86f",
+    "protocol_supplement_sha256": "bf7b4a4b4788945ab19c99cd5707de1fb315e2e86a02ce1d3ed8d9de8e463501"
+  },
+  "refrozen": {
+    "send_switch_after": "off",
+    "run_id_consumed": true,
+    "second_run_performed": false,
+    "model_state": "MODEL_REFROZEN",
+    "deploy": "NO_GO"
+  }
+}

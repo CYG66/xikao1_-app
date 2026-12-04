@@ -1,0 +1,67 @@
+{
+  "schema": "cad.l1-pilot-authorization-manifest.v1",
+  "batch_id": "L1-PILOT-01",
+  "status": "BATCH_STOPPED_PROVIDER_402",
+  "model": {"candidate_model": "deepseek-flash", "thinking": "disabled"},
+  "provider": "DeepSeek official direct",
+  "price": {"status": "OFFICIAL_VERIFIED", "input_usd_per_mtok": 0.30, "output_usd_per_mtok": 1.20},
+  "budget": {
+    "request_limit": 60,
+    "input_tokens": 900000,
+    "output_tokens": 120000,
+    "max_total_tokens": 1020000,
+    "cost_usd": 0.90,
+    "max_cases": 3
+  },
+  "per_case": {
+    "request_limit": 20,
+    "input_tokens": 300000,
+    "output_tokens": 40000,
+    "max_total_tokens": 340000,
+    "cost_usd": 0.30,
+    "wall_seconds": 300,
+    "max_repairs": 2,
+    "initial_generation_requests": 8,
+    "initial_verification_requests": 8,
+    "repair_requests": 4,
+    "max_output_tokens_per_request": 2000,
+    "automatic_retries": 0,
+    "runs_per_case": 1
+  },
+  "history_retained": {
+    "real_requests": 34,
+    "tokens": 261323,
+    "confirmed_cost_usd": 0.0840516,
+    "unknown_risk_usd": 0.0144711
+  },
+  "code_sha256": "9ce1e5f47fd339da314f67fbe8fb1e2a66002c47875980d7b85c4546879195b9",
+  "real_send_authorized": false,
+  "batch_actual": {
+    "final_state": "L1_PILOT_STOPPED",
+    "failure": "provider_http_402_insufficient_balance",
+    "requests": 3,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "total_tokens": 0,
+    "cost_usd": 0.0,
+    "per_case_requests": {"C01": 1, "C02": 1, "C03": 1},
+    "retries": 0,
+    "reruns": 0
+  },
+  "authorization": {
+    "basis": "SCHEME-A / L1-PILOT-01 conditional authorization",
+    "gates_passed": {
+      "r01_complete_capability_discovery": true,
+      "r02_native_protocol_correction": true,
+      "provider_adapter_counterexamples": "18 passed",
+      "three_case_offline_rehearsal": "C01/C02/C03 committed, external passed",
+      "scheme_a_regression": "326 passed, 2 skipped",
+      "nine_frozen_failures": "9 failed, exact_match=true",
+      "final_ci": {"run_id": 47303620893, "conclusion": "success", "jobs": "9/9"},
+      "evidence_ci": {"run_id": 47304898300, "commit": "6b6f97295dd4e67560c17e462b09a7f5b3cedfe1", "conclusion": "success", "jobs": "9/9"}
+    }
+  },
+  "model_frozen": true,
+  "deploy": "NO_GO",
+  "note": "Conditional authorization becomes effective only after every pre-send gate passes; this file does not itself authorise a send."
+}

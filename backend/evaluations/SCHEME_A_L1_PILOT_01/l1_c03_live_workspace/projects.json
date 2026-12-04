@@ -1,0 +1,1488 @@
+{
+  "schema_version": "1.0",
+  "projects": [
+    {
+      "id": "23cd55d1-bef3-4003-b818-717eac7e10e1",
+      "name": "C03",
+      "owner_conversation_id": null,
+      "original_prompt": "将当前选中的圆向右平移5毫米，半径保持不变，其他对象不得修改或新增。",
+      "requirements": {},
+      "constraints": {},
+      "missing_parameters": [],
+      "status": "designing",
+      "variants": [
+        {
+          "write_key": "dd618f7c62176aecccfd49629987d193b335a014ad3a360b76efb813724ac33f",
+          "id": "0a6066b4-3e8e-41ee-8fd4-23bdf38d45b9",
+          "name": "Scheme A candidate 816de70a",
+          "rationale": "Scheme A A1 verified candidate",
+          "geometries": [
+            {
+              "id": 1,
+              "layer_id": 1,
+              "type": "circle",
+              "center": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "radius": 5.0
+            },
+            {
+              "id": 2,
+              "layer_id": 1,
+              "type": "circle",
+              "center": {
+                "x": 20.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "radius": 5.0
+            }
+          ],
+          "identity_contract": {
+            "schema": "cad.identity.v1",
+            "geometry_ids": [
+              1,
+              2
+            ],
+            "instance_ids": [],
+            "geometry_count": 2,
+            "instance_count": 0,
+            "groups": [],
+            "instances_authoritative": false
+          },
+          "assessment": {
+            "feasibility": {
+              "ok": true,
+              "errors": [],
+              "warnings": [
+                "几何 1 半径小于半轮距，规划后需重点检查转向"
+              ],
+              "geometry_count": 1,
+              "preview_path_count": 1,
+              "printing_length_m": 0.0314,
+              "topology": {
+                "ok": true,
+                "errors": [],
+                "warnings": [],
+                "open_chain_count": 0,
+                "closed_loop_count": 1,
+                "self_intersection_count": 0,
+                "path_self_intersection_count": 0,
+                "preview_curve_self_intersection_count": 0,
+                "confirmed_curve_self_intersection_count": 0,
+                "cross_path_intersection_count": 0,
+                "duplicate_geometry_count": 0,
+                "unsupported_duplicate_diagnostic_count": 0,
+                "disconnected_component_count": 1,
+                "endpoint_count": 0,
+                "precision": {
+                  "schema": "cad.topology-precision.v1",
+                  "authority": "mixed",
+                  "acceptance_authority": "exact_vertices_and_exact_composite_only",
+                  "linework_geometry_count": 0,
+                  "exact_linework_geometry_ids": [],
+                  "exact_composite_geometry_ids": [],
+                  "preview_curve_geometry_ids": [
+                    1
+                  ],
+                  "unsupported_geometry_ids": [],
+                  "exact_composite_contact_count": 0,
+                  "authorized_exact_composite_contact_count": 0,
+                  "blocking_exact_composite_contact_count": 0,
+                  "unresolved_exact_composite_ids": [],
+                  "curve_preview_is_acceptance_evidence": false,
+                  "ok_semantics": "no blocking evidence found; this is a rejection gate, not a certificate that unproved preview-curve topology is correct",
+                  "field_evidence": {
+                    "path_self_intersection_count": {
+                      "level": "exact_linework_and_exact_composite",
+                      "acceptance": true
+                    },
+                    "confirmed_curve_self_intersection_count": {
+                      "level": "high_resolution_sampled_curve_rejection",
+                      "acceptance": false,
+                      "rejection": true,
+                      "resolution_pieces": 2048
+                    },
+                    "duplicate_geometry_count": {
+                      "level": "exact_signature",
+                      "acceptance": true,
+                      "unsupported_preview_excluded": true
+                    },
+                    "unresolved_exact_composite_ids": {
+                      "level": "fail_closed",
+                      "acceptance": true
+                    },
+                    "self_intersection_count": {
+                      "level": "mixed_including_sampled_diagnostic",
+                      "acceptance": false
+                    },
+                    "cross_path_intersection_count": {
+                      "level": "sampled_or_exact_diagnostic",
+                      "acceptance": false
+                    },
+                    "preview_curve_self_intersection_count": {
+                      "level": "sampled_diagnostic_only",
+                      "acceptance": false
+                    },
+                    "open_chain_count": {
+                      "level": "sampled_endpoint_diagnostic",
+                      "acceptance": false
+                    }
+                  }
+                }
+              },
+              "bounds": {
+                "min_x_mm": 15.0,
+                "max_x_mm": 25.0,
+                "min_y_mm": -5.0,
+                "max_y_mm": 5.0,
+                "width_mm": 10.0,
+                "height_mm": 10.0
+              },
+              "boundary_check": {
+                "ok": true,
+                "bounds": {
+                  "min_x_mm": 15.0,
+                  "max_x_mm": 25.0,
+                  "min_y_mm": -5.0,
+                  "max_y_mm": 5.0,
+                  "width_mm": 10.0,
+                  "height_mm": 10.0
+                },
+                "errors": [],
+                "warnings": [],
+                "precision": {
+                  "method": "exact_geometry_bounds",
+                  "acceptance": true,
+                  "source": "exact_composite_and_analytic_curve_bounds",
+                  "display_preview_used": false
+                }
+              }
+            },
+            "constraint_solve": {
+              "schema": "cad.constraint-solve.v1",
+              "requested_backend": "auto",
+              "backend": "builtin",
+              "external_backends": {
+                "builtin": {
+                  "available": true,
+                  "executable": null,
+                  "transport": "in_process"
+                },
+                "solvespace": {
+                  "available": false,
+                  "executable": null,
+                  "transport": "isolated_python_worker",
+                  "package": "slvs"
+                },
+                "planegcs": {
+                  "available": false,
+                  "executable": null,
+                  "transport": "isolated_python_worker",
+                  "package": "planegcs"
+                }
+              },
+              "verified": true,
+              "constraint_count": 0,
+              "constraints": [],
+              "native_result": null,
+              "constraint_graph": {
+                "enabled": false
+              },
+              "residual_failed_constraint_ids": [],
+              "builtin_fallback_constraint_ids": [],
+              "geometry_is_authoritative": true
+            },
+            "source": "scheme_a_a1"
+          },
+          "acceptance_summary": {
+            "status": "passed",
+            "review_required": false,
+            "acceptance_plan_id": "ap:a69dad6f55b54b73a7d6",
+            "requirement_coverage": "structured_contract_only",
+            "scene_version": "cand:0ba1053a92004d2f816de70a",
+            "scene_revision": "50d197ce86e283f20a87f1e2",
+            "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+            "candidate_revision": 2,
+            "evidence": [
+              {
+                "evidence_id": "ev:941dc1e161c66768f64ad90c898fcb6a",
+                "evidence_type": "measurement",
+                "tool_id": "measure.radius",
+                "tool_version": "a1",
+                "capability": "measure.radius",
+                "object_ids": [
+                  "1"
+                ],
+                "object_roles": [
+                  "target"
+                ],
+                "scene_version": "cand:0ba1053a92004d2f816de70a",
+                "scene_revision": "50d197ce86e283f20a87f1e2",
+                "candidate_revision": 2,
+                "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+                "property": "radius_mm",
+                "expected": 5.0,
+                "actual": 5.0,
+                "unit": "mm",
+                "tolerance_mm": 0.001,
+                "error_bound_mm": 1e-09,
+                "error_bound_unit": "mm",
+                "constraint_id": null,
+                "semantic": "circle_radius",
+                "status": "passed",
+                "source": "verifier"
+              },
+              {
+                "evidence_id": "ev:758f70eb911b8ce467363172f813e1af",
+                "evidence_type": "measurement",
+                "tool_id": "measure.radius",
+                "tool_version": "a1",
+                "capability": "measure.radius",
+                "object_ids": [
+                  "2"
+                ],
+                "object_roles": [
+                  "target"
+                ],
+                "scene_version": "cand:0ba1053a92004d2f816de70a",
+                "scene_revision": "50d197ce86e283f20a87f1e2",
+                "candidate_revision": 2,
+                "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+                "property": "radius_mm",
+                "expected": 5.0,
+                "actual": 5.0,
+                "unit": "mm",
+                "tolerance_mm": 0.001,
+                "error_bound_mm": 1e-09,
+                "error_bound_unit": "mm",
+                "constraint_id": null,
+                "semantic": "circle_radius",
+                "status": "passed",
+                "source": "verifier"
+              },
+              {
+                "evidence_id": "ev:87b142118ba919661b1ec7a3fd700951",
+                "evidence_type": "measurement",
+                "tool_id": "measure.center_distance",
+                "tool_version": "a1",
+                "capability": "measure.center_distance",
+                "object_ids": [
+                  "1",
+                  "2"
+                ],
+                "object_roles": [
+                  "measured",
+                  "measured"
+                ],
+                "scene_version": "cand:0ba1053a92004d2f816de70a",
+                "scene_revision": "50d197ce86e283f20a87f1e2",
+                "candidate_revision": 2,
+                "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+                "property": "center_distance_mm",
+                "expected": 20.0,
+                "actual": 20.0,
+                "unit": "mm",
+                "tolerance_mm": 0.001,
+                "error_bound_mm": 1e-09,
+                "error_bound_unit": "mm",
+                "constraint_id": null,
+                "semantic": "authoritative_center_to_center_distance",
+                "status": "passed",
+                "source": "verifier"
+              }
+            ]
+          },
+          "preview_paths": [
+            {
+              "namespace": "drawing_preview",
+              "frame_id": "map",
+              "route_type": "printing",
+              "points": [
+                [
+                  0.005,
+                  0.0
+                ],
+                [
+                  0.0049759236333609845,
+                  0.000490085701647803
+                ],
+                [
+                  0.004903926402016152,
+                  0.0009754516100806413
+                ],
+                [
+                  0.004784701678661045,
+                  0.0014514233862723117
+                ],
+                [
+                  0.004619397662556434,
+                  0.001913417161825449
+                ],
+                [
+                  0.0044096063217417755,
+                  0.0023569836841299883
+                ],
+                [
+                  0.004157348061512726,
+                  0.002777851165098011
+                ],
+                [
+                  0.003865052266813685,
+                  0.0031719664208182275
+                ],
+                [
+                  0.003535533905932738,
+                  0.003535533905932738
+                ],
+                [
+                  0.0031719664208182275,
+                  0.0038650522668136843
+                ],
+                [
+                  0.0027778511650980117,
+                  0.004157348061512726
+                ],
+                [
+                  0.002356983684129989,
+                  0.004409606321741775
+                ],
+                [
+                  0.0019134171618254492,
+                  0.004619397662556434
+                ],
+                [
+                  0.0014514233862723117,
+                  0.004784701678661045
+                ],
+                [
+                  0.0009754516100806417,
+                  0.004903926402016152
+                ],
+                [
+                  0.0004900857016478039,
+                  0.0049759236333609845
+                ],
+                [
+                  3.061616997868383e-19,
+                  0.005
+                ],
+                [
+                  -0.0004900857016478032,
+                  0.0049759236333609845
+                ],
+                [
+                  -0.000975451610080641,
+                  0.004903926402016152
+                ],
+                [
+                  -0.0014514233862723109,
+                  0.004784701678661045
+                ],
+                [
+                  -0.0019134171618254486,
+                  0.004619397662556434
+                ],
+                [
+                  -0.0023569836841299883,
+                  0.0044096063217417755
+                ],
+                [
+                  -0.00277785116509801,
+                  0.004157348061512727
+                ],
+                [
+                  -0.003171966420818227,
+                  0.0038650522668136856
+                ],
+                [
+                  -0.0035355339059327372,
+                  0.003535533905932738
+                ],
+                [
+                  -0.003865052266813685,
+                  0.0031719664208182275
+                ],
+                [
+                  -0.004157348061512727,
+                  0.002777851165098011
+                ],
+                [
+                  -0.004409606321741775,
+                  0.002356983684129989
+                ],
+                [
+                  -0.004619397662556434,
+                  0.0019134171618254495
+                ],
+                [
+                  -0.004784701678661045,
+                  0.001451423386272312
+                ],
+                [
+                  -0.004903926402016152,
+                  0.000975451610080643
+                ],
+                [
+                  -0.0049759236333609845,
+                  0.0004900857016478041
+                ],
+                [
+                  -0.005,
+                  6.123233995736766e-19
+                ],
+                [
+                  -0.0049759236333609845,
+                  -0.0004900857016478029
+                ],
+                [
+                  -0.004903926402016152,
+                  -0.0009754516100806418
+                ],
+                [
+                  -0.004784701678661045,
+                  -0.0014514233862723107
+                ],
+                [
+                  -0.004619397662556434,
+                  -0.0019134171618254484
+                ],
+                [
+                  -0.0044096063217417755,
+                  -0.0023569836841299883
+                ],
+                [
+                  -0.004157348061512727,
+                  -0.00277785116509801
+                ],
+                [
+                  -0.0038650522668136856,
+                  -0.003171966420818226
+                ],
+                [
+                  -0.0035355339059327385,
+                  -0.0035355339059327372
+                ],
+                [
+                  -0.0031719664208182297,
+                  -0.0038650522668136835
+                ],
+                [
+                  -0.002777851165098011,
+                  -0.004157348061512726
+                ],
+                [
+                  -0.002356983684129989,
+                  -0.004409606321741775
+                ],
+                [
+                  -0.0019134171618254516,
+                  -0.004619397662556432
+                ],
+                [
+                  -0.0014514233862723122,
+                  -0.004784701678661045
+                ],
+                [
+                  -0.0009754516100806433,
+                  -0.0049039264020161516
+                ],
+                [
+                  -0.0004900857016478023,
+                  -0.0049759236333609845
+                ],
+                [
+                  -9.184850993605148e-19,
+                  -0.005
+                ],
+                [
+                  0.0004900857016478004,
+                  -0.0049759236333609845
+                ],
+                [
+                  0.0009754516100806415,
+                  -0.004903926402016152
+                ],
+                [
+                  0.0014514233862723102,
+                  -0.004784701678661045
+                ],
+                [
+                  0.0019134171618254501,
+                  -0.004619397662556433
+                ],
+                [
+                  0.002356983684129988,
+                  -0.0044096063217417755
+                ],
+                [
+                  0.002777851165098009,
+                  -0.004157348061512727
+                ],
+                [
+                  0.003171966420818228,
+                  -0.0038650522668136843
+                ],
+                [
+                  0.003535533905932737,
+                  -0.0035355339059327385
+                ],
+                [
+                  0.003865052266813683,
+                  -0.0031719664208182297
+                ],
+                [
+                  0.004157348061512726,
+                  -0.002777851165098011
+                ],
+                [
+                  0.004409606321741775,
+                  -0.0023569836841299896
+                ],
+                [
+                  0.004619397662556432,
+                  -0.001913417161825452
+                ],
+                [
+                  0.004784701678661045,
+                  -0.0014514233862723126
+                ],
+                [
+                  0.0049039264020161516,
+                  -0.0009754516100806437
+                ],
+                [
+                  0.0049759236333609845,
+                  -0.0004900857016478025
+                ],
+                [
+                  0.005,
+                  -1.2246467991473532e-18
+                ]
+              ],
+              "geometry_type": "circle",
+              "bounds": {
+                "min_x": -0.005,
+                "min_y": -0.005,
+                "max_x": 0.005,
+                "max_y": 0.005
+              },
+              "geometry_id": 1
+            },
+            {
+              "namespace": "drawing_preview",
+              "frame_id": "map",
+              "route_type": "printing",
+              "points": [
+                [
+                  0.025,
+                  0.0
+                ],
+                [
+                  0.024975923633360986,
+                  0.000490085701647803
+                ],
+                [
+                  0.024903926402016153,
+                  0.0009754516100806413
+                ],
+                [
+                  0.024784701678661043,
+                  0.0014514233862723117
+                ],
+                [
+                  0.024619397662556435,
+                  0.001913417161825449
+                ],
+                [
+                  0.024409606321741776,
+                  0.0023569836841299883
+                ],
+                [
+                  0.024157348061512728,
+                  0.002777851165098011
+                ],
+                [
+                  0.023865052266813687,
+                  0.0031719664208182275
+                ],
+                [
+                  0.02353553390593274,
+                  0.003535533905932738
+                ],
+                [
+                  0.02317196642081823,
+                  0.0038650522668136843
+                ],
+                [
+                  0.022777851165098013,
+                  0.004157348061512726
+                ],
+                [
+                  0.02235698368412999,
+                  0.004409606321741775
+                ],
+                [
+                  0.02191341716182545,
+                  0.004619397662556434
+                ],
+                [
+                  0.021451423386272313,
+                  0.004784701678661045
+                ],
+                [
+                  0.02097545161008064,
+                  0.004903926402016152
+                ],
+                [
+                  0.020490085701647804,
+                  0.0049759236333609845
+                ],
+                [
+                  0.02,
+                  0.005
+                ],
+                [
+                  0.019509914298352197,
+                  0.0049759236333609845
+                ],
+                [
+                  0.01902454838991936,
+                  0.004903926402016152
+                ],
+                [
+                  0.01854857661372769,
+                  0.004784701678661045
+                ],
+                [
+                  0.01808658283817455,
+                  0.004619397662556434
+                ],
+                [
+                  0.01764301631587001,
+                  0.0044096063217417755
+                ],
+                [
+                  0.01722214883490199,
+                  0.004157348061512727
+                ],
+                [
+                  0.016828033579181775,
+                  0.0038650522668136856
+                ],
+                [
+                  0.016464466094067265,
+                  0.003535533905932738
+                ],
+                [
+                  0.016134947733186314,
+                  0.0031719664208182275
+                ],
+                [
+                  0.015842651938487273,
+                  0.002777851165098011
+                ],
+                [
+                  0.015590393678258225,
+                  0.002356983684129989
+                ],
+                [
+                  0.015380602337443566,
+                  0.0019134171618254495
+                ],
+                [
+                  0.015215298321338956,
+                  0.001451423386272312
+                ],
+                [
+                  0.015096073597983848,
+                  0.000975451610080643
+                ],
+                [
+                  0.015024076366639015,
+                  0.0004900857016478041
+                ],
+                [
+                  0.015,
+                  6.123233995736766e-19
+                ],
+                [
+                  0.015024076366639015,
+                  -0.0004900857016478029
+                ],
+                [
+                  0.015096073597983848,
+                  -0.0009754516100806418
+                ],
+                [
+                  0.015215298321338956,
+                  -0.0014514233862723107
+                ],
+                [
+                  0.015380602337443566,
+                  -0.0019134171618254484
+                ],
+                [
+                  0.015590393678258225,
+                  -0.0023569836841299883
+                ],
+                [
+                  0.015842651938487273,
+                  -0.00277785116509801
+                ],
+                [
+                  0.016134947733186314,
+                  -0.003171966420818226
+                ],
+                [
+                  0.01646446609406726,
+                  -0.0035355339059327372
+                ],
+                [
+                  0.01682803357918177,
+                  -0.0038650522668136835
+                ],
+                [
+                  0.01722214883490199,
+                  -0.004157348061512726
+                ],
+                [
+                  0.01764301631587001,
+                  -0.004409606321741775
+                ],
+                [
+                  0.018086582838174547,
+                  -0.004619397662556432
+                ],
+                [
+                  0.018548576613727687,
+                  -0.004784701678661045
+                ],
+                [
+                  0.019024548389919356,
+                  -0.0049039264020161516
+                ],
+                [
+                  0.019509914298352197,
+                  -0.0049759236333609845
+                ],
+                [
+                  0.02,
+                  -0.005
+                ],
+                [
+                  0.0204900857016478,
+                  -0.0049759236333609845
+                ],
+                [
+                  0.02097545161008064,
+                  -0.004903926402016152
+                ],
+                [
+                  0.02145142338627231,
+                  -0.004784701678661045
+                ],
+                [
+                  0.02191341716182545,
+                  -0.004619397662556433
+                ],
+                [
+                  0.02235698368412999,
+                  -0.0044096063217417755
+                ],
+                [
+                  0.02277785116509801,
+                  -0.004157348061512727
+                ],
+                [
+                  0.02317196642081823,
+                  -0.0038650522668136843
+                ],
+                [
+                  0.023535533905932736,
+                  -0.0035355339059327385
+                ],
+                [
+                  0.023865052266813683,
+                  -0.0031719664208182297
+                ],
+                [
+                  0.024157348061512728,
+                  -0.002777851165098011
+                ],
+                [
+                  0.024409606321741776,
+                  -0.0023569836841299896
+                ],
+                [
+                  0.024619397662556435,
+                  -0.001913417161825452
+                ],
+                [
+                  0.024784701678661043,
+                  -0.0014514233862723126
+                ],
+                [
+                  0.024903926402016153,
+                  -0.0009754516100806437
+                ],
+                [
+                  0.024975923633360986,
+                  -0.0004900857016478025
+                ],
+                [
+                  0.025,
+                  -1.2246467991473532e-18
+                ]
+              ],
+              "geometry_type": "circle",
+              "bounds": {
+                "min_x": 0.015,
+                "min_y": -0.005,
+                "max_x": 0.025,
+                "max_y": 0.005
+              },
+              "geometry_id": 2
+            }
+          ],
+          "selected": false,
+          "created_at": "2026-12-04T09:13:25.462507+00:00",
+          "logical_objects": [
+            {
+              "object_id": "obj_circle_1",
+              "object_type": "circle",
+              "label": "圆",
+              "geometry_refs": [
+                1
+              ],
+              "bounds": {
+                "min_x": -5.0,
+                "min_y": -5.0,
+                "max_x": 5.0,
+                "max_y": 5.0
+              },
+              "confirmed": true,
+              "confidence": 1.0,
+              "assembly_id": "assembly:obj_circle_1",
+              "assembly_label": "圆"
+            },
+            {
+              "object_id": "obj_circle_2",
+              "object_type": "circle",
+              "label": "圆",
+              "geometry_refs": [
+                2
+              ],
+              "bounds": {
+                "min_x": 15.0,
+                "min_y": -5.0,
+                "max_x": 25.0,
+                "max_y": 5.0
+              },
+              "confirmed": true,
+              "confidence": 1.0,
+              "assembly_id": "assembly:obj_circle_2",
+              "assembly_label": "圆"
+            }
+          ],
+          "topology": {
+            "schema_version": "cad.topology.v1",
+            "shared_geometries": [],
+            "relations": []
+          },
+          "execution_context": {
+            "scheme_a_candidate_id": "cand:0ba1053a92004d2f816de70a",
+            "scheme_a_candidate_revision": 2,
+            "scheme_a_scene_version": "cand:0ba1053a92004d2f816de70a",
+            "scheme_a_scene_revision": "50d197ce86e283f20a87f1e2",
+            "scheme_a_geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+            "scheme_a_acceptance_plan_id": "ap:a69dad6f55b54b73a7d6",
+            "scheme_a_acceptance_sha256": "69597eb08ad2edfbafeda531a553002305a2bfe8550c5a9a3feabb740d8cc071"
+          },
+          "execution_context_hash": null,
+          "parent_version_id": null,
+          "construction_record": {
+            "schema": "cad.construction-record.v1",
+            "parser": "scheme_a_a1",
+            "confidence": 1.0,
+            "plan": {
+              "schema_version": "cad.construction-plan.v1",
+              "units": "mm",
+              "project_id": "23cd55d1-bef3-4003-b818-717eac7e10e1",
+              "source_version": null,
+              "steps": [
+                {
+                  "step_id": "step:816de70a:circle:2",
+                  "output_ref": "ref:circle:2",
+                  "layer_id": 1,
+                  "semantic": {
+                    "assembly_id": null,
+                    "assembly_label": null,
+                    "object_id": "obj_circle_2",
+                    "object_type": "circle",
+                    "label": "圆",
+                    "role": null
+                  },
+                  "op": "add_circle",
+                  "center": {
+                    "x": 20.0,
+                    "y": 0.0
+                  },
+                  "radius": 5.0
+                }
+              ],
+              "constraints": [],
+              "constraint_backend": "auto",
+              "assertions": [],
+              "budgets": {
+                "max_steps": 100,
+                "max_entities": 500
+              },
+              "free_outline_layout": []
+            },
+            "assertions": {
+              "ok": true,
+              "count": 0
+            },
+            "feasibility": {
+              "ok": true,
+              "errors": [],
+              "warnings": [
+                "几何 1 半径小于半轮距，规划后需重点检查转向"
+              ],
+              "geometry_count": 1,
+              "preview_path_count": 1,
+              "printing_length_m": 0.0314,
+              "topology": {
+                "ok": true,
+                "errors": [],
+                "warnings": [],
+                "open_chain_count": 0,
+                "closed_loop_count": 1,
+                "self_intersection_count": 0,
+                "path_self_intersection_count": 0,
+                "preview_curve_self_intersection_count": 0,
+                "confirmed_curve_self_intersection_count": 0,
+                "cross_path_intersection_count": 0,
+                "duplicate_geometry_count": 0,
+                "unsupported_duplicate_diagnostic_count": 0,
+                "disconnected_component_count": 1,
+                "endpoint_count": 0,
+                "precision": {
+                  "schema": "cad.topology-precision.v1",
+                  "authority": "mixed",
+                  "acceptance_authority": "exact_vertices_and_exact_composite_only",
+                  "linework_geometry_count": 0,
+                  "exact_linework_geometry_ids": [],
+                  "exact_composite_geometry_ids": [],
+                  "preview_curve_geometry_ids": [
+                    1
+                  ],
+                  "unsupported_geometry_ids": [],
+                  "exact_composite_contact_count": 0,
+                  "authorized_exact_composite_contact_count": 0,
+                  "blocking_exact_composite_contact_count": 0,
+                  "unresolved_exact_composite_ids": [],
+                  "curve_preview_is_acceptance_evidence": false,
+                  "ok_semantics": "no blocking evidence found; this is a rejection gate, not a certificate that unproved preview-curve topology is correct",
+                  "field_evidence": {
+                    "path_self_intersection_count": {
+                      "level": "exact_linework_and_exact_composite",
+                      "acceptance": true
+                    },
+                    "confirmed_curve_self_intersection_count": {
+                      "level": "high_resolution_sampled_curve_rejection",
+                      "acceptance": false,
+                      "rejection": true,
+                      "resolution_pieces": 2048
+                    },
+                    "duplicate_geometry_count": {
+                      "level": "exact_signature",
+                      "acceptance": true,
+                      "unsupported_preview_excluded": true
+                    },
+                    "unresolved_exact_composite_ids": {
+                      "level": "fail_closed",
+                      "acceptance": true
+                    },
+                    "self_intersection_count": {
+                      "level": "mixed_including_sampled_diagnostic",
+                      "acceptance": false
+                    },
+                    "cross_path_intersection_count": {
+                      "level": "sampled_or_exact_diagnostic",
+                      "acceptance": false
+                    },
+                    "preview_curve_self_intersection_count": {
+                      "level": "sampled_diagnostic_only",
+                      "acceptance": false
+                    },
+                    "open_chain_count": {
+                      "level": "sampled_endpoint_diagnostic",
+                      "acceptance": false
+                    }
+                  }
+                }
+              },
+              "bounds": {
+                "min_x_mm": 15.0,
+                "max_x_mm": 25.0,
+                "min_y_mm": -5.0,
+                "max_y_mm": 5.0,
+                "width_mm": 10.0,
+                "height_mm": 10.0
+              },
+              "boundary_check": {
+                "ok": true,
+                "bounds": {
+                  "min_x_mm": 15.0,
+                  "max_x_mm": 25.0,
+                  "min_y_mm": -5.0,
+                  "max_y_mm": 5.0,
+                  "width_mm": 10.0,
+                  "height_mm": 10.0
+                },
+                "errors": [],
+                "warnings": [],
+                "precision": {
+                  "method": "exact_geometry_bounds",
+                  "acceptance": true,
+                  "source": "exact_composite_and_analytic_curve_bounds",
+                  "display_preview_used": false
+                }
+              }
+            },
+            "constraint_solve": {
+              "schema": "cad.constraint-solve.v1",
+              "requested_backend": "auto",
+              "backend": "builtin",
+              "external_backends": {
+                "builtin": {
+                  "available": true,
+                  "executable": null,
+                  "transport": "in_process"
+                },
+                "solvespace": {
+                  "available": false,
+                  "executable": null,
+                  "transport": "isolated_python_worker",
+                  "package": "slvs"
+                },
+                "planegcs": {
+                  "available": false,
+                  "executable": null,
+                  "transport": "isolated_python_worker",
+                  "package": "planegcs"
+                }
+              },
+              "verified": true,
+              "constraint_count": 0,
+              "constraints": [],
+              "native_result": null,
+              "constraint_graph": {
+                "enabled": false
+              },
+              "residual_failed_constraint_ids": [],
+              "builtin_fallback_constraint_ids": [],
+              "geometry_is_authoritative": true
+            },
+            "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+            "result": {
+              "schema": "cad.construction-result.v1",
+              "plan": {
+                "schema_version": "cad.construction-plan.v1",
+                "units": "mm",
+                "project_id": "23cd55d1-bef3-4003-b818-717eac7e10e1",
+                "source_version": null,
+                "steps": [
+                  {
+                    "step_id": "step:816de70a:circle:2",
+                    "output_ref": "ref:circle:2",
+                    "layer_id": 1,
+                    "semantic": {
+                      "assembly_id": null,
+                      "assembly_label": null,
+                      "object_id": "obj_circle_2",
+                      "object_type": "circle",
+                      "label": "圆",
+                      "role": null
+                    },
+                    "op": "add_circle",
+                    "center": {
+                      "x": 20.0,
+                      "y": 0.0
+                    },
+                    "radius": 5.0
+                  }
+                ],
+                "constraints": [],
+                "constraint_backend": "auto",
+                "assertions": [],
+                "budgets": {
+                  "max_steps": 100,
+                  "max_entities": 500
+                },
+                "free_outline_layout": []
+              },
+              "geometries": [
+                {
+                  "id": 2,
+                  "layer_id": 1,
+                  "type": "circle",
+                  "center": {
+                    "x": 20.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  },
+                  "radius": 5.0
+                }
+              ],
+              "logical_objects": [
+                {
+                  "object_id": "obj_circle_2",
+                  "object_type": "circle",
+                  "label": "圆",
+                  "geometry_refs": [
+                    2
+                  ],
+                  "bounds": {
+                    "min_x": 15.0,
+                    "min_y": -5.0,
+                    "max_x": 25.0,
+                    "max_y": 5.0
+                  },
+                  "confirmed": true,
+                  "confidence": 1.0,
+                  "assembly_id": "assembly:obj_circle_2",
+                  "assembly_label": "圆"
+                }
+              ],
+              "topology": {
+                "schema_version": "cad.topology.v1",
+                "shared_geometries": [],
+                "relations": []
+              },
+              "symbol_table": {
+                "ref:circle:2": [
+                  1
+                ]
+              },
+              "assertions": {
+                "ok": true,
+                "count": 0
+              },
+              "constraint_solve": {
+                "schema": "cad.constraint-solve.v1",
+                "requested_backend": "auto",
+                "backend": "builtin",
+                "external_backends": {
+                  "builtin": {
+                    "available": true,
+                    "executable": null,
+                    "transport": "in_process"
+                  },
+                  "solvespace": {
+                    "available": false,
+                    "executable": null,
+                    "transport": "isolated_python_worker",
+                    "package": "slvs"
+                  },
+                  "planegcs": {
+                    "available": false,
+                    "executable": null,
+                    "transport": "isolated_python_worker",
+                    "package": "planegcs"
+                  }
+                },
+                "verified": true,
+                "constraint_count": 0,
+                "constraints": [],
+                "native_result": null,
+                "constraint_graph": {
+                  "enabled": false
+                },
+                "residual_failed_constraint_ids": [],
+                "builtin_fallback_constraint_ids": [],
+                "geometry_is_authoritative": true
+              },
+              "curve_quality": [],
+              "layout_quality": [],
+              "feasibility": {
+                "ok": true,
+                "errors": [],
+                "warnings": [
+                  "几何 1 半径小于半轮距，规划后需重点检查转向"
+                ],
+                "geometry_count": 1,
+                "preview_path_count": 1,
+                "printing_length_m": 0.0314,
+                "topology": {
+                  "ok": true,
+                  "errors": [],
+                  "warnings": [],
+                  "open_chain_count": 0,
+                  "closed_loop_count": 1,
+                  "self_intersection_count": 0,
+                  "path_self_intersection_count": 0,
+                  "preview_curve_self_intersection_count": 0,
+                  "confirmed_curve_self_intersection_count": 0,
+                  "cross_path_intersection_count": 0,
+                  "duplicate_geometry_count": 0,
+                  "unsupported_duplicate_diagnostic_count": 0,
+                  "disconnected_component_count": 1,
+                  "endpoint_count": 0,
+                  "precision": {
+                    "schema": "cad.topology-precision.v1",
+                    "authority": "mixed",
+                    "acceptance_authority": "exact_vertices_and_exact_composite_only",
+                    "linework_geometry_count": 0,
+                    "exact_linework_geometry_ids": [],
+                    "exact_composite_geometry_ids": [],
+                    "preview_curve_geometry_ids": [
+                      1
+                    ],
+                    "unsupported_geometry_ids": [],
+                    "exact_composite_contact_count": 0,
+                    "authorized_exact_composite_contact_count": 0,
+                    "blocking_exact_composite_contact_count": 0,
+                    "unresolved_exact_composite_ids": [],
+                    "curve_preview_is_acceptance_evidence": false,
+                    "ok_semantics": "no blocking evidence found; this is a rejection gate, not a certificate that unproved preview-curve topology is correct",
+                    "field_evidence": {
+                      "path_self_intersection_count": {
+                        "level": "exact_linework_and_exact_composite",
+                        "acceptance": true
+                      },
+                      "confirmed_curve_self_intersection_count": {
+                        "level": "high_resolution_sampled_curve_rejection",
+                        "acceptance": false,
+                        "rejection": true,
+                        "resolution_pieces": 2048
+                      },
+                      "duplicate_geometry_count": {
+                        "level": "exact_signature",
+                        "acceptance": true,
+                        "unsupported_preview_excluded": true
+                      },
+                      "unresolved_exact_composite_ids": {
+                        "level": "fail_closed",
+                        "acceptance": true
+                      },
+                      "self_intersection_count": {
+                        "level": "mixed_including_sampled_diagnostic",
+                        "acceptance": false
+                      },
+                      "cross_path_intersection_count": {
+                        "level": "sampled_or_exact_diagnostic",
+                        "acceptance": false
+                      },
+                      "preview_curve_self_intersection_count": {
+                        "level": "sampled_diagnostic_only",
+                        "acceptance": false
+                      },
+                      "open_chain_count": {
+                        "level": "sampled_endpoint_diagnostic",
+                        "acceptance": false
+                      }
+                    }
+                  }
+                },
+                "bounds": {
+                  "min_x_mm": 15.0,
+                  "max_x_mm": 25.0,
+                  "min_y_mm": -5.0,
+                  "max_y_mm": 5.0,
+                  "width_mm": 10.0,
+                  "height_mm": 10.0
+                },
+                "boundary_check": {
+                  "ok": true,
+                  "bounds": {
+                    "min_x_mm": 15.0,
+                    "max_x_mm": 25.0,
+                    "min_y_mm": -5.0,
+                    "max_y_mm": 5.0,
+                    "width_mm": 10.0,
+                    "height_mm": 10.0
+                  },
+                  "errors": [],
+                  "warnings": [],
+                  "precision": {
+                    "method": "exact_geometry_bounds",
+                    "acceptance": true,
+                    "source": "exact_composite_and_analytic_curve_bounds",
+                    "display_preview_used": false
+                  }
+                }
+              },
+              "graph_validation": {
+                "schema": "cad.logical-validation.v1",
+                "verified": true,
+                "errors": [],
+                "object_count": 1,
+                "shared_geometry_count": 0,
+                "relation_count": 0,
+                "fingerprint": "465f80fc15f5f7296f22ad0938ccf4a2ebe3bb27d9bd60ed5767ec1ef9c90b4b"
+              }
+            },
+            "last_operation": {
+              "operation_id": "op:816de70a:2",
+              "tool_id": "construct.circle",
+              "parameters": {
+                "center": {
+                  "x": 20.0,
+                  "y": 0.0
+                },
+                "radius_mm": 5.0
+              },
+              "units": "mm"
+            },
+            "acceptance_summary": {
+              "status": "passed",
+              "review_required": false,
+              "acceptance_plan_id": "ap:a69dad6f55b54b73a7d6",
+              "requirement_coverage": "structured_contract_only",
+              "scene_version": "cand:0ba1053a92004d2f816de70a",
+              "scene_revision": "50d197ce86e283f20a87f1e2",
+              "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+              "candidate_revision": 2,
+              "evidence": [
+                {
+                  "evidence_id": "ev:941dc1e161c66768f64ad90c898fcb6a",
+                  "evidence_type": "measurement",
+                  "tool_id": "measure.radius",
+                  "tool_version": "a1",
+                  "capability": "measure.radius",
+                  "object_ids": [
+                    "1"
+                  ],
+                  "object_roles": [
+                    "target"
+                  ],
+                  "scene_version": "cand:0ba1053a92004d2f816de70a",
+                  "scene_revision": "50d197ce86e283f20a87f1e2",
+                  "candidate_revision": 2,
+                  "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+                  "property": "radius_mm",
+                  "expected": 5.0,
+                  "actual": 5.0,
+                  "unit": "mm",
+                  "tolerance_mm": 0.001,
+                  "error_bound_mm": 1e-09,
+                  "error_bound_unit": "mm",
+                  "constraint_id": null,
+                  "semantic": "circle_radius",
+                  "status": "passed",
+                  "source": "verifier"
+                },
+                {
+                  "evidence_id": "ev:758f70eb911b8ce467363172f813e1af",
+                  "evidence_type": "measurement",
+                  "tool_id": "measure.radius",
+                  "tool_version": "a1",
+                  "capability": "measure.radius",
+                  "object_ids": [
+                    "2"
+                  ],
+                  "object_roles": [
+                    "target"
+                  ],
+                  "scene_version": "cand:0ba1053a92004d2f816de70a",
+                  "scene_revision": "50d197ce86e283f20a87f1e2",
+                  "candidate_revision": 2,
+                  "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+                  "property": "radius_mm",
+                  "expected": 5.0,
+                  "actual": 5.0,
+                  "unit": "mm",
+                  "tolerance_mm": 0.001,
+                  "error_bound_mm": 1e-09,
+                  "error_bound_unit": "mm",
+                  "constraint_id": null,
+                  "semantic": "circle_radius",
+                  "status": "passed",
+                  "source": "verifier"
+                },
+                {
+                  "evidence_id": "ev:87b142118ba919661b1ec7a3fd700951",
+                  "evidence_type": "measurement",
+                  "tool_id": "measure.center_distance",
+                  "tool_version": "a1",
+                  "capability": "measure.center_distance",
+                  "object_ids": [
+                    "1",
+                    "2"
+                  ],
+                  "object_roles": [
+                    "measured",
+                    "measured"
+                  ],
+                  "scene_version": "cand:0ba1053a92004d2f816de70a",
+                  "scene_revision": "50d197ce86e283f20a87f1e2",
+                  "candidate_revision": 2,
+                  "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4",
+                  "property": "center_distance_mm",
+                  "expected": 20.0,
+                  "actual": 20.0,
+                  "unit": "mm",
+                  "tolerance_mm": 0.001,
+                  "error_bound_mm": 1e-09,
+                  "error_bound_unit": "mm",
+                  "constraint_id": null,
+                  "semantic": "authoritative_center_to_center_distance",
+                  "status": "passed",
+                  "source": "verifier"
+                }
+              ]
+            },
+            "version_symbols": {
+              "status": "unknown",
+              "reason": "missing_or_incompatible_execution_mapping"
+            }
+          },
+          "logical_object_validation": {
+            "schema": "cad.logical-validation.v1",
+            "verified": true,
+            "errors": [],
+            "object_count": 2,
+            "shared_geometry_count": 0,
+            "relation_count": 0,
+            "fingerprint": "141c0b7ab627e88e03121e6f8a2e76419ee6c2fe1cf594207afdf3fa47445210"
+          },
+          "reference_mapping": {
+            "creation_binding": {
+              "project_id": "23cd55d1-bef3-4003-b818-717eac7e10e1",
+              "variant_id": "0a6066b4-3e8e-41ee-8fd4-23bdf38d45b9",
+              "parent_variant_id": null,
+              "geometry_hash": "cfe03ad745b72392f41416d8fe5a835c8ae568ed0ddc5eb809a66a8a1faa16c4"
+            },
+            "creation_events": []
+          }
+        }
+      ],
+      "created_at": "2026-12-04T09:13:25.365513+00:00",
+      "updated_at": "2026-12-04T09:13:25.462507+00:00",
+      "events": [
+        {
+          "at": "2026-12-04T09:13:25.365513+00:00",
+          "type": "created",
+          "message": "项目已创建，状态为 ready_for_design"
+        },
+        {
+          "at": "2026-12-04T09:13:25.462507+00:00",
+          "type": "variant_added",
+          "message": "新增方案：Scheme A candidate 816de70a"
+        }
+      ],
+      "requirement_state": {
+        "schema": "cad.requirement-state.v1",
+        "status": "ready",
+        "missing": [],
+        "conflicts": [],
+        "revision": "08591520f94525eaadb9f75ae9fd84a2bce9f062efd0c10694a892067eb431e1"
+      }
+    }
+  ]
+}

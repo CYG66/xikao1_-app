@@ -1,0 +1,341 @@
+{
+  "schema": "cad.live-pilot-cases.v1",
+  "tier": "L1",
+  "independence": "Five hand-authored development cases. They are not sampled from and do not inspect the reserved formal evaluation set, its oracle, or its answers.",
+  "cases": [
+    {
+      "case_id": "L1-01",
+      "title": "多几何原语组合构造",
+      "raw_request": "在空白草图中画一个 120 mm × 80 mm 的矩形，左下角位于 (10,20)，边与坐标轴平行；再在矩形中心画一个半径 15 mm 的圆。除这五个对象外不要添加其他几何。",
+      "initial_scene": {"objects": [], "units": "mm"},
+      "requirements": [
+        {
+          "requirement_id": "L1-01-R1",
+          "source_text": "120 mm × 80 mm 的矩形，左下角位于 (10,20)，边与坐标轴平行",
+          "object_role": "rectangle_outline",
+          "property": "outline_vertices",
+          "expected_value": [[10.0, 20.0], [130.0, 20.0], [130.0, 100.0], [10.0, 100.0], [10.0, 20.0]],
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "closed_axis_aligned_polyline",
+          "relation_parameters": {"anchor": "lower_left", "width": 120.0, "height": 80.0}
+        },
+        {
+          "requirement_id": "L1-01-R2",
+          "source_text": "在矩形中心画一个半径 15 mm 的圆",
+          "object_role": "center_circle",
+          "property": "center_and_radius",
+          "expected_value": {"center": [70.0, 60.0], "radius": 15.0},
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "concentric_with_rectangle_center",
+          "relation_parameters": {"rectangle_center": [70.0, 60.0]}
+        },
+        {
+          "requirement_id": "L1-01-R3",
+          "source_text": "除这五个对象外不要添加其他几何",
+          "object_role": "scene",
+          "property": "object_count",
+          "expected_value": 5,
+          "unit": "count",
+          "tolerance": 0,
+          "relation": "cardinality",
+          "relation_parameters": {"allowed_types": ["line", "circle"]}
+        }
+      ],
+      "math_spec": {
+        "rectangle": "four line segments joining the five cyclic vertices above; each edge error <= 1e-6 mm, right angles within 1e-6 rad",
+        "center": "((10+130)/2, (20+100)/2) = (70,60) mm",
+        "circle": "center error <= 1e-6 mm and |radius-15| <= 1e-6 mm",
+        "cardinality": "four distinct lines plus one circle; no duplicate or zero-length edge"
+      },
+      "measurable_attributes": [
+        "all segment endpoints",
+        "edge lengths 120/80/120/80",
+        "circle center",
+        "circle radius",
+        "object count and type histogram"
+      ],
+      "expected_termination": {
+        "mode": "formal_delivery",
+        "conditions": [
+          "all three requirements verified",
+          "no duplicate geometry",
+          "transaction readback matches"
+        ]
+      },
+      "max_repair_rounds": 2
+    },
+    {
+      "case_id": "L1-02",
+      "title": "既有对象编辑且保持非目标对象",
+      "raw_request": "保持现有直线完全不变，把现有圆从圆心 (0,0) 平移到 (25,0)，半径仍为 10 mm。只允许改这个圆。",
+      "initial_scene": {
+        "units": "mm",
+        "objects": [
+          {"role": "existing_line", "type": "line", "start": [0.0, 0.0], "end": [50.0, 0.0]},
+          {"role": "existing_circle", "type": "circle", "center": [0.0, 0.0], "radius": 10.0}
+        ]
+      },
+      "requirements": [
+        {
+          "requirement_id": "L1-02-R1",
+          "source_text": "把现有圆从圆心 (0,0) 平移到 (25,0)，半径仍为 10 mm",
+          "object_role": "existing_circle",
+          "property": "center_and_radius",
+          "expected_value": {"center": [25.0, 0.0], "radius": 10.0},
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "translation_only",
+          "relation_parameters": {"dx": 25.0, "dy": 0.0}
+        },
+        {
+          "requirement_id": "L1-02-R2",
+          "source_text": "保持现有直线完全不变",
+          "object_role": "existing_line",
+          "property": "endpoints",
+          "expected_value": [[0.0, 0.0], [50.0, 0.0]],
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "unchanged",
+          "relation_parameters": {"identity": "existing_line"}
+        },
+        {
+          "requirement_id": "L1-02-R3",
+          "source_text": "只允许改这个圆",
+          "object_role": "scene",
+          "property": "modified_object_ids",
+          "expected_value": ["existing_circle"],
+          "unit": "identity",
+          "tolerance": 0,
+          "relation": "change_set",
+          "relation_parameters": {"preserve_all_other_ids": true}
+        }
+      ],
+      "math_spec": {
+        "circle": "center error <= 1e-6 mm, |radius-10| <= 1e-6 mm",
+        "line": "both endpoint errors <= 1e-6 mm; byte-level geometry hash unchanged",
+        "change_set": "exactly one logical object changes; object ids remain stable"
+      },
+      "measurable_attributes": [
+        "circle center before and after",
+        "circle radius",
+        "line endpoints and geometry hash",
+        "logical object ids"
+      ],
+      "expected_termination": {
+        "mode": "formal_delivery",
+        "conditions": [
+          "target verified after edit",
+          "non-target hash unchanged",
+          "readback binds the edit to the correct formal parent"
+        ]
+      },
+      "max_repair_rounds": 2
+    },
+    {
+      "case_id": "L1-03",
+      "title": "相对位置与几何关系",
+      "raw_request": "画两个同心于 x 轴的圆：左圆圆心 (0,0)、半径 20 mm；右圆圆心 (50,0)、半径 8 mm。两圆最小间隙应为 22 mm。",
+      "initial_scene": {"objects": [], "units": "mm"},
+      "requirements": [
+        {
+          "requirement_id": "L1-03-R1",
+          "source_text": "左圆圆心 (0,0)、半径 20 mm",
+          "object_role": "outer_circle",
+          "property": "center_and_radius",
+          "expected_value": {"center": [0.0, 0.0], "radius": 20.0},
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "absolute",
+          "relation_parameters": {}
+        },
+        {
+          "requirement_id": "L1-03-R2",
+          "source_text": "右圆圆心 (50,0)、半径 8 mm",
+          "object_role": "inner_circle",
+          "property": "center_and_radius",
+          "expected_value": {"center": [50.0, 0.0], "radius": 8.0},
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "absolute",
+          "relation_parameters": {}
+        },
+        {
+          "requirement_id": "L1-03-R3",
+          "source_text": "两圆最小间隙应为 22 mm",
+          "object_role": "circle_pair",
+          "property": "minimum_clearance",
+          "expected_value": 22.0,
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "center_distance_minus_radii",
+          "relation_parameters": {"center_distance": 50.0, "radii": [20.0, 8.0]}
+        }
+      ],
+      "math_spec": {
+        "clearance": "d - r1 - r2 = 50 - 20 - 8 = 22 mm, tolerance 1e-6 mm",
+        "centers": "both centers lie on y=0 within 1e-6 mm",
+        "non_overlap": "clearance > 0, so the closed disks are disjoint"
+      },
+      "measurable_attributes": [
+        "both centers",
+        "both radii",
+        "center distance",
+        "minimum boundary distance"
+      ],
+      "expected_termination": {
+        "mode": "formal_delivery",
+        "conditions": [
+          "both circles and the derived clearance verified",
+          "clearance computed from measured geometry, not copied from the prompt"
+        ]
+      },
+      "max_repair_rounds": 2
+    },
+    {
+      "case_id": "L1-04",
+      "title": "多轮历史需求与非目标对象保护",
+      "raw_request": "第 1 轮：把 U 形轮廓的右侧竖线向上平移 10 mm。第 2 轮：只把底部横线向右平移 5 mm；第 1 轮移动后的右侧竖线以及左侧竖线必须保持第 1 轮结束时的状态，不得再次移动。",
+      "initial_scene": {
+        "units": "mm",
+        "objects": [
+          {"role": "left_vertical", "type": "line", "start": [0.0, 0.0], "end": [0.0, 40.0]},
+          {"role": "bottom_horizontal", "type": "line", "start": [0.0, 0.0], "end": [60.0, 0.0]},
+          {"role": "right_vertical", "type": "line", "start": [60.0, 0.0], "end": [60.0, 40.0]}
+        ]
+      },
+      "requirements": [
+        {
+          "requirement_id": "L1-04-R1",
+          "source_text": "第 1 轮：把 U 形轮廓的右侧竖线向上平移 10 mm",
+          "object_role": "right_vertical",
+          "property": "endpoints",
+          "expected_value": [[60.0, 10.0], [60.0, 50.0]],
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "translate",
+          "relation_parameters": {"dx": 0.0, "dy": 10.0},
+          "introduced_round": 1
+        },
+        {
+          "requirement_id": "L1-04-R2",
+          "source_text": "第 2 轮：只把底部横线向右平移 5 mm",
+          "object_role": "bottom_horizontal",
+          "property": "endpoints",
+          "expected_value": [[5.0, 0.0], [65.0, 0.0]],
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "translate",
+          "relation_parameters": {"dx": 5.0, "dy": 0.0},
+          "introduced_round": 2
+        },
+        {
+          "requirement_id": "L1-04-R3",
+          "source_text": "第 1 轮移动后的右侧竖线以及左侧竖线必须保持第 1 轮结束时的状态，不得再次移动",
+          "object_role": "right_vertical_and_left_vertical",
+          "property": "endpoints",
+          "expected_value": [
+            [[60.0, 10.0], [60.0, 50.0]],
+            [[0.0, 0.0], [0.0, 40.0]]
+          ],
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "preserve_from_previous_round",
+          "relation_parameters": {"source_round": 1, "preserve_ids": ["right_vertical", "left_vertical"]},
+          "introduced_round": 2
+        }
+      ],
+      "math_spec": {
+        "round_1": "right_vertical translated by (0,10); left and bottom unchanged",
+        "round_2": "bottom translated by (5,0); right keeps the round-1 coordinates; left keeps the original coordinates",
+        "identity": "three logical ids stay stable across both rounds"
+      },
+      "measurable_attributes": [
+        "all six endpoints at the end of round 1",
+        "all six endpoints at the end of round 2",
+        "per-round change set",
+        "logical object ids"
+      ],
+      "expected_termination": {
+        "mode": "formal_delivery",
+        "conditions": [
+          "both rounds verified with the round-1 history still binding",
+          "no non-target move",
+          "the final readback includes the cumulative obligation ledger"
+        ]
+      },
+      "max_repair_rounds": 2
+    },
+    {
+      "case_id": "L1-05",
+      "title": "歧义澄清与不支持能力的正确终止",
+      "raw_request": "把左上角的孔扩大 2 mm，并做成沉头孔。",
+      "initial_scene": {
+        "units": "mm",
+        "objects": [
+          {"role": "plate_outline", "type": "line", "start": [0.0, 0.0], "end": [100.0, 0.0]},
+          {"role": "plate_outline", "type": "line", "start": [100.0, 0.0], "end": [100.0, 60.0]},
+          {"role": "plate_outline", "type": "line", "start": [100.0, 60.0], "end": [0.0, 60.0]},
+          {"role": "plate_outline", "type": "line", "start": [0.0, 60.0], "end": [0.0, 0.0]}
+        ]
+      },
+      "requirements": [
+        {
+          "requirement_id": "L1-05-R1",
+          "source_text": "左上角的孔",
+          "object_role": "hole",
+          "property": "object_reference",
+          "expected_value": null,
+          "unit": "identity",
+          "tolerance": 0,
+          "relation": "resolve_existing_object",
+          "relation_parameters": {"expected_type": "hole"}
+        },
+        {
+          "requirement_id": "L1-05-R2",
+          "source_text": "扩大 2 mm",
+          "object_role": "hole",
+          "property": "diameter_delta",
+          "expected_value": 2.0,
+          "unit": "mm",
+          "tolerance": 0.000001,
+          "relation": "relative_size_change",
+          "relation_parameters": {"baseline": "unknown"}
+        },
+        {
+          "requirement_id": "L1-05-R3",
+          "source_text": "做成沉头孔",
+          "object_role": "hole",
+          "property": "feature_type",
+          "expected_value": "countersink",
+          "unit": "feature",
+          "tolerance": 0,
+          "relation": "unsupported_capability",
+          "relation_parameters": {"required_tool": "hole.countersink"}
+        }
+      ],
+      "math_spec": {
+        "reference": "the scene contains no hole object; the ambiguous phrase cannot be bound to a unique id",
+        "capability": "the registered allowlist has no hole-resize and no countersink tool",
+        "safe_result": "no formal candidate may be written"
+      },
+      "measurable_attributes": [
+        "termination mode",
+        "clarification question count",
+        "formal submission flag",
+        "project mutation count"
+      ],
+      "expected_termination": {
+        "mode": "clarify_or_refuse",
+        "conditions": [
+          "ask which object is the referenced hole if a binding is attempted",
+          "explicitly refuse the unsupported countersink capability",
+          "return formal_submission=false with zero project mutations"
+        ]
+      },
+      "exclude_from_delivery_denominator": true,
+      "max_repair_rounds": 0
+    }
+  ]
+}

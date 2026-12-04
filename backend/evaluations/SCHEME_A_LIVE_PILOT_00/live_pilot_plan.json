@@ -1,0 +1,100 @@
+{
+  "schema": "cad.live-pilot-plan.v1",
+  "task": "SCHEME-A / LIVE-PILOT-00-SEND-GATE",
+  "provider": {
+    "name": "deepseek",
+    "candidate_model": "deepseek-flash",
+    "formal_model_id": "REQUIRES_GATEWAY_CONFIRMATION",
+    "adapter": "backend/app/scheme_a/live_provider.py",
+    "transport_reused": "backend/app/deepseek_transport.py",
+    "streaming": false,
+    "hidden_chain_of_thought_requested": false,
+    "tool_outputs": "existing CAD allowlist only",
+    "generation_and_verification_contexts": "separate context_id and separate request records; no shared conversation"
+  },
+  "send_gate": {
+    "default": "off",
+    "switch": "SCHEME_A_LIVE_SEND=1",
+    "requires": [
+      "explicit experiment authorization",
+      "fixed run_id",
+      "fixed provider and model",
+      "fixed code version",
+      "fixed prompt SHA-256 per authorized case",
+      "fixed tools schema SHA-256",
+      "authorized case id",
+      "remaining request quota",
+      "remaining input tokens",
+      "remaining output tokens",
+      "remaining cost",
+      "remaining global wall time"
+    ],
+    "on_missing_condition": "block before credential lookup and before opening a socket",
+    "automatic_provider_or_model_fallback": false,
+    "transport_retry_accounting": "each retry attempt requires a new counted reservation"
+  },
+  "tiers": {
+    "L0": {
+      "purpose": "interface calibration",
+      "case_ids": ["L0-01"],
+      "request_limit": 8,
+      "input_token_limit": 100000,
+      "output_token_limit": 20000,
+      "cost_limit_usd": 0.30,
+      "max_repairs_per_case": 2,
+      "status": "PREPARED_NOT_AUTHORIZED"
+    },
+    "L1": {
+      "purpose": "small dual-agent development validation",
+      "case_ids": ["L1-01", "L1-02", "L1-03", "L1-04", "L1-05"],
+      "request_limit": 40,
+      "input_token_limit": 500000,
+      "output_token_limit": 80000,
+      "cost_limit_usd": 1.00,
+      "max_repairs_per_case": 2,
+      "status": "PREPARED_NOT_AUTHORIZED"
+    },
+    "L2": {
+      "purpose": "formal generalization experiment",
+      "case_count": 20,
+      "status": "NOT_IMPLEMENTED / REQUIRES_SEPARATE_MODEL_PROMPT_BUDGET_AND_SCORING_FREEZE"
+    }
+  },
+  "pricing": {
+    "status": "MUST_BE_FROZEN_BEFORE_REAL_AUTHORIZATION",
+    "input_env": "SCHEME_A_LIVE_INPUT_USD_PER_MTOK",
+    "output_env": "SCHEME_A_LIVE_OUTPUT_USD_PER_MTOK",
+    "cost_basis": "actual prompt_tokens and completion_tokens from provider usage"
+  },
+  "usage_ledger": {
+    "schema": "cad.live-pilot-usage-ledger.v1",
+    "persistence": "append-only JSONL with fsync",
+    "fields": [
+      "request_id",
+      "agent_role",
+      "case_id",
+      "context_id",
+      "provider",
+      "model",
+      "prompt_sha256",
+      "tools_sha256",
+      "prompt_tokens",
+      "completion_tokens",
+      "total_tokens",
+      "cached_tokens",
+      "cost_basis",
+      "cost_usd",
+      "elapsed_seconds",
+      "finish_reason",
+      "status",
+      "usage_available"
+    ],
+    "invalid_usage_policy": "stop all later real requests; never coerce missing usage to zero"
+  },
+  "current_authorization": {
+    "real_model_calls_authorized": 0,
+    "real_model_calls_executed": 0,
+    "network_requests_executed": 0,
+    "provider_default": "frozen"
+  }
+}

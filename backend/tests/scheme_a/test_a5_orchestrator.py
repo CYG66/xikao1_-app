@@ -103,7 +103,11 @@ def _request(project, **overrides):
         "project_id": project["id"],
         "user_text": "画一个半径五毫米的圆",
         "authorized_project_ids": frozenset({project["id"]}),
-        "budget": DualAgentBudget(),
+        "budget": DualAgentBudget(
+            max_model_requests=24,
+            max_generation_requests=24,
+            max_verification_requests=24,
+        ),
     }
     data.update(overrides)
     return DualAgentRequest(**data)
@@ -383,7 +387,8 @@ def test_a5_unsupported_property_cannot_be_deleted(tmp_path) -> None:
         Scripted(_generate(5) + _generate(5) + _generate(5)),
         Scripted(unsupported + unsupported + unsupported),
     )
-    assert result["status"] == "repair_exhausted", result
+    # Unsupported capability is failure type F: stop without regenerating.
+    assert result["status"] == "unsupported", result
     assert result["formal_submission"] is False
     assert platform.store.get(project["id"])["variants"] == []
 
@@ -426,7 +431,9 @@ def test_a5_history_requirement_cannot_be_ignored(tmp_path) -> None:
         Scripted(_generate(8) + _generate(8) + _generate(8)),
         Scripted(_accept(8, text="再画一个半径八毫米的圆") * 3),
     )
-    assert result["status"] == "repair_exhausted", result
+    # Incomplete obligation extraction is failure type B: retry acceptance on
+    # the same trusted candidate, never regenerate geometry.
+    assert result["status"] == "acceptance_protocol_failed", result
     assert result["formal_submission"] is False
     assert platform.store.get(project["id"])["variants"] == []
 

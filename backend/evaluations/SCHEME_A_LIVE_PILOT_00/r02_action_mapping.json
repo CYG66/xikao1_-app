@@ -1,0 +1,700 @@
+{
+  "schema": "cad.agent-control-action-mapping.v1",
+  "generator_actions": [
+    "query_scene",
+    "query_tools",
+    "execute_plan",
+    "output_candidate",
+    "regenerate_candidate",
+    "clarify",
+    "unsupported",
+    "failure"
+  ],
+  "verifier_actions": [
+    "query",
+    "acceptance_plan",
+    "measure",
+    "coverage_review",
+    "finish",
+    "clarify",
+    "failure"
+  ],
+  "mapping": [
+    {
+      "role": "generator",
+      "action": "query_scene",
+      "internal_tool_id": "agent.query_scene",
+      "provider_function_name": "agent__query_scene",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "selected_object_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "minItems": 0,
+            "maxItems": 200
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "state_condition": "any generation turn",
+      "terminal": false,
+      "requires_observation": true,
+      "budget": "agent_action",
+      "permission": "read_only_control"
+    },
+    {
+      "role": "generator",
+      "action": "query_tools",
+      "internal_tool_id": "agent.query_tools",
+      "provider_function_name": "agent__query_tools",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tool_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "minItems": 0,
+            "maxItems": 200
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "state_condition": "any generation turn",
+      "terminal": false,
+      "requires_observation": true,
+      "budget": "agent_action",
+      "permission": "read_only_control"
+    },
+    {
+      "role": "generator",
+      "action": "execute_plan",
+      "internal_tool_id": "agent.execute_plan",
+      "provider_function_name": "agent__execute_plan",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "task_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "minItems": 0,
+                  "maxItems": 200
+                },
+                "calls": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tool_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "arguments": {
+                        "type": "object",
+                        "additionalProperties": true
+                      },
+                      "provider_call_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 256
+                      }
+                    },
+                    "required": [
+                      "tool_id",
+                      "arguments"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 20
+                }
+              },
+              "required": [
+                "task_id",
+                "calls"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "tasks"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "any generation turn before output_candidate",
+      "terminal": false,
+      "requires_observation": true,
+      "budget": "cad_tool_calls_per_inner_call",
+      "permission": "cad_workspace_write_via_registry"
+    },
+    {
+      "role": "generator",
+      "action": "output_candidate",
+      "internal_tool_id": "agent.output_candidate",
+      "provider_function_name": "agent__output_candidate",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "task_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "modify",
+              "query",
+              "delete_all",
+              "no_change",
+              null
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "state_condition": "a real CAD execution or read observation exists; no unresolved tool failure or remaining task; deterministic completion gate still decides",
+      "terminal": true,
+      "requires_observation": false,
+      "budget": "agent_action",
+      "permission": "request_generation_finish_only"
+    },
+    {
+      "role": "generator",
+      "action": "regenerate_candidate",
+      "internal_tool_id": "agent.regenerate_candidate",
+      "provider_function_name": "agent__regenerate_candidate",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "before the single allowed regeneration",
+      "terminal": false,
+      "requires_observation": false,
+      "budget": "agent_action",
+      "permission": "request_regeneration_only"
+    },
+    {
+      "role": "generator",
+      "action": "clarify",
+      "internal_tool_id": "agent.clarify",
+      "provider_function_name": "agent__clarify",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "any generation turn",
+      "terminal": true,
+      "requires_observation": false,
+      "budget": "agent_action",
+      "permission": "request_user_clarification"
+    },
+    {
+      "role": "generator",
+      "action": "unsupported",
+      "internal_tool_id": "agent.unsupported",
+      "provider_function_name": "agent__unsupported",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "any generation turn",
+      "terminal": true,
+      "requires_observation": false,
+      "budget": "agent_action",
+      "permission": "report_unsupported"
+    },
+    {
+      "role": "generator",
+      "action": "failure",
+      "internal_tool_id": "agent.failure",
+      "provider_function_name": "agent__failure",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "any generation turn",
+      "terminal": true,
+      "requires_observation": false,
+      "budget": "agent_action",
+      "permission": "report_failure"
+    },
+    {
+      "role": "verifier",
+      "action": "query",
+      "internal_tool_id": "agent.query",
+      "provider_function_name": "agent__query",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "query_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "scene",
+                    "parent",
+                    "object",
+                    "selection",
+                    "history",
+                    "tools",
+                    "diff"
+                  ]
+                },
+                "object_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 16
+          }
+        },
+        "required": [
+          "queries"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "any verification turn within max_queries",
+      "terminal": false,
+      "requires_observation": true,
+      "budget": "agent_action_plus_query_budget",
+      "permission": "read_only_control"
+    },
+    {
+      "role": "verifier",
+      "action": "acceptance_plan",
+      "internal_tool_id": "agent.acceptance_plan",
+      "provider_function_name": "agent__acceptance_plan",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "obligations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "requirement_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "property": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "history"
+                  ]
+                },
+                "source_text": {
+                  "type": "string",
+                  "maxLength": 4000
+                },
+                "text_span": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "expected_value": {
+                  "type": "number"
+                },
+                "expected": {
+                  "type": "number"
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "tolerance": {
+                  "type": "number"
+                },
+                "tolerance_mm": {
+                  "type": "number"
+                },
+                "tolerance_span": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "object_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "minItems": 0,
+                  "maxItems": 200
+                },
+                "candidate_revision": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "requirement_id",
+                "property",
+                "source",
+                "source_text",
+                "object_ids"
+              ],
+              "additionalProperties": false,
+              "anyOf": [
+                {
+                  "required": [
+                    "expected_value"
+                  ]
+                },
+                {
+                  "required": [
+                    "expected"
+                  ]
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "obligations"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "no acceptance plan has been accepted yet",
+      "terminal": false,
+      "requires_observation": false,
+      "budget": "agent_action",
+      "permission": "plan_only_no_measurement_authority"
+    },
+    {
+      "role": "verifier",
+      "action": "measure",
+      "internal_tool_id": "agent.measure",
+      "provider_function_name": "agent__measure",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "measurements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "requirement_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "tool_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "arguments": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "provider_call_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 256
+                }
+              },
+              "required": [
+                "requirement_id",
+                "tool_id",
+                "arguments"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 32
+          }
+        },
+        "required": [
+          "measurements"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "an acceptance plan exists; within measurement budget",
+      "terminal": false,
+      "requires_observation": true,
+      "budget": "measurement_budget",
+      "permission": "read_only_measurement_via_registry"
+    },
+    {
+      "role": "verifier",
+      "action": "coverage_review",
+      "internal_tool_id": "agent.coverage_review",
+      "provider_function_name": "agent__coverage_review",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "unit_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "history"
+                  ]
+                },
+                "source_text": {
+                  "type": "string",
+                  "maxLength": 4000
+                },
+                "text_span": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "obligation_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "minItems": 0,
+                  "maxItems": 200
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "covered",
+                    "unsupported",
+                    "ambiguous"
+                  ]
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 4000
+                }
+              },
+              "required": [
+                "unit_id",
+                "source",
+                "source_text",
+                "obligation_ids",
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "uncovered": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "object"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "units"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "an acceptance plan exists",
+      "terminal": false,
+      "requires_observation": false,
+      "budget": "agent_action",
+      "permission": "review_only_no_verdict"
+    },
+    {
+      "role": "verifier",
+      "action": "finish",
+      "internal_tool_id": "agent.finish",
+      "provider_function_name": "agent__finish",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "state_condition": "an acceptance plan exists; no mixed unexecuted measurement batch; deterministic gate still decides",
+      "terminal": true,
+      "requires_observation": false,
+      "budget": "agent_action",
+      "permission": "request_verification_finish_only"
+    },
+    {
+      "role": "verifier",
+      "action": "clarify",
+      "internal_tool_id": "agent.clarify",
+      "provider_function_name": "agent__clarify",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "any verification turn",
+      "terminal": true,
+      "requires_observation": false,
+      "budget": "agent_action",
+      "permission": "request_user_clarification"
+    },
+    {
+      "role": "verifier",
+      "action": "failure",
+      "internal_tool_id": "agent.failure",
+      "provider_function_name": "agent__failure",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "state_condition": "any verification turn",
+      "terminal": true,
+      "requires_observation": false,
+      "budget": "agent_action",
+      "permission": "report_failure"
+    }
+  ],
+  "cad_layer_reused": {
+    "generator": "A2 CAD tools are called by native provider name without a control wrapper",
+    "verifier": "measure.* / scene.get remain read-only native calls; agent.measure is an optional control wrapper"
+  }
+}

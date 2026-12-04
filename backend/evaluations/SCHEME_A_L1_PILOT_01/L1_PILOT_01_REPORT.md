@@ -222,3 +222,18 @@ C01 收到 HTTP 402 后，按主控规则本应停止剩余批次。运行器 `_
 `L1_PILOT_STOPPED / MODEL_REFROZEN / WAIT_MASTER_EVALUATION / DEPLOY_NO_GO`
 
 PR #32 保持 Draft，未合并；未进入 L2；未部署；未扩展 RAG、训练、OCP、SQLite、前端或设备。
+
+## 8. 证据冻结
+
+| 项 | 值 |
+|---|---|
+| 发送时代码 HEAD | `92a6a77f8fa2301b8a21bdd75391620d31215555` |
+| 代码冻结哈希 | `9ce1e5f47fd339da314f67fbe8fb1e2a66002c47875980d7b85c4546879195b9` |
+| 发送前 CI | run `47303620893`，9/9 success |
+| 真实证据提交 | `6b6f97295dd4e67560c17e462b09a7f5b3cedfe1` |
+| 证据 CI | run `47304898300`，9/9 success |
+| 账本 | 每案例 `live-ledger.jsonl`，共 3 条 `request_started`、3 条 `ledger_stopped`、3 条 `request_settled` |
+| Trace | 每案例 `live-trace.jsonl`，含 `model_exception` 与 aborted draft 快照 |
+| 候选 | C01/C02 无草稿；C03 仅保留 aborted draft（几何 2，非目标交付） |
+| 评价 | 每案例 `case_record.json` 中 `external_evaluation` 均为 failed |
+

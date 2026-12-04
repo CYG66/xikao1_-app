@@ -57,7 +57,8 @@
       "three_case_offline_rehearsal": "C01/C02/C03 committed, external passed",
       "scheme_a_regression": "326 passed, 2 skipped",
       "nine_frozen_failures": "9 failed, exact_match=true",
-      "final_ci": {"run_id": 47303620893, "conclusion": "success", "jobs": "9/9"}
+      "final_ci": {"run_id": 47303620893, "conclusion": "success", "jobs": "9/9"},
+      "evidence_ci": {"run_id": 47304898300, "commit": "6b6f97295dd4e67560c17e462b09a7f5b3cedfe1", "conclusion": "success", "jobs": "9/9"}
     }
   },
   "model_frozen": true,

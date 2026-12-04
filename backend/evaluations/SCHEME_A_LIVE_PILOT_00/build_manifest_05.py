@@ -11,10 +11,14 @@ REPO = ROOT.parent
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+from app.scheme_a.acceptance import CANONICAL_PROPERTIES  # noqa: E402
 from app.scheme_a.a3_generator import GENERATOR_SYSTEM_PROMPT  # noqa: E402
 from app.scheme_a.a4_verifier import VERIFIER_SYSTEM_PROMPT  # noqa: E402
 from app.scheme_a.live_provider import LivePilotPolicy, canonical_hash  # noqa: E402
-from app.scheme_a.live_runtime import authorization_manifest  # noqa: E402
+from app.scheme_a.live_runtime import (  # noqa: E402
+    authorization_manifest,
+    tool_provider_payload,
+)
 from app.scheme_a.tools import CadToolPlatform  # noqa: E402
 from tests.scheme_a.helpers import new_store  # noqa: E402
 from evaluations.SCHEME_A_LIVE_PILOT_00 import run_l0_live_05 as runner  # noqa: E402
@@ -77,6 +81,8 @@ price_basis = {
 
 with tempfile.TemporaryDirectory(prefix="l0-05-manifest-") as scratch:
     platform = CadToolPlatform(store=new_store(pathlib.Path(scratch)))
+    generator_tools, generator_names, _ = tool_provider_payload(platform, "generator")
+    verifier_tools, verifier_names, _ = tool_provider_payload(platform, "verifier")
     manifest = authorization_manifest(
         policy=POLICY,
         platform=platform,
@@ -87,6 +93,15 @@ with tempfile.TemporaryDirectory(prefix="l0-05-manifest-") as scratch:
         price_basis=price_basis,
     )
 
+manifest["frozen"]["property_specs_sha256"] = runner.PROPERTY_SPECS_SHA256
+manifest["frozen"]["canonical_properties"] = list(CANONICAL_PROPERTIES)
+manifest["frozen"]["independent_math_spec_sha256"] = canonical_hash(
+    runner.INDEPENDENT_MATH_SPEC
+)
+manifest["frozen"]["generator_tool_count"] = len(generator_tools)
+manifest["frozen"]["verifier_tool_count"] = len(verifier_tools)
+manifest["frozen"]["generator_tool_ids"] = sorted(generator_names.values())
+manifest["frozen"]["verifier_tool_ids"] = sorted(verifier_names.values())
 manifest["code_sha256"] = CODE
 manifest["real_send_authorized"] = True
 manifest["experiment_runs"] = runner.EXPERIMENT_RUNS

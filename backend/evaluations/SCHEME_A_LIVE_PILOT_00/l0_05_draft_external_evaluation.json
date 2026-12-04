@@ -1,0 +1,109 @@
+{
+  "schema": "cad.l0-independent-math-evaluation.v2",
+  "source": "external evaluator; never injected into either agent",
+  "basis": "draft_candidate_artifact",
+  "case_id": "L0-01",
+  "checks": {
+    "entity_1.type": {
+      "status": "verified",
+      "actual": "line",
+      "expected": "line",
+      "tolerance": 0,
+      "detail": ""
+    },
+    "entity_1.start_x": {
+      "status": "verified",
+      "actual": 0.0,
+      "expected": 0.0,
+      "tolerance": 1e-06,
+      "detail": ""
+    },
+    "entity_1.start_y": {
+      "status": "verified",
+      "actual": 0.0,
+      "expected": 0.0,
+      "tolerance": 1e-06,
+      "detail": ""
+    },
+    "entity_1.end_x": {
+      "status": "verified",
+      "actual": 100.0,
+      "expected": 100.0,
+      "tolerance": 1e-06,
+      "detail": ""
+    },
+    "entity_1.end_y": {
+      "status": "verified",
+      "actual": 0.0,
+      "expected": 0.0,
+      "tolerance": 1e-06,
+      "detail": ""
+    },
+    "entity_1.horizontal": {
+      "status": "verified",
+      "actual": 0.0,
+      "expected": 0.0,
+      "tolerance": 1e-06,
+      "detail": ""
+    },
+    "entity_1.length": {
+      "status": "verified",
+      "actual": 100.0,
+      "expected": 100.0,
+      "tolerance": 1e-06,
+      "detail": ""
+    },
+    "single_entity_geometry": {
+      "status": "verified",
+      "actual": "entity_1",
+      "expected": "line_0_0_to_100_0",
+      "tolerance": 1e-06,
+      "detail": "first native entity evaluated independently"
+    },
+    "object_cardinality": {
+      "status": "verified",
+      "actual": 1,
+      "expected": 1,
+      "tolerance": 0,
+      "detail": "ok"
+    },
+    "scene_overall": {
+      "status": "verified",
+      "actual": {
+        "count": 1,
+        "extra": []
+      },
+      "expected": {
+        "count": 1
+      },
+      "tolerance": 0,
+      "detail": "single correct entity"
+    },
+    "submission": {
+      "status": "unverified",
+      "actual": "unknown",
+      "expected": "formal_submission",
+      "tolerance": 0,
+      "detail": ""
+    },
+    "readback_consistency": {
+      "status": "unverified",
+      "actual": "unknown",
+      "expected": "readback_ok",
+      "tolerance": 0,
+      "detail": ""
+    }
+  },
+  "dimensions": {
+    "single_entity_geometry": "verified",
+    "object_cardinality": "verified",
+    "scene_overall": "verified",
+    "submission": "unverified",
+    "readback_consistency": "unverified"
+  },
+  "verified": true,
+  "unverified": [
+    "submission",
+    "readback_consistency"
+  ]
+}

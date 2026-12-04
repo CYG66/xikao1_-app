@@ -29,6 +29,7 @@ from .agent_control import (
     provider_function_name,
     provider_name_map,
     provider_tools,
+    specs_for_role,
     validate_control_call,
 )
 from .live_provider import (
@@ -380,6 +381,13 @@ class LiveModelAdapter:
                 normalised = []
                 for item in control_calls:
                     action = action_for_tool_id(str(item["tool_id"]))
+                    if action not in specs_for_role(self.agent_role):
+                        # Unknown or role-illegal native tools remain hard
+                        # rejections.  Only a registered, role-legal control
+                        # tool with ordinary argument defects is correctable.
+                        raise ModelOutputRejected(
+                            f"control_action_not_allowed:{action}"
+                        )
                     try:
                         arguments = validate_control_call(
                             self.agent_role, str(action), item.get("arguments")
@@ -398,9 +406,26 @@ class LiveModelAdapter:
                                 error_code=error.code,
                                 detail=error.detail,
                             )
-                        raise ModelOutputRejected(
-                            f"control_schema_invalid:{error.code}:{action}"
-                        ) from error
+                        # Return a structured, non-executing observation.  A3
+                        # applies the same bounded protocol-correction budget
+                        # used for CAD protocol errors and keeps the native
+                        # provider tool_call_id paired with this observation.
+                        return {
+                            "action": "protocol_error",
+                            "protocol_code": "CONTROL_SCHEMA_INVALID",
+                            "message": (
+                                f"control tool {action} arguments rejected: "
+                                f"{error.code}"
+                            ),
+                            "details": {
+                                "control_action": str(action),
+                                "provider_function_name": item.get("provider_function_name"),
+                                "schema_error": error.code,
+                                "schema_detail": error.detail,
+                            },
+                            "provider_call_id": item.get("provider_call_id"),
+                            "_live_provider_message": assistant_message,
+                        }
                     if self.trace is not None:
                         self.trace.record(
                             "control_attempt",

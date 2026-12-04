@@ -158,6 +158,7 @@ _ALLOWED_ACTIONS = {
     "regenerate_candidate",
     "unsupported",
     "failure",
+    "protocol_error",
 }
 _ALLOWED_TASK_KINDS = {"query", "no_change", "modify", "delete_all"}
 _CODE_KEYS = {"code", "python", "shell", "sql", "command", "script", "exec", "eval"}
@@ -566,6 +567,16 @@ class LLMFirstGenerator:
                         request, state, preflight, "failed",
                         str(response.get("reason") or "model reported failure"),
                     )
+                if action == "protocol_error":
+                    self._protocol_observation(
+                        state, messages, provider_message,
+                        _ProtocolError(
+                            str(response.get("protocol_code") or "MODEL_PROTOCOL_ERROR"),
+                            str(response.get("message") or "model protocol error"),
+                            dict(response.get("details") or {}),
+                        ),
+                    )
+                    continue
                 if action == "query_scene":
                     result = self._query_scene(request, workspace, ledger, state, response)
                     self._append_observation(
@@ -1098,7 +1109,11 @@ class LLMFirstGenerator:
     def _query_tools(self, response, state=None) -> dict[str, Any]:
         ids = response.get("tool_ids")
         structured = bool((state or {}).get("_require_structured_task_contracts"))
-        catalog = self._structured_catalog if structured else self._catalog
+        # Capability discovery always reports the full role-authorised CAD
+        # registry.  In structured mode mutating entries are marked as reachable
+        # only through ``agent__execute_plan``; their schemas remain discoverable
+        # without exposing a second callable mutation path.
+        catalog = self._catalog
         if ids is None:
             return {
                 "observation": "tool_catalog",

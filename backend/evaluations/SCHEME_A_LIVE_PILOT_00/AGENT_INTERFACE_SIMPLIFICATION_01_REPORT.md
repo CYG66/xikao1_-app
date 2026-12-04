@@ -80,7 +80,9 @@ record 升级为 v2，新增 `verification_summary` 与 `request_accounting`（�
 | generator 模型可见工具数 | 45 | 26 | −19 |
 | generator schema 字节 | 22,559 | 10,669 | −11,890 |
 | 合成单请求输入 token 估计 | 6,209 | 3,276 | −2,933 |
-| verifier 模型可见工具数 | 22 | 22 | 0 |
+| verifier 模型可见工具数 | 22（旧 CAD 工具面口径） | 7 | −15 |
+
+口径说明：旧报告的 22 计的是历史 CAD 工具面；当前正式发送目录以 `agent_control._SPECS["verifier"]` 和 `tool_provider_payload(..., "verifier")` 为准，只有 7 个验收控制动作（acceptance_plan、clarify、coverage_review、failure、finish、measure、query），且 `model_interface_audit.json` 的 `verifier.tool_count` 亦为 7。两者不是同一层，不能直接比较；本表已改为正式发送口径。
 
 审计检查全部通过：
 

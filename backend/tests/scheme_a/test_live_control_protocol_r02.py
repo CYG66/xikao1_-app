@@ -647,7 +647,7 @@ def test_verifier_role_cannot_call_generator_control(tmp_path):
         }],
         "assistant_message": {},
     }
-    with pytest.raises(ModelOutputRejected, match="control_schema_invalid"):
+    with pytest.raises(ModelOutputRejected, match="control_action_not_allowed"):
         adapter._to_action(structured)
 
 

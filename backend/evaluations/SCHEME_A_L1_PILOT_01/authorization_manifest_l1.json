@@ -34,8 +34,20 @@
     "confirmed_cost_usd": 0.0840516,
     "unknown_risk_usd": 0.0144711
   },
-  "code_sha256": "f6f50d70d7a27f5af4cb72d7ce90e0757a5e5accc1f2f29d8fda67322aee0262",
+  "code_sha256": "9ce1e5f47fd339da314f67fbe8fb1e2a66002c47875980d7b85c4546879195b9",
   "real_send_authorized": false,
+  "authorization": {
+    "basis": "SCHEME-A / L1-PILOT-01 conditional authorization",
+    "gates_passed": {
+      "r01_complete_capability_discovery": true,
+      "r02_native_protocol_correction": true,
+      "provider_adapter_counterexamples": "18 passed",
+      "three_case_offline_rehearsal": "C01/C02/C03 committed, external passed",
+      "scheme_a_regression": "326 passed, 2 skipped",
+      "nine_frozen_failures": "9 failed, exact_match=true",
+      "final_ci": "pending"
+    }
+  },
   "model_frozen": true,
   "deploy": "NO_GO",
   "note": "Conditional authorization becomes effective only after every pre-send gate passes; this file does not itself authorise a send."

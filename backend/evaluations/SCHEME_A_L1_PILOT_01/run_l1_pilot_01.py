@@ -747,15 +747,38 @@ def run_case(case: dict, *, offline: bool) -> dict:
     return record
 
 
+def _fatal_case_failure(record: dict) -> str | None:
+    if record.get("status") == "exception":
+        return "case_exception"
+    text = " ".join(str(record.get(key) or "") for key in ("status", "reason")).lower()
+    markers = (
+        "budget_ledger", "ledger_error", "ledger_mismatch",
+        "identity", "permission", "role_not_allowed", "unauthorized",
+        "trusted_state", "trust_state",
+        "transaction", "readback_mismatch", "stale_candidate",
+    )
+    for marker in markers:
+        if marker in text:
+            return marker
+    return None
+
+
 def main(*, offline: bool) -> int:
     cases = load_cases()
     manifest = load_manifest(offline=offline)
     records = []
+    stopped_reason = None
     aggregate = {"requests": 0, "input_tokens": 0, "output_tokens": 0,
                  "total_tokens": 0, "cost_usd": 0.0}
     for case in cases:
         if aggregate["requests"] + REQUEST_LIMIT > BATCH_REQUEST_LIMIT:
             raise Blocked("batch_request_budget_exceeded")
+        if aggregate["input_tokens"] + INPUT_TOKENS > BATCH_INPUT_TOKENS:
+            raise Blocked("batch_input_token_budget_exceeded")
+        if aggregate["output_tokens"] + OUTPUT_TOKENS > BATCH_OUTPUT_TOKENS:
+            raise Blocked("batch_output_token_budget_exceeded")
+        if aggregate["total_tokens"] + MAX_TOTAL_TOKENS > BATCH_TOTAL_TOKENS:
+            raise Blocked("batch_total_token_budget_exceeded")
         if aggregate["cost_usd"] + COST_USD > BATCH_COST_USD + 1e-12:
             raise Blocked("batch_cost_budget_exceeded")
         record = run_case(case, offline=offline)
@@ -766,6 +789,9 @@ def main(*, offline: bool) -> int:
         aggregate["output_tokens"] += int(usage.get("output_tokens") or 0)
         aggregate["total_tokens"] += int(usage.get("total_tokens") or 0)
         aggregate["cost_usd"] += float(usage.get("cost_usd") or 0.0)
+        stopped_reason = _fatal_case_failure(record)
+        if stopped_reason:
+            break
         if usage.get("cost_usd", 0.0) > COST_USD + 1e-9:
             break
     summary = {
@@ -785,10 +811,11 @@ def main(*, offline: bool) -> int:
             "cost_usd": BATCH_COST_USD,
         },
         "final_state": (
-            "L1_PILOT_COMPLETED" if all(
+            "L1_PILOT_COMPLETED" if not stopped_reason and all(
                 item.get("status") == "committed" for item in records
             ) else "L1_PILOT_STOPPED"
         ),
+        "stopped_reason": stopped_reason,
     }
     path = HERE / ("l1_pilot_rehearsal_record.json" if offline else "l1_pilot_live_record.json")
     path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")

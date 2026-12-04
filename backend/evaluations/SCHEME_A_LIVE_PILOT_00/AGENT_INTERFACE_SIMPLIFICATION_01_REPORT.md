@@ -167,7 +167,8 @@ record 升级为 v2，新增 `verification_summary` 与 `request_accounting`（�
 
 ## 9. 远端状态
 
-- 本地提交与远端 CI 在本次收口提交后更新。
+- 代码提交：`f30f5fa848764c049c36ed7a2c00b6445fa12c79`。
+- 远端 CI：run `47271741363`，workflow `release-test-01-regression`，**9/9 success**。
 - PR #32 保持 Draft，不合并。
 - 同步清单路径冲突保持 OPEN：偏好路径不存在，实际更新路径为 `C:\Users\29924\Codes\xikao-recovery\后端最终同步清单.md`。
 

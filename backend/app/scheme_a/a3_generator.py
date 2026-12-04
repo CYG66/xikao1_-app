@@ -24,6 +24,9 @@ from .a3_handoff import TrustedCandidateRegistry
 from .agent_control import (
     ControlSchemaError,
     action_for_tool_id,
+    is_mutating_descriptor,
+    provider_function_name,
+    resolve_registered_tool_id,
     validate_control_call,
 )
 from .contracts import SceneContext, utc_now_iso
@@ -170,6 +173,16 @@ class _Stop(Exception):
         self.reason = reason
 
 
+class _ProtocolError(Exception):
+    """A correctable protocol defect that must not terminate the stage."""
+
+    def __init__(self, code: str, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.details = details or {}
+
+
 class LLMFirstGenerator:
     """A real tool loop with an injected model and no legacy-route fallback."""
 
@@ -206,6 +219,13 @@ class LLMFirstGenerator:
                 "input_schema": item["input_schema"],
             }
             for item in sorted(self._descriptors.values(), key=lambda value: value["tool_id"])
+        ]
+        # In structured-contract mode every workspace mutation must pass
+        # through agent__execute_plan.  Exposing a bare constructor next to it
+        # creates two semantically different call paths for one capability.
+        self._structured_catalog = [
+            item for item in self._catalog
+            if not is_mutating_descriptor(item)
         ]
 
     # ------------------------------------------------------------------ public
@@ -252,6 +272,10 @@ class LLMFirstGenerator:
             lifecycle["candidate_origin"] = "repair_existing_candidate"
             lifecycle["source_candidate_preserved"] = True
         ledger = EvidenceLedger()
+        structured_contracts = bool(request.require_structured_task_contracts)
+        model_tools = (
+            self._structured_catalog if structured_contracts else self._catalog
+        )
         state = {
             "model_requests": 0,
             "tool_attempts": 0,
@@ -297,6 +321,8 @@ class LLMFirstGenerator:
             "_require_structured_task_contracts": bool(
                 request.require_structured_task_contracts
             ),
+            "protocol_corrections": 0,
+            "max_protocol_corrections": 2,
         }
         state["task_ledger"].set_base_scene(base_scene)
         messages: list[dict[str, Any]] = [
@@ -337,7 +363,7 @@ class LLMFirstGenerator:
                 budget_state = self._budget_state(request.budget, state)
                 estimated_input = self._estimate_input(
                     messages=messages,
-                    tools=self._catalog,
+                    tools=model_tools,
                     scene=current_scene,
                     budget_state=budget_state,
                 )
@@ -351,7 +377,7 @@ class LLMFirstGenerator:
                     raise _Stop("budget_exhausted", "max_total_tokens reached before send")
                 response = model.respond(
                     messages=copy.deepcopy(messages),
-                    tools=copy.deepcopy(self._catalog),
+                    tools=copy.deepcopy(model_tools),
                     scene=copy.deepcopy(current_scene),
                     budget_state=copy.deepcopy(budget_state),
                 )
@@ -549,7 +575,7 @@ class LLMFirstGenerator:
                     state["observations"].append(result)
                     continue
                 if action == "query_tools":
-                    result = self._query_tools(response)
+                    result = self._query_tools(response, state)
                     self._append_observation(
                         messages, provider_message,
                         json.dumps(result, ensure_ascii=False),
@@ -559,30 +585,51 @@ class LLMFirstGenerator:
                     self._note_read_progress(action, response, result, state)
                     continue
                 if action == "tool_calls":
-                    calls = self._normalise_calls(response.get("calls"))
-                    raw_contract = response.get("task_contract") or response.get("contract")
-                    direct_task_id = response.get("task_id")
-                    if (
-                        state.get("_require_structured_task_contracts")
-                        and raw_contract is None
-                        and any(
-                            str(call["tool_id"]).startswith("construct.")
+                    try:
+                        calls = self._normalise_calls(
+                            response.get("calls"),
+                            protocol_mode=structured_contracts,
+                        )
+                        raw_contract = response.get("task_contract") or response.get("contract")
+                        direct_task_id = response.get("task_id")
+                        if structured_contracts and any(
+                            is_mutating_descriptor(self._descriptors.get(call["tool_id"], {}))
                             for call in calls
-                        )
-                    ):
-                        raise _Stop(
-                            "failed",
-                            "STRUCTURED_TASK_CONTRACT_REQUIRED: construction calls "
-                            "must declare a source-bound task contract",
-                        )
-                    if raw_contract is not None:
-                        try:
-                            contract = state["task_ledger"].register_contract(
-                                raw_contract, task_id=direct_task_id,
+                        ):
+                            raise _ProtocolError(
+                                "DIRECT_MUTATION_NOT_EXPOSED",
+                                "workspace mutations must use agent__execute_plan "
+                                "with a source-bound task contract",
+                                {"tool_ids": [call["tool_id"] for call in calls]},
                             )
-                        except ValueError as error:
-                            raise _Stop("failed", f"invalid task contract: {error}") from error
-                        direct_task_id = contract.task_id
+                        if (
+                            structured_contracts
+                            and raw_contract is None
+                            and any(
+                                str(call["tool_id"]).startswith("construct.")
+                                for call in calls
+                            )
+                        ):
+                            raise _ProtocolError(
+                                "STRUCTURED_TASK_CONTRACT_REQUIRED",
+                                "construction calls must declare a source-bound task contract",
+                            )
+                        if raw_contract is not None:
+                            try:
+                                contract = state["task_ledger"].register_contract(
+                                    raw_contract, task_id=direct_task_id,
+                                )
+                            except ValueError as error:
+                                raise _ProtocolError(
+                                    "INVALID_TASK_CONTRACT",
+                                    f"invalid task contract: {error}",
+                                ) from error
+                            direct_task_id = contract.task_id
+                    except _ProtocolError as error:
+                        self._protocol_observation(
+                            state, messages, provider_message, error,
+                        )
+                        continue
                     batch = self._run_calls(
                         request, workspace, ledger, state, calls,
                         task_id=direct_task_id,
@@ -601,7 +648,15 @@ class LLMFirstGenerator:
                     self._note_cross_turn_progress(action, workspace, state)
                     continue
                 if action == "execute_plan":
-                    plan_result = self._execute_plan(request, workspace, ledger, state, response)
+                    try:
+                        plan_result = self._execute_plan(
+                            request, workspace, ledger, state, response,
+                        )
+                    except _ProtocolError as error:
+                        self._protocol_observation(
+                            state, messages, provider_message, error,
+                        )
+                        continue
                     self._append_observation(
                         messages, provider_message,
                         json.dumps(plan_result, ensure_ascii=False),
@@ -921,21 +976,71 @@ class LLMFirstGenerator:
             return any(self._contains_code(item) for item in value)
         return False
 
-    def _normalise_calls(self, value: Any) -> list[dict[str, Any]]:
+    def _protocol_observation(
+        self,
+        state: dict[str, Any],
+        messages: list[dict[str, Any]],
+        provider_message: Any,
+        error: _ProtocolError,
+    ) -> None:
+        """Return a structured, non-destructive correction to the same stage."""
+        state["protocol_corrections"] += 1
+        if state["protocol_corrections"] > state["max_protocol_corrections"]:
+            raise _Stop("failed", "PROTOCOL_CORRECTION_LIMIT_EXCEEDED")
+        diagnostic = {
+            "observation": "protocol_error",
+            "status": "correctable",
+            "error_code": error.code,
+            "message": error.message,
+            "details": error.details,
+            "executed": False,
+            "workspace_preserved": True,
+            "protocol_correction": state["protocol_corrections"],
+            "turn": state["model_requests"],
+        }
+        self._append_observation(
+            messages, provider_message,
+            json.dumps(diagnostic, ensure_ascii=False),
+        )
+        state["observations"].append(diagnostic)
+        state["diagnostics"].append(
+            f"protocol_error:{error.code}:{state['protocol_corrections']}"
+        )
+
+    def _normalise_calls(
+        self, value: Any, *, protocol_mode: bool = False,
+    ) -> list[dict[str, Any]]:
+        def reject(code: str, message: str) -> None:
+            if protocol_mode:
+                raise _ProtocolError(code, message)
+            raise _Stop("failed", message)
+
         if not isinstance(value, list) or not value or len(value) > _MAX_CALLS_PER_TURN:
-            raise _Stop("failed", "calls must be a non-empty bounded list")
+            reject("CALLS_INVALID", "calls must be a non-empty bounded list")
         result = []
         for index, call in enumerate(value):
             if not isinstance(call, dict):
-                raise _Stop("failed", "each call must be an object")
+                reject("CALL_INVALID", "each call must be an object")
             tool_id = call.get("tool_id")
             arguments = call.get("arguments")
             if not isinstance(tool_id, str) or not tool_id:
-                raise _Stop("failed", "call.tool_id must be a string")
+                reject("CALL_TOOL_ID_INVALID", "call.tool_id must be a string")
             if not isinstance(arguments, dict):
-                raise _Stop("failed", "call.arguments must be an object")
+                reject("CALL_ARGUMENTS_INVALID", "call.arguments must be an object")
             if self._contains_code(arguments):
-                raise _Stop("failed", "tool arguments may not contain executable code")
+                reject("CALL_CODE_REJECTED", "tool arguments may not contain executable code")
+            if protocol_mode:
+                resolved = resolve_registered_tool_id(tool_id, self._descriptors)
+                if resolved is None:
+                    raise _ProtocolError(
+                        "UNKNOWN_CAD_TOOL",
+                        f"tool {tool_id!r} is not in the frozen CAD registry",
+                        {"known_provider_names": sorted(
+                            provider_function_name(item["tool_id"])
+                            for item in self._catalog
+                        )},
+                    )
+                tool_id = resolved
             result.append({
                 "call_id": str(call.get("call_id") or f"call:{index + 1}"),
                 "tool_id": tool_id,
@@ -976,20 +1081,42 @@ class LLMFirstGenerator:
         )
         return result
 
-    def _query_tools(self, response) -> dict[str, Any]:
+    def _tool_view(self, descriptor: dict[str, Any], *, structured: bool) -> dict[str, Any]:
+        internal = str(descriptor["tool_id"])
+        view = copy.deepcopy(descriptor)
+        view["internal_tool_id"] = internal
+        view["tool_id"] = provider_function_name(internal)
+        view["invocation"] = (
+            "agent__execute_plan" if is_mutating_descriptor(descriptor)
+            else "direct_provider_function"
+        )
+        view["direct_mutation_allowed"] = not (
+            structured and is_mutating_descriptor(descriptor)
+        )
+        return view
+
+    def _query_tools(self, response, state=None) -> dict[str, Any]:
         ids = response.get("tool_ids")
+        structured = bool((state or {}).get("_require_structured_task_contracts"))
+        catalog = self._structured_catalog if structured else self._catalog
         if ids is None:
-            return {"observation": "tool_catalog", "tools": self._catalog}
+            return {
+                "observation": "tool_catalog",
+                "tools": [
+                    self._tool_view(item, structured=structured) for item in catalog
+                ],
+            }
         if not isinstance(ids, list):
             raise _Stop("failed", "tool_ids must be a list")
         selected = []
         missing = []
         for tool_id in ids:
-            item = self._descriptors.get(str(tool_id))
+            internal = resolve_registered_tool_id(tool_id, self._descriptors)
+            item = self._descriptors.get(internal) if internal else None
             if item is None:
                 missing.append(str(tool_id))
             else:
-                selected.append(item)
+                selected.append(self._tool_view(item, structured=structured))
         return {"observation": "tool_catalog", "tools": selected, "unsupported": missing}
 
     def _invoke(
@@ -1366,22 +1493,31 @@ class LLMFirstGenerator:
         }
 
     def _execute_plan(self, request, workspace, ledger, state, response) -> dict[str, Any]:
+        protocol_mode = bool(state.get("_require_structured_task_contracts"))
+
+        def reject(code: str, message: str) -> None:
+            if protocol_mode:
+                raise _ProtocolError(code, message)
+            raise _Stop("failed", message)
+
         tasks = response.get("tasks")
         if not isinstance(tasks, list) or not tasks or len(tasks) > 20:
-            raise _Stop("failed", "tasks must be a non-empty bounded list")
+            reject("TASKS_INVALID", "tasks must be a non-empty bounded list")
         normalised = {}
         for task in tasks:
             if not isinstance(task, dict):
-                raise _Stop("failed", "each task must be an object")
+                reject("TASK_INVALID", "each task must be an object")
             task_id = task.get("task_id")
             if not isinstance(task_id, str) or not task_id:
-                raise _Stop("failed", "task_id must be a string")
+                reject("TASK_ID_INVALID", "task_id must be a string")
             depends = task.get("depends_on") or []
             if not isinstance(depends, list):
-                raise _Stop("failed", "depends_on must be a list")
-            calls = self._normalise_calls(task.get("calls"))
+                reject("TASK_DEPENDS_INVALID", "depends_on must be a list")
+            calls = self._normalise_calls(
+                task.get("calls"), protocol_mode=protocol_mode,
+            )
             if task_id in normalised:
-                raise _Stop("failed", f"duplicate task_id {task_id}")
+                reject("DUPLICATE_TASK_ID", f"duplicate task_id {task_id}")
             normalised[task_id] = {
                 "depends_on": [str(item) for item in depends],
                 "calls": calls,
@@ -1390,27 +1526,47 @@ class LLMFirstGenerator:
             }
         for task_id, item in normalised.items():
             if (
-                state.get("_require_structured_task_contracts")
+                protocol_mode
                 and item["contract"] is None
                 and any(
-                    str(call["tool_id"]).startswith("construct.")
+                    is_mutating_descriptor(self._descriptors.get(call["tool_id"], {}))
                     for call in item["calls"]
                 )
             ):
-                raise _Stop(
-                    "failed",
-                    f"STRUCTURED_TASK_CONTRACT_REQUIRED: task {task_id} construction "
-                    "requires a source-bound contract",
+                raise _ProtocolError(
+                    "STRUCTURED_TASK_CONTRACT_REQUIRED",
+                    f"task {task_id} construction requires a source-bound contract",
+                    {"task_id": task_id},
                 )
+        if any(dep not in normalised for item in normalised.values() for dep in item["depends_on"]):
+            reject("UNKNOWN_TASK_DEPENDENCY", "task depends on an unknown task")
+        pending = set(normalised)
+        while pending:
+            ready = {
+                task_id for task_id in pending
+                if all(dep not in pending for dep in normalised[task_id]["depends_on"])
+            }
+            if not ready:
+                raise _ProtocolError(
+                    "PLAN_DEPENDENCY_CYCLE",
+                    "plan contains a dependency cycle; no task was executed",
+                    {"blocked": sorted(pending)},
+                )
+            pending -= ready
+        # Register contracts only after the plan shape is known to be safe, so
+        # a rejected cycle cannot leave task identities behind in the ledger.
+        for task_id, item in normalised.items():
             if item["contract"] is not None:
                 try:
                     state["task_ledger"].register_contract(
                         item["contract"], task_id=task_id,
                     )
                 except ValueError as error:
-                    raise _Stop("failed", f"invalid task contract: {error}") from error
-        if any(dep not in normalised for item in normalised.values() for dep in item["depends_on"]):
-            raise _Stop("failed", "task depends on an unknown task")
+                    raise _ProtocolError(
+                        "INVALID_TASK_CONTRACT",
+                        f"invalid task contract: {error}",
+                        {"task_id": task_id},
+                    ) from error
         status: dict[str, str] = {}
         task_results: list[dict[str, Any]] = []
         call_results: list[dict[str, Any]] = []
@@ -1592,6 +1748,7 @@ class LLMFirstGenerator:
             "failed_tasks": state["failed_tasks"],
             "remaining_tasks": state["remaining_tasks"],
             "diagnostics": state["diagnostics"],
+            "protocol_corrections": int(state.get("protocol_corrections") or 0),
             "model_requests": state["model_requests"],
             "tool_attempts": state["tool_attempts"],
             "tool_executions": state["tool_executions"],

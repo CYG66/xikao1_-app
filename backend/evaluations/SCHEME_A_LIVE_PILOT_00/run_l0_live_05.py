@@ -30,6 +30,7 @@ REPO = ROOT.parent
 sys.path.insert(0, str(ROOT))
 
 from app.scheme_a.acceptance import CANONICAL_PROPERTIES, PROPERTY_SPECS  # noqa: E402
+from app.scheme_a.agent_control import action_mapping  # noqa: E402
 from app.scheme_a.a3_generator import GENERATOR_SYSTEM_PROMPT  # noqa: E402
 from app.scheme_a.a4_verifier import VERIFIER_SYSTEM_PROMPT  # noqa: E402
 from app.scheme_a.a5_orchestrator import (  # noqa: E402
@@ -197,7 +198,7 @@ def _verify_manifest(
         if frozen.get("independent_math_spec_sha256") != canonical_hash(INDEPENDENT_MATH_SPEC):
             raise Blocked("independent_math_spec_sha256_mismatch")
     generator_tools, generator_names, generator_sha = tool_provider_payload(
-        platform, "generator"
+        platform, "generator", structured=True
     )
     verifier_tools, verifier_names, verifier_sha = tool_provider_payload(
         platform, "verifier"
@@ -219,7 +220,9 @@ def _verify_manifest(
         tool["function"]["name"]: tool["function"].get("parameters") or {}
         for tool in tuple(generator_tools) + tuple(verifier_tools)
     }
-    control_map = frozen.get("agent_control_action_map") or []
+    control_map = action_mapping() if offline else (frozen.get("agent_control_action_map") or [])
+    if offline:
+        manifest["control_map_source"] = "live_current_code"
     control_ids = set()
     for row in control_map:
         provider_name = row.get("provider_function_name")
@@ -308,7 +311,7 @@ def _preflight(
     offline: bool,
 ) -> dict:
     generator_tools, generator_names, generator_sha = tool_provider_payload(
-        platform, "generator"
+        platform, "generator", structured=True
     )
     verifier_tools, verifier_names, verifier_sha = tool_provider_payload(
         platform, "verifier"
@@ -395,7 +398,10 @@ def _failure_class(result: dict | None, error: BaseException | None, requests: l
     return "model_or_verification_failure"
 
 
-def _external_verdict(geometry_payload: dict, basis: str, submission: dict | None = None) -> dict:
+def _external_verdict(
+    geometry_payload: dict, basis: str, submission: dict | None = None,
+    acceptance_verified: bool | None = None,
+) -> dict:
     """Independent v2 evaluator.
 
     Cardinality, per-entity geometry, whole-scene intent, submission and
@@ -535,10 +541,22 @@ def _external_verdict(geometry_payload: dict, basis: str, submission: dict | Non
         )
 
     core = ("single_entity_geometry", "object_cardinality", "scene_overall")
-    gating = ["submission", "readback_consistency"] if basis == "committed_readback" else []
-    verified = all(checks.get(name, {}).get("status") == "verified" for name in list(core) + gating)
+    draft_geometry_verified = all(
+        checks.get(name, {}).get("status") == "verified" for name in core
+    )
+    acceptance_ok = bool(acceptance_verified)
+    submission_verified = checks.get("submission", {}).get("status") == "verified"
+    readback_verified = (
+        checks.get("readback_consistency", {}).get("status") == "verified"
+    )
+    full_task_verified = bool(
+        draft_geometry_verified
+        and acceptance_ok
+        and submission_verified
+        and readback_verified
+    )
     return {
-        "schema": "cad.l0-independent-math-evaluation.v2",
+        "schema": "cad.l0-independent-math-evaluation.v3",
         "source": "external evaluator; never injected into either agent",
         "basis": basis,
         "case_id": CASE_ID,
@@ -550,7 +568,15 @@ def _external_verdict(geometry_payload: dict, basis: str, submission: dict | Non
             "submission": checks.get("submission", {}).get("status"),
             "readback_consistency": checks.get("readback_consistency", {}).get("status"),
         },
-        "verified": bool(verified),
+        # R05: a verified draft is never a verified delivery.  Only the full
+        # chain (geometry + independent acceptance + formal submission +
+        # readback) may set ``verified``.
+        "draft_geometry_verified": bool(draft_geometry_verified),
+        "acceptance_verified": acceptance_ok,
+        "submission_verified": bool(submission_verified),
+        "readback_verified": bool(readback_verified),
+        "full_task_verified": full_task_verified,
+        "verified": full_task_verified,
         "unverified": [
             name for name, item in checks.items()
             if item.get("status") in {"failed", "unverified"}
@@ -854,7 +880,10 @@ def main(*, offline: bool = False) -> int:
             "formal_submission": result.get("formal_submission") if isinstance(result, dict) else None,
             "transaction": transaction if isinstance(result, dict) else None,
             "readback": readback if isinstance(result, dict) else None,
-        })
+        }, acceptance_verified=(
+            verification.get("full_task_verified") is True
+            if isinstance(verification, dict) else None
+        ))
         geometry_hash = variant.get("geometry_hash")
         revision = variant.get("revision")
     elif draft_artifact:
@@ -875,7 +904,7 @@ def main(*, offline: bool = False) -> int:
         revision = None
 
     record = {
-        "schema": "cad.live-pilot-l0-live-record.v1",
+        "schema": "cad.live-pilot-l0-live-record.v2",
         "run_id": RUN_ID,
         "case_id": CASE_ID,
         "mode": (
@@ -927,6 +956,45 @@ def main(*, offline: bool = False) -> int:
         "transaction": transaction,
         "readback": (result or {}).get("readback"),
         "independent_math_evaluation": evaluation,
+        "verification_summary": {
+            "draft_geometry_verified": evaluation.get("draft_geometry_verified"),
+            "acceptance_verified": evaluation.get("acceptance_verified"),
+            "formal_submission": bool((result or {}).get("formal_submission")),
+            "submission_verified": evaluation.get("submission_verified"),
+            "readback_verified": evaluation.get("readback_verified"),
+            "full_task_verified": evaluation.get("full_task_verified"),
+            "verified": evaluation.get("verified"),
+        },
+        "request_accounting": {
+            "model_send_attempts": int(
+                ((result or {}).get("global_usage") or {}).get("model_send_attempts") or 0
+            ),
+            "preflight_blocked": int(trace_summary.get("send_blocks") or 0),
+            "protocol_corrections": sum(
+                1 for item in (generation.get("diagnostics") or [])
+                if str(item).startswith("protocol_error:")
+            ),
+            "geometry_repair_rounds": int(
+                ((result or {}).get("global_usage") or {}).get("repairs") or 0
+            ),
+            "generator_sent": int(
+                ((result or {}).get("global_usage") or {}).get("generator_requests") or 0
+            ),
+            "verifier_sent": int(
+                ((result or {}).get("global_usage") or {}).get("verifier_requests") or 0
+            ),
+            "stage_counts": {
+                name: int(
+                    ((result or {}).get("global_usage") or {}).get(name) or 0
+                )
+                for name in (
+                    "initial_generation_requests",
+                    "initial_verification_requests",
+                    "repair_generation_requests",
+                    "repair_verification_requests",
+                )
+            },
+        },
         "rehearsal_acceptance_protocol": rehearsal_protocol,
         "execution_trace": trace_summary,
         "requests": requests,

@@ -30,7 +30,12 @@ from .acceptance import (
     property_supported,
     validate_property_binding,
 )
-from .agent_control import ControlSchemaError, validate_control_call
+from .agent_control import (
+    ControlSchemaError,
+    provider_function_name,
+    resolve_registered_tool_id,
+    validate_control_call,
+)
 from .source_resolution import SourceResolutionError, binding_for_requirement, resolve_source
 
 
@@ -1255,6 +1260,12 @@ class IndependentAcceptanceVerifier:
         state["measurements"] += 1
         trace = state.get("_trace")
         tool_id = str(item.get("tool_id") or "")
+        resolved_tool_id = resolve_registered_tool_id(tool_id, _ALLOWED_READONLY)
+        if resolved_tool_id is None:
+            # Preserve the explicit read-only rejection for an unknown name;
+            # never guess or suffix-match an internal tool.
+            resolved_tool_id = tool_id
+        tool_id = resolved_tool_id
         requirement_id = str(item.get("requirement_id") or "")
         if trace is not None:
             trace.record(
@@ -1473,7 +1484,8 @@ class IndependentAcceptanceVerifier:
                     "status": "ok",
                     "tools": [
                         {
-                            "tool_id": entry["tool_id"],
+                            "tool_id": provider_function_name(entry["tool_id"]),
+                            "internal_tool_id": entry["tool_id"],
                             "title": entry["title"],
                             "capability": entry["capability"],
                             "model_callable": False,

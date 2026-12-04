@@ -227,13 +227,15 @@ class DualAgentOrchestrator:
                     })
                     if generation.get("status") != "completed" or not generation.get("candidate_handoff"):
                         self._record_generation_failure(state, generation, repair_feedback, started)
-                        self._check_global(request, budget, state, started)
-                        if state["repairs"] >= budget.max_repairs:
-                            return self._result(
-                                "generation_failed", "generation did not produce a trusted candidate", state, request,
-                            )
-                        state["repairs"] += 1
-                        continue
+                        # R04: a failed initial generation has no trusted
+                        # candidate revision/hash.  It is not a geometry repair.
+                        # Keep the draft, do not consume repair capacity, and
+                        # do not start a second generation stage.
+                        return self._result(
+                            "generation_failed",
+                            str(generation.get("reason") or "generation did not produce a trusted candidate"),
+                            state, request,
+                        )
                     candidate_ref = generation["candidate_handoff"]["reference"]
                     state["candidate_refs"].append(candidate_ref)
                     verification_feedback = None
@@ -389,6 +391,18 @@ class DualAgentOrchestrator:
                     )
                 if classification["failure_type"] == "D":
                     state["pending_verification"] = None
+                    prior_workspace = state.get("last_candidate_workspace")
+                    if (
+                        prior_workspace is None
+                        or not verification.get("candidate_revision")
+                        or not verification.get("geometry_hash")
+                    ):
+                        return self._result(
+                            "acceptance_evidence_unbound",
+                            "geometry repair requires trusted evidence bound to the "
+                            "current candidate revision and geometry hash",
+                            state, request,
+                        )
                     usage = state["usage"]
                     for stage in ("repair_generation", "repair_verification"):
                         remaining = usage.stage_remaining(stage)
@@ -523,9 +537,21 @@ class DualAgentOrchestrator:
     def _generate(self, request, budget, state, model, repair_feedback):
         usage = state["usage"]
         self._require_capacity(request, state, role="generator")
+        stage = "initial_generation" if state["repairs"] == 0 else "repair_generation"
         if hasattr(model, "stage"):
-            model.stage = (
-                "initial_generation" if state["repairs"] == 0 else "repair_generation"
+            model.stage = stage
+        stage_remaining = usage.stage_remaining(stage)
+        global_remaining = int(usage.remaining("max_model_requests"))
+        if stage_remaining is not None:
+            if stage_remaining <= 0:
+                raise DualAgentStopped(
+                    "budget_exhausted",
+                    f"stage {stage} has no remaining model requests",
+                )
+            global_remaining = min(global_remaining, int(stage_remaining))
+        if global_remaining <= 0:
+            raise DualAgentStopped(
+                "budget_exhausted", "no remaining model requests",
             )
         prior_workspace = state.get("last_candidate_workspace")
         prior_ref = state["candidate_refs"][-1] if state["candidate_refs"] else None
@@ -535,7 +561,7 @@ class DualAgentOrchestrator:
             and self._should_resume_candidate(prior_workspace)
         )
         generation_budget = GenerationBudget(
-            max_model_requests=max(1, int(usage.remaining("max_model_requests"))),
+            max_model_requests=global_remaining,
             max_tool_calls=max(1, int(usage.remaining("max_tool_calls"))),
             max_candidate_operations=max(1, int(usage.remaining("max_candidate_operations"))),
             max_input_tokens=max(1, int(usage.remaining("max_input_tokens"))),
@@ -646,12 +672,24 @@ class DualAgentOrchestrator:
     def _verify(self, request, budget, state, model, candidate_ref, verification_feedback=None):
         usage = state["usage"]
         self._require_capacity(request, state, role="verifier")
+        stage = "initial_verification" if state["repairs"] == 0 else "repair_verification"
         if hasattr(model, "stage"):
-            model.stage = (
-                "initial_verification" if state["repairs"] == 0 else "repair_verification"
+            model.stage = stage
+        stage_remaining = usage.stage_remaining(stage)
+        global_remaining = int(usage.remaining("max_model_requests"))
+        if stage_remaining is not None:
+            if stage_remaining <= 0:
+                raise DualAgentStopped(
+                    "budget_exhausted",
+                    f"stage {stage} has no remaining model requests",
+                )
+            global_remaining = min(global_remaining, int(stage_remaining))
+        if global_remaining <= 0:
+            raise DualAgentStopped(
+                "budget_exhausted", "no remaining model requests",
             )
         verification_budget = VerificationBudget(
-            max_model_requests=max(1, int(usage.remaining("max_model_requests"))),
+            max_model_requests=global_remaining,
             max_measurements=max(1, min(32, int(usage.remaining("max_tool_calls")))),
             max_queries=max(1, min(16, int(usage.remaining("max_tool_calls")))),
             max_input_tokens=max(1, int(usage.remaining("max_input_tokens"))),

@@ -1,0 +1,83 @@
+{
+  "schema": "cad.scheme-a-contract-replay.v1",
+  "real_model_requests": 0,
+  "historical_records_rewritten": false,
+  "command": "pytest <matrix nodes> -v --tb=short --no-header",
+  "exit_code": 0,
+  "summary": "============================= 18 passed in 3.15s ==============================",
+  "matrix": {
+    "01_native_message_and_tool_call_id_pairing": {
+      "nodes": [
+        "tests/scheme_a/test_live_control_protocol_r02.py::test_native_control_happy_path_rehearsal",
+        "tests/scheme_a/test_live_control_protocol_r02.py::test_third_turn_exception_keeps_first_two_turn_events"
+      ],
+      "status": "passed"
+    },
+    "02_control_action_name_inconsistency": {
+      "nodes": [
+        "tests/scheme_a/test_live_control_protocol_r02.py::test_unknown_and_bare_control_names_are_not_allowlisted",
+        "tests/scheme_a/test_live_control_protocol_r02.py::test_catalogs_separate_cad_and_control_layers"
+      ],
+      "status": "passed"
+    },
+    "03_canonical_property_and_amendable_acceptance_plan": {
+      "nodes": [
+        "tests/scheme_a/test_agent_reliability_01.py::test_r01_property_capability_audit",
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_rejected_plan_preserves_bindings"
+      ],
+      "status": "passed"
+    },
+    "04_wrong_character_offset_and_source_disambiguation": {
+      "nodes": [
+        "tests/scheme_a/test_agent_reliability_01.py::test_r01_duplicate_and_history_require_occurrence",
+        "tests/scheme_a/test_agent_reliability_01.py::test_r01_fabricated_quote_is_rejected",
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_ambiguous_source_occurrence"
+      ],
+      "status": "passed"
+    },
+    "05_duplicate_construction_and_legal_duplicate_objects": {
+      "nodes": [
+        "tests/scheme_a/test_agent_reliability_01.py::test_r02_duplicate_construction_does_not_add_object",
+        "tests/scheme_a/test_agent_reliability_01.py::test_r02_explicit_identical_objects_are_preserved",
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_legal_coincident_objects_are_not_merged"
+      ],
+      "status": "passed"
+    },
+    "06_missing_task_contract": {
+      "nodes": [
+        "tests/scheme_a/test_agent_interface_simplification_01.py::test_r03_missing_contract_is_correctable_without_losing_workspace"
+      ],
+      "status": "passed"
+    },
+    "07_provider_vs_internal_tool_name": {
+      "nodes": [
+        "tests/scheme_a/test_agent_interface_simplification_01.py::test_r02_one_naming_authority_and_exact_only_resolution",
+        "tests/scheme_a/test_agent_interface_simplification_01.py::test_r01_archived_direct_construct_is_corrected_in_phase_then_plan_commits"
+      ],
+      "status": "passed"
+    },
+    "08_initial_protocol_correction_does_not_take_repair_budget": {
+      "nodes": [
+        "tests/scheme_a/test_agent_interface_simplification_01.py::test_r03_missing_contract_is_correctable_without_losing_workspace",
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_ninth_initial_generation_is_blocked"
+      ],
+      "status": "passed"
+    },
+    "09_correct_draft_preserved_and_candidate_handoff": {
+      "nodes": [
+        "tests/scheme_a/test_agent_interface_simplification_01.py::test_r01_archived_direct_construct_is_corrected_in_phase_then_plan_commits",
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_rejected_plan_preserves_bindings"
+      ],
+      "status": "passed"
+    },
+    "10_full_acceptance_transaction_and_readback": {
+      "nodes": [
+        "tests/scheme_a/test_formal_entry_rehearsal.py::test_formal_entry_offline_rehearsal",
+        "tests/scheme_a/test_agent_reliability_01.py::test_r05_submission_and_readback_gates"
+      ],
+      "status": "passed"
+    }
+  },
+  "failed_nodes": [],
+  "output": "============================= test session starts =============================\ncollecting ... collected 18 items\n\ntests/scheme_a/test_live_control_protocol_r02.py::test_native_control_happy_path_rehearsal PASSED [  5%]\ntests/scheme_a/test_live_control_protocol_r02.py::test_third_turn_exception_keeps_first_two_turn_events PASSED [ 11%]\ntests/scheme_a/test_live_control_protocol_r02.py::test_unknown_and_bare_control_names_are_not_allowlisted PASSED [ 16%]\ntests/scheme_a/test_live_control_protocol_r02.py::test_catalogs_separate_cad_and_control_layers PASSED [ 22%]\ntests/scheme_a/test_agent_reliability_01.py::test_r01_property_capability_audit PASSED [ 27%]\ntests/scheme_a/test_agent_reliability_02.py::test_counterexample_rejected_plan_preserves_bindings PASSED [ 33%]\ntests/scheme_a/test_agent_reliability_01.py::test_r01_duplicate_and_history_require_occurrence PASSED [ 38%]\ntests/scheme_a/test_agent_reliability_01.py::test_r01_fabricated_quote_is_rejected PASSED [ 44%]\ntests/scheme_a/test_agent_reliability_02.py::test_counterexample_ambiguous_source_occurrence PASSED [ 50%]\ntests/scheme_a/test_agent_reliability_01.py::test_r02_duplicate_construction_does_not_add_object PASSED [ 55%]\ntests/scheme_a/test_agent_reliability_01.py::test_r02_explicit_identical_objects_are_preserved PASSED [ 61%]\ntests/scheme_a/test_agent_reliability_02.py::test_counterexample_legal_coincident_objects_are_not_merged PASSED [ 66%]\ntests/scheme_a/test_agent_interface_simplification_01.py::test_r03_missing_contract_is_correctable_without_losing_workspace PASSED [ 72%]\ntests/scheme_a/test_agent_interface_simplification_01.py::test_r02_one_naming_authority_and_exact_only_resolution PASSED [ 77%]\ntests/scheme_a/test_agent_interface_simplification_01.py::test_r01_archived_direct_construct_is_corrected_in_phase_then_plan_commits PASSED [ 83%]\ntests/scheme_a/test_agent_reliability_02.py::test_counterexample_ninth_initial_generation_is_blocked PASSED [ 88%]\ntests/scheme_a/test_formal_entry_rehearsal.py::test_formal_entry_offline_rehearsal PASSED [ 94%]\ntests/scheme_a/test_agent_reliability_01.py::test_r05_submission_and_readback_gates PASSED [100%]\n\n============================= 18 passed in 3.15s ==============================\n"
+}

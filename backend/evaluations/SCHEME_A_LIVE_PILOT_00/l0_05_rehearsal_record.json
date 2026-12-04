@@ -1,15 +1,15 @@
 {
-  "schema": "cad.live-pilot-l0-live-record.v1",
+  "schema": "cad.live-pilot-l0-live-record.v2",
   "run_id": "SCHEME-A-L0-20261204-05",
   "case_id": "L0-01",
   "mode": "offline_rehearsal_fake_transport_real_cad_tools",
   "synthetic_pressure_test": true,
   "synthetic_usage_note": "Offline rehearsal usage is synthetic, sized to the archived real-run token magnitude. It is not real model consumption.",
   "network_used": false,
-  "started_at": 1796358032.7096982,
-  "elapsed_seconds": 0.5453193187713623,
-  "manifest_sha256": "c9ff440d97c8952afbf7fa0cc39c202b87e0299c6e324cd160411df4606d1221",
-  "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+  "started_at": 1796360874.3122423,
+  "elapsed_seconds": 0.5699489116668701,
+  "manifest_sha256": "910d77929ccb3b9cfd647a3193146df2d93f7a937db8affa6abf2a8bd43d751a",
+  "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
   "code_sha256": "d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
   "provider": "deepseek",
   "model": "deepseek-flash",
@@ -17,15 +17,15 @@
     "type": "disabled"
   },
   "preflight": {
-    "manifest_sha256": "c9ff440d97c8952afbf7fa0cc39c202b87e0299c6e324cd160411df4606d1221",
+    "manifest_sha256": "910d77929ccb3b9cfd647a3193146df2d93f7a937db8affa6abf2a8bd43d751a",
     "code_sha256": "d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
-    "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+    "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
     "case_text_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
     "generator_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
     "verifier_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
-    "generator_tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+    "generator_tools_sha256": "7fce08c3399c54a053bf004a7be47b6fbe38445de9762ebfdbb38fa16e2d4321",
     "verifier_tools_sha256": "66e56a9df921e074cb4e8329cd505b575432a6c0694453cfd44f784eb8bb3779",
-    "generator_tool_count": 45,
+    "generator_tool_count": 26,
     "verifier_tool_count": 7,
     "generator_tool_ids": [
       "agent.clarify",
@@ -37,26 +37,7 @@
       "agent.regenerate_candidate",
       "agent.unsupported",
       "constraint.capabilities",
-      "constraint.solve",
       "constraint.verify",
-      "construct.arc",
-      "construct.bezier",
-      "construct.centered_rectangle",
-      "construct.circle",
-      "construct.composite_path",
-      "construct.ellipse",
-      "construct.line",
-      "construct.polyline",
-      "construct.rectangle",
-      "construct.rotational_path",
-      "construct.spline",
-      "edit.array",
-      "edit.delete",
-      "edit.duplicate",
-      "edit.mirror",
-      "edit.rotate",
-      "edit.scale",
-      "edit.translate",
       "measure.angle",
       "measure.area",
       "measure.boundary_distance",
@@ -133,10 +114,10 @@
   "provider_route": "deepseek",
   "usage_accounted": true,
   "candidate": {
-    "candidate_id": "cand:a3:2e70732313d2",
-    "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
+    "candidate_id": "cand:a3:f8573a3b81f1",
+    "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
     "base_version_id": null,
-    "scene_version": "cand:a3:2e70732313d2",
+    "scene_version": "cand:a3:f8573a3b81f1",
     "candidate_revision": 1,
     "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
     "geometry_count": 1,
@@ -174,19 +155,19 @@
               "tool_id": "scene.get",
               "executed": true,
               "candidate_revision": 0,
-              "scene_version": "cand:a3:2e70732313d2",
+              "scene_version": "cand:a3:f8573a3b81f1",
               "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
               "schema_version": "cad.tool-result.v1",
               "status": "ok",
               "result": {
                 "scene": {
                   "schema_version": "cad.scene-context.v1",
-                  "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
-                  "version_id": "cand:a3:2e70732313d2",
-                  "candidate_id": "cand:a3:2e70732313d2",
+                  "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
+                  "version_id": "cand:a3:f8573a3b81f1",
+                  "candidate_id": "cand:a3:f8573a3b81f1",
                   "candidate_revision": 0,
                   "native_version_id": "workspace-draft",
-                  "scene_revision": "e0b08a2adf48c32731f78e08",
+                  "scene_revision": "c80591f8b58266088614a44c",
                   "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
                   "logical_object_ids": [],
                   "native_geometry_ids": [],
@@ -245,15 +226,15 @@
               },
               "evidence": {
                 "schema_version": "cad.evidence.v1",
-                "evidence_id": "ev:f1a2dd1c2aaec9b711535fe6551e4ff8",
+                "evidence_id": "ev:c25409787a220701ed409b33ef8c9599",
                 "evidence_type": "measurement",
                 "tool_id": "scene.get",
                 "tool_version": "a1",
                 "capability": "scene.get",
                 "object_ids": [],
                 "object_roles": [],
-                "scene_version": "cand:a3:2e70732313d2",
-                "scene_revision": "e0b08a2adf48c32731f78e08",
+                "scene_version": "cand:a3:f8573a3b81f1",
+                "scene_revision": "c80591f8b58266088614a44c",
                 "candidate_revision": 0,
                 "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
                 "property": "geometry_count",
@@ -264,21 +245,21 @@
                 "semantic": "authoritative_scene_native_geometry_count",
                 "status": "observed",
                 "payload": {
-                  "version_id": "cand:a3:2e70732313d2",
-                  "scene_revision": "e0b08a2adf48c32731f78e08",
+                  "version_id": "cand:a3:f8573a3b81f1",
+                  "scene_revision": "c80591f8b58266088614a44c",
                   "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
                   "counted_ids": [],
                   "selected_object_ids": [],
                   "native_geometry_ids": [],
                   "logical_object_ids": []
                 },
-                "payload_digest": "f1a2dd1c2aaec9b711535fe6551e4ff86527596515e0dc90d233808760f30e27",
-                "executed_at": "2026-12-04T04:20:32.795696+00:00",
+                "payload_digest": "c25409787a220701ed409b33ef8c9599600396c8ad0bd89409f2c2c5a423ad89",
+                "executed_at": "2026-12-04T05:07:54.504441+00:00",
                 "error": null
               },
               "error_code": null,
               "message": null,
-              "elapsed_ms": 0.1289000001634122,
+              "elapsed_ms": 0.11949999952776125,
               "permission_scope": [
                 "cad.scene.read"
               ],
@@ -286,9 +267,9 @@
             },
             "scene": {
               "scene_phase": "current",
-              "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
-              "version_id": "cand:a3:2e70732313d2",
-              "candidate_id": "cand:a3:2e70732313d2",
+              "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
+              "version_id": "cand:a3:f8573a3b81f1",
+              "candidate_id": "cand:a3:f8573a3b81f1",
               "candidate_revision": 0,
               "candidate_state": "draft",
               "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
@@ -315,7 +296,7 @@
             "observation": "tool_catalog",
             "tools": [
               {
-                "tool_id": "construct.line",
+                "tool_id": "construct__line",
                 "title": "创建原生直线",
                 "capability": "execute the existing add_line construction primitive",
                 "input_schema": {
@@ -388,10 +369,13 @@
                   "CONSTRUCTION_FAILED"
                 ],
                 "status": "available",
-                "unsupported_reason": null
+                "unsupported_reason": null,
+                "internal_tool_id": "construct.line",
+                "invocation": "agent__execute_plan",
+                "direct_mutation_allowed": false
               },
               {
-                "tool_id": "measure.endpoints",
+                "tool_id": "measure__endpoints",
                 "title": "测量线段端点",
                 "capability": "authoritative endpoints; end+axis emits an acceptance-ready scalar, the endpoint count is query-only",
                 "input_schema": {
@@ -470,10 +454,13 @@
                   "EXECUTION_ERROR"
                 ],
                 "status": "available",
-                "unsupported_reason": null
+                "unsupported_reason": null,
+                "internal_tool_id": "measure.endpoints",
+                "invocation": "direct_provider_function",
+                "direct_mutation_allowed": true
               },
               {
-                "tool_id": "measure.length",
+                "tool_id": "measure__length",
                 "title": "测量长度",
                 "capability": "measure a real line or outline length from current geometry",
                 "input_schema": {
@@ -528,10 +515,13 @@
                   "NO_LENGTH_MEASUREMENT"
                 ],
                 "status": "available",
-                "unsupported_reason": null
+                "unsupported_reason": null,
+                "internal_tool_id": "measure.length",
+                "invocation": "direct_provider_function",
+                "direct_mutation_allowed": true
               },
               {
-                "tool_id": "scene.get",
+                "tool_id": "scene__get",
                 "title": "读取当前场景",
                 "capability": "read a versioned scene context",
                 "input_schema": {
@@ -587,7 +577,10 @@
                   "INVALID_PARAMS"
                 ],
                 "status": "available",
-                "unsupported_reason": null
+                "unsupported_reason": null,
+                "internal_tool_id": "scene.get",
+                "invocation": "direct_provider_function",
+                "direct_mutation_allowed": true
               }
             ],
             "unsupported": []
@@ -611,7 +604,7 @@
                 "tool_id": "construct.line",
                 "executed": true,
                 "candidate_revision": 1,
-                "scene_version": "cand:a3:2e70732313d2",
+                "scene_version": "cand:a3:f8573a3b81f1",
                 "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
                 "schema_version": "cad.tool-result.v1",
                 "status": "ok",
@@ -656,11 +649,11 @@
                   "geometry_ids": [
                     "1"
                   ],
-                  "scene_version": "cand:a3:2e70732313d2"
+                  "scene_version": "cand:a3:f8573a3b81f1"
                 },
                 "evidence": {
                   "schema_version": "cad.evidence.v1",
-                  "evidence_id": "ev:b827f2ea725dfd61e8d69ab300c43b03",
+                  "evidence_id": "ev:fefa7520e9c2d450d39138910549563a",
                   "evidence_type": "execution",
                   "tool_id": "construct.line",
                   "tool_version": "a1",
@@ -671,8 +664,8 @@
                   "object_roles": [
                     "created"
                   ],
-                  "scene_version": "cand:a3:2e70732313d2",
-                  "scene_revision": "832869ec27ee5cd2ffa09f0a",
+                  "scene_version": "cand:a3:f8573a3b81f1",
+                  "scene_revision": "9e63b657ea3aa36a66d3b064",
                   "candidate_revision": 1,
                   "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                   "property": null,
@@ -684,7 +677,7 @@
                   "status": "succeeded",
                   "payload": {
                     "operation": {
-                      "operation_id": "op:732313d2:1",
+                      "operation_id": "op:3a3b81f1:1",
                       "tool_id": "construct.line",
                       "parameters": {
                         "start": {
@@ -704,13 +697,13 @@
                     ],
                     "reported_geometry_count": 1
                   },
-                  "payload_digest": "b827f2ea725dfd61e8d69ab300c43b0333fa1acae802b575ae5f3480c6d49527",
-                  "executed_at": "2026-12-04T04:20:32.915696+00:00",
+                  "payload_digest": "fefa7520e9c2d450d39138910549563ac5cc4e9126e3b2d96f5ae65f8c8ee5e6",
+                  "executed_at": "2026-12-04T05:07:54.637441+00:00",
                   "error": null
                 },
                 "error_code": null,
                 "message": null,
-                "elapsed_ms": 45.8969999999681,
+                "elapsed_ms": 44.251100000110455,
                 "permission_scope": [
                   "cad.construct"
                 ],
@@ -719,7 +712,7 @@
             ],
             "skipped_calls": [],
             "revision": 1,
-            "scene_version": "cand:a3:2e70732313d2",
+            "scene_version": "cand:a3:f8573a3b81f1",
             "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0"
           }
         ],
@@ -730,19 +723,19 @@
             "tool_id": "scene.get",
             "executed": true,
             "candidate_revision": 0,
-            "scene_version": "cand:a3:2e70732313d2",
+            "scene_version": "cand:a3:f8573a3b81f1",
             "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
             "schema_version": "cad.tool-result.v1",
             "status": "ok",
             "result": {
               "scene": {
                 "schema_version": "cad.scene-context.v1",
-                "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
-                "version_id": "cand:a3:2e70732313d2",
-                "candidate_id": "cand:a3:2e70732313d2",
+                "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
+                "version_id": "cand:a3:f8573a3b81f1",
+                "candidate_id": "cand:a3:f8573a3b81f1",
                 "candidate_revision": 0,
                 "native_version_id": "workspace-draft",
-                "scene_revision": "e0b08a2adf48c32731f78e08",
+                "scene_revision": "c80591f8b58266088614a44c",
                 "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
                 "logical_object_ids": [],
                 "native_geometry_ids": [],
@@ -801,15 +794,15 @@
             },
             "evidence": {
               "schema_version": "cad.evidence.v1",
-              "evidence_id": "ev:f1a2dd1c2aaec9b711535fe6551e4ff8",
+              "evidence_id": "ev:c25409787a220701ed409b33ef8c9599",
               "evidence_type": "measurement",
               "tool_id": "scene.get",
               "tool_version": "a1",
               "capability": "scene.get",
               "object_ids": [],
               "object_roles": [],
-              "scene_version": "cand:a3:2e70732313d2",
-              "scene_revision": "e0b08a2adf48c32731f78e08",
+              "scene_version": "cand:a3:f8573a3b81f1",
+              "scene_revision": "c80591f8b58266088614a44c",
               "candidate_revision": 0,
               "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
               "property": "geometry_count",
@@ -820,21 +813,21 @@
               "semantic": "authoritative_scene_native_geometry_count",
               "status": "observed",
               "payload": {
-                "version_id": "cand:a3:2e70732313d2",
-                "scene_revision": "e0b08a2adf48c32731f78e08",
+                "version_id": "cand:a3:f8573a3b81f1",
+                "scene_revision": "c80591f8b58266088614a44c",
                 "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
                 "counted_ids": [],
                 "selected_object_ids": [],
                 "native_geometry_ids": [],
                 "logical_object_ids": []
               },
-              "payload_digest": "f1a2dd1c2aaec9b711535fe6551e4ff86527596515e0dc90d233808760f30e27",
-              "executed_at": "2026-12-04T04:20:32.795696+00:00",
+              "payload_digest": "c25409787a220701ed409b33ef8c9599600396c8ad0bd89409f2c2c5a423ad89",
+              "executed_at": "2026-12-04T05:07:54.504441+00:00",
               "error": null
             },
             "error_code": null,
             "message": null,
-            "elapsed_ms": 0.1289000001634122,
+            "elapsed_ms": 0.11949999952776125,
             "permission_scope": [
               "cad.scene.read"
             ],
@@ -846,7 +839,7 @@
             "tool_id": "construct.line",
             "executed": true,
             "candidate_revision": 1,
-            "scene_version": "cand:a3:2e70732313d2",
+            "scene_version": "cand:a3:f8573a3b81f1",
             "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
             "schema_version": "cad.tool-result.v1",
             "status": "ok",
@@ -891,11 +884,11 @@
               "geometry_ids": [
                 "1"
               ],
-              "scene_version": "cand:a3:2e70732313d2"
+              "scene_version": "cand:a3:f8573a3b81f1"
             },
             "evidence": {
               "schema_version": "cad.evidence.v1",
-              "evidence_id": "ev:b827f2ea725dfd61e8d69ab300c43b03",
+              "evidence_id": "ev:fefa7520e9c2d450d39138910549563a",
               "evidence_type": "execution",
               "tool_id": "construct.line",
               "tool_version": "a1",
@@ -906,8 +899,8 @@
               "object_roles": [
                 "created"
               ],
-              "scene_version": "cand:a3:2e70732313d2",
-              "scene_revision": "832869ec27ee5cd2ffa09f0a",
+              "scene_version": "cand:a3:f8573a3b81f1",
+              "scene_revision": "9e63b657ea3aa36a66d3b064",
               "candidate_revision": 1,
               "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
               "property": null,
@@ -919,7 +912,7 @@
               "status": "succeeded",
               "payload": {
                 "operation": {
-                  "operation_id": "op:732313d2:1",
+                  "operation_id": "op:3a3b81f1:1",
                   "tool_id": "construct.line",
                   "parameters": {
                     "start": {
@@ -939,13 +932,13 @@
                 ],
                 "reported_geometry_count": 1
               },
-              "payload_digest": "b827f2ea725dfd61e8d69ab300c43b0333fa1acae802b575ae5f3480c6d49527",
-              "executed_at": "2026-12-04T04:20:32.915696+00:00",
+              "payload_digest": "fefa7520e9c2d450d39138910549563ac5cc4e9126e3b2d96f5ae65f8c8ee5e6",
+              "executed_at": "2026-12-04T05:07:54.637441+00:00",
               "error": null
             },
             "error_code": null,
             "message": null,
-            "elapsed_ms": 45.8969999999681,
+            "elapsed_ms": 44.251100000110455,
             "permission_scope": [
               "cad.construct"
             ],
@@ -958,6 +951,7 @@
         "failed_tasks": [],
         "remaining_tasks": [],
         "diagnostics": [],
+        "protocol_corrections": 0,
         "model_requests": 4,
         "tool_attempts": 2,
         "tool_executions": 2,
@@ -969,9 +963,9 @@
         "unresolved_failures": [],
         "workspace_mutations": 1,
         "read_observations": 3,
-        "estimated_input_tokens": 28506,
+        "estimated_input_tokens": 16733,
         "estimated_output_tokens": 311,
-        "input_tokens": 28506,
+        "input_tokens": 16733,
         "output_tokens": 311,
         "estimated_cost_usd": 0.0,
         "actual_input_tokens": 19960,
@@ -1060,7 +1054,7 @@
             }
           ],
           "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_LIVE_PILOT_00\\l0_05_rehearsal_workspace\\live-trace.jsonl",
-          "trace_sha256": "a0b05ec7ce47db56393c0bdf3554ea6eba341abe601589f3b41f1642484430c7"
+          "trace_sha256": "d09a552595640eab9f928edf4644efd8bb64852db8850eb5c30911470291f90f"
         },
         "completion": {
           "task_kind": "modify",
@@ -1075,11 +1069,11 @@
         },
         "candidate_artifact": {
           "schema_version": "cad.candidate-artifact.v1",
-          "candidate_id": "cand:a3:2e70732313d2",
-          "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
+          "candidate_id": "cand:a3:f8573a3b81f1",
+          "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
           "base_version_id": null,
           "base_geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-          "scene_version": "cand:a3:2e70732313d2",
+          "scene_version": "cand:a3:f8573a3b81f1",
           "candidate_revision": 1,
           "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
           "geometries": [
@@ -1131,11 +1125,11 @@
             "plan": {
               "schema_version": "cad.construction-plan.v1",
               "units": "mm",
-              "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
+              "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
               "source_version": null,
               "steps": [
                 {
-                  "step_id": "step:732313d2:line:1",
+                  "step_id": "step:3a3b81f1:line:1",
                   "output_ref": "ref:line:1",
                   "layer_id": 1,
                   "semantic": {
@@ -1320,11 +1314,11 @@
               "plan": {
                 "schema_version": "cad.construction-plan.v1",
                 "units": "mm",
-                "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
+                "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
                 "source_version": null,
                 "steps": [
                   {
-                    "step_id": "step:732313d2:line:1",
+                    "step_id": "step:3a3b81f1:line:1",
                     "output_ref": "ref:line:1",
                     "layer_id": 1,
                     "semantic": {
@@ -1563,7 +1557,7 @@
               }
             },
             "last_operation": {
-              "operation_id": "op:732313d2:1",
+              "operation_id": "op:3a3b81f1:1",
               "tool_id": "construct.line",
               "parameters": {
                 "start": {
@@ -1580,7 +1574,7 @@
           },
           "operations": [
             {
-              "operation_id": "op:732313d2:1",
+              "operation_id": "op:3a3b81f1:1",
               "tool_id": "construct.line",
               "parameters": {
                 "start": {
@@ -1598,15 +1592,15 @@
           "evidence": [
             {
               "schema_version": "cad.evidence.v1",
-              "evidence_id": "ev:f1a2dd1c2aaec9b711535fe6551e4ff8",
+              "evidence_id": "ev:c25409787a220701ed409b33ef8c9599",
               "evidence_type": "measurement",
               "tool_id": "scene.get",
               "tool_version": "a1",
               "capability": "scene.get",
               "object_ids": [],
               "object_roles": [],
-              "scene_version": "cand:a3:2e70732313d2",
-              "scene_revision": "e0b08a2adf48c32731f78e08",
+              "scene_version": "cand:a3:f8573a3b81f1",
+              "scene_revision": "c80591f8b58266088614a44c",
               "candidate_revision": 0,
               "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
               "property": "geometry_count",
@@ -1617,21 +1611,21 @@
               "semantic": "authoritative_scene_native_geometry_count",
               "status": "observed",
               "payload": {
-                "version_id": "cand:a3:2e70732313d2",
-                "scene_revision": "e0b08a2adf48c32731f78e08",
+                "version_id": "cand:a3:f8573a3b81f1",
+                "scene_revision": "c80591f8b58266088614a44c",
                 "geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
                 "counted_ids": [],
                 "selected_object_ids": [],
                 "native_geometry_ids": [],
                 "logical_object_ids": []
               },
-              "payload_digest": "f1a2dd1c2aaec9b711535fe6551e4ff86527596515e0dc90d233808760f30e27",
-              "executed_at": "2026-12-04T04:20:32.795696+00:00",
+              "payload_digest": "c25409787a220701ed409b33ef8c9599600396c8ad0bd89409f2c2c5a423ad89",
+              "executed_at": "2026-12-04T05:07:54.504441+00:00",
               "error": null
             },
             {
               "schema_version": "cad.evidence.v1",
-              "evidence_id": "ev:b827f2ea725dfd61e8d69ab300c43b03",
+              "evidence_id": "ev:fefa7520e9c2d450d39138910549563a",
               "evidence_type": "execution",
               "tool_id": "construct.line",
               "tool_version": "a1",
@@ -1642,8 +1636,8 @@
               "object_roles": [
                 "created"
               ],
-              "scene_version": "cand:a3:2e70732313d2",
-              "scene_revision": "832869ec27ee5cd2ffa09f0a",
+              "scene_version": "cand:a3:f8573a3b81f1",
+              "scene_revision": "9e63b657ea3aa36a66d3b064",
               "candidate_revision": 1,
               "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
               "property": null,
@@ -1655,7 +1649,7 @@
               "status": "succeeded",
               "payload": {
                 "operation": {
-                  "operation_id": "op:732313d2:1",
+                  "operation_id": "op:3a3b81f1:1",
                   "tool_id": "construct.line",
                   "parameters": {
                     "start": {
@@ -1675,8 +1669,8 @@
                 ],
                 "reported_geometry_count": 1
               },
-              "payload_digest": "b827f2ea725dfd61e8d69ab300c43b0333fa1acae802b575ae5f3480c6d49527",
-              "executed_at": "2026-12-04T04:20:32.915696+00:00",
+              "payload_digest": "fefa7520e9c2d450d39138910549563ac5cc4e9126e3b2d96f5ae65f8c8ee5e6",
+              "executed_at": "2026-12-04T05:07:54.637441+00:00",
               "error": null
             }
           ],
@@ -1685,10 +1679,10 @@
         },
         "candidate_artifact_is_authority": false,
         "candidate": {
-          "candidate_id": "cand:a3:2e70732313d2",
-          "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
+          "candidate_id": "cand:a3:f8573a3b81f1",
+          "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
           "base_version_id": null,
-          "scene_version": "cand:a3:2e70732313d2",
+          "scene_version": "cand:a3:f8573a3b81f1",
           "candidate_revision": 1,
           "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
           "geometry_count": 1,
@@ -1698,7 +1692,7 @@
         },
         "candidate_handoff": {
           "schema": "cad.a3-trusted-candidate-ref.v1",
-          "reference": "candref:_KIV9pSLnQRSgouILxjMTIW1xfr341UmrQInDUiwdLY",
+          "reference": "candref:ov-roM5_FXv3e2-W2KJNz5mIt-qLlHQN_JPUpsbVaEY",
           "candidate_revision": 1,
           "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
           "issuer": "server_candidate_registry"
@@ -1707,31 +1701,31 @@
           "schema": "cad.a4-generator-handoff.v1",
           "original_request": {
             "text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 100 mm；只创建这一条直线，不要添加其他对象。",
-            "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
+            "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
             "version_id": null
           },
           "candidate": {
-            "candidate_id": "cand:a3:2e70732313d2",
-            "scene_version": "cand:a3:2e70732313d2",
+            "candidate_id": "cand:a3:f8573a3b81f1",
+            "scene_version": "cand:a3:f8573a3b81f1",
             "candidate_revision": 1,
             "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0"
           },
-          "trusted_candidate_ref": "candref:_KIV9pSLnQRSgouILxjMTIW1xfr341UmrQInDUiwdLY",
+          "trusted_candidate_ref": "candref:ov-roM5_FXv3e2-W2KJNz5mIt-qLlHQN_JPUpsbVaEY",
           "completed_tasks": [
             "t-line-1"
           ],
           "remaining_tasks": [],
           "diagnostics": [],
           "evidence_ids": [
-            "ev:f1a2dd1c2aaec9b711535fe6551e4ff8",
-            "ev:b827f2ea725dfd61e8d69ab300c43b03"
+            "ev:c25409787a220701ed409b33ef8c9599",
+            "ev:fefa7520e9c2d450d39138910549563a"
           ],
           "read_only": true,
           "acceptance_verdict": null
         },
         "evidence_ids": [
-          "ev:f1a2dd1c2aaec9b711535fe6551e4ff8",
-          "ev:b827f2ea725dfd61e8d69ab300c43b03"
+          "ev:c25409787a220701ed409b33ef8c9599",
+          "ev:fefa7520e9c2d450d39138910549563a"
         ]
       },
       "verification": {
@@ -1745,7 +1739,7 @@
         "original_request_ref": {
           "text": "在空白草图中创建一条从原点 (0,0) 到 (100,0) 的水平直线，长度 100 mm；只创建这一条直线，不要添加其他对象。",
           "source": "independent_user_request",
-          "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
+          "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
           "base_version_id": "workspace-draft",
           "base_geometry_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
@@ -1775,19 +1769,19 @@
             "after_object_count": 1
           }
         },
-        "candidate_ref": "candref:_KIV9pSLnQRSgouILxjMTIW1xfr341UmrQInDUiwdLY",
+        "candidate_ref": "candref:ov-roM5_FXv3e2-W2KJNz5mIt-qLlHQN_JPUpsbVaEY",
         "candidate_revision": 1,
         "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
-        "scene_version": "cand:a3:2e70732313d2",
-        "candidate_id": "cand:a3:2e70732313d2",
+        "scene_version": "cand:a3:f8573a3b81f1",
+        "candidate_id": "cand:a3:f8573a3b81f1",
         "acceptance_plan": {
           "schema_version": "cad.acceptance-plan.v1",
-          "acceptance_plan_id": "ap:41f14db0ca484ea59991",
-          "task_id": "a4:d8166a8d70085c3d",
-          "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
-          "candidate_id": "cand:a3:2e70732313d2",
-          "scene_version": "cand:a3:2e70732313d2",
-          "scene_revision": "832869ec27ee5cd2ffa09f0a",
+          "acceptance_plan_id": "ap:53d9a666b89746baae51",
+          "task_id": "a4:62620bd1c2891f70",
+          "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
+          "candidate_id": "cand:a3:f8573a3b81f1",
+          "scene_version": "cand:a3:f8573a3b81f1",
+          "scene_revision": "9e63b657ea3aa36a66d3b064",
           "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
           "candidate_revision": 1,
           "obligations": [
@@ -1803,12 +1797,12 @@
               "unit": "mm",
               "tolerance_mm": 1e-06,
               "capability": "measure.endpoints",
-              "scene_version": "cand:a3:2e70732313d2",
+              "scene_version": "cand:a3:f8573a3b81f1",
               "constraint_id": null,
               "status": "verified",
               "actual_value": 0.0,
               "evidence_ids": [
-                "ev:a738a64e2357638f9c87807b219735af"
+                "ev:83a85a355175f68e6b0dde0429d281ef"
               ],
               "rejection_reasons": [],
               "verified_by": "verifier"
@@ -1825,12 +1819,12 @@
               "unit": "mm",
               "tolerance_mm": 1e-06,
               "capability": "measure.endpoints",
-              "scene_version": "cand:a3:2e70732313d2",
+              "scene_version": "cand:a3:f8573a3b81f1",
               "constraint_id": null,
               "status": "verified",
               "actual_value": 0.0,
               "evidence_ids": [
-                "ev:d8cb0c18d2ff6f051d96b3b259c1ea97"
+                "ev:4d41ed409f7ecf6a5c40be44e225aeca"
               ],
               "rejection_reasons": [],
               "verified_by": "verifier"
@@ -1847,12 +1841,12 @@
               "unit": "mm",
               "tolerance_mm": 1e-06,
               "capability": "measure.endpoints",
-              "scene_version": "cand:a3:2e70732313d2",
+              "scene_version": "cand:a3:f8573a3b81f1",
               "constraint_id": null,
               "status": "verified",
               "actual_value": 100.0,
               "evidence_ids": [
-                "ev:7ba49f6f5eb81662ad9871791947eaad"
+                "ev:3e6e3e86904ddf8f74281e9b8ccf9af0"
               ],
               "rejection_reasons": [],
               "verified_by": "verifier"
@@ -1869,12 +1863,12 @@
               "unit": "mm",
               "tolerance_mm": 1e-06,
               "capability": "measure.endpoints",
-              "scene_version": "cand:a3:2e70732313d2",
+              "scene_version": "cand:a3:f8573a3b81f1",
               "constraint_id": null,
               "status": "verified",
               "actual_value": 0.0,
               "evidence_ids": [
-                "ev:e514bacb5f0bdf306f28320fe9a1314d"
+                "ev:0d62959e644c4540d3a85403c84015cc"
               ],
               "rejection_reasons": [],
               "verified_by": "verifier"
@@ -1891,12 +1885,12 @@
               "unit": "mm",
               "tolerance_mm": 1e-06,
               "capability": "measure.length",
-              "scene_version": "cand:a3:2e70732313d2",
+              "scene_version": "cand:a3:f8573a3b81f1",
               "constraint_id": null,
               "status": "verified",
               "actual_value": 100.0,
               "evidence_ids": [
-                "ev:d7fe4c8796eafa01f3c82e2daceb1955"
+                "ev:72632d5b256e4046b0878a8ff557f815"
               ],
               "rejection_reasons": [],
               "verified_by": "verifier"
@@ -1911,12 +1905,12 @@
               "unit": "count",
               "tolerance_mm": 0.0,
               "capability": "scene.get",
-              "scene_version": "cand:a3:2e70732313d2",
+              "scene_version": "cand:a3:f8573a3b81f1",
               "constraint_id": null,
               "status": "verified",
               "actual_value": 1.0,
               "evidence_ids": [
-                "ev:0fb008526e44f2457a76a8c248b43549"
+                "ev:1a4fb7650b968f417b3457d00b4e4888"
               ],
               "rejection_reasons": [],
               "verified_by": "verifier"
@@ -2156,12 +2150,12 @@
             "unit": "mm",
             "tolerance_mm": 1e-06,
             "capability": "measure.endpoints",
-            "scene_version": "cand:a3:2e70732313d2",
+            "scene_version": "cand:a3:f8573a3b81f1",
             "constraint_id": null,
             "status": "verified",
             "actual_value": 0.0,
             "evidence_ids": [
-              "ev:a738a64e2357638f9c87807b219735af"
+              "ev:83a85a355175f68e6b0dde0429d281ef"
             ],
             "rejection_reasons": [],
             "verified_by": "verifier",
@@ -2202,12 +2196,12 @@
             "unit": "mm",
             "tolerance_mm": 1e-06,
             "capability": "measure.endpoints",
-            "scene_version": "cand:a3:2e70732313d2",
+            "scene_version": "cand:a3:f8573a3b81f1",
             "constraint_id": null,
             "status": "verified",
             "actual_value": 0.0,
             "evidence_ids": [
-              "ev:d8cb0c18d2ff6f051d96b3b259c1ea97"
+              "ev:4d41ed409f7ecf6a5c40be44e225aeca"
             ],
             "rejection_reasons": [],
             "verified_by": "verifier",
@@ -2248,12 +2242,12 @@
             "unit": "mm",
             "tolerance_mm": 1e-06,
             "capability": "measure.endpoints",
-            "scene_version": "cand:a3:2e70732313d2",
+            "scene_version": "cand:a3:f8573a3b81f1",
             "constraint_id": null,
             "status": "verified",
             "actual_value": 100.0,
             "evidence_ids": [
-              "ev:7ba49f6f5eb81662ad9871791947eaad"
+              "ev:3e6e3e86904ddf8f74281e9b8ccf9af0"
             ],
             "rejection_reasons": [],
             "verified_by": "verifier",
@@ -2294,12 +2288,12 @@
             "unit": "mm",
             "tolerance_mm": 1e-06,
             "capability": "measure.endpoints",
-            "scene_version": "cand:a3:2e70732313d2",
+            "scene_version": "cand:a3:f8573a3b81f1",
             "constraint_id": null,
             "status": "verified",
             "actual_value": 0.0,
             "evidence_ids": [
-              "ev:e514bacb5f0bdf306f28320fe9a1314d"
+              "ev:0d62959e644c4540d3a85403c84015cc"
             ],
             "rejection_reasons": [],
             "verified_by": "verifier",
@@ -2340,12 +2334,12 @@
             "unit": "mm",
             "tolerance_mm": 1e-06,
             "capability": "measure.length",
-            "scene_version": "cand:a3:2e70732313d2",
+            "scene_version": "cand:a3:f8573a3b81f1",
             "constraint_id": null,
             "status": "verified",
             "actual_value": 100.0,
             "evidence_ids": [
-              "ev:d7fe4c8796eafa01f3c82e2daceb1955"
+              "ev:72632d5b256e4046b0878a8ff557f815"
             ],
             "rejection_reasons": [],
             "verified_by": "verifier",
@@ -2384,12 +2378,12 @@
             "unit": "count",
             "tolerance_mm": 0.0,
             "capability": "scene.get",
-            "scene_version": "cand:a3:2e70732313d2",
+            "scene_version": "cand:a3:f8573a3b81f1",
             "constraint_id": null,
             "status": "verified",
             "actual_value": 1.0,
             "evidence_ids": [
-              "ev:0fb008526e44f2457a76a8c248b43549"
+              "ev:1a4fb7650b968f417b3457d00b4e4888"
             ],
             "rejection_reasons": [],
             "verified_by": "verifier",
@@ -2679,7 +2673,7 @@
         "tolerance_ambiguities": [],
         "semantic_completeness_proven": false,
         "evidence_ids": [
-          "ev:0fb008526e44f2457a76a8c248b43549"
+          "ev:1a4fb7650b968f417b3457d00b4e4888"
         ],
         "measurements": [
           {
@@ -2708,7 +2702,7 @@
             },
             "evidence": {
               "schema_version": "cad.evidence.v1",
-              "evidence_id": "ev:a738a64e2357638f9c87807b219735af",
+              "evidence_id": "ev:83a85a355175f68e6b0dde0429d281ef",
               "evidence_type": "measurement",
               "tool_id": "measure.endpoints",
               "tool_version": "a1",
@@ -2719,8 +2713,8 @@
               "object_roles": [
                 "measured"
               ],
-              "scene_version": "cand:a3:2e70732313d2",
-              "scene_revision": "832869ec27ee5cd2ffa09f0a",
+              "scene_version": "cand:a3:f8573a3b81f1",
+              "scene_revision": "9e63b657ea3aa36a66d3b064",
               "candidate_revision": 1,
               "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
               "property": "start_x_mm",
@@ -2749,14 +2743,14 @@
                   "certified": true
                 }
               },
-              "payload_digest": "a738a64e2357638f9c87807b219735af4ea2b0743a7b6fd958225b296be99ac1",
-              "executed_at": "2026-12-04T04:20:33.100696+00:00",
+              "payload_digest": "83a85a355175f68e6b0dde0429d281efc3136391caf2ce92f0e514b3a471ccf1",
+              "executed_at": "2026-12-04T05:07:54.800925+00:00",
               "error": null
             },
             "error_code": null,
             "message": null,
-            "elapsed_ms": 0.3341999999975087,
-            "scene_version": "cand:a3:2e70732313d2",
+            "elapsed_ms": 0.42350000057922443,
+            "scene_version": "cand:a3:f8573a3b81f1",
             "permission_scope": [
               "cad.read"
             ],
@@ -2788,7 +2782,7 @@
             },
             "evidence": {
               "schema_version": "cad.evidence.v1",
-              "evidence_id": "ev:d8cb0c18d2ff6f051d96b3b259c1ea97",
+              "evidence_id": "ev:4d41ed409f7ecf6a5c40be44e225aeca",
               "evidence_type": "measurement",
               "tool_id": "measure.endpoints",
               "tool_version": "a1",
@@ -2799,8 +2793,8 @@
               "object_roles": [
                 "measured"
               ],
-              "scene_version": "cand:a3:2e70732313d2",
-              "scene_revision": "832869ec27ee5cd2ffa09f0a",
+              "scene_version": "cand:a3:f8573a3b81f1",
+              "scene_revision": "9e63b657ea3aa36a66d3b064",
               "candidate_revision": 1,
               "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
               "property": "start_y_mm",
@@ -2829,14 +2823,14 @@
                   "certified": true
                 }
               },
-              "payload_digest": "d8cb0c18d2ff6f051d96b3b259c1ea97bd2a1639679df538a42ca30e5ee8f889",
-              "executed_at": "2026-12-04T04:20:33.102696+00:00",
+              "payload_digest": "4d41ed409f7ecf6a5c40be44e225aecad8a1fe1ab93487c874853b2ac3afbb89",
+              "executed_at": "2026-12-04T05:07:54.802924+00:00",
               "error": null
             },
             "error_code": null,
             "message": null,
-            "elapsed_ms": 0.318899999911082,
-            "scene_version": "cand:a3:2e70732313d2",
+            "elapsed_ms": 0.36749999981111614,
+            "scene_version": "cand:a3:f8573a3b81f1",
             "permission_scope": [
               "cad.read"
             ],
@@ -2868,7 +2862,7 @@
             },
             "evidence": {
               "schema_version": "cad.evidence.v1",
-              "evidence_id": "ev:7ba49f6f5eb81662ad9871791947eaad",
+              "evidence_id": "ev:3e6e3e86904ddf8f74281e9b8ccf9af0",
               "evidence_type": "measurement",
               "tool_id": "measure.endpoints",
               "tool_version": "a1",
@@ -2879,8 +2873,8 @@
               "object_roles": [
                 "measured"
               ],
-              "scene_version": "cand:a3:2e70732313d2",
-              "scene_revision": "832869ec27ee5cd2ffa09f0a",
+              "scene_version": "cand:a3:f8573a3b81f1",
+              "scene_revision": "9e63b657ea3aa36a66d3b064",
               "candidate_revision": 1,
               "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
               "property": "end_x_mm",
@@ -2909,14 +2903,14 @@
                   "certified": true
                 }
               },
-              "payload_digest": "7ba49f6f5eb81662ad9871791947eaad56f80c83d28f3372ec8e46c05358355d",
-              "executed_at": "2026-12-04T04:20:33.104696+00:00",
+              "payload_digest": "3e6e3e86904ddf8f74281e9b8ccf9af0920dee1974b31d860e6815725ec31a78",
+              "executed_at": "2026-12-04T05:07:54.804924+00:00",
               "error": null
             },
             "error_code": null,
             "message": null,
-            "elapsed_ms": 0.387499999760621,
-            "scene_version": "cand:a3:2e70732313d2",
+            "elapsed_ms": 0.31149999995250255,
+            "scene_version": "cand:a3:f8573a3b81f1",
             "permission_scope": [
               "cad.read"
             ],
@@ -2948,7 +2942,7 @@
             },
             "evidence": {
               "schema_version": "cad.evidence.v1",
-              "evidence_id": "ev:e514bacb5f0bdf306f28320fe9a1314d",
+              "evidence_id": "ev:0d62959e644c4540d3a85403c84015cc",
               "evidence_type": "measurement",
               "tool_id": "measure.endpoints",
               "tool_version": "a1",
@@ -2959,8 +2953,8 @@
               "object_roles": [
                 "measured"
               ],
-              "scene_version": "cand:a3:2e70732313d2",
-              "scene_revision": "832869ec27ee5cd2ffa09f0a",
+              "scene_version": "cand:a3:f8573a3b81f1",
+              "scene_revision": "9e63b657ea3aa36a66d3b064",
               "candidate_revision": 1,
               "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
               "property": "end_y_mm",
@@ -2989,14 +2983,14 @@
                   "certified": true
                 }
               },
-              "payload_digest": "e514bacb5f0bdf306f28320fe9a1314dc8cfda80d4a5bd2491bfaf838e4b1ebe",
-              "executed_at": "2026-12-04T04:20:33.106696+00:00",
+              "payload_digest": "0d62959e644c4540d3a85403c84015cc2748c311c5fe1066c4fa1001dc79e1f7",
+              "executed_at": "2026-12-04T05:07:54.806924+00:00",
               "error": null
             },
             "error_code": null,
             "message": null,
-            "elapsed_ms": 0.30010000000402215,
-            "scene_version": "cand:a3:2e70732313d2",
+            "elapsed_ms": 0.3124999993815436,
+            "scene_version": "cand:a3:f8573a3b81f1",
             "permission_scope": [
               "cad.read"
             ],
@@ -3038,7 +3032,7 @@
             },
             "evidence": {
               "schema_version": "cad.evidence.v1",
-              "evidence_id": "ev:d7fe4c8796eafa01f3c82e2daceb1955",
+              "evidence_id": "ev:72632d5b256e4046b0878a8ff557f815",
               "evidence_type": "measurement",
               "tool_id": "measure.length",
               "tool_version": "a1",
@@ -3049,8 +3043,8 @@
               "object_roles": [
                 "target"
               ],
-              "scene_version": "cand:a3:2e70732313d2",
-              "scene_revision": "832869ec27ee5cd2ffa09f0a",
+              "scene_version": "cand:a3:f8573a3b81f1",
+              "scene_revision": "9e63b657ea3aa36a66d3b064",
               "candidate_revision": 1,
               "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
               "property": "length_mm",
@@ -3083,14 +3077,14 @@
                 "certified": true,
                 "error_bound_mm": 1e-09
               },
-              "payload_digest": "d7fe4c8796eafa01f3c82e2daceb19556a9f803ced19be175b9fff049182abeb",
-              "executed_at": "2026-12-04T04:20:33.107696+00:00",
+              "payload_digest": "72632d5b256e4046b0878a8ff557f81559977c0545d53fd5dd1f38f69df9a647",
+              "executed_at": "2026-12-04T05:07:54.808924+00:00",
               "error": null
             },
             "error_code": null,
             "message": null,
-            "elapsed_ms": 0.08239999988290947,
-            "scene_version": "cand:a3:2e70732313d2",
+            "elapsed_ms": 0.14910000027157366,
+            "scene_version": "cand:a3:f8573a3b81f1",
             "permission_scope": [
               "cad.measure"
             ],
@@ -3108,12 +3102,12 @@
             "result": {
               "scene": {
                 "schema_version": "cad.scene-context.v1",
-                "project_id": "1c4bec5c-94cf-43f1-b4e0-64b8044161e1",
-                "version_id": "cand:a3:2e70732313d2",
-                "candidate_id": "cand:a3:2e70732313d2",
+                "project_id": "926330f6-72e1-4aaa-8b10-19e18893b12e",
+                "version_id": "cand:a3:f8573a3b81f1",
+                "candidate_id": "cand:a3:f8573a3b81f1",
                 "candidate_revision": 1,
                 "native_version_id": "workspace-draft",
-                "scene_revision": "832869ec27ee5cd2ffa09f0a",
+                "scene_revision": "9e63b657ea3aa36a66d3b064",
                 "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                 "logical_object_ids": [
                   "obj_line_1"
@@ -3216,15 +3210,15 @@
             },
             "evidence": {
               "schema_version": "cad.evidence.v1",
-              "evidence_id": "ev:0fb008526e44f2457a76a8c248b43549",
+              "evidence_id": "ev:1a4fb7650b968f417b3457d00b4e4888",
               "evidence_type": "measurement",
               "tool_id": "scene.get",
               "tool_version": "a1",
               "capability": "scene.get",
               "object_ids": [],
               "object_roles": [],
-              "scene_version": "cand:a3:2e70732313d2",
-              "scene_revision": "832869ec27ee5cd2ffa09f0a",
+              "scene_version": "cand:a3:f8573a3b81f1",
+              "scene_revision": "9e63b657ea3aa36a66d3b064",
               "candidate_revision": 1,
               "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
               "property": "geometry_count",
@@ -3235,8 +3229,8 @@
               "semantic": "authoritative_scene_native_geometry_count",
               "status": "observed",
               "payload": {
-                "version_id": "cand:a3:2e70732313d2",
-                "scene_revision": "832869ec27ee5cd2ffa09f0a",
+                "version_id": "cand:a3:f8573a3b81f1",
+                "scene_revision": "9e63b657ea3aa36a66d3b064",
                 "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
                 "counted_ids": [
                   "1"
@@ -3249,14 +3243,14 @@
                   "obj_line_1"
                 ]
               },
-              "payload_digest": "0fb008526e44f2457a76a8c248b43549d7ee034cb0e9cb568246cc7c4957f858",
-              "executed_at": "2026-12-04T04:20:33.110118+00:00",
+              "payload_digest": "1a4fb7650b968f417b3457d00b4e48888200042053cb732d1987c5e1e2433d22",
+              "executed_at": "2026-12-04T05:07:54.810924+00:00",
               "error": null
             },
             "error_code": null,
             "message": null,
-            "elapsed_ms": 0.06660000008196221,
-            "scene_version": "cand:a3:2e70732313d2",
+            "elapsed_ms": 0.0790999993114383,
+            "scene_version": "cand:a3:f8573a3b81f1",
             "permission_scope": [
               "cad.scene.read"
             ],
@@ -3284,7 +3278,7 @@
         "measurements_executed": 6,
         "tool_rejections": [],
         "unresolved_failures": [],
-        "estimated_input_tokens": 21249,
+        "estimated_input_tokens": 21250,
         "estimated_output_tokens": 1175,
         "actual_input_tokens": 29100,
         "actual_output_tokens": 5850,
@@ -3294,7 +3288,7 @@
         "cost_usd": 0.01575,
         "a5_feedback": {
           "schema": "cad.a4-a5-feedback.v1",
-          "candidate_ref": "candref:_KIV9pSLnQRSgouILxjMTIW1xfr341UmrQInDUiwdLY",
+          "candidate_ref": "candref:ov-roM5_FXv3e2-W2KJNz5mIt-qLlHQN_JPUpsbVaEY",
           "revision": 1,
           "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
           "failed_requirement_ids": [],
@@ -3405,9 +3399,9 @@
             }
           ],
           "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_LIVE_PILOT_00\\l0_05_rehearsal_workspace\\live-trace.jsonl",
-          "trace_sha256": "fc83ad6b10a8e22c34275433705803360799f0815289d103222b3012c450200d"
+          "trace_sha256": "94fb1be74dc4a13fa28422bab3cf18dcc5e2658abf41922a730ccb9e48454b55"
         },
-        "acceptance_ref": "accref:mqfrf8MeF1aWe9EsbwVfZu83ip2wLu4BN0XOMQ--6k4"
+        "acceptance_ref": "accref:4tPNgd6Jr6IUx1lBhhL6-pNBmnTc6t7RogdZi8A_4es"
       }
     }
   ],
@@ -3457,13 +3451,13 @@
     "estimated_cost_usd": 0.0,
     "actual_cost_usd": 0.02607,
     "cost_usd": 0.02607,
-    "elapsed_seconds": 0.4839999999999236,
+    "elapsed_seconds": 0.3899999999994179,
     "repairs": 0,
     "entries": [
       {
         "role": "generator",
         "status": "succeeded",
-        "reservation_id": "bres:7a0b6c60e1380de8",
+        "reservation_id": "bres:4076e78f3e15dc65",
         "input_tokens": 4600,
         "output_tokens": 820,
         "usage_available": true,
@@ -3472,7 +3466,7 @@
       {
         "role": "generator",
         "status": "succeeded",
-        "reservation_id": "bres:6c80f96547d442f7",
+        "reservation_id": "bres:66eebb6dca53c176",
         "input_tokens": 4860,
         "output_tokens": 875,
         "usage_available": true,
@@ -3481,7 +3475,7 @@
       {
         "role": "generator",
         "status": "succeeded",
-        "reservation_id": "bres:fbba99a96c578a30",
+        "reservation_id": "bres:6dc27bafc569c08b",
         "input_tokens": 5120,
         "output_tokens": 930,
         "usage_available": true,
@@ -3490,7 +3484,7 @@
       {
         "role": "generator",
         "status": "succeeded",
-        "reservation_id": "bres:69f0af7d4c521618",
+        "reservation_id": "bres:9ef38f554650c968",
         "input_tokens": 5380,
         "output_tokens": 985,
         "usage_available": true,
@@ -3511,7 +3505,7 @@
       {
         "role": "verifier",
         "status": "succeeded",
-        "reservation_id": "bres:7f8c767dd64cd5bc",
+        "reservation_id": "bres:76a1b39cffb6ffc6",
         "input_tokens": 5200,
         "output_tokens": 1040,
         "usage_available": true,
@@ -3520,7 +3514,7 @@
       {
         "role": "verifier",
         "status": "succeeded",
-        "reservation_id": "bres:771f99f2024be915",
+        "reservation_id": "bres:54f20ce42581fff7",
         "input_tokens": 5510,
         "output_tokens": 1105,
         "usage_available": true,
@@ -3529,7 +3523,7 @@
       {
         "role": "verifier",
         "status": "succeeded",
-        "reservation_id": "bres:5a6199d2fdd40fbf",
+        "reservation_id": "bres:50e7a09377a559f8",
         "input_tokens": 5820,
         "output_tokens": 1170,
         "usage_available": true,
@@ -3538,7 +3532,7 @@
       {
         "role": "verifier",
         "status": "succeeded",
-        "reservation_id": "bres:4958d7bc24f5c0b1",
+        "reservation_id": "bres:ece7dc29867010f6",
         "input_tokens": 6130,
         "output_tokens": 1235,
         "usage_available": true,
@@ -3547,7 +3541,7 @@
       {
         "role": "verifier",
         "status": "succeeded",
-        "reservation_id": "bres:08be3c9aa84095f4",
+        "reservation_id": "bres:564e9ec6e36d9295",
         "input_tokens": 6440,
         "output_tokens": 1300,
         "usage_available": true,
@@ -3568,51 +3562,51 @@
     ],
     "reservations": [
       {
-        "reservation_id": "bres:7a0b6c60e1380de8",
+        "reservation_id": "bres:4076e78f3e15dc65",
         "role": "generator",
         "requests": 1,
-        "input_tokens": 47412,
+        "input_tokens": 22293,
         "output_tokens": 2000,
-        "cost_usd": 0.0166236,
+        "cost_usd": 0.0090879,
         "settled": true,
         "attempt_counted": true,
         "outcome": "succeeded"
       },
       {
-        "reservation_id": "bres:6c80f96547d442f7",
+        "reservation_id": "bres:66eebb6dca53c176",
         "role": "generator",
         "requests": 1,
-        "input_tokens": 51875,
+        "input_tokens": 26757,
         "output_tokens": 2000,
-        "cost_usd": 0.0179625,
+        "cost_usd": 0.010427099999999998,
         "settled": true,
         "attempt_counted": true,
         "outcome": "succeeded"
       },
       {
-        "reservation_id": "bres:fbba99a96c578a30",
+        "reservation_id": "bres:6dc27bafc569c08b",
         "role": "generator",
         "requests": 1,
-        "input_tokens": 56493,
+        "input_tokens": 31865,
         "output_tokens": 2000,
-        "cost_usd": 0.019347899999999998,
+        "cost_usd": 0.0119595,
         "settled": true,
         "attempt_counted": true,
         "outcome": "succeeded"
       },
       {
-        "reservation_id": "bres:69f0af7d4c521618",
+        "reservation_id": "bres:9ef38f554650c968",
         "role": "generator",
         "requests": 1,
-        "input_tokens": 59706,
+        "input_tokens": 35080,
         "output_tokens": 2000,
-        "cost_usd": 0.020311799999999998,
+        "cost_usd": 0.012924,
         "settled": true,
         "attempt_counted": true,
         "outcome": "succeeded"
       },
       {
-        "reservation_id": "bres:7f8c767dd64cd5bc",
+        "reservation_id": "bres:76a1b39cffb6ffc6",
         "role": "verifier",
         "requests": 1,
         "input_tokens": 15596,
@@ -3623,7 +3617,7 @@
         "outcome": "succeeded"
       },
       {
-        "reservation_id": "bres:771f99f2024be915",
+        "reservation_id": "bres:54f20ce42581fff7",
         "role": "verifier",
         "requests": 1,
         "input_tokens": 20287,
@@ -3634,7 +3628,7 @@
         "outcome": "succeeded"
       },
       {
-        "reservation_id": "bres:5a6199d2fdd40fbf",
+        "reservation_id": "bres:50e7a09377a559f8",
         "role": "verifier",
         "requests": 1,
         "input_tokens": 26126,
@@ -3645,23 +3639,23 @@
         "outcome": "succeeded"
       },
       {
-        "reservation_id": "bres:4958d7bc24f5c0b1",
+        "reservation_id": "bres:ece7dc29867010f6",
         "role": "verifier",
         "requests": 1,
-        "input_tokens": 40405,
+        "input_tokens": 40408,
         "output_tokens": 2000,
-        "cost_usd": 0.0145215,
+        "cost_usd": 0.0145224,
         "settled": true,
         "attempt_counted": true,
         "outcome": "succeeded"
       },
       {
-        "reservation_id": "bres:08be3c9aa84095f4",
+        "reservation_id": "bres:564e9ec6e36d9295",
         "role": "verifier",
         "requests": 1,
-        "input_tokens": 44543,
+        "input_tokens": 44546,
         "output_tokens": 2000,
-        "cost_usd": 0.0157629,
+        "cost_usd": 0.015763799999999998,
         "settled": true,
         "attempt_counted": true,
         "outcome": "succeeded"
@@ -3683,16 +3677,16 @@
   },
   "transaction": {
     "ok": true,
-    "variant_id": "06b903b2-bb17-4614-bf0c-d75704f72a26",
-    "candidate_ref": "candref:_KIV9pSLnQRSgouILxjMTIW1xfr341UmrQInDUiwdLY",
-    "acceptance_ref": "accref:mqfrf8MeF1aWe9EsbwVfZu83ip2wLu4BN0XOMQ--6k4",
+    "variant_id": "a9e3fd20-d7e7-44a4-84cd-2fd858b528cc",
+    "candidate_ref": "candref:ov-roM5_FXv3e2-W2KJNz5mIt-qLlHQN_JPUpsbVaEY",
+    "acceptance_ref": "accref:4tPNgd6Jr6IUx1lBhhL6-pNBmnTc6t7RogdZi8A_4es",
     "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
     "parent_version_id": "workspace-draft",
     "readback": {
       "ok": true,
-      "variant_id": "06b903b2-bb17-4614-bf0c-d75704f72a26",
+      "variant_id": "a9e3fd20-d7e7-44a4-84cd-2fd858b528cc",
       "variant_ids": [
-        "06b903b2-bb17-4614-bf0c-d75704f72a26"
+        "a9e3fd20-d7e7-44a4-84cd-2fd858b528cc"
       ],
       "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
       "parent_variant_id": "",
@@ -3709,9 +3703,9 @@
   },
   "readback": {
     "ok": true,
-    "variant_id": "06b903b2-bb17-4614-bf0c-d75704f72a26",
+    "variant_id": "a9e3fd20-d7e7-44a4-84cd-2fd858b528cc",
     "variant_ids": [
-      "06b903b2-bb17-4614-bf0c-d75704f72a26"
+      "a9e3fd20-d7e7-44a4-84cd-2fd858b528cc"
     ],
     "geometry_hash": "ade6e59606a9f2d960753682a65f6f74a4ab069c6a9473412ab2940b14fdf9c0",
     "parent_variant_id": "",
@@ -3726,7 +3720,7 @@
     "logical_object_count": 1
   },
   "independent_math_evaluation": {
-    "schema": "cad.l0-independent-math-evaluation.v2",
+    "schema": "cad.l0-independent-math-evaluation.v3",
     "source": "external evaluator; never injected into either agent",
     "basis": "committed_readback",
     "case_id": "L0-01",
@@ -3841,8 +3835,36 @@
       "submission": "verified",
       "readback_consistency": "verified"
     },
+    "draft_geometry_verified": true,
+    "acceptance_verified": true,
+    "submission_verified": true,
+    "readback_verified": true,
+    "full_task_verified": true,
     "verified": true,
     "unverified": []
+  },
+  "verification_summary": {
+    "draft_geometry_verified": true,
+    "acceptance_verified": true,
+    "formal_submission": true,
+    "submission_verified": true,
+    "readback_verified": true,
+    "full_task_verified": true,
+    "verified": true
+  },
+  "request_accounting": {
+    "model_send_attempts": 9,
+    "preflight_blocked": 0,
+    "protocol_corrections": 0,
+    "geometry_repair_rounds": 0,
+    "generator_sent": 4,
+    "verifier_sent": 5,
+    "stage_counts": {
+      "initial_generation_requests": 4,
+      "initial_verification_requests": 5,
+      "repair_generation_requests": 0,
+      "repair_verification_requests": 0
+    }
   },
   "rehearsal_acceptance_protocol": {
     "first_plan_pending_with_diagnostic": true,
@@ -3955,31 +3977,31 @@
       }
     ],
     "trace_path": "C:\\Users\\29924\\Codes\\worktrees\\scheme-a-main-verify\\backend\\evaluations\\SCHEME_A_LIVE_PILOT_00\\l0_05_rehearsal_workspace\\live-trace.jsonl",
-    "trace_sha256": "545f88ad0acd0241677c8553fe34add2e14c18e151a4816e916043c188de168b"
+    "trace_sha256": "56ab09308808819835224e1e5b1919e1e00b0b5144ac8db6d3c1bb7d1ff06918"
   },
   "requests": [
     {
-      "request_id": "live-c16423c0e02e4fa2b8c8f57145c55193",
+      "request_id": "live-c841dacfbe834437a5610ea25134f725",
       "agent_role": "generator",
       "case_id": "L0-01",
       "context_id": "generation:L0-01:turn-1",
       "provider": "deepseek",
       "model": "deepseek-flash",
       "run_id": "SCHEME-A-L0-20261204-05",
-      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
       "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "system_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
-      "payload_sha256": "198f1c1e6b90f4a267d68eba36aef72fac2ec37132d091a19c30f94dc7083729",
-      "tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+      "payload_sha256": "97f3413ede70fdcd44443b515a3d5604dc8978768323ae2509b87a23d626ea71",
+      "tools_sha256": "7fce08c3399c54a053bf004a7be47b6fbe38445de9762ebfdbb38fa16e2d4321",
       "message_builder_version": "scheme-a-live-message-builder.v1",
       "stage": "initial_generation",
       "turn": 1,
       "prior_observation_source": "user_or_system",
-      "input_upper_bound": 47412,
+      "input_upper_bound": 22293,
       "max_output_tokens": 2000,
-      "reserved_cost_usd": 0.0166236,
-      "started_at": 1796358032.773696,
+      "reserved_cost_usd": 0.0090879,
+      "started_at": 1796360874.4814417,
       "status": "succeeded",
       "usage_available": true,
       "prompt_tokens": 4600,
@@ -3991,7 +4013,7 @@
       "elapsed_seconds": 0.0,
       "finish_reason": "tool_calls",
       "error": null,
-      "settled_at": 1796358032.7776957,
+      "settled_at": 1796360874.483442,
       "response_classification": "VALID_RESPONSE",
       "response_diagnostic": {
         "schema": "cad.live-response-diagnostic.v1",
@@ -4026,27 +4048,27 @@
       "usage_trusted": true
     },
     {
-      "request_id": "live-26e0f91eb3ba481b85cc5b88193b0beb",
+      "request_id": "live-f58e794518164617a7b265e0777da2c1",
       "agent_role": "generator",
       "case_id": "L0-01",
       "context_id": "generation:L0-01:turn-2",
       "provider": "deepseek",
       "model": "deepseek-flash",
       "run_id": "SCHEME-A-L0-20261204-05",
-      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
       "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "system_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
-      "payload_sha256": "7362002d47e543e3881e9622e9eb62fe0e4cca09616be16750d1da69a90da7f6",
-      "tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+      "payload_sha256": "23d8495d2dd786566cd41a4976a17b9cfcb9499eee13a35bde69dbc55b4fba13",
+      "tools_sha256": "7fce08c3399c54a053bf004a7be47b6fbe38445de9762ebfdbb38fa16e2d4321",
       "message_builder_version": "scheme-a-live-message-builder.v1",
       "stage": "initial_generation",
       "turn": 2,
       "prior_observation_source": "trusted_tool_observation",
-      "input_upper_bound": 51875,
+      "input_upper_bound": 26757,
       "max_output_tokens": 2000,
-      "reserved_cost_usd": 0.0179625,
-      "started_at": 1796358032.800696,
+      "reserved_cost_usd": 0.010427099999999998,
+      "started_at": 1796360874.507443,
       "status": "succeeded",
       "usage_available": true,
       "prompt_tokens": 4860,
@@ -4058,7 +4080,7 @@
       "elapsed_seconds": 0.0,
       "finish_reason": "tool_calls",
       "error": null,
-      "settled_at": 1796358032.8156958,
+      "settled_at": 1796360874.5284421,
       "response_classification": "VALID_RESPONSE",
       "response_diagnostic": {
         "schema": "cad.live-response-diagnostic.v1",
@@ -4093,27 +4115,27 @@
       "usage_trusted": true
     },
     {
-      "request_id": "live-e68857b13b8a402fbf58dac3f0addd99",
+      "request_id": "live-b949044088f6443a849e50b169644d54",
       "agent_role": "generator",
       "case_id": "L0-01",
       "context_id": "generation:L0-01:turn-3",
       "provider": "deepseek",
       "model": "deepseek-flash",
       "run_id": "SCHEME-A-L0-20261204-05",
-      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
       "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "system_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
-      "payload_sha256": "1fc32f4908e060ebdc5f6f79aeb58980b2cb493c82e884b1377f26411626cf7a",
-      "tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+      "payload_sha256": "1747c932c428b6c50315b4038d4317e1316bd5777214e88cbf0a6c2de3f11eed",
+      "tools_sha256": "7fce08c3399c54a053bf004a7be47b6fbe38445de9762ebfdbb38fa16e2d4321",
       "message_builder_version": "scheme-a-live-message-builder.v1",
       "stage": "initial_generation",
       "turn": 3,
       "prior_observation_source": "trusted_tool_observation",
-      "input_upper_bound": 56493,
+      "input_upper_bound": 31865,
       "max_output_tokens": 2000,
-      "reserved_cost_usd": 0.019347899999999998,
-      "started_at": 1796358032.8346968,
+      "reserved_cost_usd": 0.0119595,
+      "started_at": 1796360874.5534427,
       "status": "succeeded",
       "usage_available": true,
       "prompt_tokens": 5120,
@@ -4125,7 +4147,7 @@
       "elapsed_seconds": 0.0,
       "finish_reason": "tool_calls",
       "error": null,
-      "settled_at": 1796358032.8496962,
+      "settled_at": 1796360874.570442,
       "response_classification": "VALID_RESPONSE",
       "response_diagnostic": {
         "schema": "cad.live-response-diagnostic.v1",
@@ -4160,27 +4182,27 @@
       "usage_trusted": true
     },
     {
-      "request_id": "live-938595caafde4a5e98e8098e8ee7d690",
+      "request_id": "live-8a255f6c1c83416abd799d2c2d85a53e",
       "agent_role": "generator",
       "case_id": "L0-01",
       "context_id": "generation:L0-01:turn-4",
       "provider": "deepseek",
       "model": "deepseek-flash",
       "run_id": "SCHEME-A-L0-20261204-05",
-      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
       "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "system_prompt_sha256": "c8ba5dfdea5569480064ee4424528d540f47c5812b98153072641bf0de5b0f3c",
-      "payload_sha256": "f893cb781c1213bbd168304ae7bb2a43d995a218afd69537ab69735d7c44df67",
-      "tools_sha256": "2e3d91dcceccb46866abf8639dfdcf4e3ba8e2213b5e534db77134df82d3ff23",
+      "payload_sha256": "ec93bff182bd98d8dd74200a5c4be9a6068622ccfa8a2b9d296c5213b72f409b",
+      "tools_sha256": "7fce08c3399c54a053bf004a7be47b6fbe38445de9762ebfdbb38fa16e2d4321",
       "message_builder_version": "scheme-a-live-message-builder.v1",
       "stage": "initial_generation",
       "turn": 4,
       "prior_observation_source": "trusted_tool_observation",
-      "input_upper_bound": 59706,
+      "input_upper_bound": 35080,
       "max_output_tokens": 2000,
-      "reserved_cost_usd": 0.020311799999999998,
-      "started_at": 1796358032.9216962,
+      "reserved_cost_usd": 0.012924,
+      "started_at": 1796360874.6404414,
       "status": "succeeded",
       "usage_available": true,
       "prompt_tokens": 5380,
@@ -4192,7 +4214,7 @@
       "elapsed_seconds": 0.0,
       "finish_reason": "tool_calls",
       "error": null,
-      "settled_at": 1796358032.9426968,
+      "settled_at": 1796360874.6644413,
       "response_classification": "VALID_RESPONSE",
       "response_diagnostic": {
         "schema": "cad.live-response-diagnostic.v1",
@@ -4227,18 +4249,18 @@
       "usage_trusted": true
     },
     {
-      "request_id": "live-08edee36979c4960979a287878b97834",
+      "request_id": "live-13cee00b6c0345678c2890434acb415c",
       "agent_role": "verifier",
       "case_id": "L0-01",
       "context_id": "verification:L0-01:turn-1",
       "provider": "deepseek",
       "model": "deepseek-flash",
       "run_id": "SCHEME-A-L0-20261204-05",
-      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
       "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "system_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
-      "payload_sha256": "87d052603188a91d40652b9acac61da3229d586b61f04d687d43dae0478ec42a",
+      "payload_sha256": "384b44912bb90bd6f8bece65184442e565ffa94e0c3ecf21dd4f1b0024d6b718",
       "tools_sha256": "66e56a9df921e074cb4e8329cd505b575432a6c0694453cfd44f784eb8bb3779",
       "message_builder_version": "scheme-a-live-message-builder.v1",
       "stage": "initial_verification",
@@ -4247,7 +4269,7 @@
       "input_upper_bound": 15596,
       "max_output_tokens": 2000,
       "reserved_cost_usd": 0.0070788000000000005,
-      "started_at": 1796358032.983697,
+      "started_at": 1796360874.7034411,
       "status": "succeeded",
       "usage_available": true,
       "prompt_tokens": 5200,
@@ -4259,7 +4281,7 @@
       "elapsed_seconds": 0.0,
       "finish_reason": "tool_calls",
       "error": null,
-      "settled_at": 1796358033.002697,
+      "settled_at": 1796360874.7184412,
       "response_classification": "VALID_RESPONSE",
       "response_diagnostic": {
         "schema": "cad.live-response-diagnostic.v1",
@@ -4294,18 +4316,18 @@
       "usage_trusted": true
     },
     {
-      "request_id": "live-9ad5f82c98ac4886975ca07b87c08e4d",
+      "request_id": "live-df9019210c7c4e22b189eda406bace3a",
       "agent_role": "verifier",
       "case_id": "L0-01",
       "context_id": "verification:L0-01:turn-2",
       "provider": "deepseek",
       "model": "deepseek-flash",
       "run_id": "SCHEME-A-L0-20261204-05",
-      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
       "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "system_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
-      "payload_sha256": "e2dcc01ba349a85913cb449eca65de8604a764d859d04da2ed46bedf312ea160",
+      "payload_sha256": "e9ec20ed1332fd02819ea88cfb8e644c43c4f9a5a9fe54f1065a16b6729ce375",
       "tools_sha256": "66e56a9df921e074cb4e8329cd505b575432a6c0694453cfd44f784eb8bb3779",
       "message_builder_version": "scheme-a-live-message-builder.v1",
       "stage": "initial_verification",
@@ -4314,7 +4336,7 @@
       "input_upper_bound": 20287,
       "max_output_tokens": 2000,
       "reserved_cost_usd": 0.008486099999999998,
-      "started_at": 1796358033.0186968,
+      "started_at": 1796360874.740441,
       "status": "succeeded",
       "usage_available": true,
       "prompt_tokens": 5510,
@@ -4326,7 +4348,7 @@
       "elapsed_seconds": 0.0,
       "finish_reason": "tool_calls",
       "error": null,
-      "settled_at": 1796358033.0426967,
+      "settled_at": 1796360874.763441,
       "response_classification": "VALID_RESPONSE",
       "response_diagnostic": {
         "schema": "cad.live-response-diagnostic.v1",
@@ -4361,18 +4383,18 @@
       "usage_trusted": true
     },
     {
-      "request_id": "live-6a5e678d7624403087d481ba3a89ba30",
+      "request_id": "live-a712223dd586433690bd139b2d31d7e2",
       "agent_role": "verifier",
       "case_id": "L0-01",
       "context_id": "verification:L0-01:turn-3",
       "provider": "deepseek",
       "model": "deepseek-flash",
       "run_id": "SCHEME-A-L0-20261204-05",
-      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
       "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "system_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
-      "payload_sha256": "b6344c8028bd43db49f4686575399134968612b33669a7d5da5b8fcc8199a6bd",
+      "payload_sha256": "fc368830e49ee9f348be1027dfd19648671d8770909649200cf26b9428685905",
       "tools_sha256": "66e56a9df921e074cb4e8329cd505b575432a6c0694453cfd44f784eb8bb3779",
       "message_builder_version": "scheme-a-live-message-builder.v1",
       "stage": "initial_verification",
@@ -4381,7 +4403,7 @@
       "input_upper_bound": 26126,
       "max_output_tokens": 2000,
       "reserved_cost_usd": 0.0102378,
-      "started_at": 1796358033.0636966,
+      "started_at": 1796360874.7854414,
       "status": "succeeded",
       "usage_available": true,
       "prompt_tokens": 5820,
@@ -4393,7 +4415,7 @@
       "elapsed_seconds": 0.0,
       "finish_reason": "tool_calls",
       "error": null,
-      "settled_at": 1796358033.0806968,
+      "settled_at": 1796360874.7924428,
       "response_classification": "VALID_RESPONSE",
       "response_diagnostic": {
         "schema": "cad.live-response-diagnostic.v1",
@@ -4428,27 +4450,27 @@
       "usage_trusted": true
     },
     {
-      "request_id": "live-20b799fab5b046b7a51ba5c1a7602c99",
+      "request_id": "live-437ca01818924db793d43b90326f45fb",
       "agent_role": "verifier",
       "case_id": "L0-01",
       "context_id": "verification:L0-01:turn-4",
       "provider": "deepseek",
       "model": "deepseek-flash",
       "run_id": "SCHEME-A-L0-20261204-05",
-      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
       "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "system_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
-      "payload_sha256": "2f1e013b470f816c73342a2722f2247c70a30ae4bb0a1c71bbbe7a494e97a964",
+      "payload_sha256": "a1537c232b965ccd90d4fdd284ae2b21bc9bbcd756d9ead31151768c9ce7fa7b",
       "tools_sha256": "66e56a9df921e074cb4e8329cd505b575432a6c0694453cfd44f784eb8bb3779",
       "message_builder_version": "scheme-a-live-message-builder.v1",
       "stage": "initial_verification",
       "turn": 4,
       "prior_observation_source": "trusted_tool_observation",
-      "input_upper_bound": 40405,
+      "input_upper_bound": 40408,
       "max_output_tokens": 2000,
-      "reserved_cost_usd": 0.0145215,
-      "started_at": 1796358033.1131237,
+      "reserved_cost_usd": 0.0145224,
+      "started_at": 1796360874.8139248,
       "status": "succeeded",
       "usage_available": true,
       "prompt_tokens": 6130,
@@ -4460,7 +4482,7 @@
       "elapsed_seconds": 0.0,
       "finish_reason": "tool_calls",
       "error": null,
-      "settled_at": 1796358033.1311245,
+      "settled_at": 1796360874.8229246,
       "response_classification": "VALID_RESPONSE",
       "response_diagnostic": {
         "schema": "cad.live-response-diagnostic.v1",
@@ -4495,27 +4517,27 @@
       "usage_trusted": true
     },
     {
-      "request_id": "live-42d91cc5ac7a4ab590bfc64d440232c9",
+      "request_id": "live-5c554c76ed154e7ea9cc763f8c0059be",
       "agent_role": "verifier",
       "case_id": "L0-01",
       "context_id": "verification:L0-01:turn-5",
       "provider": "deepseek",
       "model": "deepseek-flash",
       "run_id": "SCHEME-A-L0-20261204-05",
-      "code_version": "code-sha256:d62b259a4940b666863d50517193d3ba8862a03f7bf458d5cc3a691fb608fca0",
+      "code_version": "code-sha256:d2f61f8465efdc36707d8e6045770c66eb30ade7a2ef58bfca9ea22c3b56e8a7",
       "prompt_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "case_sha256": "222a7f5d125294c5a1bcbf53b41169d954e80a85f32584c31d93c463deb43a11",
       "system_prompt_sha256": "54e84a125fe7e55f322c9fb6c53a39055913a527e64e71693197e963f3113942",
-      "payload_sha256": "969801c5f7ef9016f3a6d4d19aafb609baf12fa81a154aa14605d1bbbb1d82ab",
+      "payload_sha256": "efacc13b1ecfc806bad8b78a3bc00a2a7e2eff9f4a4fd3f259ba5a52eaef4e72",
       "tools_sha256": "66e56a9df921e074cb4e8329cd505b575432a6c0694453cfd44f784eb8bb3779",
       "message_builder_version": "scheme-a-live-message-builder.v1",
       "stage": "initial_verification",
       "turn": 5,
       "prior_observation_source": "trusted_tool_observation",
-      "input_upper_bound": 44543,
+      "input_upper_bound": 44546,
       "max_output_tokens": 2000,
-      "reserved_cost_usd": 0.0157629,
-      "started_at": 1796358033.156123,
+      "reserved_cost_usd": 0.015763799999999998,
+      "started_at": 1796360874.8329244,
       "status": "succeeded",
       "usage_available": true,
       "prompt_tokens": 6440,
@@ -4527,7 +4549,7 @@
       "elapsed_seconds": 0.0,
       "finish_reason": "tool_calls",
       "error": null,
-      "settled_at": 1796358033.176123,
+      "settled_at": 1796360874.8399246,
       "response_classification": "VALID_RESPONSE",
       "response_diagnostic": {
         "schema": "cad.live-response-diagnostic.v1",
@@ -4564,7 +4586,7 @@
   ],
   "accounting": {
     "actual_cost_usd_estimate": 0.02607,
-    "conservative_reserved_cost_usd": 0.1303329,
+    "conservative_reserved_cost_usd": 0.10048739999999999,
     "cost_basis": "actual prompt/completion tokens x official frozen price; not an invoice",
     "conservative_upper_bound_usd": 0.138
   },

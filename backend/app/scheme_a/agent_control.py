@@ -107,7 +107,7 @@ _TASK_CONTRACT = _object(
         "scope": {"type": "string", "enum": ["objects", "scene"]},
         "target_object_ids": _STRING_LIST,
     },
-    required=["operation", "source_text"],
+    required=["operation", "source_text", "quantity", "scope"],
 )
 
 _GENERATOR_TASK = _object(
@@ -117,7 +117,7 @@ _GENERATOR_TASK = _object(
         "calls": _array(_CAD_CALL, min_items=1, max_items=20),
         "contract": _TASK_CONTRACT,
     },
-    required=["task_id", "calls"],
+    required=["task_id", "calls", "contract"],
 )
 
 _OBLIGATION = _object(
@@ -410,6 +410,51 @@ def provider_name(action: str) -> str:
 
 def internal_tool_id(action: str) -> str:
     return INTERNAL_PREFIX + str(action)
+
+
+def provider_function_name(tool_id: str) -> str:
+    """Return the single provider-visible name for an internal CAD tool id.
+
+    This is the naming authority for both CAD and control tools.  No other
+    module may derive a provider name by string substitution.
+    """
+    raw = str(tool_id or "")
+    if not raw:
+        raise ControlSchemaError("empty_tool_id")
+    if is_control_tool_id(raw):
+        return provider_name(action_for_tool_id(raw) or "")
+    return raw.replace(".", "__")
+
+
+def resolve_registered_tool_id(
+    value: str,
+    known_internal_ids: Mapping[str, Any] | set[str] | tuple[str, ...] | list[str],
+) -> str | None:
+    """Resolve an exact internal id or exact provider name to one internal id.
+
+    Resolution is deliberately limited to two exact forms.  It performs no
+    suffix matching, normalisation beyond the documented provider separator,
+    or unknown-name guessing.  Ambiguity is treated as unresolved.
+    """
+    raw = str(value or "")
+    known = set(known_internal_ids)
+    if raw in known:
+        return raw
+    if not raw:
+        return None
+    matches = [
+        tool_id for tool_id in known
+        if provider_function_name(tool_id) == raw
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+MUTATING_SIDE_EFFECTS = frozenset({"workspace_only", "project_store_write"})
+
+
+def is_mutating_descriptor(descriptor: Mapping[str, Any]) -> bool:
+    """True when a CAD descriptor changes the workspace or project store."""
+    return str(descriptor.get("side_effects") or "") in MUTATING_SIDE_EFFECTS
 
 
 def is_control_provider_name(name: str) -> bool:

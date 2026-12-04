@@ -25,6 +25,8 @@ from .agent_control import (
     action_for_tool_id,
     control_catalog_sha256,
     is_control_tool_id,
+    is_mutating_descriptor,
+    provider_function_name,
     provider_name_map,
     provider_tools,
     validate_control_call,
@@ -49,8 +51,8 @@ MAX_OUTPUT_TOKENS_PER_REQUEST = 2000
 
 
 def provider_tool_name(tool_id: str) -> str:
-    """Return an OpenAI-safe function name for an internal ``tool_id``."""
-    return str(tool_id).replace(".", "__")
+    """Delegate to the single provider-name authority in agent_control."""
+    return provider_function_name(tool_id)
 
 
 def _provider_tool(descriptor: Mapping[str, Any]) -> dict[str, Any]:
@@ -124,7 +126,7 @@ def role_catalog_sha256(tools: list[dict[str, Any]]) -> str:
     return canonical_hash(tools)
 
 
-def _role_descriptors(platform, role: str) -> list[Mapping[str, Any]]:
+def _role_descriptors(platform, role: str, *, structured: bool = False) -> list[Mapping[str, Any]]:
     """Return model-callable CAD descriptors for a role.
 
     The verifier has no independent CAD function surface.  Its read-only
@@ -132,28 +134,40 @@ def _role_descriptors(platform, role: str) -> list[Mapping[str, Any]]:
     that requirement binding is part of the declared control schema and the
     A2 registry still validates every inner argument against the real tool
     schema.
+
+    In structured-contract mode the generator sees no bare workspace mutation
+    function.  Every such capability remains in the A2 registry and is reached
+    through ``agent__execute_plan``.
     """
     if role == "verifier":
         return []
-    return [
+    descriptors = [
         item for item in platform.registry.descriptors_json()
         if item.get("status") == "available"
         and role in (item.get("allowed_roles") or [])
     ]
+    if structured and role == "generator":
+        descriptors = [
+            item for item in descriptors
+            if not is_mutating_descriptor(item)
+        ]
+    return descriptors
 
 
 def cad_tool_provider_payload(
-    platform, role: str,
+    platform, role: str, *, structured: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, str], str]:
     """CAD/measurement layer only, with no control tools."""
     tools, names = build_role_catalog(
-        _role_descriptors(platform, role), role, include_control=False
+        _role_descriptors(platform, role, structured=structured),
+        role,
+        include_control=False,
     )
     return tools, names, role_catalog_sha256(tools)
 
 
 def tool_provider_payload(
-    platform, role: str,
+    platform, role: str, *, structured: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, str], str]:
     """Derive the complete role catalogue from the A2 ToolRegistry and control layer.
 
@@ -161,7 +175,9 @@ def tool_provider_payload(
     actual read-only boundary is enforced by A4, so the registry view is
     intersected with that boundary instead of hard-coding a second list.
     """
-    tools, names = build_role_catalog(_role_descriptors(platform, role), role)
+    tools, names = build_role_catalog(
+        _role_descriptors(platform, role, structured=structured), role,
+    )
     return tools, names, role_catalog_sha256(tools)
 
 

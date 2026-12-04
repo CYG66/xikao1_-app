@@ -4,20 +4,20 @@
     "command": "pytest tests/scheme_a/test_live_control_protocol_r02.py -q --no-header",
     "exit_code": 0,
     "summary": {
-      "last_line": "13 passed in 2.16s",
+      "last_line": "13 passed in 2.34s",
       "passed": 13
     },
-    "output": ".............                                                            [100%]\n13 passed in 2.16s\n"
+    "output": ".............                                                            [100%]\n13 passed in 2.34s\n"
   },
   "full_scheme_a": {
     "command": "pytest tests/scheme_a -q --no-header",
     "exit_code": 0,
     "summary": {
-      "last_line": "310 passed, 2 skipped in 16.88s",
-      "passed": 310,
+      "last_line": "320 passed, 2 skipped in 17.31s",
+      "passed": 320,
       "skipped": 2
     },
-    "output": "......................................s.......s......................... [ 23%]\n........................................................................ [ 46%]\n........................................................................ [ 69%]\n........................................................................ [ 92%]\n........................                                                 [100%]\n310 passed, 2 skipped in 16.88s\n"
+    "output": "......................................s.......s......................... [ 22%]\n........................................................................ [ 44%]\n........................................................................ [ 67%]\n........................................................................ [ 89%]\n..................................                                       [100%]\n320 passed, 2 skipped in 17.31s\n"
   },
   "nine_frozen_failures": {
     "command": "pytest <nine frozen node ids> -v --tb=no --no-header",
@@ -46,10 +46,10 @@
     ],
     "exact_match": true,
     "summary": {
-      "last_line": "============================== 9 failed in 2.11s ==============================",
+      "last_line": "============================== 9 failed in 2.16s ==============================",
       "failed": 9
     },
-    "output": "============================= test session starts =============================\ncollecting ... collected 9 items\n\ntests/test_c_round8_caller_wiring.py::test_A1_single_heart_uses_backend_binding_and_heart_channel FAILED [ 11%]\ntests/test_c_round8_caller_wiring.py::test_A9_reconstructed_single_heart_fixture_is_not_history_replay FAILED [ 22%]\ntests/test_c_round9_g1_summary_guard.py::test_A1_and_A9_heart_fixtures_still_not_accepted FAILED [ 33%]\ntests/test_cad_construction.py::test_parametric_sampling_accounts_for_final_layout_amplification FAILED [ 44%]\ntests/test_cad_final_source_contract.py::test_upper_bound_not_equality_and_local_size_not_whole_size FAILED [ 55%]\ntests/test_cad_final_source_contract.py::test_multi_object_single_subject_size_is_not_measured_as_overall FAILED [ 66%]\ntests/test_cad_final_source_contract.py::test_explicit_overall_size_still_measures_all_objects FAILED [ 77%]\ntests/test_integration_m2m3_defaults.py::test_missing_environment_variables_default_to_off FAILED [ 88%]\ntests/test_integration_m2m3_defaults.py::test_flags_are_independent FAILED [100%]\n\n=========================== short test summary info ===========================\nFAILED tests/test_c_round8_caller_wiring.py::test_A1_single_heart_uses_backend_binding_and_heart_channel\nFAILED tests/test_c_round8_caller_wiring.py::test_A9_reconstructed_single_heart_fixture_is_not_history_replay\nFAILED tests/test_c_round9_g1_summary_guard.py::test_A1_and_A9_heart_fixtures_still_not_accepted\nFAILED tests/test_cad_construction.py::test_parametric_sampling_accounts_for_final_layout_amplification\nFAILED tests/test_cad_final_source_contract.py::test_upper_bound_not_equality_and_local_size_not_whole_size\nFAILED tests/test_cad_final_source_contract.py::test_multi_object_single_subject_size_is_not_measured_as_overall\nFAILED tests/test_cad_final_source_contract.py::test_explicit_overall_size_still_measures_all_objects\nFAILED tests/test_integration_m2m3_defaults.py::test_missing_environment_variables_default_to_off\nFAILED tests/test_integration_m2m3_defaults.py::test_flags_are_independent - ...\n============================== 9 failed in 2.11s ==============================\n"
+    "output": "============================= test session starts =============================\ncollecting ... collected 9 items\n\ntests/test_c_round8_caller_wiring.py::test_A1_single_heart_uses_backend_binding_and_heart_channel FAILED [ 11%]\ntests/test_c_round8_caller_wiring.py::test_A9_reconstructed_single_heart_fixture_is_not_history_replay FAILED [ 22%]\ntests/test_c_round9_g1_summary_guard.py::test_A1_and_A9_heart_fixtures_still_not_accepted FAILED [ 33%]\ntests/test_cad_construction.py::test_parametric_sampling_accounts_for_final_layout_amplification FAILED [ 44%]\ntests/test_cad_final_source_contract.py::test_upper_bound_not_equality_and_local_size_not_whole_size FAILED [ 55%]\ntests/test_cad_final_source_contract.py::test_multi_object_single_subject_size_is_not_measured_as_overall FAILED [ 66%]\ntests/test_cad_final_source_contract.py::test_explicit_overall_size_still_measures_all_objects FAILED [ 77%]\ntests/test_integration_m2m3_defaults.py::test_missing_environment_variables_default_to_off FAILED [ 88%]\ntests/test_integration_m2m3_defaults.py::test_flags_are_independent FAILED [100%]\n\n=========================== short test summary info ===========================\nFAILED tests/test_c_round8_caller_wiring.py::test_A1_single_heart_uses_backend_binding_and_heart_channel\nFAILED tests/test_c_round8_caller_wiring.py::test_A9_reconstructed_single_heart_fixture_is_not_history_replay\nFAILED tests/test_c_round9_g1_summary_guard.py::test_A1_and_A9_heart_fixtures_still_not_accepted\nFAILED tests/test_cad_construction.py::test_parametric_sampling_accounts_for_final_layout_amplification\nFAILED tests/test_cad_final_source_contract.py::test_upper_bound_not_equality_and_local_size_not_whole_size\nFAILED tests/test_cad_final_source_contract.py::test_multi_object_single_subject_size_is_not_measured_as_overall\nFAILED tests/test_cad_final_source_contract.py::test_explicit_overall_size_still_measures_all_objects\nFAILED tests/test_integration_m2m3_defaults.py::test_missing_environment_variables_default_to_off\nFAILED tests/test_integration_m2m3_defaults.py::test_flags_are_independent - ...\n============================== 9 failed in 2.16s ==============================\n"
   },
   "no_network_request": true
 }

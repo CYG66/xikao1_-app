@@ -473,10 +473,11 @@ def test_a3_multi_tool_call_pairs_every_observation(tmp_path):
         ),
         model,
     )
-    # The prompt asks for exactly one line.  Both observations are paired, but
-    # the model's completion claim cannot override the two-object scene.
-    assert result["status"] == "incomplete", json.dumps(result, ensure_ascii=False)[:4000]
-    assert "AIM_OBJECT_CARDINALITY_MISMATCH" in result["reason"]
+    # The prompt asks for exactly one line, but text is no longer parsed into a
+    # hidden task count.  Two uncontracted calls are simply two observations;
+    # a cardinality claim requires an explicit source-bound model contract.
+    assert result["status"] == "completed", json.dumps(result, ensure_ascii=False)[:4000]
+    assert result["candidate"]["geometry_count"] == 2
     second = transport.payloads[1]["messages"]
     assistant_index = next(
         index for index, message in enumerate(second)

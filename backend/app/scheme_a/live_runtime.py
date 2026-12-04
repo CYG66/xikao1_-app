@@ -287,7 +287,11 @@ class LiveModelAdapter:
                 messages=messages,
                 tools=role_tools,
                 max_output_tokens=min(
-                    MAX_OUTPUT_TOKENS_PER_REQUEST,
+                    getattr(
+                        self.policy,
+                        "max_output_tokens_per_request",
+                        MAX_OUTPUT_TOKENS_PER_REQUEST,
+                    ),
                     max(1, int((budget_state or {}).get("max_output_tokens") or MAX_OUTPUT_TOKENS_PER_REQUEST)),
                 ),
                 allowed_tools=frozenset(names.values()),
@@ -526,6 +530,10 @@ def authorization_manifest(
             "input_tokens": policy.input_tokens,
             "output_tokens": policy.output_tokens,
             "max_total_tokens": policy.input_tokens + policy.output_tokens,
+            "initial_generation_requests": policy.initial_generation_requests,
+            "initial_verification_requests": policy.initial_verification_requests,
+            "repair_requests": policy.repair_requests,
+            "max_output_tokens_per_request": policy.max_output_tokens_per_request,
             "cost_usd": policy.cost_usd,
             "wall_seconds": policy.wall_seconds,
             "max_repairs": 2,

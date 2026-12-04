@@ -45,14 +45,14 @@ class DualAgentStopped(RuntimeError):
 
 @dataclass(frozen=True)
 class DualAgentBudget:
-    max_model_requests: int = 12
-    max_generation_requests: int = 12
-    max_verification_requests: int = 12
+    max_model_requests: int = 20
+    max_generation_requests: int = 20
+    max_verification_requests: int = 20
     max_tool_calls: int = 80
     max_candidate_operations: int = 80
-    max_input_tokens: int = 200000
-    max_output_tokens: int = 24000
-    max_total_tokens: int = 224000
+    max_input_tokens: int = 300000
+    max_output_tokens: int = 40000
+    max_total_tokens: int = 340000
     max_cost_usd: float = 0.30
     max_elapsed_seconds: float = 300.0
     max_repairs: int = 2
@@ -98,6 +98,7 @@ class DualAgentRequest:
     device_request: bool = False
     device_authorized: bool = False
     budget: DualAgentBudget | None = None
+    require_structured_task_contracts: bool = False
 
 
 @dataclass
@@ -256,6 +257,17 @@ class DualAgentOrchestrator:
                 self._record_verified(state, verification)
                 violations = state["obligations"].check(verification)
                 if violations:
+                    if pending:
+                        # This branch used to regenerate geometry after a
+                        # same-candidate acceptance retry.  A protocol/coverage
+                        # regression on the unchanged candidate must never
+                        # escape the A/B/C protection and trigger a redraw.
+                        return self._result(
+                            "acceptance_protocol_failed",
+                            "cross-round obligation regression persisted on the "
+                            "same trusted candidate; geometry was not regenerated",
+                            state, request,
+                        )
                     state["failures"].append({
                         "category": "requirement_regression",
                         "ledger_violation_kinds": sorted({
@@ -284,6 +296,13 @@ class DualAgentOrchestrator:
                 if verification.get("status") == "verified" and verification.get("full_task_verified"):
                     regression = self._regression_check(state, verification)
                     if regression:
+                        if pending:
+                            return self._result(
+                                "acceptance_protocol_failed",
+                                "independent verification regressed on the same "
+                                "trusted candidate; geometry was not regenerated",
+                                state, request,
+                            )
                         state["failures"].append({
                             "category": "requirement_regression",
                             "reason": regression,
@@ -373,10 +392,11 @@ class DualAgentOrchestrator:
                     usage = state["usage"]
                     for stage in ("repair_generation", "repair_verification"):
                         remaining = usage.stage_remaining(stage)
-                        if remaining is not None and remaining <= 0:
+                        if remaining is not None and remaining < 2:
                             return self._result(
                                 "budget_exhausted",
-                                f"no remaining {stage} capacity for a repair and re-verification cycle",
+                                f"insufficient {stage} capacity for a repair and its "
+                                "mandatory re-verification; geometry was not regenerated",
                                 state, request,
                             )
                     if state["repairs"] >= budget.max_repairs:
@@ -544,6 +564,9 @@ class DualAgentOrchestrator:
                     ),
                     prior_candidate_revision=(
                         prior_workspace.revision if resume and prior_workspace is not None else None
+                    ),
+                    require_structured_task_contracts=(
+                        request.require_structured_task_contracts
                     ),
                 ),
                 model,

@@ -1,0 +1,571 @@
+{
+  "schema": "cad.l0-05-presend-evidence.v1",
+  "run_id": "SCHEME-A-L0-20261204-05",
+  "case_id": "L0-01",
+  "generated_at": 1796358002.0063384,
+  "source_record": "l0_05_rehearsal_record.json",
+  "source_record_sha256": "4e993d8549dd3654c3b933dbde5838de8f73c181c851f1c0df99a0d2840d91b3",
+  "checks": [
+    {
+      "id": 1,
+      "name": "原生来源消歧",
+      "mechanism": "acceptance_plan action 的 source_occurrence 经原生控制接口选中重复引用的指定位置",
+      "nodes": [
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_native_plan_source_occurrence"
+      ],
+      "result": {
+        "nodes": [
+          "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_native_plan_source_occurrence"
+        ],
+        "exit_code": 0,
+        "summary": "1 passed in 1.76s",
+        "counts": {
+          "passed": 1
+        },
+        "output_tail": ".                                                                        [100%]\n1 passed in 1.76s"
+      },
+      "passed": true
+    },
+    {
+      "id": 2,
+      "name": "合法多个对象不被误拦截",
+      "mechanism": "两个圆加一条直线按模型契约分别登记，不因参数签名或形状词表被合并",
+      "nodes": [
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_two_circles_and_one_line"
+      ],
+      "result": {
+        "nodes": [
+          "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_two_circles_and_one_line"
+        ],
+        "exit_code": 0,
+        "summary": "1 passed in 1.66s",
+        "counts": {
+          "passed": 1
+        },
+        "output_tail": ".                                                                        [100%]\n1 passed in 1.66s"
+      },
+      "passed": true
+    },
+    {
+      "id": 3,
+      "name": "重复逻辑操作不产生额外对象",
+      "mechanism": "同一 task_id 与同一契约重复提交时返回既有对象并标记重复，不新增",
+      "nodes": [
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_repeated_logical_operation_adds_nothing"
+      ],
+      "result": {
+        "nodes": [
+          "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_repeated_logical_operation_adds_nothing"
+        ],
+        "exit_code": 0,
+        "summary": "1 passed in 1.66s",
+        "counts": {
+          "passed": 1
+        },
+        "output_tail": ".                                                                        [100%]\n1 passed in 1.66s"
+      },
+      "passed": true
+    },
+    {
+      "id": 4,
+      "name": "验收协议错误保持原候选",
+      "mechanism": "验证端协议异常在同一可信候选上重试验收，不重绘、不提交",
+      "nodes": [
+        "tests/scheme_a/test_live_control_protocol_r02.py::test_candidate_built_but_verifier_exception_does_not_commit"
+      ],
+      "result": {
+        "nodes": [
+          "tests/scheme_a/test_live_control_protocol_r02.py::test_candidate_built_but_verifier_exception_does_not_commit"
+        ],
+        "exit_code": 0,
+        "summary": "1 passed in 1.83s",
+        "counts": {
+          "passed": 1
+        },
+        "output_tail": ".                                                                        [100%]\n1 passed in 1.83s"
+      },
+      "passed": true
+    },
+    {
+      "id": 5,
+      "name": "可信候选错误才触发定向修复",
+      "mechanism": "D 类必须有绑定当前 candidate_revision/geometry_hash 的测量或对象差异证据；自由文本与裸数值归 C",
+      "nodes": [
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_failure_routing_evidence_gate"
+      ],
+      "result": {
+        "nodes": [
+          "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_failure_routing_evidence_gate"
+        ],
+        "exit_code": 0,
+        "summary": "1 passed in 1.68s",
+        "counts": {
+          "passed": 1
+        },
+        "output_tail": ".                                                                        [100%]\n1 passed in 1.68s"
+      },
+      "passed": true
+    },
+    {
+      "id": 6,
+      "name": "阶段额度在第 9 次初始生成请求前阻断",
+      "mechanism": "A5 SharedBudgetLedger 与真实发送前 LiveUsageLedger 双重执行 initial_generation=8 阶段额度",
+      "nodes": [
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_ninth_initial_generation_is_blocked",
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_live_ledger_stage_quota_before_send"
+      ],
+      "result": {
+        "nodes": [
+          "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_ninth_initial_generation_is_blocked",
+          "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_live_ledger_stage_quota_before_send"
+        ],
+        "exit_code": 0,
+        "summary": "2 passed in 5.71s",
+        "counts": {
+          "passed": 2
+        },
+        "output_tail": "..                                                                       [100%]\n2 passed in 5.71s"
+      },
+      "passed": true
+    },
+    {
+      "id": 7,
+      "name": "全局 20 次边界",
+      "mechanism": "无阶段标签时第 21 次请求由 request_limit 硬阻断",
+      "nodes": [
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_global_twenty_request_boundary"
+      ],
+      "result": {
+        "nodes": [
+          "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_global_twenty_request_boundary"
+        ],
+        "exit_code": 0,
+        "summary": "1 passed in 1.69s",
+        "counts": {
+          "passed": 1
+        },
+        "output_tail": ".                                                                        [100%]\n1 passed in 1.69s"
+      },
+      "passed": true
+    },
+    {
+      "id": 8,
+      "name": "修复与复验预算不足时停止",
+      "mechanism": "D 类修复前同时检查 repair_generation 与 repair_verification 容量，不足即 budget_exhausted，不重绘",
+      "nodes": [
+        "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_repair_capacity_shortage_stops_before_redraw"
+      ],
+      "result": {
+        "nodes": [
+          "tests/scheme_a/test_agent_reliability_02.py::test_counterexample_repair_capacity_shortage_stops_before_redraw"
+        ],
+        "exit_code": 0,
+        "summary": "1 passed in 1.71s",
+        "counts": {
+          "passed": 1
+        },
+        "output_tail": ".                                                                        [100%]\n1 passed in 1.71s"
+      },
+      "passed": true
+    },
+    {
+      "id": 9,
+      "name": "完整生成、验收、事务及回读",
+      "mechanism": "正式入口离线彩排真实执行 A3/A4/A5、CAD 工具、证据、事务与回读；仅替换网络传输",
+      "nodes": [
+        "tests/scheme_a/test_formal_entry_rehearsal.py::test_formal_entry_offline_rehearsal"
+      ],
+      "result": {
+        "nodes": [
+          "tests/scheme_a/test_formal_entry_rehearsal.py::test_formal_entry_offline_rehearsal"
+        ],
+        "exit_code": 0,
+        "summary": "1 passed in 2.33s",
+        "counts": {
+          "passed": 1
+        },
+        "output_tail": ".                                                                        [100%]\n1 passed in 2.33s"
+      },
+      "passed": true
+    }
+  ],
+  "all_nine_checks_passed": true,
+  "offline_rehearsal": {
+    "status": "committed",
+    "requests": 9,
+    "formal_submission": true,
+    "transaction_ok": true,
+    "readback_ok": true,
+    "independent_math_verified": true,
+    "rehearsal_protocol_passed": true,
+    "network_used": false,
+    "no_external_requests": true
+  },
+  "request_reservations": [
+    {
+      "sequence": 1,
+      "request_id": "live-b709b2a2823e4bcfbc7eb98fbc7a073d",
+      "role": "generator",
+      "stage": "initial_generation",
+      "turn": 1,
+      "context_id": "generation:L0-01:turn-1",
+      "reservation": {
+        "input_upper_bound": 47412,
+        "max_output_tokens": 2000,
+        "total_upper_bound": 49412,
+        "cost_upper_bound_usd": 0.0166236
+      },
+      "admission_check": {
+        "prior_actual_input_tokens": 0.0,
+        "prior_actual_output_tokens": 0.0,
+        "projected_input_tokens": 47412,
+        "projected_output_tokens": 2000,
+        "input_limit": 300000,
+        "output_limit": 40000,
+        "total_limit": 340000,
+        "cost_limit_usd": 0.3
+      },
+      "actual": {
+        "prompt_tokens": 4600,
+        "completion_tokens": 820,
+        "total_tokens": 5420,
+        "cost_usd": 0.002364,
+        "cumulative_input_tokens": 4600,
+        "cumulative_output_tokens": 820,
+        "cumulative_total_tokens": 5420,
+        "cumulative_cost_usd": 0.002364
+      },
+      "status": "succeeded",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "sequence": 2,
+      "request_id": "live-a4485d0272344396a8406fc200f1676f",
+      "role": "generator",
+      "stage": "initial_generation",
+      "turn": 2,
+      "context_id": "generation:L0-01:turn-2",
+      "reservation": {
+        "input_upper_bound": 51876,
+        "max_output_tokens": 2000,
+        "total_upper_bound": 53876,
+        "cost_upper_bound_usd": 0.0179628
+      },
+      "admission_check": {
+        "prior_actual_input_tokens": 4600.0,
+        "prior_actual_output_tokens": 820.0,
+        "projected_input_tokens": 56476,
+        "projected_output_tokens": 2820,
+        "input_limit": 300000,
+        "output_limit": 40000,
+        "total_limit": 340000,
+        "cost_limit_usd": 0.3
+      },
+      "actual": {
+        "prompt_tokens": 4860,
+        "completion_tokens": 875,
+        "total_tokens": 5735,
+        "cost_usd": 0.002508,
+        "cumulative_input_tokens": 9460,
+        "cumulative_output_tokens": 1695,
+        "cumulative_total_tokens": 11155,
+        "cumulative_cost_usd": 0.004872
+      },
+      "status": "succeeded",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "sequence": 3,
+      "request_id": "live-67f9d75724d542f9a88d60fdf081f5f7",
+      "role": "generator",
+      "stage": "initial_generation",
+      "turn": 3,
+      "context_id": "generation:L0-01:turn-3",
+      "reservation": {
+        "input_upper_bound": 56494,
+        "max_output_tokens": 2000,
+        "total_upper_bound": 58494,
+        "cost_upper_bound_usd": 0.0193482
+      },
+      "admission_check": {
+        "prior_actual_input_tokens": 9460.0,
+        "prior_actual_output_tokens": 1695.0,
+        "projected_input_tokens": 65954,
+        "projected_output_tokens": 3695,
+        "input_limit": 300000,
+        "output_limit": 40000,
+        "total_limit": 340000,
+        "cost_limit_usd": 0.3
+      },
+      "actual": {
+        "prompt_tokens": 5120,
+        "completion_tokens": 930,
+        "total_tokens": 6050,
+        "cost_usd": 0.002652,
+        "cumulative_input_tokens": 14580,
+        "cumulative_output_tokens": 2625,
+        "cumulative_total_tokens": 17205,
+        "cumulative_cost_usd": 0.007524
+      },
+      "status": "succeeded",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "sequence": 4,
+      "request_id": "live-79b1e442dbb544c69fd6f059bef49415",
+      "role": "generator",
+      "stage": "initial_generation",
+      "turn": 4,
+      "context_id": "generation:L0-01:turn-4",
+      "reservation": {
+        "input_upper_bound": 59709,
+        "max_output_tokens": 2000,
+        "total_upper_bound": 61709,
+        "cost_upper_bound_usd": 0.0203127
+      },
+      "admission_check": {
+        "prior_actual_input_tokens": 14580.0,
+        "prior_actual_output_tokens": 2625.0,
+        "projected_input_tokens": 74289,
+        "projected_output_tokens": 4625,
+        "input_limit": 300000,
+        "output_limit": 40000,
+        "total_limit": 340000,
+        "cost_limit_usd": 0.3
+      },
+      "actual": {
+        "prompt_tokens": 5380,
+        "completion_tokens": 985,
+        "total_tokens": 6365,
+        "cost_usd": 0.002796,
+        "cumulative_input_tokens": 19960,
+        "cumulative_output_tokens": 3610,
+        "cumulative_total_tokens": 23570,
+        "cumulative_cost_usd": 0.01032
+      },
+      "status": "succeeded",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "sequence": 5,
+      "request_id": "live-84490aac48754fc8a272a62d4ef09598",
+      "role": "verifier",
+      "stage": "initial_verification",
+      "turn": 1,
+      "context_id": "verification:L0-01:turn-1",
+      "reservation": {
+        "input_upper_bound": 15596,
+        "max_output_tokens": 2000,
+        "total_upper_bound": 17596,
+        "cost_upper_bound_usd": 0.0070788
+      },
+      "admission_check": {
+        "prior_actual_input_tokens": 19960.0,
+        "prior_actual_output_tokens": 3610.0,
+        "projected_input_tokens": 35556,
+        "projected_output_tokens": 5610,
+        "input_limit": 300000,
+        "output_limit": 40000,
+        "total_limit": 340000,
+        "cost_limit_usd": 0.3
+      },
+      "actual": {
+        "prompt_tokens": 5200,
+        "completion_tokens": 1040,
+        "total_tokens": 6240,
+        "cost_usd": 0.002808,
+        "cumulative_input_tokens": 25160,
+        "cumulative_output_tokens": 4650,
+        "cumulative_total_tokens": 29810,
+        "cumulative_cost_usd": 0.013128
+      },
+      "status": "succeeded",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "sequence": 6,
+      "request_id": "live-7f6a93a3c95a410b950e4a95056e8fca",
+      "role": "verifier",
+      "stage": "initial_verification",
+      "turn": 2,
+      "context_id": "verification:L0-01:turn-2",
+      "reservation": {
+        "input_upper_bound": 20287,
+        "max_output_tokens": 2000,
+        "total_upper_bound": 22287,
+        "cost_upper_bound_usd": 0.0084861
+      },
+      "admission_check": {
+        "prior_actual_input_tokens": 25160.0,
+        "prior_actual_output_tokens": 4650.0,
+        "projected_input_tokens": 45447,
+        "projected_output_tokens": 6650,
+        "input_limit": 300000,
+        "output_limit": 40000,
+        "total_limit": 340000,
+        "cost_limit_usd": 0.3
+      },
+      "actual": {
+        "prompt_tokens": 5510,
+        "completion_tokens": 1105,
+        "total_tokens": 6615,
+        "cost_usd": 0.002979,
+        "cumulative_input_tokens": 30670,
+        "cumulative_output_tokens": 5755,
+        "cumulative_total_tokens": 36425,
+        "cumulative_cost_usd": 0.016107
+      },
+      "status": "succeeded",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "sequence": 7,
+      "request_id": "live-dea2573e403f4478974999c5269472ce",
+      "role": "verifier",
+      "stage": "initial_verification",
+      "turn": 3,
+      "context_id": "verification:L0-01:turn-3",
+      "reservation": {
+        "input_upper_bound": 26126,
+        "max_output_tokens": 2000,
+        "total_upper_bound": 28126,
+        "cost_upper_bound_usd": 0.0102378
+      },
+      "admission_check": {
+        "prior_actual_input_tokens": 30670.0,
+        "prior_actual_output_tokens": 5755.0,
+        "projected_input_tokens": 56796,
+        "projected_output_tokens": 7755,
+        "input_limit": 300000,
+        "output_limit": 40000,
+        "total_limit": 340000,
+        "cost_limit_usd": 0.3
+      },
+      "actual": {
+        "prompt_tokens": 5820,
+        "completion_tokens": 1170,
+        "total_tokens": 6990,
+        "cost_usd": 0.00315,
+        "cumulative_input_tokens": 36490,
+        "cumulative_output_tokens": 6925,
+        "cumulative_total_tokens": 43415,
+        "cumulative_cost_usd": 0.019257
+      },
+      "status": "succeeded",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "sequence": 8,
+      "request_id": "live-ca23ce4fc0654a50a15bd68324f04769",
+      "role": "verifier",
+      "stage": "initial_verification",
+      "turn": 4,
+      "context_id": "verification:L0-01:turn-4",
+      "reservation": {
+        "input_upper_bound": 40406,
+        "max_output_tokens": 2000,
+        "total_upper_bound": 42406,
+        "cost_upper_bound_usd": 0.0145218
+      },
+      "admission_check": {
+        "prior_actual_input_tokens": 36490.0,
+        "prior_actual_output_tokens": 6925.0,
+        "projected_input_tokens": 76896,
+        "projected_output_tokens": 8925,
+        "input_limit": 300000,
+        "output_limit": 40000,
+        "total_limit": 340000,
+        "cost_limit_usd": 0.3
+      },
+      "actual": {
+        "prompt_tokens": 6130,
+        "completion_tokens": 1235,
+        "total_tokens": 7365,
+        "cost_usd": 0.003321,
+        "cumulative_input_tokens": 42620,
+        "cumulative_output_tokens": 8160,
+        "cumulative_total_tokens": 50780,
+        "cumulative_cost_usd": 0.022578
+      },
+      "status": "succeeded",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "sequence": 9,
+      "request_id": "live-342dcb97c07447afb3102fdfc7dcc564",
+      "role": "verifier",
+      "stage": "initial_verification",
+      "turn": 5,
+      "context_id": "verification:L0-01:turn-5",
+      "reservation": {
+        "input_upper_bound": 44544,
+        "max_output_tokens": 2000,
+        "total_upper_bound": 46544,
+        "cost_upper_bound_usd": 0.0157632
+      },
+      "admission_check": {
+        "prior_actual_input_tokens": 42620.0,
+        "prior_actual_output_tokens": 8160.0,
+        "projected_input_tokens": 87164,
+        "projected_output_tokens": 10160,
+        "input_limit": 300000,
+        "output_limit": 40000,
+        "total_limit": 340000,
+        "cost_limit_usd": 0.3
+      },
+      "actual": {
+        "prompt_tokens": 6440,
+        "completion_tokens": 1300,
+        "total_tokens": 7740,
+        "cost_usd": 0.003492,
+        "cumulative_input_tokens": 49060,
+        "cumulative_output_tokens": 9460,
+        "cumulative_total_tokens": 58520,
+        "cumulative_cost_usd": 0.02607
+      },
+      "status": "succeeded",
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "synthetic_pressure": {
+    "synthetic_pressure_test": true,
+    "synthetic_usage_note": "Offline rehearsal usage is synthetic, sized to the archived real-run token magnitude. It is not real model consumption.",
+    "request_count": 9,
+    "stage_counts": {
+      "initial_generation": 4,
+      "initial_verification": 5
+    },
+    "max_single_request_output_bound": 2000,
+    "max_single_request_total_bound": 61709,
+    "sum_per_request_reservation_bounds": 380450,
+    "actual_input_tokens": 49060,
+    "actual_output_tokens": 9460,
+    "actual_total_tokens": 58520,
+    "actual_cost_usd": 0.02607,
+    "budget": {
+      "requests": 20,
+      "input_tokens": 300000,
+      "output_tokens": 40000,
+      "max_total_tokens": 340000,
+      "cost_usd": 0.3,
+      "initial_generation_requests": 8,
+      "initial_verification_requests": 8,
+      "repair_requests": 4,
+      "max_output_tokens_per_request": 2000
+    },
+    "within_limits": {
+      "requests": true,
+      "input_tokens": true,
+      "output_tokens": true,
+      "max_total_tokens": true,
+      "cost_usd": true,
+      "per_request_output": true,
+      "initial_generation_stage": true,
+      "initial_verification_stage": true,
+      "repair_stage": true
+    },
+    "reservation_semantics": "Each send reserves that request's prompt upper bound plus max output while it is in flight; settled requests contribute actual usage, not their released reservation. Summing per-request bounds is therefore a stress figure, not a concurrent reservation figure."
+  },
+  "all_gates_passed": true,
+  "note": "Evidence only; this builder sends no provider request."
+}

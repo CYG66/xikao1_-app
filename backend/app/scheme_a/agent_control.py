@@ -94,11 +94,28 @@ _CAD_CALL = _object(
     required=["tool_id", "arguments"],
 )
 
+_TASK_CONTRACT = _object(
+    {
+        "task_id": _string(128),
+        "operation": {
+            "type": "string",
+            "enum": ["create", "modify", "delete", "query", "no_change"],
+        },
+        "source_text": _string(4000),
+        "source_occurrence": {"type": "integer", "minimum": 0},
+        "quantity": {"type": "integer", "minimum": 1, "maximum": 20},
+        "scope": {"type": "string", "enum": ["objects", "scene"]},
+        "target_object_ids": _STRING_LIST,
+    },
+    required=["operation", "source_text"],
+)
+
 _GENERATOR_TASK = _object(
     {
         "task_id": _string(128),
         "depends_on": _STRING_LIST,
         "calls": _array(_CAD_CALL, min_items=1, max_items=20),
+        "contract": _TASK_CONTRACT,
     },
     required=["task_id", "calls"],
 )
@@ -120,6 +137,7 @@ _OBLIGATION = _object(
         },
         "source": {"type": "string", "enum": ["user", "history"]},
         "source_text": {"type": "string", "maxLength": 4000},
+        "source_occurrence": {"type": "integer", "minimum": 0},
         "text_span": _SPAN,
         "expected_value": {"type": "number"},
         "expected": {"type": "number"},
@@ -165,6 +183,7 @@ _COVERAGE_UNIT = _object(
         "unit_id": _string(128),
         "source": {"type": "string", "enum": ["user", "history"]},
         "source_text": {"type": "string", "maxLength": 4000},
+        "source_occurrence": {"type": "integer", "minimum": 0},
         "text_span": _SPAN,
         "obligation_ids": _STRING_LIST,
         "status": {"type": "string", "enum": ["covered", "unsupported", "ambiguous"]},

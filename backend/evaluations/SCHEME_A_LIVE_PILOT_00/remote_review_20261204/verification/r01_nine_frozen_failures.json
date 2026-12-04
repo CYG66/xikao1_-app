@@ -1,0 +1,23 @@
+{
+  "schema": "cad.live-pilot-r01-frozen-failure-check.v1",
+  "baseline_reference": "A5收口与LIVE-PILOT-00交付报告.md section 11",
+  "expected_count": 9,
+  "observed_count": 9,
+  "passed_count": 0,
+  "failed_count": 9,
+  "new_failures": [],
+  "fixed_failures": [],
+  "assertions_or_tolerances_modified": false,
+  "node_ids": [
+    "tests.test_c_round8_caller_wiring::test_A1_single_heart_uses_backend_binding_and_heart_channel",
+    "tests.test_c_round8_caller_wiring::test_A9_reconstructed_single_heart_fixture_is_not_history_replay",
+    "tests.test_c_round9_g1_summary_guard::test_A1_and_A9_heart_fixtures_still_not_accepted",
+    "tests.test_cad_construction::test_parametric_sampling_accounts_for_final_layout_amplification",
+    "tests.test_cad_final_source_contract::test_upper_bound_not_equality_and_local_size_not_whole_size",
+    "tests.test_cad_final_source_contract::test_multi_object_single_subject_size_is_not_measured_as_overall",
+    "tests.test_cad_final_source_contract::test_explicit_overall_size_still_measures_all_objects",
+    "tests.test_integration_m2m3_defaults::test_missing_environment_variables_default_to_off",
+    "tests.test_integration_m2m3_defaults::test_flags_are_independent"
+  ],
+  "result": "IDENTICAL_NODE_IDS_ALL_STILL_FAILING"
+}

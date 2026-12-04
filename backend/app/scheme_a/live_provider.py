@@ -52,6 +52,10 @@ COST_USD_ENV = "SCHEME_A_LIVE_COST_USD"
 WALL_SECONDS_ENV = "SCHEME_A_LIVE_WALL_SECONDS"
 INPUT_PRICE_ENV = "SCHEME_A_LIVE_INPUT_USD_PER_MTOK"
 OUTPUT_PRICE_ENV = "SCHEME_A_LIVE_OUTPUT_USD_PER_MTOK"
+INITIAL_GENERATION_ENV = "SCHEME_A_LIVE_INITIAL_GENERATION_REQUESTS"
+INITIAL_VERIFICATION_ENV = "SCHEME_A_LIVE_INITIAL_VERIFICATION_REQUESTS"
+REPAIR_REQUESTS_ENV = "SCHEME_A_LIVE_REPAIR_REQUESTS"
+MAX_OUTPUT_PER_REQUEST_ENV = "SCHEME_A_LIVE_MAX_OUTPUT_TOKENS_PER_REQUEST"
 LEDGER_PATH_ENV = "SCHEME_A_LIVE_LEDGER"
 
 PROVIDER = "deepseek"
@@ -421,6 +425,10 @@ class LivePilotPolicy:
     wall_seconds: float = 0.0
     input_usd_per_mtok: float = 0.0
     output_usd_per_mtok: float = 0.0
+    initial_generation_requests: int = 8
+    initial_verification_requests: int = 8
+    repair_requests: int = 4
+    max_output_tokens_per_request: int = 2000
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "LivePilotPolicy":
@@ -484,6 +492,16 @@ class LivePilotPolicy:
             wall_seconds=_positive_float(env, WALL_SECONDS_ENV),
             input_usd_per_mtok=_positive_float(env, INPUT_PRICE_ENV),
             output_usd_per_mtok=_positive_float(env, OUTPUT_PRICE_ENV),
+            initial_generation_requests=_non_negative_int(
+                env, INITIAL_GENERATION_ENV, default=8
+            ),
+            initial_verification_requests=_non_negative_int(
+                env, INITIAL_VERIFICATION_ENV, default=8
+            ),
+            repair_requests=_non_negative_int(env, REPAIR_REQUESTS_ENV, default=4),
+            max_output_tokens_per_request=_positive_int(
+                env, MAX_OUTPUT_PER_REQUEST_ENV
+            ) if env.get(MAX_OUTPUT_PER_REQUEST_ENV) else 2000,
         )
 
     @property
@@ -535,6 +553,10 @@ class LivePilotPolicy:
             "wall_seconds": self.wall_seconds,
             "input_usd_per_mtok": self.input_usd_per_mtok,
             "output_usd_per_mtok": self.output_usd_per_mtok,
+            "initial_generation_requests": self.initial_generation_requests,
+            "initial_verification_requests": self.initial_verification_requests,
+            "repair_requests": self.repair_requests,
+            "max_output_tokens_per_request": self.max_output_tokens_per_request,
         }
 
 
@@ -815,9 +837,40 @@ class LiveUsageLedger:
         message_builder_version: str,
         input_upper_bound: int,
         max_output_tokens: int,
+        stage: str = "",
     ) -> LiveReservation:
         if agent_role not in ROLES:
             raise LiveSendBlocked("agent_role_not_authorized", agent_role)
+        expected_stage_roles = {
+            "initial_generation": "generator",
+            "repair_generation": "generator",
+            "initial_verification": "verifier",
+            "repair_verification": "verifier",
+        }
+        if stage and stage not in expected_stage_roles:
+            raise LiveSendBlocked("stage_not_authorized", stage)
+        if stage and expected_stage_roles[stage] != agent_role:
+            raise LiveSendBlocked("stage_role_mismatch", stage)
+        if stage:
+            stage_limit = {
+                "initial_generation": self.policy.initial_generation_requests,
+                "initial_verification": self.policy.initial_verification_requests,
+                "repair_generation": self.policy.repair_requests,
+                "repair_verification": self.policy.repair_requests,
+            }[stage]
+            stage_used = sum(
+                1 for item in self._records.values()
+                if item.get("stage") == stage
+            )
+            if stage.startswith("repair_"):
+                stage_used = sum(
+                    1 for item in self._records.values()
+                    if str(item.get("stage") or "").startswith("repair_")
+                )
+            if stage_limit and stage_used >= stage_limit:
+                raise LiveSendBlocked("stage_quota_exhausted", stage)
+        if max_output_tokens > self.policy.max_output_tokens_per_request:
+            raise LiveSendBlocked("per_request_output_limit", str(max_output_tokens))
         expected_prefix = (
             "generation:" if agent_role == "generator" else "verification:"
         )
@@ -886,6 +939,7 @@ class LiveUsageLedger:
                 "payload_sha256": payload_sha256,
                 "tools_sha256": tools_sha256,
                 "message_builder_version": message_builder_version,
+                "stage": str(stage or ""),
                 "turn": int(turn),
                 "prior_observation_source": prior_source,
                 "input_upper_bound": int(input_upper_bound),
@@ -1455,6 +1509,7 @@ class DeepSeekLiveAdapter:
                 message_builder_version=self.policy.message_builder_version,
                 input_upper_bound=bound,
                 max_output_tokens=max_output_tokens,
+                stage=stage,
             )
         except BaseException as error:
             if shared_reservation is not None and budget is not None:

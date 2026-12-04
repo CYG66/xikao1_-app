@@ -222,7 +222,16 @@ class IndependentAcceptanceVerifier:
     ) -> dict[str, Any]:
         preflight = self._preflight(request, model)
         if preflight["status"] != "ok":
-            return self._error_result(request, preflight["status"], preflight["reason"])
+            result = self._error_result(request, preflight["status"], preflight["reason"])
+            if preflight.get("failure_evidence"):
+                result["failure_evidence"] = list(preflight["failure_evidence"])
+                result["candidate_revision"] = preflight["failure_evidence"][0].get(
+                    "candidate_revision"
+                )
+                result["geometry_hash"] = preflight["failure_evidence"][0].get(
+                    "geometry_hash"
+                )
+            return result
         trusted = preflight["trusted"]
         scene = preflight["scene"]
         view = trusted.view(self.platform.scene_service)
@@ -786,6 +795,17 @@ class IndependentAcceptanceVerifier:
                     "authoritative object diff shows protected/non-target objects changed: "
                     + ", ".join(changed_protected)
                 ),
+                "failure_evidence": [{
+                    "kind": "authoritative_object_diff",
+                    "changed_object_ids": changed_protected,
+                    "candidate_revision": scene.candidate_revision,
+                    "geometry_hash": scene.geometry_hash,
+                    "base_geometry_hash": trusted.session.base_geometry_hash,
+                    "diff_sha256": hashlib.sha256(
+                        json.dumps(diff, sort_keys=True, ensure_ascii=False, default=str)
+                        .encode("utf-8")
+                    ).hexdigest(),
+                }],
             }
         return {
             "status": "ok",
@@ -957,6 +977,7 @@ class IndependentAcceptanceVerifier:
         requirements: list[AcceptanceRequirement] = []
         unsupported: list[dict[str, Any]] = []
         diagnostics: list[str] = []
+        pending_bindings: dict[str, dict[str, Any]] = {}
 
         def reject(code: str, detail: str, item: dict[str, Any] | None = None):
             requirement_id = str((item or {}).get("requirement_id") or "plan")
@@ -1048,7 +1069,7 @@ class IndependentAcceptanceVerifier:
                 return reject(error.code, f"obligation {requirement_id}: {error.detail}", item)
             source_text = str(source_text).strip()
             source_kind = str(binding["source_kind"])
-            state.setdefault("source_bindings", {})[requirement_id] = binding_for_requirement(binding)
+            pending_bindings[requirement_id] = binding_for_requirement(binding)
             claimed_revision = item.get("candidate_revision")
             if claimed_revision is not None and str(claimed_revision) != str(scene.candidate_revision):
                 raise _A4Stop(
@@ -1144,6 +1165,11 @@ class IndependentAcceptanceVerifier:
             )
         except ValueError as exc:
             return None, unsupported, diagnostics + [f"plan build rejected: {exc}"]
+        if unsupported or not requirements:
+            # A rejected or partial plan is never allowed to replace the
+            # source bindings of the last accepted plan.
+            return plan, unsupported, diagnostics
+        state["source_bindings"] = dict(pending_bindings)
         return plan, unsupported, diagnostics
 
     def _tolerance(self, request, item, source_text: str, prop: str, state=None) -> float:
@@ -1685,6 +1711,65 @@ class IndependentAcceptanceVerifier:
             for evidence_id in obligation.evidence_ids
         ))
         failed = [item for item in obligations if item.get("status") == "failed"]
+        measurement_index: dict[str, dict[str, Any]] = {}
+        for observation in state.get("observations") or []:
+            if observation.get("observation") != "measurement":
+                continue
+            if observation.get("status") != "ok" or not observation.get("executed"):
+                continue
+            evidence = observation.get("evidence")
+            evidence_ids: list[str] = []
+            if isinstance(evidence, list):
+                for item in evidence:
+                    if isinstance(item, dict):
+                        evidence_ids.append(str(item.get("evidence_id") or ""))
+                    else:
+                        evidence_ids.append(str(item))
+            elif isinstance(evidence, dict):
+                evidence_ids.append(str(evidence.get("evidence_id") or ""))
+            elif isinstance(evidence, str):
+                evidence_ids.append(evidence)
+            for evidence_id in evidence_ids:
+                if evidence_id:
+                    measurement_index[evidence_id] = observation
+        for item in failed:
+            bound_evidence = []
+            for evidence_id in item.get("evidence_ids") or []:
+                observation = measurement_index.get(str(evidence_id))
+                if observation is None:
+                    continue
+                payload = observation.get("result") or {}
+                evidence_payload = (
+                    observation.get("evidence")
+                    if isinstance(observation.get("evidence"), dict) else {}
+                )
+                actual_value = None
+                for candidate in (
+                    payload.get("value") if isinstance(payload, dict) else None,
+                    payload.get("actual_value") if isinstance(payload, dict) else None,
+                    evidence_payload.get("actual_value"),
+                ):
+                    if isinstance(candidate, (int, float)) and not isinstance(candidate, bool):
+                        actual_value = float(candidate)
+                        break
+                if actual_value is None and isinstance(
+                    item.get("actual_value"), (int, float)
+                ):
+                    actual_value = float(item["actual_value"])
+                bound_evidence.append({
+                    "kind": "measurement",
+                    "evidence_id": str(evidence_id),
+                    "requirement_id": observation.get("requirement_id"),
+                    "tool_id": observation.get("tool_id"),
+                    "candidate_revision": observation.get("candidate_revision"),
+                    "geometry_hash": observation.get("geometry_hash"),
+                    "actual_value": actual_value,
+                    "error_bound": (
+                        payload.get("error_bound")
+                        if isinstance(payload, dict) else None
+                    ),
+                })
+            item["failure_evidence"] = bound_evidence
         unverified = [item for item in obligations if item.get("status") in {"unverified", "pending"}]
         unsupported_items = list(unsupported) + [
             item for item in obligations if item.get("status") == "unsupported"

@@ -24,7 +24,7 @@ from app.scheme_a.source_resolution import (
     binding_for_requirement,
     resolve_source,
 )
-from app.scheme_a.task_state import TaskStateLedger, requested_multiplicity
+from app.scheme_a.task_state import TaskStateLedger
 from tests.scheme_a.test_a4_verifier import (
     _candidate_with,
     _measure,
@@ -180,12 +180,21 @@ def test_r02_duplicate_construction_does_not_add_object(tmp_path) -> None:
         _setup as a3_setup,
     )
     _, project, platform, service = a3_setup(tmp_path)
+    text = "画一个半径五毫米的圆"
+    contract = {
+        "operation": "create",
+        "source_text": "一个半径五毫米的圆",
+        "quantity": 1,
+        "scope": "objects",
+    }
     model = ScriptedModel([
-        {"action": "tool_calls", "calls": [
+        {"action": "tool_calls", "task_id": "draw-circle",
+         "task_contract": dict(contract), "calls": [
             {"tool_id": "construct.circle",
              "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}},
         ]},
-        {"action": "tool_calls", "calls": [
+        {"action": "tool_calls", "task_id": "draw-circle",
+         "task_contract": dict(contract), "calls": [
             {"tool_id": "construct.circle",
              "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}},
         ]},
@@ -193,7 +202,7 @@ def test_r02_duplicate_construction_does_not_add_object(tmp_path) -> None:
     ])
     result = LLMFirstGenerator(
         platform=platform, scene_service=service
-    ).generate(a3_request(project["id"], "画一个半径五毫米的圆"), model)
+    ).generate(a3_request(project["id"], text), model)
     assert result["status"] == "completed"
     duplicate = [
         item for item in result["observations"]
@@ -201,7 +210,7 @@ def test_r02_duplicate_construction_does_not_add_object(tmp_path) -> None:
         and item.get("results", [{}])[0].get("status") == "duplicate_detected"
     ]
     assert duplicate
-    assert duplicate[0]["results"][0]["existing_object_ids"] == ["1"]
+    assert duplicate[0]["results"][0]["existing_object_ids"] == ["obj_circle_1"]
     assert result["candidate"]["geometry_count"] == 1
 
 
@@ -215,12 +224,18 @@ def test_r02_explicit_identical_objects_are_preserved(tmp_path) -> None:
     _, project, platform, service = a3_setup(tmp_path)
     call = {"tool_id": "construct.circle",
             "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}}
+    contract = {
+        "operation": "create",
+        "source_text": "两个相同的圆",
+        "quantity": 2,
+        "scope": "objects",
+    }
     model = ScriptedModel([
-        {"action": "tool_calls", "calls": [dict(call), dict(call)]},
+        {"action": "tool_calls", "task_id": "two-circles",
+         "task_contract": contract, "calls": [dict(call), dict(call)]},
         {"action": "output_candidate"},
     ])
     text = "画两个相同的圆，半径五毫米"
-    assert requested_multiplicity(text)["count"] == 2
     result = LLMFirstGenerator(
         platform=platform, scene_service=service
     ).generate(a3_request(project["id"], text), model)
@@ -238,6 +253,12 @@ def test_r02_direct_and_plan_duplicate_policy_match(tmp_path) -> None:
 
     call = {"tool_id": "construct.circle",
             "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5}}
+    contract = {
+        "operation": "create",
+        "source_text": "半径五毫米的圆",
+        "quantity": 1,
+        "scope": "objects",
+    }
 
     (tmp_path / "direct").mkdir()
     (tmp_path / "plan").mkdir()
@@ -245,8 +266,10 @@ def test_r02_direct_and_plan_duplicate_policy_match(tmp_path) -> None:
     direct = LLMFirstGenerator(platform=platform, scene_service=service).generate(
         a3_request(project["id"], "画一个半径五毫米的圆"),
         ScriptedModel([
-            {"action": "tool_calls", "calls": [dict(call)]},
-            {"action": "tool_calls", "calls": [dict(call)]},
+            {"action": "tool_calls", "task_id": "t1",
+             "task_contract": dict(contract), "calls": [dict(call)]},
+            {"action": "tool_calls", "task_id": "t1",
+             "task_contract": dict(contract), "calls": [dict(call)]},
             {"action": "output_candidate"},
         ]),
     )
@@ -256,10 +279,12 @@ def test_r02_direct_and_plan_duplicate_policy_match(tmp_path) -> None:
         a3_request(project["id"], "画一个半径五毫米的圆"),
         ScriptedModel([
             {"action": "execute_plan", "tasks": [
-                {"task_id": "t1", "depends_on": [], "calls": [dict(call)]},
+                {"task_id": "t1", "depends_on": [], "calls": [dict(call)],
+                 "contract": dict(contract)},
             ]},
             {"action": "execute_plan", "tasks": [
-                {"task_id": "t2", "depends_on": [], "calls": [dict(call)]},
+                {"task_id": "t1", "depends_on": [], "calls": [dict(call)],
+                 "contract": dict(contract)},
             ]},
             {"action": "output_candidate"},
         ]),
@@ -275,7 +300,7 @@ def test_r02_direct_and_plan_duplicate_policy_match(tmp_path) -> None:
         if result.get("status") == "duplicate_detected"
     ]
     assert direct_duplicates
-    assert direct_duplicates[0]["existing_object_ids"] == ["1"]
+    assert direct_duplicates[0]["existing_object_ids"] == ["obj_circle_1"]
     assert '"duplicate_detected"' in json.dumps(plan["observations"])
 
 

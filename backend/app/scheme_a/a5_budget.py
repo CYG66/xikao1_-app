@@ -16,20 +16,20 @@ from typing import Any
 
 @dataclass(frozen=True)
 class BudgetLimits:
-    max_model_requests: int = 12
-    max_generation_requests: int = 12
-    max_verification_requests: int = 12
+    max_model_requests: int = 20
+    max_generation_requests: int = 20
+    max_verification_requests: int = 20
     max_tool_calls: int = 80
     max_candidate_operations: int = 80
-    max_input_tokens: int = 200000
-    max_output_tokens: int = 24000
-    max_total_tokens: int = 224000
+    max_input_tokens: int = 300000
+    max_output_tokens: int = 40000
+    max_total_tokens: int = 340000
     max_cost_usd: float = 0.30
     max_elapsed_seconds: float = 300.0
     max_repairs: int = 2
-    max_initial_generation_requests: int = 0
-    max_initial_verification_requests: int = 0
-    max_repair_requests: int = 0
+    max_initial_generation_requests: int = 8
+    max_initial_verification_requests: int = 8
+    max_repair_requests: int = 4
 
 
 @dataclass
@@ -85,6 +85,7 @@ class SharedBudgetLedger:
     repairs: int = 0
     entries: list[dict[str, Any]] = field(default_factory=list)
     reservations: list[BudgetReservation] = field(default_factory=list)
+    stage_transfers: list[dict[str, Any]] = field(default_factory=list)
 
     # ------------------------------------------------------------- accounting
     _FIELD_BY_LIMIT = {
@@ -116,15 +117,8 @@ class SharedBudgetLedger:
         }.get(stage, 0)
 
     def stage_remaining(self, stage: str) -> int | None:
-        if stage == "initial_generation":
-            limit = self.limits.max_initial_generation_requests
-        elif stage == "initial_verification":
-            limit = self.limits.max_initial_verification_requests
-        elif stage in {"repair_generation", "repair_verification"}:
-            limit = self.limits.max_repair_requests
-        else:
-            return None
-        if limit <= 0:
+        limit = self.stage_limit(stage)
+        if limit is None:
             return None
         used = self.stage_usage(stage)
         if stage in {"repair_generation", "repair_verification"}:
@@ -136,6 +130,63 @@ class SharedBudgetLedger:
             and item.stage == stage
         )
         return max(0, limit - used - outstanding)
+
+    def stage_limit(self, stage: str) -> int | None:
+        if stage == "initial_generation":
+            limit = self.limits.max_initial_generation_requests
+        elif stage == "initial_verification":
+            limit = self.limits.max_initial_verification_requests
+        elif stage in {"repair_generation", "repair_verification"}:
+            limit = self.limits.max_repair_requests
+        else:
+            return None
+        if limit <= 0:
+            return None
+        for transfer in self.stage_transfers:
+            if transfer["source"] == stage:
+                limit -= int(transfer["requests"])
+            elif transfer["target"] == stage:
+                limit += int(transfer["requests"])
+        return max(0, limit)
+
+    def transfer_stage_capacity(
+        self, source: str, target: str, requests: int, *, reason: str,
+    ) -> dict[str, Any]:
+        """Move unused initial capacity between generation and verification.
+
+        Repair capacity is a hard reserve and is neither a source nor a target.
+        The transfer is admitted only when the source still covers everything
+        already used or reserved there, so a later request can never replay
+        capacity that was already spent.
+        """
+        if type(requests) is not int or requests <= 0:
+            raise ValueError("transfer requests must be a positive integer")
+        if source not in {"initial_generation", "initial_verification"}:
+            raise ValueError("only unused initial capacity can be transferred")
+        if target not in {"initial_generation", "initial_verification"}:
+            raise ValueError("only initial generation/verification can receive capacity")
+        if source == target:
+            raise ValueError("transfer source and target must differ")
+        limit = self.stage_limit(source)
+        if limit is None:
+            raise ValueError("transfer source has no configured stage limit")
+        used = self.stage_usage(source) + sum(
+            item.requests
+            for item in self.reservations
+            if not item.settled and not item.attempt_counted
+            and item.stage == source
+        )
+        if used + requests > limit:
+            raise ValueError("transfer would consume capacity already used or reserved")
+        entry = {
+            "source": source,
+            "target": target,
+            "requests": requests,
+            "reason": str(reason or "controlled_stage_transfer"),
+        }
+        self.stage_transfers.append(entry)
+        self.entries.append({"role": "budget", "status": "stage_transfer", **entry})
+        return dict(entry)
 
     def reserved_totals(self) -> dict[str, float]:
         active = [
@@ -198,10 +249,11 @@ class SharedBudgetLedger:
             "repair_generation_requests": self.repair_generation_requests,
             "repair_verification_requests": self.repair_verification_requests,
             "stage_limits": {
-                "initial_generation": self.limits.max_initial_generation_requests,
-                "initial_verification": self.limits.max_initial_verification_requests,
-                "repair": self.limits.max_repair_requests,
+                "initial_generation": self.stage_limit("initial_generation"),
+                "initial_verification": self.stage_limit("initial_verification"),
+                "repair": self.stage_limit("repair_generation"),
             },
+            "stage_transfers": list(self.stage_transfers),
             "tool_attempts": self.tool_attempts,
             "tool_executions": self.tool_executions,
             "tool_rejections": self.tool_rejections,

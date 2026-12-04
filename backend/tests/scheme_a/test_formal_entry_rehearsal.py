@@ -12,7 +12,7 @@ def test_formal_entry_offline_rehearsal() -> None:
         Path(__file__).resolve().parents[2]
         / "evaluations"
         / "SCHEME_A_LIVE_PILOT_00"
-        / "run_l0_live_04.py"
+        / "run_l0_live_05.py"
     )
     spec = importlib.util.spec_from_file_location("l0_formal_entry_rehearsal", path)
     module = importlib.util.module_from_spec(spec)

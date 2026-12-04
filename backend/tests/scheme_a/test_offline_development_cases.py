@@ -89,14 +89,20 @@ def test_case_03_legal_coincident_duplicates(tmp_path) -> None:
 
 
 def test_case_04_repeated_task_submission(tmp_path) -> None:
+    contract = {
+        "operation": "create",
+        "source_text": "一个半径五毫米的圆",
+        "quantity": 1,
+        "scope": "objects",
+    }
     call = {"task_id": "t1", "depends_on": [], "calls": [{
         "tool_id": "construct.circle",
         "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5},
-    }]}
-    repeat = {"task_id": "t2", "depends_on": [], "calls": [{
+    }], "contract": dict(contract)}
+    repeat = {"task_id": "t1", "depends_on": [], "calls": [{
         "tool_id": "construct.circle",
         "arguments": {"center": {"x": 0, "y": 0}, "radius_mm": 5},
-    }]}
+    }], "contract": dict(contract)}
     result = _generate_case(
         tmp_path,
         "画一个半径五毫米的圆",

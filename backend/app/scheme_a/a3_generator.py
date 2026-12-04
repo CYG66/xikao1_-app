@@ -57,7 +57,21 @@ GENERATOR_SYSTEM_PROMPT = (
     "clarify, tool_calls, execute_plan, output_candidate, "
     "regenerate_candidate, unsupported, or failure. A tool call is "
     '{"tool_id": "...", "arguments": {...}}. An execute_plan has '
-    'tasks: [{"task_id": "...", "depends_on": [], "calls": [...]}]. '
+    'tasks: [{"task_id": "...", "depends_on": [], "calls": [...], '
+    '"contract": {"operation": "create|modify|delete|query|no_change", '
+    '"source_text": "exact contiguous quote from the user request", '
+    '"source_occurrence": 0, "quantity": 1, "scope": "objects|scene", '
+    '"target_object_ids": []}}]. A direct tool_calls action may carry one '
+    'action-level "task_contract" with the same fields and "task_id". '
+    "The contract is the only basis for task quantity and logical-operation "
+    "identity; do not rely on keywords or implicit reuse. When a structured "
+    "task contract is required, submit every construction call through "
+    "execute_plan with its contract; a direct CAD construction call without "
+    "a contract is rejected. source_occurrence "
+    "is the zero-based occurrence index when the same exact quote appears "
+    "more than once. A repeated logical task must reuse its task_id; a "
+    "different legal task must use a different task_id even if its geometry "
+    "arguments are identical. "
     "An output_candidate may declare task_kind=query|no_change|modify|"
     "delete_all; completion is decided from real execution, not from "
     "the presence of this action."
@@ -128,6 +142,7 @@ class GenerationRequest:
     prior_candidate_ref: str | None = None
     prior_candidate_id: str | None = None
     prior_candidate_revision: int | None = None
+    require_structured_task_contracts: bool = False
 
 
 _ALLOWED_ACTIONS = {
@@ -279,6 +294,9 @@ class LLMFirstGenerator:
             "_max_repairs": request.budget.max_repairs,
             "_trace": getattr(model, "trace", None),
             "_model": model,
+            "_require_structured_task_contracts": bool(
+                request.require_structured_task_contracts
+            ),
         }
         state["task_ledger"].set_base_scene(base_scene)
         messages: list[dict[str, Any]] = [
@@ -542,7 +560,34 @@ class LLMFirstGenerator:
                     continue
                 if action == "tool_calls":
                     calls = self._normalise_calls(response.get("calls"))
-                    batch = self._run_calls(request, workspace, ledger, state, calls)
+                    raw_contract = response.get("task_contract") or response.get("contract")
+                    direct_task_id = response.get("task_id")
+                    if (
+                        state.get("_require_structured_task_contracts")
+                        and raw_contract is None
+                        and any(
+                            str(call["tool_id"]).startswith("construct.")
+                            for call in calls
+                        )
+                    ):
+                        raise _Stop(
+                            "failed",
+                            "STRUCTURED_TASK_CONTRACT_REQUIRED: construction calls "
+                            "must declare a source-bound task contract",
+                        )
+                    if raw_contract is not None:
+                        try:
+                            contract = state["task_ledger"].register_contract(
+                                raw_contract, task_id=direct_task_id,
+                            )
+                        except ValueError as error:
+                            raise _Stop("failed", f"invalid task contract: {error}") from error
+                        direct_task_id = contract.task_id
+                    batch = self._run_calls(
+                        request, workspace, ledger, state, calls,
+                        task_id=direct_task_id,
+                        task_contract=raw_contract,
+                    )
                     feedback = self._batch_feedback("tool_calls", batch, workspace, state)
                     per_call = self._per_call_observations(calls, batch)
                     self._append_observation(
@@ -947,7 +992,10 @@ class LLMFirstGenerator:
                 selected.append(item)
         return {"observation": "tool_catalog", "tools": selected, "unsupported": missing}
 
-    def _invoke(self, tool_id, params, workspace, ledger, state, call_id, task_id=None) -> dict[str, Any]:
+    def _invoke(
+        self, tool_id, params, workspace, ledger, state, call_id,
+        task_id=None, task_contract=None,
+    ) -> dict[str, Any]:
         state["tool_attempts"] += 1
         trace = state.get("_trace")
         if trace is not None:
@@ -1007,6 +1055,7 @@ class LLMFirstGenerator:
                 arguments=params or {},
                 task_id=task_id,
                 scene=workspace.scene(),
+                workspace=workspace,
             )
             if duplicate is not None:
                 entry = {
@@ -1108,6 +1157,7 @@ class LLMFirstGenerator:
                         task_id=task_id,
                         result=payload,
                         scene=workspace.scene(),
+                        workspace=workspace,
                     )
                 state["workspace_mutations"] += 1
                 if trace is not None:
@@ -1253,7 +1303,10 @@ class LLMFirstGenerator:
             for call in calls
         ]
 
-    def _run_calls(self, request, workspace, ledger, state, calls, task_id=None) -> dict[str, Any]:
+    def _run_calls(
+        self, request, workspace, ledger, state, calls, task_id=None,
+        task_contract=None,
+    ) -> dict[str, Any]:
         results: list[dict[str, Any]] = []
         skipped: list[dict[str, Any]] = []
         ok = True
@@ -1263,6 +1316,7 @@ class LLMFirstGenerator:
                 outcome = self._invoke(
                     call["tool_id"], call["arguments"], workspace, ledger, state,
                     call.get("provider_call_id") or call["call_id"], task_id=task_id,
+                    task_contract=task_contract,
                 )
             except _Stop:
                 raise
@@ -1332,16 +1386,29 @@ class LLMFirstGenerator:
                 "depends_on": [str(item) for item in depends],
                 "calls": calls,
                 "goal": str(task.get("goal") or task.get("intent") or ""),
+                "contract": task.get("contract"),
             }
         for task_id, item in normalised.items():
-            if item["goal"]:
-                state["task_ledger"].task_goals.append({
-                    "task_id": task_id,
-                    "goal": item["goal"],
-                    "kind": "construct" if any(
-                        str(call["tool_id"]).startswith("construct.") for call in item["calls"]
-                    ) else "other",
-                })
+            if (
+                state.get("_require_structured_task_contracts")
+                and item["contract"] is None
+                and any(
+                    str(call["tool_id"]).startswith("construct.")
+                    for call in item["calls"]
+                )
+            ):
+                raise _Stop(
+                    "failed",
+                    f"STRUCTURED_TASK_CONTRACT_REQUIRED: task {task_id} construction "
+                    "requires a source-bound contract",
+                )
+            if item["contract"] is not None:
+                try:
+                    state["task_ledger"].register_contract(
+                        item["contract"], task_id=task_id,
+                    )
+                except ValueError as error:
+                    raise _Stop("failed", f"invalid task contract: {error}") from error
         if any(dep not in normalised for item in normalised.values() for dep in item["depends_on"]):
             raise _Stop("failed", "task depends on an unknown task")
         status: dict[str, str] = {}
@@ -1371,7 +1438,8 @@ class LLMFirstGenerator:
                     task_results.append({"task_id": task_id, "status": "blocked"})
                     continue
                 batch = self._run_calls(
-                    request, workspace, ledger, state, item["calls"], task_id=task_id
+                    request, workspace, ledger, state, item["calls"], task_id=task_id,
+                    task_contract=item.get("contract"),
                 )
                 call_results.extend(batch["results"])
                 skipped_calls.extend(batch["skipped"])
@@ -1716,7 +1784,18 @@ class LLMFirstGenerator:
             reasons.append("no real CAD tool was executed")
         if state["read_observations"] == 0 and not mutated:
             reasons.append("no real observation supports the candidate")
-        reasons.extend(state["task_ledger"].consistency_issues(scene))
+        reasons.extend(state["task_ledger"].consistency_issues(scene, workspace))
+        if state.get("_require_structured_task_contracts"):
+            construction_tasks = {
+                task_id for task_id, record in state["task_ledger"].operations.items()
+            }
+            missing = state["task_ledger"].require_contracts_for(
+                sorted(construction_tasks)
+            )
+            if missing:
+                reasons.append(
+                    "STRUCTURED_TASK_CONTRACT_MISSING for " + ", ".join(missing)
+                )
         kind = claimed
         if kind is None:
             if mutated and not workspace.geometries:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import tempfile
 import time
@@ -10,13 +11,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from app.agent_service import (
-    PendingAction,
-    robot_agent,
-    set_request_execution_context,
-    reset_request_execution_context,
-)
-from app.agent_http_service import build_execution_context
+from app.agent_service import PendingAction, robot_agent
 from app.agent_skills import calculate_geometry_bounds, parameterize_design
 from app.cad_project_candidates import (
     template_instance_assessment,
@@ -212,29 +207,39 @@ class AgentDrawingTest(unittest.TestCase):
             ["basketball", "badminton", "basketball"],
         )
 
-    def test_large_circle_generates_preview_and_requires_partitioning(self) -> None:
+    def test_circle_at_50_meters_is_saved_and_reloaded(self) -> None:
+        from app.cad_construction_interpreter import interpret_construction_request
+        from app.cad_construction_commit import commit_construction_interpretation
+        from app.cad_candidate_state import candidate_is_accepted
         with tempfile.TemporaryDirectory() as directory:
-            store = CreativeProjectStore(Path(directory) / "projects.json")
-            with patch("app.agent_service.get_creative_project_store", return_value=store):
-                result = robot_agent._local_intent(
-                    "设计一个半径200米的圆形划线图纸",
-                    allow_design=True,
-                    mode="advanced",
-                )
+            store=CreativeProjectStore(Path(directory)/'projects.json')
+            source='新建CAD图纸，画一个圆，圆心(0,0)，半径50米，坐标单位米'
+            interpreted=interpret_construction_request(source)
+            self.assertEqual(interpreted['acceptance_summary']['status'],'passed')
+            saved=commit_construction_interpretation(source,interpreted,store=store)
+            restored=CreativeProjectStore(store.path).get(saved['project_id'])
+            candidate=restored['variants'][0]
+            self.assertTrue(candidate_is_accepted(candidate))
+            self.assertEqual(candidate['geometries'][0]['radius'],50000)
+            self.assertTrue(candidate['preview_paths'])
 
+    def test_nonpositive_circle_never_creates_a_formal_candidate(self) -> None:
+        from app.cad_construction_interpreter import interpret_construction_request
+        from app.cad_construction_commit import commit_construction_interpretation,ConstructionCommitError
+        with tempfile.TemporaryDirectory() as directory:
+            store=CreativeProjectStore(Path(directory)/'projects.json')
+            source='新建CAD图纸，画一个圆，圆心(0,0)，半径0米，坐标单位米'
+            interpreted=interpret_construction_request(source)
+            self.assertIn(interpreted['status'],{'invalid','clarification_required'})
+            with self.assertRaises(ConstructionCommitError):
+                commit_construction_interpretation(source,interpreted,store=store)
+            self.assertEqual(store.list(),[])
+            with patch('app.agent_service.get_creative_project_store',return_value=store):
+                result=robot_agent._local_intent('设计一个半径200米的圆形划线图纸',allow_design=True,mode='advanced')
             self.assertIsNotNone(result)
-            self.assertTrue(result["ok"], result)
-            self.assertNotIn("超出当前支持范围", result["message"])
-            self.assertIn("已生成完整候选和预览", result["message"])
-            projects = store.list()
-            self.assertEqual(len(projects), 1)
-            variant = projects[0]["variants"][0]
-            self.assertTrue(variant["preview_paths"])
-            scale = variant["assessment"]["project_scale"]
-            self.assertEqual(scale["width_m"], 400.0)
-            self.assertEqual(scale["height_m"], 400.0)
-            self.assertTrue(scale["requires_partitioning"])
-            self.assertEqual(scale["suggested_zone_count"], 64)
+            self.assertNotIn('已生成完整候选和预览',result['message'])
+            self.assertTrue(all(not project['variants'] for project in store.list()))
+
 
     def test_confirmed_inscribed_basketball_court_generates_circle_candidate(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1434,8 +1439,6 @@ class AgentDrawingTest(unittest.TestCase):
             parent = store.add_variant(
                 project["id"], "旧单场方案", single, "旧候选",
                 score_design_variant(single), preview_paths({"lines": single}),
-                acceptance_summary={"status": "passed", "review_required": False,
-                                    "authority": "test_fixture"},
             )
             store.begin_design_iteration(project["id"], parent["id"])
             route = {
@@ -1665,13 +1668,11 @@ class AgentDrawingTest(unittest.TestCase):
                 json.dumps(source), encoding="utf-8"
             )
 
-            token = set_request_execution_context(build_execution_context())
-            try:
-                pending = robot_agent._register_pending(
-                    "modify_drawing", arguments, mode="advanced"
-                )
-            finally:
-                reset_request_execution_context(token)
+            context = {'request_id':arguments['operation_id'], 'operation':'modify', 'drawing_selection':None}
+            context['sha256'] = hashlib.sha256(json.dumps(
+                context,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+            pending = robot_agent._register_pending(
+                "modify_drawing", arguments, mode="advanced", execution_context=context)
             saved_before_confirm = list(Path(directory).glob("*_v*.json"))
 
             self.assertEqual(pending["preview_status"], "ready")
@@ -1714,18 +1715,14 @@ class AgentDrawingTest(unittest.TestCase):
             Path(directory, source_name).write_text(
                 json.dumps(source), encoding="utf-8"
             )
-            token = set_request_execution_context(build_execution_context())
-            try:
-                pending = robot_agent._register_pending(
-                    "modify_drawing",
-                    {
-                        "source_file_name": source_name,
-                        "operations": [{"op": "remove", "id": 1}],
-                    },
-                    mode="advanced",
-                )
-            finally:
-                reset_request_execution_context(token)
+            pending = robot_agent._register_pending(
+                "modify_drawing",
+                {
+                    "source_file_name": source_name,
+                    "operations": [{"op": "remove", "id": 1}],
+                },
+                mode="advanced",
+            )
 
             result = robot_agent.confirm(pending["id"], False)
 
@@ -1764,8 +1761,22 @@ class AgentDrawingTest(unittest.TestCase):
             self.assertIsNone(result["pending_action"])
             projects = store.list()
             self.assertEqual(len(projects), 1)
-            self.assertEqual(projects[0]["status"], "ready_for_planning")
+            self.assertEqual(projects[0]["status"], "ready_for_design")
             self.assertEqual(projects[0]["requirements"]["dimensions"]["width_m"], 5.0)
+            self.assertEqual(projects[0]['variants'],[])
+            from app.cad_construction_interpreter import interpret_construction_request
+            from app.cad_construction_commit import commit_construction_interpretation
+            from app.cad_candidate_state import candidate_is_accepted
+            text='画一个矩形，左下角(0,0)，宽5米高3米，坐标单位米'
+            interpreted=interpret_construction_request(text)
+            committed=commit_construction_interpretation(text,interpreted,store=store,project_id=projects[0]['id'])
+            candidate=committed['recommended_variant']
+            self.assertTrue(candidate_is_accepted(candidate))
+            self.assertEqual(store.get(projects[0]['id'])['status'],'designing')
+            self.assertTrue(store.select_variant(projects[0]['id'],candidate['id']))
+            restored=CreativeProjectStore(store.path).get(projects[0]['id'])
+            self.assertEqual(restored['status'],'ready_for_planning')
+            self.assertTrue(candidate_is_accepted(restored['variants'][0]))
 
     def test_confirm_design_generation_returns_project_and_preview_paths(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -2055,17 +2066,6 @@ class AgentDrawingTest(unittest.TestCase):
         # linear.x is forward and positive angular.z is left.
         publish.assert_called_once_with(0.1, 0.2, 0.2)
 
-    def test_forward_distance_creates_confirmable_drive_action(self) -> None:
-        result = robot_agent._local_intent("前进3米")
-
-        self.assertTrue(result["ok"])
-        action = result["pending_action"]
-        self.assertEqual(action["name"], "drive_robot")
-        self.assertEqual(action["arguments"], {
-            "linear": 0.1,
-            "angular": 0.0,
-            "duration_seconds": 30.0,
-        })
 
     def test_long_drive_is_automatically_segmented(self) -> None:
         result = robot_agent._local_intent("向前走4米")

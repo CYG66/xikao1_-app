@@ -180,22 +180,29 @@ class AgentConfigCommand(BaseModel):
     model: str = Field(min_length=1, max_length=100)
     api_key: str | None = Field(default=None, max_length=500)
     clear_api_key: bool = False
-    cad_planning_model: Literal["deepseek-chat", "deepseek-reasoner"] | None = None
+    cad_planning_model: Literal["deepseek-flash", "deepseek-chat", "deepseek-reasoner"] | None = None
     client_id: str | None = Field(
         default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$"
     )
 
 
 class DrawingSegment(BaseModel):
-    start_x: float = Field(ge=-100.0, le=100.0)
-    start_y: float = Field(ge=-100.0, le=100.0)
-    end_x: float = Field(ge=-100.0, le=100.0)
-    end_y: float = Field(ge=-100.0, le=100.0)
+    start_x: float = Field(allow_inf_nan=False)
+    start_y: float = Field(allow_inf_nan=False)
+    end_x: float = Field(allow_inf_nan=False)
+    end_y: float = Field(allow_inf_nan=False)
 
 
 class DrawingSaveRequest(BaseModel):
     name: str = Field(min_length=1, max_length=60, pattern=r"^[\w\-\u4e00-\u9fff]+$")
-    segments: list[DrawingSegment] = Field(min_length=1, max_length=1000)
+    segments: list[DrawingSegment] = Field(default_factory=list, max_length=1000)
+    geometries: list[dict[str, Any]] | None = Field(default=None, min_length=1, max_length=5000)
+
+    @model_validator(mode='after')
+    def validate_geometry_input(self):
+        if bool(self.segments) == bool(self.geometries):
+            raise ValueError('provide either segments or geometries')
+        return self
     # Optional editor metadata is preserved for round-trip editing; planning
     # continues to use the validated flat segments below.
     path_metadata: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
@@ -285,6 +292,14 @@ class CreativeProjectIterationRequest(BaseModel):
 class CreativeProjectSaveDrawingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(default="", max_length=160)
+    save_as: bool = False
+    request_id: str | None = Field(default=None, min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_.:-]+$")
+
+    @model_validator(mode="after")
+    def require_copy_request_id(self):
+        if self.save_as and not self.request_id:
+            raise ValueError("另存为需要 request_id，以便安全重试")
+        return self
     conversation_id: str | None = Field(
         default=None, min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_.:-]+$"
     )

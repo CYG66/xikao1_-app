@@ -25,11 +25,13 @@ PROVIDER_API_KEY_ENV = {
 PROVIDER_MODEL_ENV = {
     provider: f"{provider.upper()}_MODEL" for provider in PROVIDERS
 }
+DEFAULT_DEEPSEEK_MODEL = 'deepseek-flash'
+
 DEFAULT_MODELS = {
     "openai": "gpt-5.1",
     "anthropic": "claude-opus-5",
     "gemini": "gemini-3.6-flash",
-    "deepseek": "deepseek-chat",
+    "deepseek": DEFAULT_DEEPSEEK_MODEL,
     "qwen": "qwen3.7-max",
     "kimi": "kimi-k2.5",
     "glm": "glm-5",

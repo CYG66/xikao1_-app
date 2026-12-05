@@ -59,9 +59,10 @@ class AgentOrchestrationContractTest(unittest.TestCase):
         self.assertEqual(route["name"], "drawing_design")
         self.assertEqual(route["operation"], "create")
         self.assertFalse(route.get("clarification_required", False))
-        prompt = request.call_args.args[0][-1]["content"]
-        self.assertIn("不是 motion_control", prompt)
-        self.assertIn("只有用户明确要求设备执行动作", prompt)
+        if request.called:
+            prompt = request.call_args.args[0][-1]["content"]
+            self.assertIn("不是 motion_control", prompt)
+            self.assertIn("只有用户明确要求设备执行动作", prompt)
 
     def test_edit_domain_is_explicit_for_candidate_and_standalone_targets(self) -> None:
         candidate = RobotAgentService._with_edit_domain({

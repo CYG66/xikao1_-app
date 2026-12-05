@@ -54,31 +54,20 @@ def persist_candidate_variant(
     if not candidate_is_accepted({
         "acceptance_summary": metadata.get("acceptance_summary"),
         "construction_record": metadata.get("construction_record"),
+        "geometries": geometries,
     }) and not candidate_is_reviewable_draft({**metadata,'geometries':geometries}):
         return {"ok": False, "message": "候选缺少独立几何验收通过证据，不能保存为可用候选。"}
     preview = stored_preview or preview_paths({"lines": geometries})
     store=getattr(add_variant,'__self__',None)
     receipt_writer=getattr(store,'add_variant_with_receipt',None) if getattr(add_variant,'__name__','')=='add_variant' else None
-    written = (receipt_writer or add_variant)(
-        project_id,
-        name,
-        geometries,
-        rationale,
-        assessment,
-        preview,
-        **metadata,
-    )
+    try:
+        written = (receipt_writer or add_variant)(
+            project_id, name, geometries, rationale, assessment, preview, **metadata,
+        )
+    except OSError:
+        return {'ok': False, 'message': '候选保存遇到存储错误，请刷新核对项目状态后重试。',
+                'error_code': 'candidate_persistence_failed', 'failure_category': 'persistence_failure'}
     variant=written.get('variant') if receipt_writer and written else written
-    write_receipt = None
-    if receipt_writer and isinstance(written, dict):
-        write_receipt = {
-            key: written.get(key)
-            for key in (
-                'created','reused_existing','before_variant_count',
-                'after_variant_count','superseded_variant_ids','superseded_count',
-                'variant_id','project_id','authority',
-            )
-        }
     if variant is None:
         return {
             "ok": False,
@@ -91,12 +80,10 @@ def persist_candidate_variant(
     if not isinstance(project, dict):
         return {"ok": True,"persisted":True,"refresh_required":True,
                 "project":None,"variant":variant,
-                "write_receipt":write_receipt,
                 "preview_paths":geometry_preview_paths({"lines":geometries}),
                 "message": "候选已保存，项目状态需要刷新；请勿重复生成。"}
     return {"ok": True, "project": project, "variant": variant,
             "persisted":True,"refresh_required":False,
-            "write_receipt":write_receipt,
             "preview_paths": geometry_preview_paths({"lines":geometries})}
 
 

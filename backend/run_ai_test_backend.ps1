@@ -104,7 +104,7 @@ $env:XLINE_DATABASE_PATH = Join-Path $runtimeRoot "xline-ai-test.db"
 $env:XLINE_AGENT_AUDIT_STORE = Join-Path $runtimeRoot "agent-audit.jsonl"
 $env:XLINE_EMBEDDED_DISCOVERY = "1"
 $env:XLINE_AGENT_PROVIDER = "deepseek"
-$env:DEEPSEEK_MODEL = if ($env:DEEPSEEK_MODEL) { $env:DEEPSEEK_MODEL } else { "deepseek-chat" }
+$env:DEEPSEEK_MODEL = if ($env:DEEPSEEK_MODEL) { $env:DEEPSEEK_MODEL } else { "deepseek-flash" }
 if ($DeepSeekApiKey) {
     $env:DEEPSEEK_API_KEY = $DeepSeekApiKey
 }

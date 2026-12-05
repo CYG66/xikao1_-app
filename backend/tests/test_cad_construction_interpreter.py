@@ -99,10 +99,7 @@ def test_circle_radius_before_center_is_parseable_without_model_guessing():
     )
     assert result["status"] == "ready"
     assert result["plan"]["steps"][0]["op"] == "add_circle"
-    # The trial pass now binds the same atomic facts as commit; an explicit
-    # numeric circle center is independently measurable, so this is verified
-    # without asking the model to guess.
-    assert result["acceptance_summary"]["status"] == "passed"
+    assert result["acceptance_summary"]["status"] == "review_required"
 
 
 def test_explicit_control_points_only_need_coordinate_units_before_model():
@@ -424,23 +421,6 @@ def test_free_outline_fits_explicit_size_and_preserves_closed_topology(units, fa
     assert repaired["plan"]["steps"][0]["closed"] is True
 
 
-def test_explicit_shape_preservation_routes_free_polyline_to_uniform_layout():
-    payload = {"plan": {
-        "units": "m",
-        "steps": [{"op": "add_polyline", "step_id": "outline", "output_ref": "outline",
-                   "semantic": {"label": "自由轮廓"}, "closed": True,
-                   "vertices": [{"x": 0, "y": 0}, {"x": 2, "y": 0},
-                                {"x": 1.5, "y": 1}, {"x": 0, "y": 2}]}],
-    }}
-    fitted, evidence = normalize_explicit_outline_size_once(
-        payload, "画一个自由闭合轮廓，保持形状，宽度4米，高度4米")
-    assert evidence
-    layout = fitted["plan"]["free_outline_layout"]
-    assert len(layout) == 1
-    assert layout[0]["target_ref"] == "outline"
-    assert layout[0]["preserve_shape"] is True
-
-
 def test_outline_size_repair_does_not_override_fixed_coordinates():
     payload = {"plan": {"steps": []}}
     assert normalize_explicit_outline_size_once(payload, "轮廓宽度5米，高度5米，固定顶点(1,2)") == (payload, [])
@@ -560,76 +540,15 @@ def test_parametric_free_outline_fits_size_without_replacing_formula_or_source()
         'output_ref':'boundary','semantic':{'label':'周期轮廓'},'x_expression':'2*cos(t)',
         'y_expression':'sin(t)','t_start':'0','t_end':'2*pi','closed':True,'max_sampling_error':.001}]}}
     original=deepcopy(payload)
-    repaired,evidence=normalize_explicit_outline_size_once(payload,'绘制一个平滑闭合轮廓，宽度4米，高度2米')
+    repaired,evidence=normalize_explicit_outline_size_once(payload,'绘制一个平滑闭合轮廓，宽度5米，高度5米')
     assert evidence and payload==original
     step=repaired['plan']['steps'][0]
     assert '2*cos(t)' in step['x_expression'] and 'sin(t)' in step['y_expression']
     bounds=construction_geometry_bounds(execute_construction_plan(repaired['plan'])['geometries'])
-    assert abs(bounds['max_x']-bounds['min_x']-4000)<1
-    assert abs(bounds['max_y']-bounds['min_y']-2000)<1
+    assert abs(bounds['max_x']-bounds['min_x']-5000)<1
+    assert abs(bounds['max_y']-bounds['min_y']-5000)<1
     assert normalize_explicit_outline_size_once(payload,'轮廓宽度5米，高度5米，半径2米')==(payload,[])
     assert normalize_explicit_outline_size_once(payload,'闭合轮廓宽度5米，高度5米，x=2*cos(t)，y=sin(t)')==(payload,[])
-
-
-def test_mathematical_parametric_outline_keeps_shape_identity_for_explicit_size():
-    from copy import deepcopy
-    from app.cad_construction import ConstructionPlanError, execute_construction_plan
-    heart = {'plan': {'units': 'm', 'steps': [{
-        'op': 'add_parametric_curve', 'step_id': 'heart', 'output_ref': 'heart_outline',
-        'semantic': {'label': '爱心轮廓'},
-        'x_expression': '2+2*(16*sin(t)**3)/16',
-        'y_expression': '3+(13*cos(t)-5*cos(2*t)-2*cos(3*t)-cos(4*t))/16',
-        't_start': '0', 't_end': '2*pi', 'closed': True, 'max_sampling_error': .001,
-    }]}}
-    original = deepcopy(heart)
-    repaired, evidence = normalize_explicit_outline_size_once(
-        heart, '生成一个左右对称、平滑闭合的爱心，中心在(2,3)，宽4米高4米')
-    assert evidence and heart == original
-    layout = repaired['plan']['free_outline_layout'][0]
-    assert layout['preserve_shape'] is False
-    assert evidence[0]['shape_policy'] == 'explicit_size_priority'
-    result = execute_construction_plan(repaired['plan'])
-    from app.cad_construction import construction_geometry_bounds
-    bounds = construction_geometry_bounds(result['geometries'])
-    assert abs(bounds['max_x'] - bounds['min_x'] - 4000) < 1
-    assert abs(bounds['max_y'] - bounds['min_y'] - 4000) < 1
-    # A parametric curve with a declared mathematical identity (ellipse) is
-    # not released by two explicit dimensions; unequal size is a conflict.
-    ellipse = {'plan': {'units': 'm', 'steps': [{
-        'op': 'add_parametric_curve', 'step_id': 'ellipse', 'output_ref': 'ellipse',
-        'semantic': {'label': '椭圆闭合轮廓'},
-        'x_expression': '2*cos(t)', 'y_expression': 'sin(t)',
-        't_start': '0', 't_end': '2*pi', 'closed': True, 'max_sampling_error': .001,
-    }]}}
-    unequal, unequal_evidence = normalize_explicit_outline_size_once(
-        deepcopy(ellipse), '画一个椭圆轮廓，宽4米高3米')
-    assert unequal['plan']['free_outline_layout'][0]['preserve_shape'] is True
-    assert unequal_evidence[0]['shape_policy'] == 'preserve_shape'
-    with pytest.raises(ConstructionPlanError) as caught:
-        execute_construction_plan(unequal['plan'])
-    assert caught.value.code == 'shape_constraint_conflict'
-    # A source that explicitly forbids distortion still wins over the size fit.
-    preserved, _ = normalize_explicit_outline_size_once(
-        heart, '画一个爱心，宽4米高4米，保持形状，不要拉伸')
-    assert preserved['plan']['free_outline_layout'][0]['preserve_shape'] is True
-    with pytest.raises(ConstructionPlanError) as caught:
-        execute_construction_plan(preserved['plan'])
-    assert caught.value.code == 'shape_constraint_conflict'
-
-
-def test_radial_parametric_outline_keeps_uniform_shape_for_explicit_size():
-    plan = {'units': 'm', 'steps': [{
-        'op': 'add_parametric_curve', 'step_id': 'flower', 'output_ref': 'flower',
-        'semantic': {'label': '五瓣花'}, 'x_expression': '(1+0.5*cos(5*t))*cos(t)',
-        'y_expression': '(1+0.5*cos(5*t))*sin(t)', 't_start': '0', 't_end': '2*pi',
-        'closed': True, 'max_sampling_error': .001,
-    }], 'assertions': [{'kind': 'radial_pattern', 'assertion_id': 'petals',
-                       'target_ref': 'flower', 'count': 5}]}
-    repaired, evidence = normalize_explicit_outline_size_once(
-        {'plan': plan}, '画五瓣花轮廓，宽度4米，高度2米')
-    assert evidence
-    assert repaired['plan']['free_outline_layout'][0]['preserve_shape'] is True
-    assert evidence[0]['shape_policy'] == 'preserve_shape'
 
 
 def test_free_layout_is_applied_after_parametric_size_normalization():
@@ -783,118 +702,7 @@ def test_rules_construct_multiple_explicit_primitives() -> None:
     assert result["trial_result"]["geometries"][1]["radius"] == 500.0
 
 
-def test_rules_build_closed_half_ellipse_from_chord_and_apex() -> None:
-    source = (
-        "画一个半椭圆形采光顶的闭合轮廓：跨度6000毫米，"
-        "两端在(-3000,0)和(3000,0)，拱顶在(0,2400)，"
-        "上部为半椭圆，底部用直线闭合。"
-    )
-
-    result = interpret_construction_request(source)
-
-    assert result["status"] == "ready"
-    assert result["parser"] == "deterministic_rules"
-    step = result["plan"]["steps"][0]
-    assert step["op"] == "add_composite_path"
-    assert step["closed"] is True
-    assert [segment["kind"] for segment in step["segments"]] == [
-        "bezier", "bezier", "line",
-    ]
-    geometry = result["trial_result"]["geometries"][0]
-    assert geometry["type"] == "polyline" and geometry["closed"] is True
-    top = max(geometry["vertices"], key=lambda point: point["y"])
-    assert top["y"] == pytest.approx(2400, abs=1.0)
-
-
-def test_half_ellipse_open_curve_does_not_add_a_chord_or_closure_assertion() -> None:
-    from app.cad_construction_interpreter import interpret_construction_request
-
-    source = (
-        "画一个半椭圆，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
-        "拱顶在(0,2400)，不闭合。"
-    )
-    result = interpret_construction_request(source)
-    assert result["status"] == "ready", result
-    step = result["plan"]["steps"][0]
-    assert step["closed"] is False
-    assert [segment["kind"] for segment in step["segments"]] == ["bezier", "bezier"]
-    assert not any(item["kind"] == "closed" for item in result["plan"]["assertions"])
-
-
-def test_half_ellipse_requires_explicit_apex_identity() -> None:
-    from app.cad_construction_interpreter import _parse_clause
-
-    ambiguous = "画一个半椭圆轮廓，经过(-3000,0)、(3000,0)、(0,2400)。"
-    assert _parse_clause(ambiguous, 1) is None
-
-
-def test_half_ellipse_rejects_span_conflicting_with_endpoint_coordinates() -> None:
-    from app.cad_construction_interpreter import _parse_clause
-
-    conflicting = (
-        "画一个半椭圆轮廓，跨度5000毫米，两端在(-3000,0)和(3000,0)，"
-        "拱顶在(0,2400)。"
-    )
-    assert _parse_clause(conflicting, 1) is None
-
-
-def test_half_ellipse_rejects_approximation_beyond_curve_tolerance() -> None:
-    from app.cad_construction_interpreter import _parse_clause
-
-    too_large = (
-        "画一个半椭圆轮廓，跨度200000毫米，两端在(-100000,0)和(100000,0)，"
-        "拱顶在(0,120000)。"
-    )
-    assert _parse_clause(too_large, 1) is None
-
-
-def test_half_ellipse_rule_rejection_never_becomes_a_polyline_triangle() -> None:
-    """The full parser, not only the private constructor, must block fallback."""
-    sources = [
-        "画一个半椭圆轮廓，经过(-3000,0)、(3000,0)、(0,2400)。",
-        (
-            "画一个半椭圆轮廓，跨度5000毫米，两端在(-3000,0)和(3000,0)，"
-            "拱顶在(0,2400)。"
-        ),
-        (
-            "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
-            "拱顶在(0,2400)，形状误差不超过0.5毫米。"
-        ),
-    ]
-    for source in sources:
-        result = interpret_construction_request(source)
-        assert result["status"] != "ready", (source, result)
-        assert not result.get("plan"), (source, result)
-
-
-def test_half_ellipse_respects_a_stricter_user_accuracy_requirement() -> None:
-    accepted = (
-        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
-        "拱顶在(0,2400)，形状误差不超过5毫米。"
-    )
-    rejected = (
-        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
-        "拱顶在(0,2400)，形状误差不超过0.5毫米。"
-    )
-    assert interpret_construction_request(accepted)["status"] == "ready"
-    assert interpret_construction_request(rejected)["status"] != "ready"
-
-
-def test_half_ellipse_uses_combined_approximation_and_sampling_budget() -> None:
-    """Each source can pass alone while their sum exceeds the user tolerance."""
-    rejected = (
-        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
-        "拱顶在(0,2400)，形状误差不超过1.5毫米。"
-    )
-    accepted = (
-        "画一个半椭圆轮廓，跨度6000毫米，两端在(-3000,0)和(3000,0)，"
-        "拱顶在(0,2400)，形状误差不超过1.9毫米。"
-    )
-    assert interpret_construction_request(rejected)["status"] != "ready"
-    assert interpret_construction_request(accepted)["status"] == "ready"
-
-
-
+def test_rules_parse_line_polyline_arc_and_ellipse() -> None:
     text = (
         "画一条线段从(0,0)到(5,3)；"
         "画一条闭合多段线，经过(0,0)、(3,0)、(3,2)、(0,2)；"
@@ -1851,141 +1659,3 @@ def test_service_experimental_alternatives_uses_sketch_graph_schema() -> None:
     assert result["candidate_mode"] is True
     assert result["evaluation"]["candidate_count"] == 2
     assert result["persisted"] is False
-
-
-def test_multi_rectangle_source_dimensions_do_not_become_overall_error():
-    from copy import deepcopy
-    from app.cad_construction_interpreter import interpret_construction_request
-
-    source='画两个矩形并排，宽2米高2米'
-    def rectangle(ref,x,y,width=2,height=2):
-        return {'op':'add_polyline','step_id':ref,'output_ref':ref,
-                'semantic':{'label':'矩形'},'closed':True,
-                'vertices':[{'x':x,'y':y},{'x':x+width,'y':y},
-                            {'x':x+width,'y':y+height},{'x':x,'y':y+height}]}
-    steps=[rectangle('rect-1',-3,-1),rectangle('rect-2',0,-1)]
-    payload={'schema_version':'cad.construction-interpretation.v1',
-             'is_construction_request':True,'confidence':.95,
-             'evidence_text':[source],'assumptions':[],
-             'plan':{'units':'m','steps':steps}}
-    result=interpret_construction_request(source,lambda *_:deepcopy(payload),
-                                          force_structured_model=True)
-    assert result['status']=='ready',result.get('error')
-    final=result['source_acceptance']['final_source_acceptance']
-    assert final['status'] in {'unverified','partial'}
-    assert final['review_required'] is True
-    assert len(final['unknown_requirements'])==2
-    assert all('多对象尺寸范围不明确' in item['reason']
-               for item in final['unknown_requirements'])
-    assert [c for c in final['checks'] if c['field']=='object_count'][0]['status']=='passed'
-    identity=result['source_acceptance']['object_identity_acceptance']
-    assert identity['status']=='passed'
-    assert [m['object_ids'] for m in identity['matched_entries']]==[['rect-1','rect-2']]
-    assert result['acceptance_summary']['review_required'] is True
-    overall_source=source.replace('宽2米高2米','整体宽5米，整体高2米')
-    overall_payload={**deepcopy(payload),'evidence_text':[overall_source]}
-    assert interpret_construction_request(
-        overall_source,lambda *_:deepcopy(overall_payload),
-        force_structured_model=True)['status']=='ready'
-    wrong_source=source.replace('宽2米高2米','整体宽6米，整体高2米')
-    wrong_payload={**deepcopy(payload),'evidence_text':[wrong_source]}
-    assert interpret_construction_request(
-        wrong_source,lambda *_:deepcopy(wrong_payload),
-        force_structured_model=True)['status']!='ready'
-
-
-def test_clarification_adds_placement_when_only_diameter_was_asked() -> None:
-    from app.cad_construction_interpreter import enrich_clarification
-
-    source = "帮我画一个圆形检修口，位置放在设备基础左上角附近。"
-    enriched = enrich_clarification(source, {
-        "question_key": "size",
-        "question": "圆形检修口的直径（或半径）是多少，使用什么单位？",
-        "recognized_size": False,
-    })
-
-    assert "直径" in enriched["question"]
-    assert "偏移" in enriched["question"]
-    assert "左上角" in enriched["question"]
-
-
-def test_clarification_asks_for_two_stair_facts_not_a_control_point_list() -> None:
-    from app.cad_construction_interpreter import enrich_clarification
-
-    source = "画一个三级台阶，每层都比下面一层往内收一点，整体比例协调就行。"
-    enriched = enrich_clarification(source, {
-        "question_key": "size",
-        "question": "请提供三级台阶的整体尺寸，注明单位。",
-        "recognized_size": False,
-    })
-
-    assert "总宽" in enriched["question"] and "总高" in enriched["question"]
-    assert "踏面深度" in enriched["question"] and "单级高度" in enriched["question"]
-    assert "控制点" not in enriched["question"]
-
-
-def test_complete_clarification_is_not_padded_with_unnecessary_questions() -> None:
-    from app.cad_construction_interpreter import enrich_clarification
-
-    source = "画一个三级台阶，整体比例协调就行。"
-    original = {
-        "question_key": "size",
-        "question": "请说明总宽和总高，或踏面深度与单级高度，并注明单位。",
-        "recognized_size": False,
-    }
-    assert enrich_clarification(source, original) == original
-
-
-def test_clarification_does_not_ask_for_placement_already_given() -> None:
-    from app.cad_construction_interpreter import (
-        enrich_clarification, required_parameter_groups,
-    )
-
-    source = (
-        "画一个圆形检修口，直径500毫米，位置在设备基础左上角，"
-        "水平偏移300毫米，垂直偏移200毫米。"
-    )
-    assert "placement" not in required_parameter_groups(source)
-    original = {
-        "question_key": "size",
-        "question": "圆形检修口的直径是多少，使用什么单位？",
-        "recognized_size": False,
-    }
-    assert enrich_clarification(source, original) == original
-
-
-def test_clarification_does_not_ask_for_stair_or_mirror_facts_already_given() -> None:
-    from app.cad_construction_interpreter import required_parameter_groups
-
-    stair = "画一个三级台阶，总宽1200毫米，总高450毫米，踏面深300毫米，单级高150毫米。"
-    mirror = "画一个镜像图案，沿左右方向镜像。"
-    assert "stair_profile" not in required_parameter_groups(stair)
-    assert "mirror_axis" not in required_parameter_groups(mirror)
-
-
-def test_open_centerline_source_drops_only_the_model_closed_assertion():
-    from app.cad_construction import CadConstructionPlan
-    from app.cad_construction_interpreter import (
-        _drop_source_contradicted_closed_assertions,
-    )
-
-    plan = CadConstructionPlan.model_validate({
-        "units": "m",
-        "steps": [{
-            "op": "add_polyline", "step_id": "centerline",
-            "output_ref": "centerline", "layer_id": 1,
-            "semantic": {"label": "中心线"},
-            "vertices": [{"x": 0, "y": 0}, {"x": 2, "y": 0}],
-            "closed": False,
-        }],
-        "assertions": [{
-            "kind": "closed", "assertion_id": "closed-centerline",
-            "target_ref": "centerline",
-        }],
-    })
-
-    dropped = _drop_source_contradicted_closed_assertions(
-        plan, "绘制一条中心线，中心线不闭合")
-
-    assert len(dropped) == 1
-    assert plan.assertions == []

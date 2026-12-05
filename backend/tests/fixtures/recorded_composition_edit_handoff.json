@@ -1,0 +1,256 @@
+[
+  {
+    "id": "two-circles",
+    "source": "坐标单位为毫米，画一个圆，圆心(-350,120)，半径90毫米；再画一个圆，圆心(420,-80)，半径65毫米。",
+    "payload": {
+      "schema_version": "cad.construction-interpretation.v1",
+      "is_construction_request": true,
+      "plan": {
+        "shared_points": {},
+        "schema_version": "cad.construction-plan.v1",
+        "units": "mm",
+        "steps": [
+          {
+            "step_id": "s1",
+            "output_ref": "circle-1",
+            "layer_id": 1,
+            "semantic": {
+              "object_type": "drawing_part",
+              "label": "圆1"
+            },
+            "op": "add_circle",
+            "center": {
+              "x": -350.0,
+              "y": 120.0
+            },
+            "radius": 90.0
+          },
+          {
+            "step_id": "s2",
+            "output_ref": "circle-2",
+            "layer_id": 1,
+            "semantic": {
+              "object_type": "drawing_part",
+              "label": "圆2"
+            },
+            "op": "add_circle",
+            "center": {
+              "x": 420.0,
+              "y": -80.0
+            },
+            "radius": 65.0
+          }
+        ],
+        "constraints": [],
+        "constraint_backend": "auto",
+        "assertions": [],
+        "budgets": {
+          "max_steps": 100,
+          "max_entities": 500
+        },
+        "free_outline_layout": []
+      },
+      "evidence_text": [
+        "坐标单位为毫米",
+        "画一个圆，圆心(-350,120)，半径90毫米",
+        "再画一个圆，圆心(420,-80)，半径65毫米"
+      ],
+      "assumptions": [],
+      "confidence": 1.0
+    },
+    "origin": ".local-dev\\composition-edit-20261203\\baseline\\protocol-review\\two-circles-0.json"
+  },
+  {
+    "id": "two-rectangles",
+    "source": "坐标单位为毫米，画一个矩形，左下角(-700,-200)，宽300毫米、高150毫米；再画一个矩形，左下角(100,80)，宽240毫米、高120毫米。",
+    "payload": {
+      "schema_version": "cad.construction-interpretation.v1",
+      "is_construction_request": true,
+      "plan": {
+        "shared_points": {},
+        "schema_version": "cad.construction-plan.v1",
+        "units": "mm",
+        "steps": [
+          {
+            "step_id": "rect_1",
+            "output_ref": "rect_1",
+            "layer_id": 1,
+            "semantic": {
+              "object_type": "drawing_part",
+              "label": "矩形1"
+            },
+            "op": "add_rectangle",
+            "origin": {
+              "x": -700.0,
+              "y": -200.0
+            },
+            "width": 300.0,
+            "height": 150.0,
+            "rotation_deg": 0.0
+          },
+          {
+            "step_id": "rect_2",
+            "output_ref": "rect_2",
+            "layer_id": 1,
+            "semantic": {
+              "object_type": "drawing_part",
+              "label": "矩形2"
+            },
+            "op": "add_rectangle",
+            "origin": {
+              "x": 100.0,
+              "y": 80.0
+            },
+            "width": 240.0,
+            "height": 120.0,
+            "rotation_deg": 0.0
+          }
+        ],
+        "constraints": [],
+        "constraint_backend": "auto",
+        "assertions": [],
+        "budgets": {
+          "max_steps": 100,
+          "max_entities": 500
+        },
+        "free_outline_layout": []
+      },
+      "evidence_text": [
+        "坐标单位为毫米",
+        "画一个矩形，左下角(-700,-200)，宽300毫米、高150毫米",
+        "再画一个矩形，左下角(100,80)，宽240毫米、高120毫米"
+      ],
+      "assumptions": [
+        "add_rectangle 的 origin 按矩形左下角解释"
+      ],
+      "confidence": 0.99
+    },
+    "origin": ".local-dev\\composition-edit-20261203\\baseline\\protocol-review\\two-rectangles-0.json"
+  },
+  {
+    "id": "group-copy",
+    "steps": [
+      {
+        "source": "坐标单位为毫米，画一个圆，圆心(100,-50)，半径60毫米。",
+        "envelope": {
+          "schema_version": "cad.unified-planning.v1",
+          "task": "create",
+          "requirements": [
+            {
+              "source_text": "坐标单位为毫米",
+              "contract_paths": [
+                "construction.plan.units"
+              ]
+            },
+            {
+              "source_text": "画一个圆",
+              "contract_paths": [
+                "construction.plan.steps.0.op"
+              ]
+            },
+            {
+              "source_text": "圆心(100,-50)",
+              "contract_paths": [
+                "construction.plan.steps.0.center.x",
+                "construction.plan.steps.0.center.y"
+              ]
+            },
+            {
+              "source_text": "半径60毫米",
+              "contract_paths": [
+                "construction.plan.steps.0.radius"
+              ]
+            }
+          ],
+          "construction": {
+            "schema_version": "cad.construction-interpretation.v1",
+            "is_construction_request": true,
+            "plan": {
+              "shared_points": {},
+              "schema_version": "cad.construction-plan.v1",
+              "units": "mm",
+              "steps": [
+                {
+                  "step_id": "circle-1",
+                  "output_ref": "circle_1",
+                  "layer_id": 1,
+                  "semantic": {
+                    "object_type": "drawing_part",
+                    "label": "圆"
+                  },
+                  "op": "add_circle",
+                  "center": {
+                    "x": 100.0,
+                    "y": -50.0
+                  },
+                  "radius": 60.0
+                }
+              ],
+              "constraints": [],
+              "constraint_backend": "auto",
+              "assertions": [],
+              "budgets": {
+                "max_steps": 100,
+                "max_entities": 500
+              },
+              "free_outline_layout": []
+            },
+            "evidence_text": [
+              "坐标单位为毫米",
+              "画一个圆",
+              "圆心(100,-50)",
+              "半径60毫米"
+            ],
+            "assumptions": [],
+            "confidence": 0.99
+          }
+        }
+      },
+      {
+        "source": "复制选中的圆，副本圆心向右偏移200毫米，原圆不变。",
+        "envelope": {
+          "schema_version": "cad.unified-planning.v1",
+          "task": "modify",
+          "requirements": [
+            {
+              "source_text": "复制选中的圆，副本圆心向右偏移200毫米，原圆不变。",
+              "contract_paths": [
+                "edit.operation",
+                "edit.target.scope",
+                "edit.parameters.dx_mm",
+                "edit.parameters.dy_mm",
+                "edit.parameters.keep_source",
+                "edit.constraints.0.kind"
+              ]
+            }
+          ],
+          "edit": {
+            "schema_version": "cad.language-interpretation.v1",
+            "is_cad_edit": true,
+            "operation": "duplicate",
+            "target": {
+              "scope": "selection",
+              "instance_ids": []
+            },
+            "parameters": {
+              "dx_mm": 200.0,
+              "dy_mm": 0.0,
+              "keep_source": true
+            },
+            "assumptions": [],
+            "constraints": [
+              {
+                "kind": "preserve_non_target"
+              }
+            ],
+            "evidence_text": [
+              "复制选中的圆，副本圆心向右偏移200毫米，原圆不变。"
+            ],
+            "confidence": 0.99
+          }
+        }
+      }
+    ],
+    "origin": ".local-dev\\composition-edit-20261203\\baseline\\group-protocol-review\\group-copy-0.json"
+  }
+]

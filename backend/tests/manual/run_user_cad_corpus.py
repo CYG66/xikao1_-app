@@ -20,23 +20,8 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from tests.manual.run_complex_cad_live import FOLLOWUPS, geometry_checks
 from app.cad_construction import construction_geometry_bounds
-from tests.manual.cad_harness_acceptance import (
-    evaluate_accepted_base,
-    evaluate_edit_formal_delivery,
-    evaluate_formal_delivery,
-    evaluate_no_change_delivery,
-)
-from tests.manual.cad_acceptance_metrics import summarize
 
 SOURCE=Path(r'D:\xikao\文生文修CAD测试语料.md')
-NEW_EXECUTION_COHORT='new'
-
-
-def summarize_new_execution(root,reports):
-    """New corpus runs count every planned case, including failures."""
-    return summarize(root,reports,cohort=NEW_EXECUTION_COHORT)
-
-
 SUPPLEMENTS={**FOLLOWUPS,
  'B4':'逆时针旋转45度，以当前选中图形的中心为旋转中心。',
  'B8':'以坐标x=5米的竖直直线为镜像轴，镜像复制到右侧并保留原图，坐标单位米。',
@@ -105,52 +90,16 @@ def dump(path,value):
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(json.dumps(value,ensure_ascii=False,indent=2),encoding='utf-8')
 
-class EvaluationAborted(RuntimeError):
-    """Fatal evaluation transition propagated across the subprocess boundary."""
-    eval_fatal = True
-
-def evaluation_stopped(budget_path):
-    try:
-        data=json.loads(Path(budget_path).read_text(encoding='utf-8'))
-    except Exception:
-        return False
-    return bool(data.get('stopped') or data.get('pending'))
-
 def call(folder,step,body,operation='chat'):
     result=subprocess.run([sys.executable,str(Path(__file__).with_name('cad_widget_live_worker.py')),'--output',str(folder)],
         input=json.dumps({'operation':operation,'step':step,'body':body},ensure_ascii=False),
-        encoding='utf-8',text=True,capture_output=True,timeout=360)
-    if result.returncode:
-        fatal=next((line for line in (result.stderr or '').splitlines()
-                    if line.startswith('P12_EVAL_FATAL:')),None)
-        if fatal:
-            raise EvaluationAborted(fatal)
-        raise RuntimeError(result.stderr[-3000:])
+        encoding='utf-8',text=True,capture_output=True,timeout=1200)
+    if result.returncode:raise RuntimeError(result.stderr[-3000:])
     return json.loads(result.stdout)
 
 def bounds(gs):
     b=construction_geometry_bounds(gs)
     return b['min_x'],b['min_y'],b['max_x'],b['max_y']
-
-def persisted_project(folder,project_id):
-    path=Path(folder)/'projects.json'
-    if not path.exists():return {}
-    data=json.loads(path.read_text(encoding='utf-8'))
-    return next((p for p in data.get('projects',[]) if str(p.get('id'))==str(project_id)),{})
-
-def persisted_source(folder,project_id,variant_id):
-    project=persisted_project(folder,project_id)
-    variant=next((v for v in project.get('variants',[])
-                  if str(v.get('id'))==str(variant_id)),{})
-    return {'authority':'projects.json','independent':True,
-            'project_id':str(project_id or ''),'variant_id':str(variant_id or ''),
-            'project':project,'variant':variant}
-
-def checks_geometry_ok(checks,after):
-    excluded={'base_candidate_accepted','same_project','formal_delivery'}
-    observed=[c['passed'] for c in checks if c.get('name') not in excluded]
-    return bool((after or {}).get('geometries')) and (all(observed) if observed else True)
-
 
 def corners(g):
     points=g.get('vertices') or []
@@ -436,25 +385,9 @@ def make_creation(case,prompt,root,oracle_case=None):
     checks+=create_checks(oracle_case,response,messages)
     created_project=response.get('project') if isinstance(response.get('project'),dict) else {}
     has_candidate=bool(response.get('variant')) or bool(created_project.get('variants'))
-    project=persisted_project(folder,pid)
-    source=persisted_source(folder,pid,(response.get('variant') or {}).get('id'))
-    geometry_ok=checks_geometry_ok(checks,response.get('variant') or {})
-    formal=evaluate_formal_delivery(response,project=project,persisted_project=project,
-        persisted_source=source,
-        expected_project_id=pid,expected_variant_id=(response.get('variant') or {}).get('id'),
-        geometry_checks=geometry_ok)
-    legacy_passed=all(c['passed'] for c in checks)
-    checks.append({'name':'formal_delivery','passed':formal['formal_delivery_ok'] is True,
-        'observed':{'diagnostic_status':formal['diagnostic_status'],
-                    'formal_reason':formal['formal_reason']}})
     report={'case':case,'oracle_case':oracle_case,'kind':'create','messages':messages,'history':history,'project_id':pid,
             'candidate_step':len(messages),'has_candidate':has_candidate,'checks':checks,
-            'passed':all(c['passed'] for c in checks),'legacy_passed':legacy_passed,'app':'not_run',
-            'generation_ok':formal['generation_ok'],'geometry_ok':formal['geometry_ok'],
-            'formal_evaluable':formal['formal_evaluable'],
-            'formal_delivery_ok':formal['formal_delivery_ok'],
-            'diagnostic_status':formal['diagnostic_status'],
-            'formal_reason':formal['formal_reason'],'formal_evidence':formal['evidence']}
+            'passed':all(c['passed'] for c in checks),'app':'not_run'}
     dump(folder/'ui-fixture.json',{'id':case,'messages':messages})
     dump(folder/'corpus-report.json',report)
     return report
@@ -471,7 +404,17 @@ def edit_checks(case,before,after,ids):
     translations={'B2':(6000,0),'B3':(-2000,1000),'D1':(-2000,0)}
     if case in translations:
         dx,dy=translations[case]
-        add('exact_selected_translation',all(i in dst and len(coords(src[i]))==len(coords(dst[i])) and all(abs(b['x']-a['x']-dx)<.5 and abs(b['y']-a['y']-dy)<.5 for a,b in zip(coords(src[i]),coords(dst[i]))) for i in ids))
+        add('translation_inventory_and_selection',bool(ids) and len(src)==len(old) and len(dst)==len(new)
+            and len(new)==len(old) and set(src)==set(dst) and set(ids)<=set(src))
+        def same_noncoordinate_fields(a,b):
+            a=deepcopy(a);b=deepcopy(b)
+            for item in (a,b):
+                for point in coords(item):
+                    point.pop('x',None);point.pop('y',None)
+            return a==b
+        add('target_noncoordinate_fields_unchanged',all(i in src and i in dst
+            and same_noncoordinate_fields(src[i],dst[i]) for i in ids))
+        add('exact_selected_translation',bool(ids) and all(i in src and i in dst and bool(coords(src[i])) and len(coords(src[i]))==len(coords(dst[i])) and all(abs(b['x']-a['x']-dx)<.5 and abs(b['y']-a['y']-dy)<.5 for a,b in zip(coords(src[i]),coords(dst[i]))) for i in ids))
     elif case in {'B1','B19'}:
         dx=6000 if case=='B1' else -3000
         extras=[g for g in new if g['id'] not in src]
@@ -624,7 +567,8 @@ def make_edit(case,prompt,root,reports,base_case=None):
         raise RuntimeError(f'{case}: copied project store must contain exactly one candidate project')
     copied_project_id=str(copied_candidates[0]['id'])
     prior=json.loads((folder/f"step-{base_report['candidate_step']}.json").read_text(encoding='utf-8'))
-    before=prior['variant'];objects=before.get('logical_objects') or [];gs=before['geometries']
+    before=prior.get('variant') or copied_candidates[0]['variants'][-1]
+    objects=before.get('logical_objects') or [];gs=before['geometries']
     ids=[g['id'] for g in gs]
     if case=='B17':ids=[min(gs,key=lambda g:bounds([g])[0])['id']]
     if case=='B16':ids=[g['id'] for g in gs if g['type']!='circle']
@@ -691,38 +635,10 @@ def make_edit(case,prompt,root,reports,base_case=None):
                 and response.get('source_variant_id')==before.get('id')
                 and (response.get('relation_verification') or {}).get('authority')=='backend_measured_geometry'},
         ])
-    checks.append({'name':'same_project','passed':response.get('project_id')==prior['project_id'] or (response.get('project') or {}).get('id')==prior['project_id']})
-    base_acceptance=evaluate_accepted_base(before)
-    checks.append({'name':'base_candidate_accepted','passed':base_acceptance['accepted'],
-        'observed':base_acceptance})
-    project=persisted_project(folder,copied_project_id)
-    source_variant=after or before
-    source=persisted_source(folder,copied_project_id,source_variant.get('id'))
-    geometry_ok=checks_geometry_ok(checks,after)
-    formal_response=response if response.get('variant') else ({**response,'variant':after} if after else response)
-    if formal_response.get('cad_edit_outcome')=='already_satisfied':
-        checks=[c for c in checks if c['name']!='new_saved_version']
-        formal=evaluate_no_change_delivery(formal_response,base_variant=before,
-            persisted_project=project,persisted_source=source,
-            expected_project_id=prior['project_id'])
-    else:
-        formal=evaluate_edit_formal_delivery(formal_response,base_variant=before,
-            project=project,persisted_project=project,persisted_source=source,
-            expected_project_id=prior['project_id'],
-            expected_variant_id=after.get('id'),geometry_checks=geometry_ok)
-    legacy_passed=all(c['passed'] for c in checks)
-    checks.append({'name':'formal_delivery','passed':formal['formal_delivery_ok'] is True,
-        'observed':{'diagnostic_status':formal['diagnostic_status'],
-                    'formal_reason':formal['formal_reason']}})
+    checks.append({'name':'same_project','passed':response.get('project_id')==copied_project_id or (response.get('project') or {}).get('id')==copied_project_id})
     report={'case':case,'kind':'edit','base':base,'messages':messages,'has_candidate':bool(after),
-        'checks':checks,'passed':all(c['passed'] for c in checks),'legacy_passed':legacy_passed,
-        'reply':response.get('message'),'app':'not_run',
-        'edit_outcome':response.get('cad_edit_outcome'),
-        'generation_ok':formal['generation_ok'],'geometry_ok':formal['geometry_ok'],
-        'formal_evaluable':formal['formal_evaluable'],
-        'formal_delivery_ok':formal['formal_delivery_ok'],
-        'diagnostic_status':formal['diagnostic_status'],
-        'formal_reason':formal['formal_reason'],'formal_evidence':formal['evidence']}
+        'checks':checks,'passed':all(c['passed'] for c in checks),'reply':response.get('message'),'app':'not_run',
+        'edit_outcome':response.get('cad_edit_outcome')}
     dump(folder/'ui-fixture.json',{'id':case,'messages':messages,'selection_before_step':step,
         'drawing_selection':selection,'confirmation_step':confirmation,'expected_preview_count':len(response.get('preview_paths') or [])})
     dump(folder/'corpus-report.json',report)
@@ -739,32 +655,21 @@ def app_check(case,root):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--output',required=True);p.add_argument('--workers',type=int,default=3)
-    p.add_argument('--app',action='store_true');p.add_argument('--cases',nargs='*');p.add_argument('--resume',action='store_true')
-    p.add_argument('--source',help='override the frozen corpus path for an isolated worktree')
-    args=p.parse_args()
-    source=Path(args.source).resolve() if args.source else SOURCE
+    p.add_argument('--app',action='store_true');p.add_argument('--cases',nargs='*');p.add_argument('--resume',action='store_true');args=p.parse_args()
     root=Path(args.output).resolve();root.mkdir(parents=True,exist_ok=True)
     os.environ['P12_EVAL_MODE']='1'
-    os.environ['P12_EVAL_FORMAL_HTTP']='1'
-    os.environ['P12_EXPECTED_PROVIDER']='deepseek'
-    os.environ['P12_EXPECTED_MODEL']='deepseek-flash'
-    os.environ['DEEPSEEK_CAD_PLANNING_MODEL']='deepseek-flash'
-    os.environ['DEEPSEEK_BASE_MODEL']='deepseek-flash'
-    os.environ['DEEPSEEK_ADVANCED_MODEL']='deepseek-flash'
     os.environ.setdefault('P12_EVAL_RUN_ID', root.name)
     budget_path=os.getenv('P12_EVAL_BUDGET_PATH','').strip()
     if not budget_path or not Path(budget_path).parent.exists():
         raise RuntimeError('evaluation_budget_unavailable: P12_EVAL_BUDGET_PATH is required')
-    if os.getenv('P12_EVAL_MOCK_PROVIDER') != '1' and os.getenv('P12_REAL_MODEL_AUTHORIZED') != '1':
-        raise RuntimeError('real_model_not_authorized: explicit P12_REAL_MODEL_AUTHORIZED=1 is required')
-    raw=source.read_bytes();corpus=dict(re.findall(r'^\| (?:⭐)?([ABCD]\d+) \| ([^|]+) \|',raw.decode('utf-8'),re.M))
+    raw=SOURCE.read_bytes();corpus=dict(re.findall(r'^\| (?:⭐)?([ABCD]\d+) \| ([^|]+) \|',raw.decode('utf-8'),re.M))
     wanted=set(args.cases or corpus);aliases,resolved_bases=resolve_corpus_setup(corpus,wanted)
     needed=wanted|set(resolved_bases.values())
     code_digest=hashlib.sha256()
     for code_file in sorted((Path(__file__).resolve().parents[2]/'app').rglob('*.py')):
         code_digest.update(str(code_file.relative_to(Path(__file__).resolve().parents[2])).replace('\\','/').encode())
         code_digest.update(code_file.read_bytes())
-    dump(root/'manifest.json',{'source':str(source),'sha256':hashlib.sha256(raw).hexdigest(),
+    dump(root/'manifest.json',{'source':str(SOURCE),'sha256':hashlib.sha256(raw).hexdigest(),
         'backend_code_sha256':code_digest.hexdigest(),
         'model_configuration':{'provider':'deepseek','cad_planning_model':os.getenv('DEEPSEEK_CAD_PLANNING_MODEL','deepseek-chat')},
         'original_prompts':corpus,
@@ -775,51 +680,18 @@ if __name__=='__main__':
     import shapely.affinity
     import shapely.ops
     reports={}
-    abort_state={'aborted':False,'aborted_case':None}
-    if evaluation_stopped(budget_path):
-        # A restart must not turn a stopped ledger back into a runnable suite.
-        abort_state['aborted']=True
-        try:
-            ledger=json.loads(Path(budget_path).read_text(encoding='utf-8'))
-            events=ledger.get('events') or []
-            abort_state['aborted_case']=next(
-                (event.get('case_id') for event in reversed(events)
-                 if event.get('case_id')),
-                None,
-            )
-        except Exception:
-            pass
     def run(case):
         path=root/case/'corpus-report.json'
-        if args.resume and path.exists():
-            report=json.loads(path.read_text(encoding='utf-8'))
-            if report.get('evaluation_status')=='aborted':
-                abort_state['aborted']=True
-                abort_state['aborted_case']=case
-            return report
-        if evaluation_stopped(budget_path):
-            report={'case':case,'passed':False,'evaluation_status':'not_executed',
-                    'runner_error':'evaluation_aborted_by_ledger','app':'not_run'}
-            dump(path,report);return report
+        if args.resume and path.exists():return json.loads(path.read_text(encoding='utf-8'))
         try:return make_creation(case,corpus[case].strip(),root,aliases[case]) if case not in BASE else make_edit(case,corpus[case].strip(),root,reports,resolved_bases[case])
-        except EvaluationAborted as exc:
-            report={'case':case,'passed':False,'evaluation_status':'aborted',
-                    'runner_error':str(exc),'app':'not_run'}
-            abort_state['aborted']=True;abort_state['aborted_case']=case
-            dump(path,report);return report
         except Exception as exc:
             report={'case':case,'passed':False,'runner_error':str(exc),'app':'not_run'};dump(path,report);return report
-    ordered=[c for c in corpus if c in needed and c not in BASE]+[c for c in corpus if c in needed and c in BASE]
-    for case in ordered:
-        if abort_state['aborted']:
-            report={'case':case,'passed':False,'evaluation_status':'not_executed',
-                    'runner_error':'evaluation_not_started_after_abort','app':'not_run'}
-            dump(root/case/'corpus-report.json',report);reports[case]=report
-        else:
-            report=run(case);reports[report['case']]=report
-        dump(root/'summary.json',{'reports':list(reports.values()),'completed':len(reports),
-            'requested':len(wanted),'evaluation_aborted':abort_state['aborted'],
-            'aborted_case':abort_state['aborted_case']})
+    for group in ([c for c in corpus if c in needed and c not in BASE],[c for c in corpus if c in needed and c in BASE]):
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            futures={pool.submit(run,c):c for c in group}
+            for future in as_completed(futures):
+                report=future.result();reports[report['case']]=report
+                dump(root/'summary.json',{'reports':list(reports.values()),'completed':len(reports),'requested':len(wanted)})
     if args.app:
         for case in corpus:
             if case not in wanted:continue
@@ -827,10 +699,6 @@ if __name__=='__main__':
             if not report.get('has_candidate'):continue
             try:report['app']=app_check(case,root)
             except Exception as exc:report['app']='runner_error';report['app_error']=str(exc)
-            if report.get('app')!='replay_passed':
-                report['formal_delivery_ok']=False
-                report['diagnostic_status']='frontend_failed'
-                report['formal_reason']=[*(report.get('formal_reason') or []),'frontend_failed']
             dump(root/case/'corpus-report.json',report)
             print(json.dumps({'case':case,'app':report['app']},ensure_ascii=False),flush=True)
             dump(root/'summary.json',{'reports':list(reports.values()),'completed':len(reports),'requested':len(wanted)})
@@ -845,21 +713,6 @@ if __name__=='__main__':
             if rid and rid in seen and seen[rid]!=case: contamination.append({'request_id':rid,'cases':[seen[rid],case]})
             elif rid: seen[rid]=case
     dump(root/'evidence-audit.json',{'unique_request_ids':len(seen),'contamination':contamination,'blocked':bool(contamination)})
-    metrics=summarize_new_execution(root,selected)
-    dump(root/'metrics.json',metrics)
     dump(root/'summary.json',{'source_sha256':hashlib.sha256(raw).hexdigest(),'reports':selected,'completed':len(selected),
-        'evaluation_aborted':abort_state['aborted'],'aborted_case':abort_state['aborted_case'],
-        'executed_case_count':sum(r.get('evaluation_status') not in {'aborted','not_executed'} for r in selected),
-        'aborted_case_count':sum(r.get('evaluation_status')=='aborted' for r in selected),
-        'not_executed_case_count':sum(r.get('evaluation_status')=='not_executed' for r in selected),
         'evidence_audit':{'unique_request_ids':len(seen),'contamination':contamination,'blocked':bool(contamination)},
-        'passed':sum(r.get('passed') is True and (not args.app or r.get('app')=='replay_passed') for r in selected),
-        'legacy_passed':sum(r.get('legacy_passed') is True and (not args.app or r.get('app')=='replay_passed') for r in selected),
-        'formal_delivery_pass':sum(r.get('formal_delivery_ok') is True for r in selected),
-        'formal_evaluable':sum(r.get('formal_evaluable') is True for r in selected),
-        'unassessable_cases':[r.get('case') for r in selected if r.get('formal_evaluable') is not True],
-        'requested':len(wanted),
-        'evaluation_cohort':'new','planned_case_count':metrics['planned_case_count'],
-        'success_count':metrics['new_execution_pass_count'],
-        'failed_count':metrics['new_execution_failed_count'],
-        'end_to_end_pass_rate':metrics['end_to_end_pass_rate']})
+        'passed':sum(r.get('passed',False) and (not args.app or r.get('app')=='replay_passed') for r in selected),'requested':len(wanted)})

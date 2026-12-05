@@ -198,6 +198,12 @@ def _normalize_shape_value(shape: Any, prompt: str) -> Any:
     """Map a descriptive shape value onto a generator-supported enum."""
     text = str(shape or "").strip().lower()
     prompt_text = str(prompt or "").strip().lower()
+    # Preserve specific construction primitives before the generic 圆 alias.
+    specific = text or prompt_text
+    if '椭圆' in specific or 'ellipse' in specific:
+        return 'ellipse'
+    if '圆弧' in specific or specific == 'arc':
+        return 'arc'
     if text in _KNOWN_SHAPE_VALUES:
         return shape
     for enum_value, keywords in _SHAPE_ENUM_HINTS:
@@ -1032,34 +1038,9 @@ def template_instance_count(
 
 
 def scale_factor_from_message(message: str) -> float | None:
-    """Parse common whole-design scale requests without model ambiguity."""
-    normalized = re.sub(r"[\s，。！？、,!?；;：:]+", "", message.lower())
-    chinese_numbers = {"一": 1.0, "二": 2.0, "两": 2.0, "三": 3.0}
-    if "缩小一半" in normalized or "缩小到一半" in normalized:
-        return 0.5
-    percent = re.search(r"(扩大|放大|缩小)(到|为)?(\d+(?:\.\d+)?)%", normalized)
-    if percent:
-        value = float(percent.group(3)) / 100.0
-        if percent.group(2):
-            return value
-        return 1.0 - value if percent.group(1) == "缩小" else 1.0 + value
-    multiple = re.search(
-        r"(扩大|放大|缩小)(到|为)?(\d+(?:\.\d+)?|一|二|两|三)倍",
-        normalized,
-    )
-    if not multiple:
-        return None
-    raw_value = multiple.group(3)
-    value = (
-        float(raw_value)
-        if raw_value[0].isdigit()
-        else chinese_numbers.get(raw_value, 0.0)
-    )
-    if value <= 0:
-        return None
-    if multiple.group(1) == "缩小":
-        return 1.0 / (2.0 if value == 1.0 else value)
-    return 2.0 if value == 1.0 else value
+    """Compatibility adapter retaining historical whole-design scale wording."""
+    from .cad_edit_intent import scale_factor_from_text
+    return scale_factor_from_text(message, legacy=True)
 
 
 def effective_parent_variant(

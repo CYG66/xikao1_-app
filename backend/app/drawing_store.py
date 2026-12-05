@@ -8,8 +8,6 @@ from pathlib import Path
 from typing import Any
 
 from .config import XLINE_WS_DIR
-from .arc_semantics import ArcSemanticsError, resolve_arc
-from .cad_curve_evaluation import CurveEvaluationError, sample_bspline
 
 
 UNIT_CONVERSION_FACTOR = 1000.0
@@ -81,9 +79,7 @@ def preview_paths(payload: dict[str, Any]) -> list[list[list[float]]]:
     return paths
 
 
-def geometry_preview_paths(
-    payload: dict[str, Any], *, samples_per_curve: int | None = None,
-) -> list[dict[str, Any]]:
+def geometry_preview_paths(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """Build drawing preview paths while preserving stable geometry identity."""
     paths: list[dict[str, Any]] = []
     geometries = payload.get("lines", [])
@@ -96,7 +92,7 @@ def geometry_preview_paths(
             or geometry.get("role") in {"reference", "annotation", "ignored"}
         ):
             continue
-        points = _geometry_points(geometry, samples_per_curve=samples_per_curve)
+        points = _geometry_points(geometry)
         if len(points) < 2:
             continue
         item: dict[str, Any] = {
@@ -171,9 +167,7 @@ def build_path_preview_contract(
     }
 
 
-def _geometry_points(
-    geometry: dict[str, Any], *, samples_per_curve: int | None = None,
-) -> list[list[float]]:
+def _geometry_points(geometry: dict[str, Any]) -> list[list[float]]:
     geometry_type = str(geometry.get("type", "line")).lower()
     if geometry_type == "line":
         return _valid_points([geometry.get("start"), geometry.get("end")])
@@ -189,7 +183,7 @@ def _geometry_points(
     if geometry_type == "ellipse":
         return _sample_ellipse(geometry)
     if geometry_type == "spline":
-        return _sample_spline(geometry, samples_per_curve=samples_per_curve)
+        return _sample_spline(geometry)
     if geometry_type == "text":
         return _sample_text_bounds(geometry)
     return []
@@ -229,20 +223,11 @@ def _sample_circle(geometry: dict[str, Any]) -> list[list[float]]:
     radius = _number(geometry.get("radius")) / UNIT_CONVERSION_FACTOR
     if center is None or radius <= 0:
         return []
-    return [
-        [center[0] + radius * cos(2 * pi * index / CURVE_SAMPLES),
-         center[1] + radius * sin(2 * pi * index / CURVE_SAMPLES)]
-        for index in range(CURVE_SAMPLES + 1)
-    ]
+    from ezdxf.math import rational_bspline_from_arc
+    return _flatten_preview(rational_bspline_from_arc(center,radius))
 
 
-def _positive_ellipse_sweep(start: float, end: float) -> float:
-    """Legacy positive span used only for elliptical-arc previews.
-
-    Circular arcs are resolved by :mod:`arc_semantics`; this helper must not be
-    used for ``type == "arc"``.
-    """
-
+def _positive_sweep(start: float, end: float) -> float:
     sweep = end - start
     if abs(sweep) < 1e-9:
         return 2 * pi
@@ -256,30 +241,11 @@ def _sample_arc(geometry: dict[str, Any]) -> list[list[float]]:
     radius = _number(geometry.get("radius")) / UNIT_CONVERSION_FACTOR
     if center is None or radius <= 0:
         return []
-    start_deg = _number(geometry.get("start_angle", geometry.get("startAngle", 0.0)))
-    end_deg = _number(geometry.get("end_angle", geometry.get("endAngle", 360.0)))
-    try:
-        spec = resolve_arc(
-            start_deg, end_deg, geometry.get("clockwise"),
-            strict=geometry.get("clockwise") is not None,
-            source="drawing_store.preview",
-        )
-    except (ArcSemanticsError, TypeError, ValueError):
-        return []
-    if abs(spec.sweep_deg) < 1e-9:
-        if spec.legacy:
-            # Preserve the historical degenerate preview for a legacy arc
-            # whose raw angle difference is a non-zero whole number of turns.
-            return [[center[0] + radius * cos(pi * spec.start_deg / 180.0),
-                     center[1] + radius * sin(pi * spec.start_deg / 180.0)]
-                    for _ in range(9)]
-        return []
-    count = max(8, round(CURVE_SAMPLES * spec.sweep_abs_deg / 360.0))
-    return [
-        [center[0] + radius * cos(pi * (spec.start_deg + spec.sweep_deg * index / count) / 180.0),
-         center[1] + radius * sin(pi * (spec.start_deg + spec.sweep_deg * index / count) / 180.0)]
-        for index in range(count + 1)
-    ]
+    start = _angle(geometry, "start_angle", "startAngle", 0.0)
+    end = _angle(geometry, "end_angle", "endAngle", 360.0)
+    sweep = _positive_sweep(start, end)
+    from ezdxf.math import rational_bspline_from_arc
+    return _flatten_preview(rational_bspline_from_arc(center,radius,start*180/pi,(start+sweep)*180/pi))
 
 
 def _sample_ellipse(geometry: dict[str, Any]) -> list[list[float]]:
@@ -296,23 +262,21 @@ def _sample_ellipse(geometry: dict[str, Any]) -> list[list[float]]:
     orientation = atan2(axis[1], axis[0]) + rotation
     start = _angle(geometry, "start_angle", "startAngle", 0.0)
     end = _angle(geometry, "end_angle", "endAngle", 360.0)
-    sweep = _positive_ellipse_sweep(start, end)
-    count = max(12, round(CURVE_SAMPLES * sweep / (2 * pi)))
-    result = []
-    for index in range(count + 1):
-        angle = start + sweep * index / count
-        local_x, local_y = major * cos(angle), minor * sin(angle)
-        result.append([
-            center[0] + local_x * cos(orientation) - local_y * sin(orientation),
-            center[1] + local_x * sin(orientation) + local_y * cos(orientation),
-        ])
-    return result
+    sweep = _positive_sweep(start, end)
+    from ezdxf.math import ConstructionEllipse,rational_bspline_from_ellipse
+    ellipse=ConstructionEllipse(center=center,major_axis=(major*cos(orientation),major*sin(orientation)),
+                                ratio=ratio,start_param=start,end_param=start+sweep)
+    return _flatten_preview(rational_bspline_from_ellipse(ellipse))
 
 
-def _sample_spline(
-    geometry: dict[str, Any], *, samples_per_curve: int | None = None,
-) -> list[list[float]]:
-    sample_count = max(2, int(samples_per_curve or CURVE_SAMPLES))
+def _flatten_preview(curve):
+    from .cad_curve_kernel import flatten_curve
+    from .cad_precision import SAMPLING_MM,PREVIEW_POINT_BUDGET
+    points,_=flatten_curve(curve,SAMPLING_MM/UNIT_CONVERSION_FACTOR,PREVIEW_POINT_BUDGET,CURVE_SAMPLES)
+    return [list(p) for p in points]
+
+
+def _sample_spline(geometry: dict[str, Any]) -> list[list[float]]:
     vertices = _valid_points(
         geometry.get("vertices")
         or geometry.get("fit_points")
@@ -344,42 +308,12 @@ def _sample_spline(
     if len(weights) != len(control_points):
         weights = [1.0] * len(control_points)
 
-    # Certified subset: non-periodic, non-rational, clamped B-spline.  Invalid
-    # knots and every other case keep the historical compatibility path below.
-    certified_weights = all(abs(weight - 1.0) <= 1e-12 for weight in weights)
-    certified_knots = (
-        not knots
-        or (
-            len(knots) == expected_knots
-            and all(left <= right for left, right in zip(knots, knots[1:]))
-        )
-    )
-    if not periodic and certified_weights and certified_knots:
-        try:
-            sampled = sample_bspline(
-                control_points, degree, sample_count, knots=knots or None,
-            )
-            return _close_if_needed([[x, y] for x, y in sampled], geometry)
-        except (CurveEvaluationError, ValueError, TypeError):
-            pass
-
-    if not knots:
-        knots = _clamped_knots(len(control_points), degree)
     start, end = knots[degree], knots[-degree - 1]
     if end <= start:
         return _close_if_needed(control_points, geometry)
-    points = []
-    for sample in range(sample_count + 1):
-        parameter = start + (end - start) * sample / sample_count
-        if periodic and sample==sample_count:parameter=start
-        basis = _basis_values(parameter, degree, knots, len(control_points), sample == sample_count and not periodic)
-        denominator = sum(value * weight for value, weight in zip(basis, weights))
-        if abs(denominator) < 1e-12:
-            continue
-        points.append([
-            sum(value * weight * point[0] for value, weight, point in zip(basis, weights, control_points)) / denominator,
-            sum(value * weight * point[1] for value, weight, point in zip(basis, weights, control_points)) / denominator,
-        ])
+    from .cad_curve_kernel import spline_curve
+    curve=spline_curve(tuple(tuple(p) for p in control_points),degree,tuple(knots),tuple(weights))
+    points=_flatten_preview(curve)
     return _close_if_needed(points, geometry)
 
 
@@ -407,39 +341,8 @@ def _numeric_list(value: Any) -> list[float]:
 
 
 def _clamped_knots(control_count: int, degree: int) -> list[float]:
-    interior_count = control_count - degree - 1
-    return (
-        [0.0] * (degree + 1)
-        + [index / (interior_count + 1) for index in range(1, interior_count + 1)]
-        + [1.0] * (degree + 1)
-    )
-
-
-def _basis_values(
-    parameter: float,
-    degree: int,
-    knots: list[float],
-    control_count: int,
-    at_end: bool,
-) -> list[float]:
-    basis = [
-        1.0 if knots[index] <= parameter < knots[index + 1] else 0.0
-        for index in range(control_count)
-    ]
-    if at_end:
-        basis[-1] = 1.0
-    for order in range(1, degree + 1):
-        previous = basis
-        basis = [0.0] * control_count
-        for index in range(control_count):
-            left_span = knots[index + order] - knots[index]
-            if left_span > 0:
-                basis[index] += (parameter - knots[index]) / left_span * previous[index]
-            if index + 1 < control_count:
-                right_span = knots[index + order + 1] - knots[index + 1]
-                if right_span > 0:
-                    basis[index] += (knots[index + order + 1] - parameter) / right_span * previous[index + 1]
-    return basis
+    from ezdxf.math import open_uniform_knot_vector
+    return list(open_uniform_knot_vector(control_count,degree+1,normalize=True))
 
 
 def _close_if_needed(
@@ -447,5 +350,11 @@ def _close_if_needed(
 ) -> list[list[float]]:
     if points and bool(geometry.get("closed", geometry.get("is_closed", False))):
         if points[0] != points[-1]:
-            points.append(points[0][:])
+            # Analytically periodic evaluators may differ by roundoff at the
+            # seam. Do not manufacture a tiny extra edge with an arbitrary
+            # tangent; canonicalize only sub-nanometre preview roundoff (m).
+            if hypot(points[0][0]-points[-1][0],points[0][1]-points[-1][1]) <= 1e-12:
+                points[-1] = points[0][:]
+            else:
+                points.append(points[0][:])
     return points

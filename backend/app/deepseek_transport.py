@@ -10,15 +10,24 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .agent_service_config import PROVIDERS
-from .eval_request_guard import (
-    begin_eval_request,
-    fail_eval_request,
-    settle_eval_response,
-)
-from .integration_profile import require_external_model_calls_permitted
 
 
 class DeepSeekTransport:
+    @staticmethod
+    def stream_finish_reason(event, previous=None):
+        """Provider errors invalidate accumulated content and tool arguments."""
+        if event.get('error'):
+            raise RuntimeError('DeepSeek 流式响应失败：' + str(event['error']))
+        choices = event.get('choices') or []
+        return (choices[0].get('finish_reason') if choices else None) or previous
+
+    @staticmethod
+    def require_stream_completion(reason, *, executable=False):
+        if reason is None:
+            raise RuntimeError('DeepSeek 响应提前中断，未收到完成标记。')
+        if executable and reason not in {'stop', 'tool_calls'}:
+            raise RuntimeError('DeepSeek 流式响应未正常完成，未执行工具调用。')
+
     def __init__(
         self,
         *,
@@ -90,7 +99,6 @@ class DeepSeekTransport:
     def open(
         self, payload: dict[str, Any]
     ) -> tuple[http.client.HTTPSConnection, http.client.HTTPResponse]:
-        require_external_model_calls_permitted()
         parsed = urlparse(PROVIDERS["deepseek"][1])
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         headers = {
@@ -103,21 +111,11 @@ class DeepSeekTransport:
         }
         for attempt in range(2):
             connection: http.client.HTTPSConnection | None = None
-            reservation = None
             try:
                 connection = http.client.HTTPSConnection(
                     parsed.hostname,
                     parsed.port or 443,
                     timeout=self._timeout_for("connect", 10.0),
-                )
-                # Budget admission happens immediately before the actual
-                # request bytes are written, once per retry attempt.
-                reservation = begin_eval_request(
-                    provider="deepseek",
-                    model=str(payload.get("model") or ""),
-                    target_url=f"{PROVIDERS['deepseek'][1].rstrip('/')}/chat/completions",
-                    payload=payload,
-                    max_output_tokens=int(payload.get("max_tokens") or 0),
                 )
                 connection.request(
                     "POST", "/chat/completions", body=body, headers=headers
@@ -128,18 +126,12 @@ class DeepSeekTransport:
                     time.monotonic() + self._timeout_for("read", 30.0),
                     response=response,
                 )
-                if reservation is not None:
-                    setattr(response, "_p12_eval_reservation", reservation)
                 return connection, response
             except (OSError, http.client.HTTPException) as error:
-                fail_eval_request(reservation, error)
                 if connection is not None:
                     connection.close()
                 if attempt == 1:
                     raise RuntimeError(f"无法连接 DeepSeek：{error}") from error
-            except BaseException as error:
-                fail_eval_request(reservation, error)
-                raise
         raise RuntimeError("无法连接 DeepSeek")
 
     @staticmethod

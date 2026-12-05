@@ -75,7 +75,7 @@ class StaleProjectGuardTest(unittest.TestCase):
             "selected-id",
         )
 
-    def test_fresh_design_does_not_inherit_selected_or_remembered_project(self) -> None:
+    def test_selected_project_remains_authoritative_over_remembered_project(self) -> None:
         self._remember_project("c1", "old-id")
         route = self._route(
             "c1", {"type": "project", "id": "old-id", "label": "旧项目"}
@@ -88,6 +88,9 @@ class StaleProjectGuardTest(unittest.TestCase):
             "selected_project_id": "selected-id",
         })
 
+        self.assertFalse(self.agent._is_fresh_design_request(route))
+        self.assertEqual(self.agent._project_id_from_route(route),"selected-id")
+        route.pop("selected_project_id")
         self.assertTrue(self.agent._is_fresh_design_request(route))
         self.assertIsNone(self.agent._project_id_from_route(route))
 

@@ -1,0 +1,325 @@
+{
+  "provenance": "Actual deepseek-flash model output from frozen real repeated/holdout evaluation, 2026-11-28. Geometry was rejected by a model entity-count assertion after normalization; no success injected.",
+  "source": "绘制胶囊形闭合边界，中心位于(-0.28,0.74)，长轴相对x轴正向逆时针53度，沿长轴总长3.83米、短轴总高1.19米。两端各为向外半圆，两条直边与半圆相切；两端半径相同，总长含半圆。不添加内部线，坐标单位米。只生成预览，不执行小车。",
+  "payload": {
+    "schema_version": "cad.construction-interpretation.v1",
+    "is_construction_request": true,
+    "plan": {
+      "schema_version": "cad.construction-plan.v1",
+      "units": "m",
+      "steps": [
+        {
+          "step_id": "capsule",
+          "output_ref": "capsule.outline",
+          "semantic": {
+            "assembly_id": "capsule",
+            "assembly_label": "胶囊形闭合边界",
+            "object_id": "capsule.outline",
+            "object_type": "closed_boundary",
+            "label": "胶囊形闭合边界",
+            "role": "outline"
+          },
+          "op": "add_composite_path",
+          "closed": true,
+          "continuity": "C1",
+          "samples_per_curve": 32,
+          "segments": [
+            {
+              "kind": "arc",
+              "center": {
+                "x": "-0.28-1.32*cos(53*pi/180)",
+                "y": "0.74-1.32*sin(53*pi/180)"
+              },
+              "radius": 0.595,
+              "start_angle": 143,
+              "end_angle": 323,
+              "clockwise": false
+            },
+            {
+              "kind": "line",
+              "start": {
+                "x": "-0.28+1.32*cos(53*pi/180)+0.595*cos(323*pi/180)",
+                "y": "0.74+1.32*sin(53*pi/180)+0.595*sin(323*pi/180)"
+              },
+              "end": {
+                "x": "-0.28+1.32*cos(53*pi/180)+0.595*cos(143*pi/180)",
+                "y": "0.74+1.32*sin(53*pi/180)+0.595*sin(143*pi/180)"
+              }
+            },
+            {
+              "kind": "arc",
+              "center": {
+                "x": "-0.28+1.32*cos(53*pi/180)",
+                "y": "0.74+1.32*sin(53*pi/180)"
+              },
+              "radius": 0.595,
+              "start_angle": 323,
+              "end_angle": 503,
+              "clockwise": false
+            },
+            {
+              "kind": "line",
+              "start": {
+                "x": "-0.28-1.32*cos(53*pi/180)+0.595*cos(143*pi/180)",
+                "y": "0.74-1.32*sin(53*pi/180)+0.595*sin(143*pi/180)"
+              },
+              "end": {
+                "x": "-0.28-1.32*cos(53*pi/180)+0.595*cos(323*pi/180)",
+                "y": "0.74-1.32*sin(53*pi/180)+0.595*sin(323*pi/180)"
+              }
+            }
+          ]
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "closed",
+          "assertion_id": "capsule.closed",
+          "target_ref": "capsule.outline"
+        },
+        {
+          "kind": "entity_count",
+          "assertion_id": "capsule.count",
+          "target_ref": "capsule.outline",
+          "equals": 4
+        }
+      ]
+    },
+    "evidence_text": [
+      "绘制胶囊形闭合边界，中心位于(-0.28,0.74)，长轴相对x轴正向逆时针53度，沿长轴总长3.83米、短轴总高1.19米。两端各为向外半圆，两条直边与半圆相切；两端半径相同，总长含半圆。不添加内部线，坐标单位米。只生成预览，不执行小车。"
+    ],
+    "assumptions": [
+      "短轴总高1.19米即两端半圆直径，半径0.595米；直边长=3.83-1.19=2.64米，两端圆心在长轴上距整体中心±1.32米。",
+      "整体围绕中心(-0.28,0.74)旋转一次使长轴方向为53度；轮廓在局部坐标下相切闭合，无内部线。"
+    ],
+    "confidence": 0.97
+  },
+  "wrong_source": "绘制胶囊形闭合边界，中心位于(42,-36)，长轴相对x轴正向逆时针-29度，沿长轴总长431厘米、短轴总高127厘米。两端各为向外半圆，两条直边与半圆相切；两端半径相同，总长含半圆。不添加内部线，坐标单位厘米。",
+  "wrong_plan": {
+    "shared_points": {},
+    "schema_version": "cad.construction-plan.v1",
+    "units": "m",
+    "project_id": null,
+    "source_version": null,
+    "steps": [
+      {
+        "step_id": "capsule.arc.cap1",
+        "output_ref": "capsule.cap1.arc",
+        "layer_id": 1,
+        "semantic": {
+          "assembly_id": "capsule_outline",
+          "assembly_label": "胶囊形闭合边界",
+          "object_id": "capsule_cap1",
+          "object_type": "drawing_part",
+          "label": "左端向外半圆",
+          "role": "end_cap_arc"
+        },
+        "op": "add_arc",
+        "center": {
+          "x": -0.9094219548518816,
+          "y": 0.3769106227744323
+        },
+        "radius": 0.635,
+        "start_angle": 119.0,
+        "end_angle": -61.0
+      },
+      {
+        "step_id": "capsule.line.side1",
+        "output_ref": "capsule.side1.line",
+        "layer_id": 1,
+        "semantic": {
+          "assembly_id": "capsule_outline",
+          "assembly_label": "胶囊形闭合边界",
+          "object_id": "capsule_side1",
+          "object_type": "drawing_part",
+          "label": "第一条直边",
+          "role": "tangent_side"
+        },
+        "op": "add_line",
+        "start": {
+          "x": -1.2172760637083055,
+          "y": 0.9322941368079487
+        },
+        "end": {
+          "x": 1.4415678459954575,
+          "y": -0.5415271087409159
+        }
+      },
+      {
+        "step_id": "capsule.arc.cap2",
+        "output_ref": "capsule.cap2.arc",
+        "layer_id": 1,
+        "semantic": {
+          "assembly_id": "capsule_outline",
+          "assembly_label": "胶囊形闭合边界",
+          "object_id": "capsule_cap2",
+          "object_type": "drawing_part",
+          "label": "右端向外半圆",
+          "role": "end_cap_arc"
+        },
+        "op": "add_arc",
+        "center": {
+          "x": 1.7494219548518815,
+          "y": -1.0969106227744323
+        },
+        "radius": 0.635,
+        "start_angle": -61.0,
+        "end_angle": 119.0
+      },
+      {
+        "step_id": "capsule.line.side2",
+        "output_ref": "capsule.side2.line",
+        "layer_id": 1,
+        "semantic": {
+          "assembly_id": "capsule_outline",
+          "assembly_label": "胶囊形闭合边界",
+          "object_id": "capsule_side2",
+          "object_type": "drawing_part",
+          "label": "第二条直边",
+          "role": "tangent_side"
+        },
+        "op": "add_line",
+        "start": {
+          "x": 2.057276063708305,
+          "y": -1.652294136807949
+        },
+        "end": {
+          "x": -0.6015678459954579,
+          "y": -0.17847289125908417
+        }
+      }
+    ],
+    "constraints": [],
+    "constraint_backend": "auto",
+    "assertions": [
+      {
+        "kind": "closed",
+        "assertion_id": "capsule.closed",
+        "target_ref": "assembly:capsule_outline"
+      },
+      {
+        "kind": "entity_count",
+        "assertion_id": "capsule.entity_count",
+        "target_ref": "assembly:capsule_outline",
+        "equals": 4
+      },
+      {
+        "kind": "center_distance",
+        "assertion_id": "capsule.cap_centers",
+        "target_ref": "capsule.cap1.arc",
+        "reference_ref": "capsule.cap2.arc",
+        "distance": 3.04,
+        "tolerance": 0.001
+      }
+    ],
+    "budgets": {
+      "max_steps": 100,
+      "max_entities": 500
+    },
+    "free_outline_layout": []
+  },
+  "area_source": "绘制胶囊形闭合边界，中心位于(0.63,-0.51)，长轴相对x轴正向逆时针-37度，沿长轴总长4.27米、短轴总高1.33米。两端各为向外半圆，两条直边与半圆相切；两端半径相同，总长含半圆。不添加内部线，坐标单位米。只生成预览，不执行小车。",
+  "area_payload": {
+    "schema_version": "cad.construction-interpretation.v1",
+    "is_construction_request": true,
+    "plan": {
+      "schema_version": "cad.construction-plan.v1",
+      "units": "m",
+      "steps": [
+        {
+          "step_id": "capsule",
+          "output_ref": "capsule.outline",
+          "op": "add_composite_path",
+          "semantic": {
+            "assembly_id": "capsule",
+            "assembly_label": "胶囊形闭合边界",
+            "object_id": "capsule_outline",
+            "object_type": "closed_boundary",
+            "label": "胶囊形闭合边界",
+            "role": "outer_boundary"
+          },
+          "segments": [
+            {
+              "kind": "arc",
+              "center": {
+                "x": "0.63+(-1.47)*cos(-37*pi/180)",
+                "y": "-0.51+(-1.47)*sin(-37*pi/180)"
+              },
+              "radius": 0.665,
+              "start_angle": 217,
+              "end_angle": 37,
+              "clockwise": true
+            },
+            {
+              "kind": "line",
+              "start": {
+                "x": "0.63+(-1.47)*cos(-37*pi/180)+0.665*sin(-37*pi/180)",
+                "y": "-0.51+(-1.47)*sin(-37*pi/180)-0.665*cos(-37*pi/180)"
+              },
+              "end": {
+                "x": "0.63+1.47*cos(-37*pi/180)+0.665*sin(-37*pi/180)",
+                "y": "-0.51+1.47*sin(-37*pi/180)-0.665*cos(-37*pi/180)"
+              }
+            },
+            {
+              "kind": "arc",
+              "center": {
+                "x": "0.63+1.47*cos(-37*pi/180)",
+                "y": "-0.51+1.47*sin(-37*pi/180)"
+              },
+              "radius": 0.665,
+              "start_angle": 37,
+              "end_angle": 217,
+              "clockwise": true
+            },
+            {
+              "kind": "line",
+              "start": {
+                "x": "0.63+1.47*cos(-37*pi/180)-0.665*sin(-37*pi/180)",
+                "y": "-0.51+1.47*sin(-37*pi/180)+0.665*cos(-37*pi/180)"
+              },
+              "end": {
+                "x": "0.63+(-1.47)*cos(-37*pi/180)-0.665*sin(-37*pi/180)",
+                "y": "-0.51+(-1.47)*sin(-37*pi/180)+0.665*cos(-37*pi/180)"
+              }
+            }
+          ],
+          "closed": true,
+          "continuity": "C0",
+          "samples_per_curve": 32
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "closed",
+          "assertion_id": "capsule_closed",
+          "target_ref": "capsule.outline"
+        },
+        {
+          "kind": "area",
+          "assertion_id": "capsule_area",
+          "target_ref": "capsule.outline",
+          "area": 3.22204791845,
+          "tolerance": 0.01
+        },
+        {
+          "kind": "entity_count",
+          "assertion_id": "capsule_count",
+          "target_ref": "capsule.outline",
+          "equals": 4
+        }
+      ],
+      "free_outline_layout": []
+    },
+    "evidence_text": [
+      "绘制胶囊形闭合边界，中心位于(0.63,-0.51)，长轴相对x轴正向逆时针-37度，沿长轴总长4.27米、短轴总高1.33米。两端各为向外半圆，两条直边与半圆相切；两端半径相同，总长含半圆。不添加内部线，坐标单位米。只生成预览，不执行小车。"
+    ],
+    "assumptions": [
+      "两端半圆半径=短轴总高/2=0.665米，直边长=总长-总高=2.94米。",
+      "两端半圆圆心位于整体中心沿长轴方向±1.47米处，直边与半圆相切。",
+      "所有圆弧角度为精确半圆（180度跨度），由后端精确采样；胶囊总面积以解析值验证。",
+      "超出用户明确要求，未添加任何内部线或装饰。"
+    ],
+    "confidence": 0.95
+  }
+}

@@ -39,42 +39,53 @@ class CompositeTemplateTest(unittest.TestCase):
             "整体宽度和高度均不超过5米，使用平滑曲线连接，"
             "中心位于坐标原点，不要自相交。"
         )
-        parsed = parameterize_design(prompt)
         project = {
             "id": "legacy-heart",
             "name": "对称爱心轮廓 CAD 图纸",
             "original_prompt": prompt,
             "status": "clarifying",
-            "requirements": {
-                "shape": parsed["shape"],
-                "dimensions": parsed["dimensions"],
-                "printer": "center",
-                "origin": parsed.get("origin"),
-                "units": parsed.get("units"),
-                "closed": parsed.get("closed"),
-                "smooth": parsed.get("smooth"),
-                "symmetric": parsed.get("symmetric"),
-                "self_intersection": parsed.get("self_intersection"),
-            },
-            "missing_parameters": [],
+            "requirements": {"printer": "center"},
+            "missing_parameters": ["shape", "dimensions"],
             "variants": [],
         }
         readiness = candidate_requirement_readiness(
             project, {"prompt": prompt}
         )
-        self.assertTrue(readiness["ready"])
-        self.assertEqual(readiness["missing"], [])
-        self.assertEqual(
-            readiness["requirements"]["shape"], "heart_outline"
-        )
-
-        context = candidate_generation_context(project, {})
-        self.assertEqual(context["expected_template_name"], "heart_outline")
-        geometries, missing = design_geometries_for_project(project, {})
-        self.assertEqual(missing, [])
-        self.assertIsNotNone(geometries)
-        self.assertEqual(len(geometries), 1)
-        self.assertEqual(geometries[0]["semantic"], "heart_outline")
+        self.assertFalse(readiness["ready"])
+        self.assertEqual(readiness["missing"], ["shape","dimensions"])
+        self.assertEqual(project["requirements"], {"printer":"center"})
+        # A read must not silently turn legacy prompt text into committed
+        # dimensions. Complete the project through the existing write path.
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.creative_projects import CreativeProjectStore
+        from app.agent_service import RobotAgentService
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'projects.json'
+            store=CreativeProjectStore(path)
+            saved=store.create(project['name'],prompt,requirements=project['requirements'],
+                               missing_parameters=project['missing_parameters'])
+            service=RobotAgentService(restore_pending_actions=False)
+            with patch('app.agent_service.get_creative_project_store',return_value=store), \
+                 patch.object(service,'_cad_construction_model_callback',
+                     return_value=(None,{'provider_attempted':False,'request_attempts':0})):
+                supplemented=service._apply_design_requirement_followup(
+                    '宽度5米，高度5米',{'selected_project_id':saved['id']})
+                self.assertIsNotNone(supplemented)
+                self.assertTrue(candidate_requirement_readiness(store.get(saved['id']),{})['ready'])
+                result=service.generate_project_candidate(saved['id'])
+            self.assertFalse(result['ok'])
+            self.assertEqual(result['error_code'],'construction_model_unavailable')
+            self.assertTrue(result['retryable'])
+            restored=CreativeProjectStore(path)
+            self.assertEqual(len(restored.list()),1)
+            final=restored.get(saved['id'])
+            self.assertEqual(final['original_prompt'],prompt)
+            self.assertEqual(final['requirements']['shape'],'heart_outline')
+            self.assertEqual(final['missing_parameters'],[])
+            self.assertEqual(final['requirements']['source_followups'],['宽度5米，高度5米'])
+            self.assertEqual(final['variants'],[])
 
     def test_heart_outline_parser_preserves_explicit_shape(self) -> None:
         result = parameterize_design(

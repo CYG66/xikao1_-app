@@ -1,0 +1,618 @@
+{
+  "date": "2026-12-06",
+  "scope": "Read-only targeted audit of unified LLM post-model creation/edit call paths. Not a fresh full-repository deep read or claim all families exhaustively audited.",
+  "entries": [
+    {
+      "id": "E1",
+      "file": "app/cad_edit_interpreter.py",
+      "functions": [
+        {
+          "function": "parse_structured_cad_interpretation",
+          "line": 442,
+          "end_line": 579
+        },
+        {
+          "function": "_ground_interpretation",
+          "line": 194,
+          "end_line": 353
+        },
+        {
+          "function": "_direction_grounded",
+          "line": 165,
+          "end_line": 191
+        },
+        {
+          "function": "_distance_values_mm",
+          "line": 151,
+          "end_line": 158
+        }
+      ],
+      "role": "Operation-marker vocabulary, target/role aliases, reference phrases, number+unit/degree/factor regex, direction and resize-anchor matching after model output.",
+      "blocking_effect": "Early None or grounding false sets confidence=0; unified dispatcher rejects confidence<0.75.",
+      "priority": "P1",
+      "recommended_action": "Separate schema/provenance and numeric consistency from language interpretation; migrate semantics into existing model review plus measured edit postconditions. Keep real canvas binding.",
+      "reachability": "Unified dispatcher calls at agent_service.py parse_structured_cad_interpretation; legacy model fallback also shares it."
+    },
+    {
+      "id": "E2",
+      "file": "app/cad_edit_interpreter.py",
+      "functions": [
+        {
+          "function": "_normalize_duplicate_parameters",
+          "line": 401,
+          "end_line": 439
+        }
+      ],
+      "role": "Reparses natural-language copy request via parse_incremental_edit to approve/canonicalize model vector, distance and gap/offset representation.",
+      "blocking_effect": "May return None before execution; subsequent copy-source grounding can zero confidence.",
+      "priority": "P1",
+      "recommended_action": "Keep mathematical agreement of supplied vector/direction/distance; migrate source meaning of offset/gap and placement to unified contract review.",
+      "reachability": "Directly called by structured edit adapter for duplicate."
+    },
+    {
+      "id": "E3",
+      "file": "app/incremental_cad.py",
+      "functions": [
+        {
+          "function": "parse_incremental_edit",
+          "line": 529,
+          "end_line": 1033
+        },
+        {
+          "function": "explicit_translation_components",
+          "line": 134,
+          "end_line": 159
+        },
+        {
+          "function": "_batch_rotation_pivot",
+          "line": 178,
+          "end_line": 185
+        }
+      ],
+      "role": "Shared legacy text parsers reused by model adapter for translation frame/components, rotation origin and copy semantics.",
+      "blocking_effect": "Their recognition boundary becomes a second semantic authority for structured model edits.",
+      "priority": "P1",
+      "recommended_action": "Retain legacy entry parser; do not delete module. Remove language-parsing dependency from unified adapter incrementally while retaining unit arithmetic and deterministic geometry.",
+      "reachability": "Imported/called within cad_edit_interpreter; parse_incremental_edit fallback in edit executor only used when resolved_edit absent."
+    },
+    {
+      "id": "E4",
+      "file": "app/cad_edit_intent.py",
+      "functions": [
+        {
+          "function": "resize_anchor_from_text",
+          "line": 48,
+          "end_line": 64
+        },
+        {
+          "function": "scale_factor_from_text",
+          "line": 10,
+          "end_line": 37
+        },
+        {
+          "function": "build_cad_edit_intent",
+          "line": 245,
+          "end_line": 306
+        },
+        {
+          "function": "cad_edit_intent_clarification",
+          "line": 309,
+          "end_line": 335
+        }
+      ],
+      "role": "Fixed source syntax for anchors/scales mixed with structural intent assembly and missing-field checks.",
+      "blocking_effect": "Anchor recognizer is required to agree with model value. Structural missing parameters separately block execution.",
+      "priority": "P1",
+      "recommended_action": "Migrate lexical anchor/scale judgment, preserve structural parameter completeness, immutable intent metadata and contract assembly.",
+      "reachability": "Anchor helper called by model adapter; build_cad_edit_intent called before/after real target binding."
+    },
+    {
+      "id": "E5",
+      "file": "app/cad_object_constraints.py",
+      "functions": [
+        {
+          "function": "compile_object_constraint",
+          "line": 9,
+          "end_line": 133
+        }
+      ],
+      "role": "Source-specific patterns determine fixed reference object and whether constraints describe concentric/alignment relationships.",
+      "blocking_effect": "Can choose transform direction or return clarification before geometry execution.",
+      "priority": "P2",
+      "recommended_action": "Separate source role interpretation from object-ID lookup and existing deterministic constraint solver; retain solver/mathematical checks.",
+      "reachability": "Edit executor calls compile_object_constraint after resolving target IDs; branch conditional on operation."
+    },
+    {
+      "id": "G1",
+      "file": "app/cad_construction_interpreter.py",
+      "functions": [
+        {
+          "function": "interpret_construction_request",
+          "line": 353,
+          "end_line": 1355
+        },
+        {
+          "function": "construction_acceptance_summary",
+          "line": 1358,
+          "end_line": 1431
+        },
+        {
+          "function": "_evidence_is_grounded",
+          "line": 3474,
+          "end_line": 3481
+        }
+      ],
+      "role": "Construction path re-extracts structure, composition, explicit inventory and shape-source requirements from raw text after a supplied unified model plan.",
+      "blocking_effect": "Some source-derived preflight rejections occur before execution; post-source reports can set review_required/failed_checks. Literal evidence-substring helper itself is provenance, not semantic duplication.",
+      "priority": "P2",
+      "recommended_action": "Separate textual contract extraction from geometric validators; keep literal quote validation, schema, execution, feasibility and measurement. Do not remove entire interpreter or old source vetoes indiscriminately.",
+      "reachability": "Unified payload enters interpret_construction_request(force_structured_model=True); structure/repetition/source chain still executes."
+    },
+    {
+      "id": "G2",
+      "file": "app/cad_requirement_contract.py",
+      "functions": [
+        {
+          "function": "requirement_contract",
+          "line": 38,
+          "end_line": 203
+        },
+        {
+          "function": "validate_junction_source_refs",
+          "line": 220,
+          "end_line": 244
+        }
+      ],
+      "role": "Regex extraction of dimensions/roles/relations and source-ID validation coupled with smooth/cusp/corner vocabulary matching.",
+      "blocking_effect": "Junction refs can be rejected even with valid source IDs if semantic keyword absent.",
+      "priority": "P2",
+      "recommended_action": "Keep source-index identity and valid-reference lookup; migrate junction intent semantic match to structured/source-reviewed classification. Preserve curve continuity math.",
+      "reachability": "Interpreter builds requirement source index and invokes validation when plan has junction_constraints."
+    },
+    {
+      "id": "G3",
+      "file": "app/cad_structure_contract.py",
+      "functions": [
+        {
+          "function": "reference_contract",
+          "line": 97,
+          "end_line": 107
+        },
+        {
+          "function": "explicit_dimensions",
+          "line": 148,
+          "end_line": 182
+        },
+        {
+          "function": "explicit_composition",
+          "line": 185,
+          "end_line": 324
+        },
+        {
+          "function": "validate_plan_structure",
+          "line": 20,
+          "end_line": 94
+        },
+        {
+          "function": "validate_explicit_composition",
+          "line": 327,
+          "end_line": 492
+        }
+      ],
+      "role": "Re-interprets standard shape vocabulary, quantities, width/height, gap and component ownership, then checks model inventory and actual geometry.",
+      "blocking_effect": "Conditional preflight or post-execution source mismatch/unknown coverage can block candidate.",
+      "priority": "P2",
+      "recommended_action": "Reuse actual count/dimension/containment measurements; replace duplicate language extraction with shared model-owned task contract after source review.",
+      "reachability": "Interpreter invokes reference/explicit_composition and validates model plan before executor."
+    },
+    {
+      "id": "G4",
+      "file": "app/cad_source_acceptance.py",
+      "functions": [
+        {
+          "function": "verify_scoped_primitives",
+          "line": 497,
+          "end_line": 613
+        },
+        {
+          "function": "verify_final_source_contract",
+          "line": 175,
+          "end_line": 398
+        }
+      ],
+      "role": "Raw-source requirement_contract facts and scoped primitive language patterns are paired with independent measurement/coverage rules.",
+      "blocking_effect": "Incomplete source consumption or source-derived failed checks can keep correct geometry draft.",
+      "priority": "P2",
+      "recommended_action": "Retain independent measurements and coverage ledger; replace their second raw-language interpretation gradually, not the measurement engine.",
+      "reachability": "Interpreter calls both functions after execution; final summary aggregates source reports."
+    },
+    {
+      "id": "G5",
+      "file": "app/cad_repetition_acceptance.py",
+      "functions": [
+        {
+          "function": "validate_repetition_plan",
+          "line": 84,
+          "end_line": 104
+        },
+        {
+          "function": "tiling_structure_requirements",
+          "line": 19,
+          "end_line": 27
+        },
+        {
+          "function": "parallel_strip_requirements",
+          "line": 30,
+          "end_line": 37
+        }
+      ],
+      "role": "Special vocabulary/regex interprets repetition counts, teeth, grids/strips and structural request inventory.",
+      "blocking_effect": "Conditional source preflight may reject supplied model plan; geometry validators in module are separate useful capabilities.",
+      "priority": "P3",
+      "recommended_action": "Inspect operation-specific text-to-contract extraction before migration; retain general construction and repetition measurement.",
+      "reachability": "validate_repetition_plan explicitly called in unified construction interpreter; request-family dependent."
+    },
+    {
+      "id": "G6",
+      "file": "app/cad_semantic_acceptance.py",
+      "functions": [
+        {
+          "function": "verify_semantic_requirements",
+          "line": 117,
+          "end_line": 481
+        }
+      ],
+      "role": "Raw shape names/phrases dispatch semantic profiles and derive centres/symmetry/smoothness requirements, alongside actual geometric feature checks.",
+      "blocking_effect": "Can attach source-semantic failures to construction acceptance; not all branches apply to each request.",
+      "priority": "P3",
+      "recommended_action": "Split profile/requirement interpretation from geometry features; reuse feature measurement. More source-coverage family branches require separate detailed review.",
+      "reachability": "Post-execution verify_semantic_requirements called by construction interpreter; dynamic applicability by text."
+    }
+  ],
+  "offline_probes": [
+    {
+      "operation": "scale",
+      "scope": "Offline validated model-contract adapter probe with known canvas identity; not real LLM or full production generation.",
+      "pair": [
+        {
+          "source": "将选中的圆以自身中心缩放到三倍",
+          "parameters": {
+            "factor": 3,
+            "pivot": "instance_center"
+          },
+          "confidence": 0.0,
+          "grounding": {
+            "verified": false,
+            "checks": [
+              {
+                "claim": "parameters.factor",
+                "verified": false,
+                "observed": []
+              },
+              {
+                "claim": "target.canvas_selection",
+                "verified": true,
+                "observed": {
+                  "status": "resolved",
+                  "reason": "canvas_selection",
+                  "geometry_ids": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "failures": [
+              {
+                "claim": "parameters.factor",
+                "verified": false,
+                "observed": []
+              }
+            ],
+            "superseded_target_checks": [
+              {
+                "claim": "target.resolved",
+                "verified": false,
+                "observed": "selection"
+              }
+            ]
+          }
+        },
+        {
+          "source": "将选中的圆以自身中心缩放到3倍",
+          "parameters": {
+            "factor": 3,
+            "pivot": "instance_center"
+          },
+          "confidence": 1.0,
+          "grounding": {
+            "verified": true,
+            "checks": [
+              {
+                "claim": "parameters.factor",
+                "verified": true,
+                "observed": [
+                  3.0
+                ]
+              },
+              {
+                "claim": "target.canvas_selection",
+                "verified": true,
+                "observed": {
+                  "status": "resolved",
+                  "reason": "canvas_selection",
+                  "geometry_ids": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "failures": [],
+            "superseded_target_checks": [
+              {
+                "claim": "target.resolved",
+                "verified": false,
+                "observed": "selection"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "operation": "rotate",
+      "scope": "Offline validated model-contract adapter probe with known canvas identity; not real LLM or full production generation.",
+      "pair": [
+        {
+          "source": "将选中的圆绕原点逆时针旋转九十度",
+          "parameters": {
+            "angle_degrees": 90,
+            "pivot": "origin"
+          },
+          "confidence": 0.0,
+          "grounding": {
+            "verified": false,
+            "checks": [
+              {
+                "claim": "parameters.rotation_origin",
+                "verified": true,
+                "observed": "origin"
+              },
+              {
+                "claim": "parameters.angle_degrees",
+                "verified": false,
+                "observed": []
+              },
+              {
+                "claim": "target.canvas_selection",
+                "verified": true,
+                "observed": {
+                  "status": "resolved",
+                  "reason": "canvas_selection",
+                  "geometry_ids": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "failures": [
+              {
+                "claim": "parameters.angle_degrees",
+                "verified": false,
+                "observed": []
+              }
+            ],
+            "superseded_target_checks": [
+              {
+                "claim": "target.resolved",
+                "verified": false,
+                "observed": "selection"
+              }
+            ]
+          }
+        },
+        {
+          "source": "将选中的圆绕原点逆时针旋转90度",
+          "parameters": {
+            "angle_degrees": 90,
+            "pivot": "origin"
+          },
+          "confidence": 1.0,
+          "grounding": {
+            "verified": true,
+            "checks": [
+              {
+                "claim": "parameters.rotation_origin",
+                "verified": true,
+                "observed": "origin"
+              },
+              {
+                "claim": "parameters.angle_degrees",
+                "verified": true,
+                "observed": [
+                  90.0
+                ]
+              },
+              {
+                "claim": "target.canvas_selection",
+                "verified": true,
+                "observed": {
+                  "status": "resolved",
+                  "reason": "canvas_selection",
+                  "geometry_ids": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "failures": [],
+            "superseded_target_checks": [
+              {
+                "claim": "target.resolved",
+                "verified": false,
+                "observed": "selection"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "operation": "resize",
+      "scope": "Offline validated model-contract adapter probe with known canvas identity; not real LLM or full production generation.",
+      "pair": [
+        {
+          "source": "将选中圆半径改为半米，圆心不变",
+          "parameters": {
+            "dimension": "radius",
+            "value_mm": 500,
+            "resize_anchor": "center"
+          },
+          "confidence": 0.0,
+          "grounding": {
+            "verified": false,
+            "checks": [
+              {
+                "claim": "parameters.resize_anchor",
+                "verified": true,
+                "observed": "center"
+              },
+              {
+                "claim": "parameters.value_mm",
+                "verified": false,
+                "observed": []
+              },
+              {
+                "claim": "target.canvas_selection",
+                "verified": true,
+                "observed": {
+                  "status": "resolved",
+                  "reason": "canvas_selection",
+                  "geometry_ids": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "failures": [
+              {
+                "claim": "parameters.value_mm",
+                "verified": false,
+                "observed": []
+              }
+            ],
+            "superseded_target_checks": [
+              {
+                "claim": "target.resolved",
+                "verified": false,
+                "observed": "selection"
+              }
+            ]
+          }
+        },
+        {
+          "source": "将选中圆半径改为500毫米，圆心不变",
+          "parameters": {
+            "dimension": "radius",
+            "value_mm": 500,
+            "resize_anchor": "center"
+          },
+          "confidence": 1.0,
+          "grounding": {
+            "verified": true,
+            "checks": [
+              {
+                "claim": "parameters.resize_anchor",
+                "verified": true,
+                "observed": "center"
+              },
+              {
+                "claim": "parameters.value_mm",
+                "verified": true,
+                "observed": [
+                  500.0
+                ]
+              },
+              {
+                "claim": "target.canvas_selection",
+                "verified": true,
+                "observed": {
+                  "status": "resolved",
+                  "reason": "canvas_selection",
+                  "geometry_ids": [
+                    1
+                  ]
+                }
+              }
+            ],
+            "failures": [],
+            "superseded_target_checks": [
+              {
+                "claim": "target.resolved",
+                "verified": false,
+                "observed": "selection"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "retain": [
+    "Actual project/version/selection and geometry identity binding",
+    "Schema and finite/positive numerical validity, unit arithmetic",
+    "Literal quote existence and source-ID lookup (provenance, not semantic proof)",
+    "Mathematical consistency, geometry validity, solver checks and preservation of non-targets",
+    "Persisted evidence hash, complete coverage and version/save integrity"
+  ],
+  "not_duplicate_by_itself": [
+    "cad_unified_planning.parse_unified_planning: literal source quote and actual contract-path existence",
+    "cad_independent_acceptance: independent model source review and geometry measurement, not fixed-phrase semantic re-parsing",
+    "cad_edit_contract: mostly typed schema, mathematical consistency and ID integrity; source_text field is not itself language parsing",
+    "agent_service edit executor uses resolved_edit when present; parse_incremental_edit fallback is not always executed after model"
+  ],
+  "generation_family_followups": [
+    "cad_semantic_source_coverage",
+    "cad_projection_acceptance",
+    "cad_repetition_source_coverage",
+    "cad_composition_coverage",
+    "cad_stroke_acceptance",
+    "cad_circle_group_acceptance",
+    "cad_reference_requirements",
+    "cad_vertex_constraints",
+    "cad_axis_requirements"
+  ],
+  "family_scope_note": "Caller imports/invocations found in interpreter. Not every internal branch of these additional families was deeply read in this pass; no blanket deletion conclusion.",
+  "migration_order": [
+    "First existing structured edit adapter and its language-grounding helpers, with existing unified semantic review and measured edit invariants as replacement evidence.",
+    "Then junction source semantic matching and model-plan inventory language extraction; retain source identity and mathematical validation.",
+    "Then broader creation source-coverage families, after independent Agent covers their geometry/tools."
+  ],
+  "coverage_limit": "Minimal independent verifier currently covers selected creation primitives/relations, not full edit semantics or every curve. Many live studies disable the existing optional unified semantic-review stage. Cannot simply remove source-grounding gates and claim equivalent verification.",
+  "production_changed": false,
+  "real_api_calls": 0,
+  "source_sha256": {
+    "app/agent_service.py": "309ec38e4f47eff1eedbbd1b57573907d060685dcefcec3e01e3ddae8054d4fb",
+    "app/cad_construction_interpreter.py": "271538d27a912987cdf7a7160c727c861cd3aa1b12452ac0a7efa486dec2f7bd",
+    "app/cad_edit_contract.py": "f19c153d91ac1aca648b0f05656930598b14aaedf0cb7217f9fd680103762699",
+    "app/cad_edit_intent.py": "0eadb227ae9afa3ed060f3c130fb9a42edf364a5c1713d9865dca74db92ac048",
+    "app/cad_edit_interpreter.py": "0f89fdfac1c367d0b044f93fe544f936490f16e10b24cb7d833b6a949608d7b1",
+    "app/cad_independent_acceptance.py": "79d9e71f7db699b79a863c447957ca9542533be9d1a2075b7d313bd6201f03e8",
+    "app/cad_object_constraints.py": "4b4ce44a36a2b4888f52e517dd9cfc51d6a0ddf56ae110e166f54883c3f01895",
+    "app/cad_repetition_acceptance.py": "9964128bd99242ce80bcc37041def8e62b17c96c3a90ac195d8febd9400fcf42",
+    "app/cad_requirement_contract.py": "29c1056e670affc1d0dfc96ff1e3aa66fb527050dc0475f12cce12b043e740ff",
+    "app/cad_semantic_acceptance.py": "5c15b6ad880165fddfcb862e317b4ca2d39cd1ec4b8dd2158c73d26c3770b214",
+    "app/cad_source_acceptance.py": "504c34fd7120649e8f7f8a60b1558ef6ceb8dfb456d85863a8d8bf7e9800db17",
+    "app/cad_structure_contract.py": "f3c78704b4706d13371a84dc9a7e01dbb54f5ec3a6627fc71f6399688571903a",
+    "app/cad_unified_planning.py": "17a5cd73dd30f1b443be42cf62653dbf168133a1fbbdc868409f222cd44a5b51",
+    "app/incremental_cad.py": "1a34953d53021952843d58a21eced8e2c1553b52fefa3654ac4deb7737346dd1"
+  },
+  "conditional_boundaries": [
+    "With a valid canvas binding, cad_edit_interpreter replaces target.* lexical checks with real selection evidence; parameter grounding remains lexical. Do not count every target-alias rejection as active for canvas-bound edits.",
+    "Generation source coverage unknowns can sometimes be resolved by experimental independent acceptance; existing failed_checks and structural failures still veto. Pre-execution failures never reach that acceptance stage.",
+    "A source-extraction function using regex is not itself a duplicate executor; migration must separate its language interpretation from the measurements consuming its output."
+  ],
+  "source_verification": {
+    "changed_app_test_files": [],
+    "baseline": "backend/.local-dev/unknown-source-review-20261205/manifest.json"
+  }
+}

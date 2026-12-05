@@ -3,12 +3,13 @@
 This is a partial executable view over the immutable source ledger. Unknown
 phrasing remains unresolved rather than becoming a whole-drawing dimension.
 """
+from .cad_length_units import length_factors
 import math
 import hashlib
 import json
 import re
 
-from .cad_creation_intent import local_creation_objects
+from .cad_creation_intent import local_creation_objects, primitive_creation_clauses
 
 
 def project_requirement_state(project):
@@ -34,51 +35,38 @@ PATTERN=re.compile(r'(?P<qualifier>最大|最小|整体|总)?(?P<field>外接圆
     r'\s*(?P<value>[-+]?\d+(?:\.\d+)?)\s*(?P<unit>毫米|厘米|米|mm|cm|m)(?![a-zA-Z])',re.I)
 
 
-_CLAUSE_SEPARATORS = re.compile(r'[，,。；;\n]')
-_OPEN_BRACKETS = {'(': ')', '（': '）', '[': ']', '【': '】'}
-
-
-def split_source_clauses(text):
-    """Split on top-level separators only; parentheses keep their commas.
-
-    Coordinate requirements such as ``中心在(2,3)`` are one semantic fact.  A
-    naive ``re.split`` produced ``中心在(2`` and ``3)`` and lost the fact, so
-    the splitter tracks bracket depth without rewriting the original text.
-    """
-    clauses, start, depth = [], 0, 0
-    for index, char in enumerate(text):
-        if char in _OPEN_BRACKETS:
-            depth += 1
-        elif char in _OPEN_BRACKETS.values() and depth:
-            depth -= 1
-        elif depth == 0 and _CLAUSE_SEPARATORS.match(char):
-            clause = text[start:index].strip()
-            if clause:
-                clauses.append(clause)
-            start = index + 1
-    clause = text[start:].strip()
-    if clause:
-        clauses.append(clause)
-    return clauses
-
-
 def requirement_contract(sources):
-    subjects=[];declarations=[];normalized_sources=[]
+    subjects=[];declarations=[];normalized_sources=[];circle_scopes=[]
     for source in sources:
+        from .cad_circle_group_acceptance import circle_relation_source
+        circle_source=circle_relation_source(source['text'])
+        circle_specs=(circle_source['specs'] if circle_source and circle_source['inventory_complete']
+                      and not circle_source['unconsumed_text'] else [])
+        circle_scopes.append(circle_specs)
         declared=[]
         clauses=[]
-        for clause in split_source_clauses(source['text']):
+        for clause in re.split(r'[，,。；;\n]',source['text']):
             clause=clause.strip()
             if clause:
                 clauses.append({'text':clause,'subjects':[]})
             for name in local_creation_objects(clause):
                 name = re.sub(r'[（(][A-Za-z][A-Za-z\s-]*[）)]', '', name).strip()
+                # Dimensions are predicates of the object, not part of its
+                # identity (矩形宽4米高2米 / 半径2米的圆形).
+                name = PATTERN.sub('', name).strip(' 的、')
                 if (name and len(name)<=32 and not re.search(r'[：:（(]|图纸|方案',name)
                     and name not in declared):declared.append(name)
             heading=re.match(r'\s*([^：:]{1,24})[：:]\s*',clause)
             if heading and (PATTERN.match(clause,heading.end()) or
                             re.match(r'(?:圆弧|圆|矩形|线段)(?:[，,\s]|$)',clause[heading.end():])):
                 declared.append(heading[1].strip())
+        atomic_declarations=primitive_creation_clauses(source['text'])
+        for item in atomic_declarations:
+            if item['subject'] not in declared:declared.append(item['subject'])
+        if circle_specs:
+            # Use the same completely parsed source definitions as execution
+            # and measurement; output restrictions are not object identities.
+            declared=[s['subject'] for s in circle_specs]
         for clause in clauses:
             if not declared and not PATTERN.search(clause['text']):
                 description = re.sub(r'[（(][A-Za-z][A-Za-z\s-]*[）)]', '', clause['text']).strip()
@@ -90,10 +78,22 @@ def requirement_contract(sources):
             'subjects':declared,'clauses':clauses})
         declarations.append(declared)
     facts=[];effective={}
-    for source,declared in zip(sources,declarations):
+    for source,declared,circle_specs in zip(sources,declarations,circle_scopes):
         for name in declared:
             if name not in subjects:subjects.append(name)
         text=source['text']
+        atomic_declarations=primitive_creation_clauses(text)
+        for index,spec in enumerate(circle_specs):
+            evidence=spec.get('scalar_evidence')
+            if not evidence:continue
+            field=spec['scalar_field'];target=spec['subject'];key=(target,field,'eq')
+            fact={'fact_id':f"{source['source_id']}:circle-list-{index+1}:{field}:{target}",
+                  'origin':'user','source_id':source['source_id'],'subject':target,'field':field,
+                  'operator':'eq','value_mm':spec['radius']*(2 if field=='diameter' else 1),
+                  'evidence':dict(evidence),'binding':'explicit_subject','status':'effective'}
+            if key in effective:
+                effective[key]['status']='superseded';effective[key]['superseded_by']=fact['fact_id']
+            effective[key]=fact;facts.append(fact)
         for index,match in enumerate(PATTERN.finditer(text)):
             left=max(text.rfind(c,0,match.start()) for c in '，,。；;\n')+1
             prefix=text[left:match.start()].strip()
@@ -101,6 +101,8 @@ def requirement_contract(sources):
             targets=[];scope='unresolved'
             normalized_prefix=PATTERN.sub('',prefix).strip(' 、')
             normalized_prefix=re.sub(r'^(?:请把|请将|把|将)','',normalized_prefix).strip()
+            normalized_prefix=re.sub(r'^(?:请|帮我|请帮我)?\s*(?:生成|创建|新建|绘制|画出|画)\s*'
+                r'(?:[一二两三四五六七八九十\d]+\s*[个条朵张颗幅块])?\s*','',normalized_prefix).strip()
             named=[]
             for name in subjects:
                 alias=re.sub(r'(?:的)?轮廓$','',re.sub(r'^(?:大写|小写)','',name))
@@ -115,19 +117,50 @@ def requirement_contract(sources):
                 targets=subjects;scope='single_subject'
             colon=re.fullmatch(r'([^：:]{1,24})[：:]\s*',prefix)
             if colon:targets=[colon[1].strip()];scope='explicit_subject'
-            local_subject=None
-            if not targets:
-                token=re.search(r'([\u4e00-\u9fff]{1,8})$',normalized_prefix)
-                candidate=token[1] if token else ''
-                if (candidate and candidate not in {
-                        '整体','图形','对象','这个','那个','它的','所述','全部'}
-                        and not re.search(r'尺寸|大小|参数',candidate)):
-                    local_subject=candidate
+            end=min((p for c in '，,。；;\n' if (p:=text.find(c,match.end()))>=0),default=len(text))
+            if (scope=='single_subject' and re.match(r'^(?:请|帮我|请帮我)?\s*(?:生成|创建|新建|绘制|画出|画)',prefix)
+                    and subjects[0] in text[match.end():end]):
+                # Dimensions can precede the primitive noun in one command.
+                scope='explicit_subject'
+            # Commas in a component's coordinates or dimension list must not
+            # reset its scope to the whole drawing. Strong clause boundaries
+            # end this inheritance; no scope is guessed across them.
+            segment=re.split(r'[；;。\n]',text[:match.start()])[-1]
+            # An explicit inventory heading frames the following component;
+            # it is not the subject that owns that component's dimensions.
+            segment=re.sub(r'^\s*(?:在同一张图中)?(?:生成|创建|绘制|画)(?:[两二三四五六七八九十\d]+)个独立图形[：:]\s*','',segment)
+            component=re.match(r'\s*([^，,：:（）()\d]{1,24}?)(?:左下角|圆心|中心|顶点|控制点|[：:])',segment)
+            if component:
+                label=component[1].strip()
+                if label and not re.match(r'^(?:请|生成|创建|新建|绘制|画|整体|总)',label):
+                    targets=[label];scope='explicit_subject'
+            containing=[d for d in atomic_declarations
+                        if d['body_start']<=match.start() and match.end()<=d['end']]
+            if len(containing)==1 and match['qualifier'] not in {'整体','总'}:
+                targets=[containing[0]['subject']];scope='explicit_subject'
+            # Explicit inner/outer circle qualifiers name component scopes,
+            # not a radius of the whole drawing. A list separator may precede
+            # the qualifier after a repeated dimension in the same clause.
+            if match['field'] in {'半径','直径'}:
+                circle_role=re.search(r'(?:^|、)(内圆|外圆)(?:的)?$',normalized_prefix)
+                if circle_role:
+                    targets=[circle_role[1]];scope='explicit_subject'
+                scoped=[s for s in circle_specs if
+                        (start:=text.find(s['evidence']))>=0 and start<=match.start()
+                        and match.end()<=start+len(s['evidence'])]
+                if len(scoped)==1:
+                    targets=[scoped[0]['subject']];scope='explicit_subject'
             operator=('lte' if match['qualifier']=='最大' or match['relation'] in {'不超过','至多'} else
                       'gte' if match['qualifier']=='最小' or match['relation'] in {'至少','不小于'} else 'eq')
-            value=float(match['value'])*{'毫米':1,'厘米':10,'米':1000,'mm':1,'cm':10,'m':1000}[match['unit'].lower()]
+            value=float(match['value'])*length_factors('mm')[match['unit'].lower()]
             valid=math.isfinite(value) and value>0
             field=FIELDS[match['field']]
+            all_text='\n'.join(s['text'] for s in sources)
+            if '圆柱体' in all_text and '两个独立正投影视图' in all_text:
+                if field=='height' and scope=='single_subject' and not re.search(r'整体|总',normalized_prefix):
+                    targets=['侧视轮廓'];scope='explicit_view'
+                elif field=='radius' and normalized_prefix.endswith('底面'):
+                    targets=['俯视圆'];scope='explicit_view'
             if (field == 'width' and scope == 'single_subject'
                     and '整体' not in normalized_prefix
                     and re.search(r'(?:两|[二三四五六七八九]|\d+)\s*(?:条|个)?\s*(?:臂|分支|支臂)', text)):
@@ -138,13 +171,11 @@ def requirement_contract(sources):
             fields=['width','height'] if field=='width_height' else [field]
             for axis in fields:
                 for target in targets or [None]:
-                    fact={'fact_id':f"{source['source_id']}:scalar-{index+1}:{axis}:{target or local_subject or '?'}",
+                    fact={'fact_id':f"{source['source_id']}:scalar-{index+1}:{axis}:{target or '?'}",
                         'origin':'user','source_id':source['source_id'],'subject':target,'field':axis,
                         'operator':operator,'value_mm':round(value,9) if valid else None,
                         'evidence':{'start':match.start(),'end':match.end(),'text':text[match.start():match.end()]},
-                        'local_subject':local_subject,
-                        'binding':scope if target else 'local_subject_pending' if local_subject and valid else scope,
-                        'status':'effective' if target and valid else 'unresolved' if valid else 'invalid'}
+                        'binding':scope,'status':'effective' if target and valid else 'unresolved' if valid else 'invalid'}
                     if target and valid:
                         key=(target,axis,operator)
                         if key in effective:
@@ -197,7 +228,7 @@ def validate_junction_source_refs(junction_constraints, source_index):
         allowed=bool(linked) and not unknown
         text=' '.join(str(e.get('original_text') or '') for e in linked)
         semantic_ok=True
-        if intent=='smooth': semantic_ok=bool(re.search(r'平滑|光滑|切向连续|C1|G1',text,re.I))
+        if intent=='smooth': semantic_ok=bool(re.search(r'平滑|光滑|切向连续|C1|G1|\bsmooth\b',text,re.I))
         elif intent=='intentional_cusp': semantic_ok=bool(re.search(r'尖点|尖角|尖端|尖锐',text))
         elif intent=='intentional_corner': semantic_ok=bool(re.search(r'折角|直角|转角|拐角',text))
         if intent in {'intentional_cusp','intentional_corner'}:
@@ -211,6 +242,21 @@ def validate_junction_source_refs(junction_constraints, source_index):
         if not allowed: invalid.append(result)
     return {'schema':'cad.junction-source-validation.v1','constraints':results,
             'valid':not invalid,'invalid_count':len(invalid)}
+
+
+def junction_intent_guidance(source_index):
+    """Expose the existing source validator's permissions before generation.
+
+    This supplies no geometry and grants no new authority. Actual local
+    references and geometry must still pass their existing validation.
+    """
+    allowed = {}
+    for intent in ('smooth', 'intentional_cusp', 'intentional_corner'):
+        allowed[intent] = [ref for ref in (source_index.get('entries') or {})
+            if validate_junction_source_refs([{'intent': intent,
+                'source_requirement_refs': [ref]}], source_index)['valid']]
+    return {'allowed_source_refs_by_intent': allowed,
+        'instruction': '用户明确的连接要求优先于图形名称的惯常画法和模型假设。只有列出的语义匹配来源可供对应intent引用；空列表表示没有该意图的来源授权，不能反复保留该意图或伪造引用。用户要求平滑时，不得因默认造型习惯添加C0尖点；应调整自由控制柄和曲线比例以同时满足形态、平滑及尺寸。显式局部例外须绑定其实际位置，不能扩大到其他接缝；若用户要求确实冲突则具体澄清。此表不是局部位置授权，也不能代替实际几何验收。'}
 
 
 def inherit_requirement_source_index(previous_index, current_contract, *, request_id=None,

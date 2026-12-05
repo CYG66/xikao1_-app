@@ -19,12 +19,6 @@ from .agent_skills import (
     drawing_template_geometries, compose_template_geometries,
     build_template_logical_object_graph,
 )
-from .arc_semantics import (
-    ArcSemanticsError,
-    arc_bounds,
-    composite_arc_spec,
-    resolve_arc,
-)
 from .cad_constraint_solver import (
     ConstructionConstraint,
     ConstraintSolveError,
@@ -33,24 +27,8 @@ from .cad_constraint_solver import (
 from .logical_topology import validate_logical_object_graph
 from .tooling import CadGeometry
 from .cad_parametric import ParametricError, expression, sample_curve
-from .cad_topology_safety import analyze_composite_segments
-from .cad_curve_evaluation import (
-    CurveEvaluationError,
-    bezier_point as _certified_bezier_point,
-    bspline_point as _certified_bspline_point,
-)
-from .exact_composite import (
-    build_exact_composite,
-    clone_exact_identity,
-    exact_bounds,
-    exact_centroid,
-    exact_points,
-    measure_exact_composite,
-    refresh_exact_geometry,
-    rotate_exact,
-    scale_exact,
-    translate_exact,
-)
+from .cad_plan_references import REFERENCE_DESCRIPTION, bind_plan_references
+from .cad_precision import COMPOSITE_POINT_BUDGET
 
 
 MAX_CONSTRUCTION_STEPS = 100
@@ -118,8 +96,8 @@ class _StrictModel(BaseModel):
 
 
 class ConstructionPoint(_StrictModel):
-    x: float = Field(ge=-100000.0, le=100000.0)
-    y: float = Field(ge=-100000.0, le=100000.0)
+    x: float = Field(allow_inf_nan=False)
+    y: float = Field(allow_inf_nan=False)
 
     @field_validator("x", "y", mode="before", json_schema_input_type=Union[float, str])
     @classmethod
@@ -158,64 +136,45 @@ class AddLineStep(ConstructionStepBase):
 
 class AddPolylineStep(ConstructionStepBase):
     op: Literal["add_polyline"]
-    vertices: list[ConstructionPoint] = Field(min_length=2, max_length=500)
+    vertices: list[ConstructionPoint] = Field(min_length=2, max_length=4096)
     closed: bool = False
 
 
 class AddRectangleStep(ConstructionStepBase):
     op: Literal["add_rectangle"]
     origin: ConstructionPoint
-    width: float = Field(gt=0.0, le=100000.0)
-    height: float = Field(gt=0.0, le=100000.0)
+    width: float = Field(gt=0.0, allow_inf_nan=False)
+    height: float = Field(gt=0.0, allow_inf_nan=False)
     rotation_deg: float = Field(default=0.0, ge=-3600.0, le=3600.0)
 
 
 class AddCenteredRectangleStep(ConstructionStepBase):
     op: Literal["add_centered_rectangle"]
     center: ConstructionPoint
-    width: float = Field(gt=0.0, le=100000.0)
-    height: float = Field(gt=0.0, le=100000.0)
+    width: float = Field(gt=0.0, allow_inf_nan=False)
+    height: float = Field(gt=0.0, allow_inf_nan=False)
     rotation_deg: float = Field(default=0.0, ge=-3600.0, le=3600.0)
 
 
 class AddCircleStep(ConstructionStepBase):
     op: Literal["add_circle"]
     center: ConstructionPoint
-    radius: float = Field(gt=0.0, le=50000.0)
+    radius: float = Field(gt=0.0, allow_inf_nan=False)
 
 
 class AddArcStep(ConstructionStepBase):
     op: Literal["add_arc"]
     center: ConstructionPoint
-    radius: float = Field(gt=0.0, le=50000.0)
-    start_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
-    end_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
-    clockwise: bool | None = Field(
-        default=None,
-        strict=True,
-        description=(
-            "Optional directed-arc contract. Omit for the legacy positive-sweep "
-            "arc. True/False selects the clockwise/counter-clockwise branch; a "
-            "directed arc may not have a zero sweep or more than one full turn."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def validate_arc_direction(self) -> "AddArcStep":
-        if self.clockwise is not None:
-            try:
-                resolve_arc(self.start_angle, self.end_angle, self.clockwise,
-                            strict=True, source="add_arc")
-            except ArcSemanticsError as exc:
-                raise ValueError(f"{exc.code}: {exc.message}") from exc
-        return self
+    radius: float = Field(gt=0.0, allow_inf_nan=False)
+    start_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees. Native ARC stores the counterclockwise locus from start_angle to end_angle modulo 360, regardless of path traversal. For clockwise traversal from A to B, store start_angle=B and end_angle=A.")
+    end_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees; counterclockwise from start_angle modulo 360. A negative angle difference is NOT a clockwise sweep. For clockwise traversal from A to B, store start_angle=B and end_angle=A; reverse traversal is bound by source endpoints.")
 
 
 class AddEllipseStep(ConstructionStepBase):
     op: Literal["add_ellipse"]
     center: ConstructionPoint
-    major_radius: float = Field(gt=0.0, le=50000.0)
-    minor_radius: float = Field(gt=0.0, le=50000.0)
+    major_radius: float = Field(gt=0.0, allow_inf_nan=False)
+    minor_radius: float = Field(gt=0.0, allow_inf_nan=False)
     rotation_deg: float = Field(default=0.0, ge=-3600.0, le=3600.0)
     start_angle: float = Field(default=0.0, ge=-3600.0, le=3600.0)
     end_angle: float = Field(default=360.0, ge=-3600.0, le=3600.0)
@@ -284,19 +243,10 @@ class CompositeArcSegment(_StrictModel):
     """Exact circular segment inside one logical composite boundary."""
     kind: Literal["arc"]
     center: ConstructionPoint
-    radius: float = Field(gt=0.0, le=50000.0)
+    radius: float = Field(gt=0.0, allow_inf_nan=False)
     start_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
     end_angle: float = Field(ge=-3600.0, le=3600.0, description="Degrees, not radians; half-turn is 180.")
-    clockwise: bool = Field(default=False, strict=True)
-
-    @model_validator(mode="after")
-    def validate_one_turn(self) -> "CompositeArcSegment":
-        if abs(self.end_angle - self.start_angle) > 360.0 + 1e-7:
-            raise ValueError(
-                "composite arc may not span more than one full turn; "
-                "use a single 360-degree turn for a whole circle"
-            )
-        return self
+    clockwise: bool = False
 
 
 CompositePathSegment = Annotated[
@@ -373,8 +323,8 @@ class AddRotationalPathStep(AddCompositePathStep):
     center: ConstructionPoint = Field(default_factory=lambda: ConstructionPoint(x=0, y=0))
     count: int = Field(ge=2, le=50)
     closed: Literal[True] = True
-    fit_width: float | None = Field(default=None, gt=0, le=100000)
-    fit_height: float | None = Field(default=None, gt=0, le=100000)
+    fit_width: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    fit_height: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     constrain_sector_end: bool = False
     direction: Literal["auto", "clockwise", "counterclockwise"] = "auto"
 
@@ -447,7 +397,9 @@ def _expand_rotational_path(step: AddRotationalPathStep) -> AddCompositePathStep
         for index,segment in enumerate(seed_segments):
             if not isinstance(segment,CompositeArcSegment) or _point_distance(segment.center,step.center)>step.connection_tolerance:
                 continue
-            sweep=composite_arc_spec(segment).sweep_abs_deg
+            sweep=((segment.start_angle-segment.end_angle) if segment.clockwise
+                   else (segment.end_angle-segment.start_angle))%360
+            if math.isclose(sweep,0,abs_tol=1e-12) and not math.isclose(segment.start_angle,segment.end_angle,abs_tol=1e-12):sweep=360
             period=360/step.count
             if sweep>period+math.degrees(step.connection_tolerance/segment.radius):
                 alternative=360-sweep
@@ -479,22 +431,8 @@ def _expand_rotational_path(step: AddRotationalPathStep) -> AddCompositePathStep
     expanded = AddCompositePathStep.model_validate(payload)
     if step.fit_width is not None:
         sampled = _sample_composite_path(expanded)
-        # Fit against the actual exact-member extents, not the sampled preview:
-        # a Bezier's extrema usually fall between samples, so fitting the preview
-        # leaves the real geometry slightly outside the requested box.
-        probe = build_exact_composite(
-            expanded,
-            scale=1.0,
-            geometry_id="probe:rotational-fit",
-            logical_object_id="probe:rotational-fit",
-            assembly_id=None,
-            preview_vertices=[{"x": value.x, "y": value.y, "z": 0.0} for value in sampled],
-            connection_tolerance=expanded.connection_tolerance,
-            tangent_tolerance_deg=expanded.tangent_tolerance_deg,
-            preview_samples_per_curve=_effective_composite_samples(expanded),
-        )
-        measured = exact_bounds(probe)
-        width, height = measured["width_mm"], measured["height_mm"]
+        xs, ys = [p.x for p in sampled], [p.y for p in sampled]
+        width, height = max(xs)-min(xs), max(ys)-min(ys)
         if min(width, height) <= 1e-12:
             raise ConstructionPlanError("degenerate_rotational_path", "重复路径尺寸退化", step_id=step.step_id)
         for segment in payload["segments"]:
@@ -529,18 +467,18 @@ class RectangularArrayStep(ConstructionStepBase):
     source_ref: str = Field(min_length=1, max_length=128)
     rows: int = Field(default=1, ge=1, le=50)
     columns: int = Field(default=1, ge=1, le=50)
-    row_spacing: float = Field(default=0.0, ge=-100000.0, le=100000.0)
-    column_spacing: float = Field(default=0.0, ge=-100000.0, le=100000.0)
+    row_spacing: float = Field(default=0.0, allow_inf_nan=False)
+    column_spacing: float = Field(default=0.0, allow_inf_nan=False)
     include_source: bool = False
 
 
 class TemplateInstanceSpec(_StrictModel):
     template: str = Field(min_length=1, max_length=64)
-    width_m: float | None = Field(default=None, gt=0, le=100)
-    height_m: float | None = Field(default=None, gt=0, le=100)
-    radius_m: float | None = Field(default=None, gt=0, le=100)
+    width_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    height_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    radius_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     quantity: int = Field(default=1, ge=1, le=50)
-    spacing_m: float = Field(default=0, ge=0, le=100)
+    spacing_m: float = Field(default=0, ge=0, allow_inf_nan=False)
     arrangement: Literal["long_side_adjacent", "short_side_adjacent"] | None = None
     spacing_reference: Literal["edge", "center", "standard_parking_space_width"] | None = None
     peer_placement: Literal["right", "above", "left", "below"] | None = None
@@ -581,29 +519,31 @@ ConstructionStep = Annotated[
 class EntityCountAssertion(_StrictModel):
     kind: Literal["entity_count"]
     assertion_id: str = Field(min_length=1, max_length=64)
-    target_ref: str | None = Field(default=None, min_length=1, max_length=128)
+    target_ref: str | None = Field(default=None, min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '省略表示全部图元；计物理图元数，不是顶点或边数。')
     equals: int = Field(ge=0, le=MAX_CONSTRUCTION_ENTITIES)
 
 
 class BoundsSizeAssertion(_StrictModel):
     kind: Literal["bounds_size"]
     assertion_id: str = Field(min_length=1, max_length=64)
-    target_ref: str | None = Field(default=None, min_length=1, max_length=128)
-    width: float = Field(ge=0.0, le=100000.0)
-    height: float = Field(ge=0.0, le=100000.0)
+    target_ref: str | None = Field(default=None, min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '测量选中集合的轴对齐外包框，宽高使用plan.units；省略表示全部。')
+    width: float = Field(ge=0.0, allow_inf_nan=False)
+    height: float = Field(ge=0.0, allow_inf_nan=False)
     tolerance: float = Field(default=0.001, ge=0.0, le=1000.0)
 
 
 class ClosedAssertion(_StrictModel):
     kind: Literal["closed"]
     assertion_id: str = Field(min_length=1, max_length=64)
-    target_ref: str = Field(min_length=1, max_length=128)
+    target_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION +
+        '闭合原生图元可直接验证；多个开放线段/圆弧必须组成唯一、无重复边或分叉的闭合边界。')
 
 
 class RadialPatternAssertion(_StrictModel):
     kind: Literal["radial_pattern"]
     assertion_id: str = Field(min_length=1, max_length=64)
-    target_ref: str = Field(min_length=1, max_length=128)
+    target_ref: str = Field(min_length=1, max_length=256,
+        description=REFERENCE_DESCRIPTION + "仅引用一条实际闭合多段线边界，测量其径向凸瓣/顶点重复；不支持原生圆、开放分割线或多图元分支网络。")
     lobes: int = Field(ge=2, le=100)
     profile: Literal["smooth", "polygonal"] = "smooth"
 
@@ -611,17 +551,17 @@ class RadialPatternAssertion(_StrictModel):
 class CenterDistanceAssertion(_StrictModel):
     kind: Literal["center_distance"]
     assertion_id: str = Field(min_length=1, max_length=64)
-    target_ref: str = Field(min_length=1, max_length=128)
-    reference_ref: str = Field(min_length=1, max_length=128)
-    distance: float = Field(ge=0.0, le=100000.0)
+    target_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION)
+    reference_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION)
+    distance: float = Field(ge=0.0, description='两个引用对象各自轴对齐外包框中心之间的距离，单位为plan.units。不是线段长度、端点到圆心距离或端点径向距离。', allow_inf_nan=False)
     tolerance: float = Field(default=0.001, ge=0.0, le=1000.0)
 
 
 class AreaAssertion(_StrictModel):
     kind: Literal["area"]
     assertion_id: str = Field(min_length=1, max_length=64)
-    target_ref: str = Field(min_length=1, max_length=128)
-    area: float = Field(gt=0.0, le=10_000_000_000.0)
+    target_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '对各自闭合图元的面积求和，不计算开放线弧组合或几何布尔并集；单位为plan.units平方。')
+    area: float = Field(gt=0.0, allow_inf_nan=False)
     tolerance: float = Field(default=0.01, ge=0.0, le=1_000_000.0)
 
 
@@ -641,21 +581,13 @@ class ConstructionBudgets(_StrictModel):
 
 class FreeOutlineLayout(_StrictModel):
     """Fit an existing free outline, then place it relative to another one."""
-    target_ref: str = Field(min_length=1, max_length=128)
-    width: float | None = Field(default=None,gt=0, le=100000)
-    height: float | None = Field(default=None,gt=0, le=100000)
-    right_of_ref: str | None = None
-    gap: float = Field(default=0, ge=0, le=100000)
+    target_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '可写目标只支持一条闭合多段线。')
+    width: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    height: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    right_of_ref: str | None = Field(default=None, min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '只读参考可包含多个图元，使用整体外包框。')
+    gap: float = Field(default=0, ge=0, allow_inf_nan=False)
     gap_reference: Literal["edge", "center"] = "edge"
     center: ConstructionPoint | None = None
-    # ``None`` keeps the source declaration authoritative: a target with a
-    # radial/rotational assertion must keep its shape, while a free polygonal
-    # outline may use independent width/height.  An explicit value overrides
-    # that inference without adding a case-specific branch.
-    preserve_shape: bool | None = None
-    # Automatic rotation exists only to reconcile a radial outline with a
-    # requested bounding-box ratio.  An explicit source orientation freezes it.
-    auto_rotate: bool = True
 
     @model_validator(mode='after')
     def complete_fit_or_translation(self):
@@ -669,6 +601,16 @@ class FreeOutlineLayout(_StrictModel):
 
 
 class CadConstructionPlan(_StrictModel):
+    shared_points: dict[str, ConstructionPoint] = Field(default_factory=dict,max_length=64,
+        description='可选共享点表。坐标用@point_name.x和@point_name.y引用，允许受限数学表达式和无环依赖；单位同plan.units。共享端点应引用同一个点，不能独立猜测坐标。')
+
+    @model_validator(mode='before')
+    @classmethod
+    def resolve_coordinate_references(cls,value):
+        from .cad_shared_points import resolve_shared_points
+        from .cad_precision import bounded_sampling
+        return resolve_shared_points(bounded_sampling(value))
+
     schema_version: Literal["cad.construction-plan.v1"] = "cad.construction-plan.v1"
     units: Literal["m", "mm"] = "m"
     project_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -682,6 +624,11 @@ class CadConstructionPlan(_StrictModel):
 
     @model_validator(mode="after")
     def validate_plan_graph(self) -> "CadConstructionPlan":
+        from .cad_precision import SAMPLING_MM
+        limit=SAMPLING_MM/(1000 if self.units=='m' else 1)
+        for step in self.steps:
+            if step.op in {'add_composite_path','add_rotational_path','add_parametric_curve'}:
+                step.max_sampling_error=min(step.max_sampling_error or limit,limit)
         if len(self.steps) > self.budgets.max_steps:
             raise ValueError("steps exceed budgets.max_steps")
         from .cad_plan_references import plan_reference_errors
@@ -702,12 +649,15 @@ def execute_construction_plan(
     validation raises ``ConstructionPlanError`` and returns no partial result.
     """
     validated = plan if isinstance(plan, CadConstructionPlan) else CadConstructionPlan.model_validate(plan)
+    from .cad_plan_references import plan_reference_catalog
+    reference_catalog, _ = plan_reference_catalog(validated.steps)
     scale = 1000.0 if validated.units == "m" else 1.0
     geometries: list[dict[str, Any]] = []
     refs: dict[str, list[int]] = {}
     objects: list[dict[str, Any]] = []
     topology = {"schema_version": "cad.topology.v1", "shared_geometries": [], "relations": []}
     curve_quality: list[dict[str, Any]] = []
+    completed_steps: list[dict[str, Any]] = []
     next_id = 1
 
     for step in validated.steps:
@@ -719,9 +669,10 @@ def execute_construction_plan(
                 if not start < end or end-start > 100000:
                     raise ParametricError("参数区间必须有限递增且跨度不超过100000")
                 points, error = sample_curve(step.x_expression, step.y_expression,
-                                             start, end, step.max_sampling_error)
+                                             start, end, step.max_sampling_error, max_points=4096)
                 sampling_tolerance=step.max_sampling_error
-                layout=next((item for item in validated.free_outline_layout if item.target_ref==step.output_ref),None)
+                layout=next((item for item in validated.free_outline_layout
+                             if reference_catalog.get(item.target_ref)==[step.output_ref]),None)
                 if layout is not None and layout.width is not None:
                     width=max(p[0] for p in points)-min(p[0] for p in points)
                     height=max(p[1] for p in points)-min(p[1] for p in points)
@@ -733,7 +684,7 @@ def execute_construction_plan(
                             # covered; never accept a scaled error bound.
                             sampling_tolerance=step.max_sampling_error/amplification*.8
                             for _ in range(4):
-                                points,error=sample_curve(step.x_expression,step.y_expression,start,end,sampling_tolerance)
+                                points,error=sample_curve(step.x_expression,step.y_expression,start,end,sampling_tolerance,max_points=4096)
                                 if error*amplification <= step.max_sampling_error:
                                     break
                                 sampling_tolerance*=.5
@@ -763,8 +714,38 @@ def execute_construction_plan(
             step = _expand_rotational_path(step)
         if isinstance(step, AddCompositePathStep):
             try:
-                curve_quality.append(_validate_composite_path_quality(step))
+                sampling_limit = step.max_sampling_error
+                amplification = 1.0
+                layout = next((item for item in validated.free_outline_layout
+                               if reference_catalog.get(item.target_ref) == [step.output_ref]), None)
+                if sampling_limit is not None and layout is not None and layout.width is not None:
+                    points = _sample_composite_path(step)
+                    width = max(p.x for p in points) - min(p.x for p in points)
+                    height = max(p.y for p in points) - min(p.y for p in points)
+                    if min(width, height) > 1e-12:
+                        amplification = max(1.0, layout.width / width, layout.height / height)
+                        step = step.model_copy(update={"max_sampling_error": sampling_limit / amplification})
+                quality = _validate_composite_path_quality(step)
+                quality["pre_layout_sampling_tolerance"] = step.max_sampling_error
+                quality["max_sampling_error"] = sampling_limit
+                curve_quality.append(quality)
             except ConstructionPlanError as exc:
+                if (exc.code == "sampling_error_exceeded" and layout is not None
+                        and layout.width is not None and "maximum_sampling_error" in exc.details):
+                    # Keep the existing post-layout error contract even when
+                    # bounded refinement detects the failure before layout.
+                    exc.details.update({
+                        "sampling_error_bound": exc.details["maximum_sampling_error"] * amplification,
+                        "limit": sampling_limit, "scale": amplification,
+                        "failure_stage": "pre_layout_refinement",
+                    })
+                if exc.code == "sampling_error_exceeded":
+                    observed = exc.details.get("sampling_error_bound", exc.details.get("maximum_sampling_error"))
+                    allowed = exc.details.get("limit", exc.details.get("max_sampling_error"))
+                    if observed is not None and allowed is not None:
+                        exc.details.update({"sampling_error_mm": observed * scale,
+                                            "sampling_limit_mm": allowed * scale,
+                                            "plan_units": validated.units})
                 if rotational_source and (exc.details or {}).get('conflicts'):
                     size=len(rotational_source.segments)
                     exc.details['seed_segment_count']=size
@@ -772,6 +753,17 @@ def execute_construction_plan(
                     for pair in exc.details['conflicts']:
                         pair['seed_segment_indices']=[i%size for i in pair['expanded_segment_indices']]
                         pair['rotation_instances']=[i//size for i in pair['expanded_segment_indices']]
+                    exc.details['affected_seed_segment_indices']=sorted({
+                        i for pair in exc.details['conflicts'] for i in pair['seed_segment_indices']})
+                    exc.details['effective_seed_segments']=[s.model_dump(mode='json') for s in step.segments[:size]]
+                    exc.details['rotation_center']=rotational_source.center.model_dump(mode='json')
+                    exc.details['rotation_direction']=rotational_source.direction
+                    exc.details['constrain_sector_end']=rotational_source.constrain_sector_end
+                    exc.details['repair_instruction']+=(
+                        ' add_rotational_path仅编辑原始单元segments；affected_seed_segment_indices是该数组的零起算索引，'
+                        'rotation_instances是展开副本编号，edge_indices是采样小边编号，不能用作原始段索引。'
+                        'effective_seed_segments是端点约束生效后的实际单元，不是替代答案；'
+                        '修正时同时保持相邻段连接及周期首尾旋转关系，不能只移动一个相交小边或改副本。')
                 raise
         predicted_count = _predicted_entity_count(step, refs)
         if len(geometries) + predicted_count > validated.budgets.max_entities:
@@ -802,12 +794,7 @@ def execute_construction_plan(
                         if isinstance(step, AddTemplateStep) and key in {
                             "template_instance", "template_type", "label", "role", "path_semantic"}}
                 geometry = _GEOMETRY_ADAPTER.validate_python(
-                    {key: value for key, value in item.items() if key not in tags}).model_dump(
-                        exclude_none=True,
-                    )
-                if item.get("type") == "arc" and "clockwise" not in item:
-                    # Legacy arcs must keep their pre-direction field shape.
-                    geometry.pop("clockwise", None)
+                    {key: value for key, value in item.items() if key not in tags}).model_dump()
                 checked.append({**geometry, **tags})
         except Exception as exc:
             raise ConstructionPlanError(
@@ -850,18 +837,11 @@ def execute_construction_plan(
                 objects.append(_logical_object(step, checked))
         if created_ids:
             next_id = max(created_ids) + 1
+        completed_steps.append({'ordinal':len(completed_steps),'step_id':step.step_id,
+            'output_ref':step.output_ref,'op':step.op,'created_geometry_ids':created_ids})
 
-    rotational_refs = {
-        assertion.target_ref for assertion in validated.assertions
-        if isinstance(assertion, RadialPatternAssertion) and assertion.target_ref
-    }
-    shape_invariant_refs = _outline_shape_invariant_refs(
-        validated.steps, rotational_refs,
-    )
-    layout_diagnostics = _apply_free_outline_layout(
-        validated.free_outline_layout, geometries, refs, scale, curve_quality,
-        rotational_refs, shape_invariant_refs,
-    )
+    refs = bind_plan_references(validated.steps, refs)
+    _apply_free_outline_layout(validated.free_outline_layout, geometries, refs, scale, curve_quality)
     try:
         geometries, constraint_solve = solve_geometric_constraints(
             geometries,
@@ -871,16 +851,11 @@ def execute_construction_plan(
             backend=validated.constraint_backend,
         )
     except ConstraintSolveError as exc:
-        diagnostics = {"category": exc.category}
-        if getattr(exc, "reports", None):
-            diagnostics["reports"] = exc.reports
-        if getattr(exc, "failed_constraints", None):
-            diagnostics["failed_constraints"] = exc.failed_constraints
         raise ConstructionPlanError(
             exc.code,
             exc.message,
             constraint_id=exc.constraint_id,
-            details=diagnostics,
+            details=getattr(exc,'details',None),
         ) from exc
     _refresh_logical_object_bounds(objects, geometries)
     if len(objects)==1 and not objects[0].get('assembly_id') and set(objects[0].get('geometry_refs') or [])=={g['id'] for g in geometries}:
@@ -908,10 +883,23 @@ def execute_construction_plan(
     except ConstructionPlanError as exc:
         # Report identity errors alongside the first geometric assertion so
         # one bounded model repair can address both, rather than hiding one.
+        failed=next((a for a in validated.assertions if a.assertion_id==exc.assertion_id),None)
+        if failed is not None:
+            selected_ids=refs.get(failed.target_ref,[]) if failed.target_ref else [g['id'] for g in geometries]
+            exc.details={**(exc.details or {}),'failed_model_assertion':failed.model_dump(mode='json'),
+                'assertion_target_geometry':[deepcopy(g) for g in geometries if g['id'] in selected_ids],
+                'assertion_reference_geometry':[deepcopy(g) for g in geometries
+                    if g['id'] in refs.get(getattr(failed,'reference_ref',None),[])],
+                'repair_instruction':'先核对模型自拟断言的对象范围与适用图元。radial_pattern只支持单条闭合多段线，不用于圆或多个对称部件；center_distance测量外包框中心，不是端点距离。修正错误断言仍须通过全部用户来源约束，不得为迎合自拟断言随意改变正确几何。'}
         if not graph_validation['verified']:
             exc.details={**(exc.details or {}),'logical_graph_validation':graph_details}
         raise
     if not graph_validation["verified"]:
+        # Identity validation must not hide already measured geometry from
+        # read-only source diagnostics during the bounded repair turn.
+        graph_details.update({'authority':'backend_measured_geometry',
+            'geometry_refs':deepcopy(refs),'measured_geometries':deepcopy(geometries[:20]),
+            'geometry_evidence_truncated':len(geometries)>20})
         raise ConstructionPlanError(
             "logical_graph_invalid",
             str(graph_validation["errors"]),
@@ -919,21 +907,38 @@ def execute_construction_plan(
         )
     feasibility = check_drawing_feasibility(geometries)
     if not feasibility["ok"]:
+        signatures={};duplicates=[]
+        for geometry in geometries:
+            if geometry.get('type')!='line':continue
+            key=tuple(sorted(tuple(round(float(geometry[p][k]),6) for k in ('x','y')) for p in ('start','end')))
+            if key in signatures:duplicates.append([signatures[key],geometry['id']])
+            else:signatures[key]=geometry['id']
         raise ConstructionPlanError(
             "drawing_infeasible", "；".join(feasibility["errors"]),
+            details={'authority':'backend_measured_geometry','duplicate_line_pairs':duplicates,
+                     'geometry_refs':deepcopy(refs),'measured_geometries':deepcopy(geometries[:20]),
+                     'geometry_evidence_truncated':len(geometries)>20,
+                     'repair_instruction':'重复边对以实际几何ID报告；结合geometry_refs核对源步骤和共享顶点。先选择一致的轴向量，用同一基点与向量和计算共享顶点；每对顶点只连一条边。不得直接删边来满足完整边数，修复后仍须验证来源要求的数量、长度及连接。'},
         )
-    _finalize_layout_diagnostics(layout_diagnostics, geometries, refs)
+    from .cad_candidate_state import geometry_evidence_hash
     return {
         "schema": "cad.construction-result.v1",
         "plan": validated.model_dump(mode="json"),
         "geometries": deepcopy(geometries),
         "logical_objects": deepcopy(objects),
         "topology": topology,
-        "symbol_table": deepcopy(refs),
+        # Durable output symbols retain their original one-entry-per-step
+        # semantics. Typed object/assembly aliases are a derived lookup table,
+        # not extra objects for downstream enumeration or area normalization.
+        "symbol_table": {step.output_ref: deepcopy(refs[step.output_ref]) for step in validated.steps},
+        "execution_evidence": {
+            "schema":"cad.construction-execution.v1","authority":"deterministic_construction_executor",
+            "scope":"backend_creation_order_not_device_drawing",
+            "geometry_hash":geometry_evidence_hash(geometries),"completed_steps":completed_steps},
+        "reference_table": deepcopy(refs),
         "assertions": {"ok": True, "count": len(validated.assertions)},
         "constraint_solve": constraint_solve,
         "curve_quality": curve_quality,
-        "layout_quality": layout_diagnostics,
         "feasibility": feasibility,
         "graph_validation": graph_validation,
     }
@@ -958,277 +963,26 @@ def construction_geometry_area(
     return sum(_closed_geometry_area(item) for item in geometries)
 
 
-def _outline_centroid(points):
-    """Return the area centroid, falling back to the bounds centre.
-
-    A closed parametric outline can be sampled from a curve whose axis-aligned
-    bounds are not centred on the curve itself.  Scaling and rotating around the
-    area centroid preserves the shape's own centre; using the bounds centre
-    would translate a five-fold outline sideways.
-    """
-    if len(points) < 3:
-        return ((min(p['x'] for p in points) + max(p['x'] for p in points)) / 2.0,
-                (min(p['y'] for p in points) + max(p['y'] for p in points)) / 2.0)
-    area_twice = 0.0
-    cx = 0.0
-    cy = 0.0
-    for first, second in zip(points, points[1:] + points[:1]):
-        cross = first['x'] * second['y'] - second['x'] * first['y']
-        area_twice += cross
-        cx += (first['x'] + second['x']) * cross
-        cy += (first['y'] + second['y']) * cross
-    if abs(area_twice) <= 1e-18:
-        return ((min(p['x'] for p in points) + max(p['x'] for p in points)) / 2.0,
-                (min(p['y'] for p in points) + max(p['y'] for p in points)) / 2.0)
-    return cx / (3.0 * area_twice), cy / (3.0 * area_twice)
-
-
-def _rotated_geometry_bounds(points, angle, pivot):
-    cosine = math.cos(angle)
-    sine = math.sin(angle)
-    px, py = pivot
-    rotated = [(px + (p['x'] - px) * cosine - (p['y'] - py) * sine,
-                py + (p['x'] - px) * sine + (p['y'] - py) * cosine)
-               for p in points]
-    xs = [p[0] for p in rotated]
-    ys = [p[1] for p in rotated]
-    return rotated, max(xs) - min(xs), max(ys) - min(ys)
-
-
-def _rotation_for_aspect(points, target_ratio, pivot):
-    """Find a legal shape rotation that matches the requested bbox ratio.
-
-    Rotation is an isometry, so it preserves circles, arc relations and radial
-    symmetry.  A free polygonal outline is not rotated: its orientation is part
-    of the requested shape.  Only radial targets reach this function.
-    """
-    _, base_width, base_height = _rotated_geometry_bounds(points, 0.0, pivot)
-    if min(base_width, base_height) <= 1e-9:
-        return 0.0
-    if abs(math.log((base_width / base_height) / target_ratio)) <= 2e-3:
-        return 0.0
-    best_angle = 0.0
-    best_score = abs(math.log((base_width / base_height) / target_ratio))
-    # A 90 degree turn swaps the axes, so one quadrant covers every ratio.
-    for tenths in range(0, 901):
-        angle = math.radians(tenths / 10.0)
-        _, width, height = _rotated_geometry_bounds(points, angle, pivot)
-        if min(width, height) <= 1e-9:
-            continue
-        score = abs(math.log((width / height) / target_ratio))
-        if score < best_score:
-            best_score = score
-            best_angle = angle
-    return best_angle
-
-
-def _finalize_layout_diagnostics(layout_diagnostics, geometries, refs):
-    """Attach post-transform measurements without overwriting legacy fields.
-
-    ``layout_quality`` is produced while fitting, before later rotation/scale
-    passes.  The legacy center fields therefore describe that intermediate
-    stage.  Final measurements are recorded separately so a consumer can never
-    mistake a pre-rotation bbox centre for the delivered geometry centre.
-    """
-    by_id = {g["id"]: g for g in geometries}
-    for item in layout_diagnostics or []:
-        target_ref = item.get("target_ref")
-        selected = [by_id[i] for i in refs.get(target_ref, [])]
-        if len(selected) != 1 or selected[0].get("type") != "polyline":
-            continue
-        geometry = selected[0]
-        bounds = _bounds([geometry])
-        width = bounds["max_x"] - bounds["min_x"]
-        height = bounds["max_y"] - bounds["min_y"]
-        item["measurement_stage"] = "post_transform"
-        item["final_bbox_size_mm"] = [width, height]
-        item["final_bbox_center_mm"] = [
-            (bounds["min_x"] + bounds["max_x"]) / 2,
-            (bounds["min_y"] + bounds["max_y"]) / 2,
-        ]
-        final_centroid = _outline_centroid(geometry["vertices"])
-        item["final_area_centroid_mm"] = list(final_centroid)
-        # The centroid is only a candidate.  Without an independent
-        # rotational-symmetry measurement it must never be reported as a
-        # verified rotational centre.
-        candidate = item.get("rotational_symmetry_center_candidate_mm")
-        item["final_rotational_symmetry_center_candidate_mm"] = (
-            list(final_centroid) if candidate is not None else None)
-        item["final_rotational_symmetry_center_mm"] = (
-            list(final_centroid)
-            if item.get("rotational_symmetry_verification") == "verified"
-            else None)
-        item["final_rotational_symmetry_verification"] = (
-            "verified" if item.get("rotational_symmetry_verification") == "verified"
-            else "not_verified")
-        requested = item.get("requested_mm")
-        if isinstance(requested, list) and len(requested) == 2:
-            item["final_residual_mm"] = [
-                abs(requested[0] - width), abs(requested[1] - height)]
-    return layout_diagnostics
-
-
-_POLYLINE_INHERENT_SHAPE = re.compile(
-    r"心形|爱心|圆形|椭圆|星形|花瓣|花形|花朵|齿轮|齿形|太极|水滴|叶片|"
-    r"曲线轮廓|自由曲线|不规则轮廓|闭合曲线"
-)
-
-
-def _step_semantic_text(step) -> str:
-    """Flatten semantic labels without assuming a particular model class."""
-    semantic = getattr(step, "semantic", None)
-    if isinstance(semantic, dict):
-        return " ".join(str(value) for value in semantic.values() if value is not None)
-    return str(semantic or "")
-
-
-def _polyline_has_inherent_shape(step, source_text: str = "") -> bool:
-    """Recognise a polyline that carries a declared geometric identity.
-
-    A plain polygon is a parametric outline: an explicit external width/height
-    may be fitted independently.  A polyline labelled as a circle, heart,
-    petal outline or similar free curve is not.  The decision uses declared
-    identity, never a case name, fixed size or stored entity type alone.
-    """
-    if getattr(step, "op", "") != "add_polyline":
-        return False
-    text = _step_semantic_text(step) + " " + str(source_text or "")
-    return bool(_POLYLINE_INHERENT_SHAPE.search(text))
-
-
-def _outline_shape_invariant_refs(steps, rotational_refs, source_text=""):
-    """Return outline refs whose source construction has an inherent shape.
-
-    This is a capability rule, not a case list: sampled Bezier/spline/arc,
-    parametric curves and rotational paths carry shape information that a
-    non-uniform x/y fit would destroy.  A polyline is included only when its
-    declared semantic identity says it is an intrinsic outline, not a plain
-    polygon.
-    """
-    refs = set(rotational_refs)
-    for step in steps:
-        op = getattr(step, "op", "")
-        if op in {"add_bezier", "add_spline", "add_parametric_curve"}:
-            refs.add(step.output_ref)
-        elif op in {"add_composite_path", "add_rotational_path"}:
-            segments = getattr(step, "segments", [])
-            if op == "add_rotational_path" or any(
-                    getattr(segment, "kind", "line") != "line"
-                    for segment in segments):
-                refs.add(step.output_ref)
-        elif op == "add_polyline" and _polyline_has_inherent_shape(step, source_text):
-            refs.add(step.output_ref)
-    return refs
-
-
-def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=(), rotational_refs=(), shape_invariant_refs=None):
+def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=()):
     by_id = {g["id"]:g for g in geometries}
-    diagnostics = []
-    def target(ref):
+    def target(ref, *, writable=True):
         selected = [by_id[i] for i in refs.get(ref, [])]
-        if len(selected) != 1 or selected[0].get("type") != "polyline" or not selected[0].get("closed"):
-            raise ConstructionPlanError("invalid_layout_target", "自由轮廓布局必须绑定唯一闭合多段线")
-        return selected[0]
+        if not selected or (writable and (len(selected) != 1 or selected[0].get("type") != "polyline" or not selected[0].get("closed"))):
+            raise ConstructionPlanError("invalid_layout_target", "自由轮廓布局必须绑定唯一闭合多段线" if writable else "布局参照必须包含实际图元",
+                details={'layout_ref':ref,'reference_only':not writable,
+                    'actual_types':[g['type'] for g in selected],
+                    'repair_instruction':'自由轮廓缩放和移动的target_ref须为闭合多段线；原生圆的位置和尺寸通过自身center/radius表达。right_of_ref仅作只读外包框参照，可选择单图元或整体集合。修正错误布局条目，不得删减用户所需图元。'})
+        return selected[0] if writable else selected
     for item in layout:
         g = target(item.target_ref)
         b = _bounds([g])
         w,h=b["max_x"]-b["min_x"],b["max_y"]-b["min_y"]
-        bx,by=(b["min_x"]+b["max_x"])/2,(b["min_y"]+b["max_y"])/2
         if min(w,h)<=1e-9:
             raise ConstructionPlanError("invalid_layout_target", "退化轮廓不能施加宽高约束")
         resize=item.width is not None
-        preserve = item.preserve_shape
-        exact = g.get("exact_composite")
-        if preserve is None:
-            preserve = item.target_ref in set(shape_invariant_refs or rotational_refs)
-        amplification=1.0
-        if resize and preserve:
-            pivot=(exact_centroid(exact) if isinstance(exact, dict)
-                   else _outline_centroid(g["vertices"]))
-            rotational = item.target_ref in set(rotational_refs)
-            target_ratio=(item.width*scale)/(item.height*scale)
-            if isinstance(exact, dict) and rotational and item.auto_rotate:
-                raise ConstructionPlanError(
-                    "unsupported_exact_composite_transform",
-                    "精确复合曲线的自动转向适配暂不支持，未保存修改。",
-                    details={"target_ref": item.target_ref, "operation": "auto_rotate"},
-                )
-            angle=(_rotation_for_aspect(g["vertices"],target_ratio,pivot)
-                   if rotational and item.auto_rotate and not isinstance(exact, dict) else 0.0)
-            if isinstance(exact, dict):
-                # Rotate a copy to measure the exact member extents at the
-                # requested orientation; the original is transformed once below.
-                probe = deepcopy(exact)
-                if angle:
-                    rotate_exact(probe, math.degrees(angle), pivot)
-                measured = exact_bounds(probe)
-                rw, rh = measured["width_mm"], measured["height_mm"]
-            else:
-                rotated,rw,rh=_rotated_geometry_bounds(g["vertices"],angle,pivot)
-            uniform=min(item.width*scale/rw,item.height*scale/rh)
-            requested=[item.width*scale,item.height*scale]
-            residual=[abs(requested[0]-rw*uniform),abs(requested[1]-rh*uniform)]
-            tolerance=max(1e-9,1e-9*max(requested))
-            if max(residual)>tolerance:
-                raise ConstructionPlanError(
-                    "shape_constraint_conflict",
-                    "保持形状的轮廓无法同时满足给定的宽高，请调整尺寸或允许独立宽高。",
-                    details={
-                        "target_ref": item.target_ref,
-                        "requested_mm": requested,
-                        "achievable_mm": [rw*uniform,rh*uniform],
-                        "residual_mm": residual,
-                        "shape_center": [pivot[0],pivot[1]],
-                        "rotation_deg": math.degrees(angle),
-                        "rotation_policy": (
-                            "source_orientation_fixed"
-                            if rotational and not item.auto_rotate else "aspect_fit"),
-                    })
-            amplification=uniform
-            if isinstance(exact, dict):
-                if angle:
-                    rotate_exact(exact, math.degrees(angle), pivot)
-                scale_exact(exact, uniform, uniform, pivot)
-                refresh_exact_geometry(g)
-            else:
-                for p,(x,y) in zip(g["vertices"],rotated):
-                    p["x"]=pivot[0]+(x-pivot[0])*uniform
-                    p["y"]=pivot[1]+(y-pivot[1])*uniform
-            diagnostics.append({
-                "target_ref": item.target_ref,
-                "policy": "preserve_shape",
-                "shape_center": [pivot[0], pivot[1]],
-                "bbox_center_mm": [bx, by],
-                "area_centroid_mm": [pivot[0], pivot[1]],
-                "rotational_symmetry_center_mm": None,
-                "rotational_symmetry_center_candidate_mm": (
-                    [pivot[0], pivot[1]] if rotational else None),
-                "rotational_symmetry_verification": "not_verified",
-                "center_policy": (
-                    "rotational_symmetry_center_candidate"
-                    if rotational else "area_centroid"),
-                "construction_reference_center_mm": (
-                    [item.center.x*scale, item.center.y*scale]
-                    if item.center is not None else None),
-                "rotation_deg": math.degrees(angle),
-                "rotation_policy": (
-                    "source_orientation_fixed"
-                    if rotational and not item.auto_rotate else "aspect_fit"),
-                "uniform_scale": uniform,
-                "requested_mm": [item.width*scale, item.height*scale],
-                "residual_mm": [abs(item.width*scale-rw*uniform),
-                                abs(item.height*scale-rh*uniform)],
-            })
-        elif resize:
-            if isinstance(exact, dict):
-                raise ConstructionPlanError(
-                    "unsupported_exact_composite_transform",
-                    "精确复合曲线不支持非等比宽高拉伸；请保持形状或改用等比例尺寸。",
-                    details={"target_ref": item.target_ref},
-                )
-            amplification=max(item.width*scale/w,item.height*scale/h)
+        amplification=max(item.width*scale/w,item.height*scale/h) if resize else 1.0
         for quality in curve_quality:
-            if quality.get("output_ref") != item.target_ref:
+            if refs.get(quality.get("output_ref")) != refs.get(item.target_ref):
                 continue
             field="observed_sampling_error" if quality.get("kind")=="parametric" else "maximum_sampling_error"
             error=quality[field]*amplification
@@ -1236,48 +990,28 @@ def _apply_free_outline_layout(layout, geometries, refs, scale, curve_quality=()
             limit=quality.get("max_sampling_error")
             if limit is not None and error>limit:
                 raise ConstructionPlanError("sampling_error_exceeded", "尺寸缩放后采样误差上界超过精度限制", step_id=quality["step_id"],
-                                            details={"sampling_error_bound":error,"limit":limit,"scale":amplification})
+                                            details={"sampling_error_bound":error,"limit":limit,"scale":amplification,
+                                                     "sampling_error_mm":error*scale,"sampling_limit_mm":limit*scale})
         cx,cy=(b["min_x"]+b["max_x"])/2,(b["min_y"]+b["max_y"])/2
-        if resize and not preserve:
+        if resize:
             for p in g["vertices"]:
                 p["x"]=cx+(p["x"]-cx)*item.width*scale/w
                 p["y"]=cy+(p["y"]-cy)*item.height*scale/h
         if item.right_of_ref is not None:
-            reference=_bounds([target(item.right_of_ref)])
-            if preserve:
-                current=_bounds([g])
-                current_cx=(current["min_x"]+current["max_x"])/2
-                current_cy=(current["min_y"]+current["max_y"])/2
-            else:
-                current_cx,current_cy=cx,cy
-            if item.gap_reference=="edge":
-                dx=(reference["max_x"]+item.gap*scale-_bounds([g])["min_x"])
-            else:
-                dx=((reference["min_x"]+reference["max_x"])/2+item.gap*scale-current_cx)
-            dy=(reference["min_y"]+reference["max_y"])/2-current_cy
-            if isinstance(exact, dict):
-                translate_exact(exact, dx, dy)
-                refresh_exact_geometry(g)
-            else:
-                for p in g["vertices"]:
-                    p["x"]+=dx;p["y"]+=dy
+            if set(refs[item.target_ref]) & set(refs[item.right_of_ref]):
+                raise ConstructionPlanError('invalid_layout_target', '布局目标与只读参照共享实际图元，不能相对自身定位',
+                    details={'target_ref':item.target_ref,'right_of_ref':item.right_of_ref})
+            reference=_bounds(target(item.right_of_ref,writable=False))
+            current=_bounds([g])
+            dx=(reference["max_x"]+item.gap*scale-current["min_x"] if item.gap_reference=="edge"
+                else (reference["min_x"]+reference["max_x"])/2+item.gap*scale-cx)
+            dy=(reference["min_y"]+reference["max_y"])/2-cy
+            for p in g["vertices"]:
+                p["x"]+=dx;p["y"]+=dy
         elif item.center is not None:
-            if preserve:
-                current=_bounds([g])
-                current_cx=(current["min_x"]+current["max_x"])/2
-                current_cy=(current["min_y"]+current["max_y"])/2
-            else:
-                current_cx,current_cy=cx,cy
-            dx = item.center.x*scale-current_cx
-            dy = item.center.y*scale-current_cy
-            if isinstance(exact, dict):
-                translate_exact(exact, dx, dy)
-                refresh_exact_geometry(g)
-            else:
-                for p in g['vertices']:
-                    p['x'] += dx
-                    p['y'] += dy
-    return diagnostics
+            for p in g['vertices']:
+                p['x'] += item.center.x*scale-cx
+                p['y'] += item.center.y*scale-cy
 
 
 def _predicted_entity_count(
@@ -1381,21 +1115,11 @@ def _execute_step(
             "radius": step.radius * scale,
         }]
     if isinstance(step, AddArcStep):
-        try:
-            spec = resolve_arc(step.start_angle, step.end_angle, step.clockwise,
-                               strict=step.clockwise is not None, source="add_arc")
-        except ArcSemanticsError as exc:
-            raise ConstructionPlanError(
-                exc.code, exc.message, step_id=step.step_id, details=exc.details,
-            ) from exc
-        geometry = {
+        return [{
             **base, "type": "arc", "center": point(step.center),
             "radius": step.radius * scale,
-            "start_angle": spec.start_deg, "end_angle": spec.end_deg,
-        }
-        if step.clockwise is not None:
-            geometry["clockwise"] = step.clockwise
-        return [geometry]
+            "start_angle": step.start_angle, "end_angle": step.end_angle,
+        }]
     if isinstance(step, AddEllipseStep):
         angle = math.radians(step.rotation_deg)
         return [{
@@ -1424,26 +1148,10 @@ def _execute_step(
         }]
     if isinstance(step, AddCompositePathStep):
         vertices = _sample_composite_path(step)
-        preview = [point(value) for value in vertices]
-        logical_object_id = step.semantic.object_id or _safe_object_id(step.output_ref)
-        exact = build_exact_composite(
-            step,
-            scale=scale,
-            geometry_id=f"composite:{step.step_id}",
-            logical_object_id=logical_object_id,
-            assembly_id=step.semantic.assembly_id,
-            preview_vertices=preview,
-            connection_tolerance=step.connection_tolerance,
-            tangent_tolerance_deg=step.tangent_tolerance_deg,
-            preview_samples_per_curve=_effective_composite_samples(step),
-        )
         return [{
             **base, "type": "polyline",
-            "geometry_id": exact["geometry_id"],
-            "precision": "exact_subgeometry",
-            "vertices": preview,
+            "vertices": [point(value) for value in vertices],
             "closed": step.closed,
-            "exact_composite": exact,
         }]
     if isinstance(step, RectangularArrayStep):
         source_ids = set(refs[step.source_ref])
@@ -1454,26 +1162,12 @@ def _execute_step(
             for column in range(step.columns):
                 if row == 0 and column == 0:
                     continue
-                placement_number = row * step.columns + column + 1
                 dx = column * step.column_spacing * scale
                 dy = row * step.row_spacing * scale
                 for source in sources:
                     clone = _translate_geometry(source, dx, dy)
                     clone["id"] = cursor
                     clone["layer_id"] = step.layer_id
-                    if isinstance(clone.get("exact_composite"), dict):
-                        base_id = step.semantic.object_id or _safe_object_id(step.output_ref)
-                        geometry_id = f"{source.get('geometry_id') or 'geometry'}#array:{cursor}"
-                        clone["geometry_id"] = geometry_id
-                        clone_exact_identity(
-                            clone["exact_composite"],
-                            geometry_id=geometry_id,
-                            logical_object_id=f"{base_id}.{placement_number}",
-                            assembly_id=(
-                                f"{step.semantic.assembly_id or base_id}"
-                                f".placement.{placement_number}"
-                            ),
-                        )
                     created.append(clone)
                     cursor += 1
         return created
@@ -1488,12 +1182,12 @@ def _effective_composite_samples(step: AddCompositePathStep) -> int:
     lines = len(step.segments) - curves
     # Each connected segment contributes intervals; an open path adds one
     # terminal point. Closure removes that terminal point after sampling.
-    available = 500 - lines - (0 if step.closed else 1)
+    available = COMPOSITE_POINT_BUDGET - lines - (0 if step.closed else 1)
     effective = min(step.samples_per_curve, available // curves) if curves else step.samples_per_curve
     if effective < 8 or available < 0:
         raise ConstructionPlanError(
             "composite_sampling_budget_exceeded",
-            "路径复杂度超过500点预算，无法保持每段至少8次采样；请简化曲线表达。",
+            f"路径复杂度超过{COMPOSITE_POINT_BUDGET}点预算，无法保持每段至少8次采样；请简化曲线表达。",
             step_id=step.step_id,
         )
     # A model's sample count is a starting resolution, not an accuracy
@@ -1516,6 +1210,18 @@ def _sample_composite_path(step: AddCompositePathStep) -> list[ConstructionPoint
                 details={'segment_index':index,'start_angle_degrees':segment.start_angle,
                     'end_angle_degrees':segment.end_angle,
                     'repair_instruction':'零跨度圆弧不是完整圆。若该段没有长度，应从连接计划中移除；若需要圆弧，按相邻端点计算正确角度。完整圆须明确360度跨度，不能靠重复采样生成。'})
+    pairs = [(i-1, i) for i in range(1, len(segments))]
+    if step.closed:
+        pairs.append((len(segments)-1, 0))
+    disconnected = []
+    for left, right in pairs:
+        end, start = _segment_end(segments[left]), _segment_start(segments[right])
+        gap = _point_distance(end, start)
+        if gap > step.connection_tolerance:
+            disconnected.append({'previous_segment': left+1, 'next_segment': right+1,
+                'previous_end': end.model_dump(), 'next_start': start.model_dump(), 'gap': gap})
+    connection_evidence = {'disconnected_joints': disconnected, 'coordinate_unit': 'plan.units',
+        'repair_instruction': '同时修复全部disconnected_joints，不能只修首个断点。复用已有shared_points，以@name.x和@name.y使相邻段端点引用同一共享点；闭合路径首尾也引用同一点。固定用户端点不可移动，若固定点冲突则返回具体冲突。不得添加连接线或改变用户形态来绕过检查；修复后仍检查平滑、自交及全部来源要求。'}
     for index in range(1, len(segments)):
         previous = _segment_end(segments[index - 1])
         current = _segment_start(segments[index])
@@ -1524,7 +1230,7 @@ def _sample_composite_path(step: AddCompositePathStep) -> list[ConstructionPoint
                 "disconnected_composite_path",
                 f"复合路径第 {index} 段与第 {index + 1} 段端点未连接",
                 step_id=step.step_id,
-                details={"previous_segment": index, "next_segment": index + 1,
+                details={**connection_evidence,"previous_segment": index, "next_segment": index + 1,
                          "previous_end": previous.model_dump(), "next_start": current.model_dump(),
                          "gap": _point_distance(previous, current), "tolerance": step.connection_tolerance},
             )
@@ -1535,7 +1241,7 @@ def _sample_composite_path(step: AddCompositePathStep) -> list[ConstructionPoint
             "open_composite_path",
             "复合闭合路径的首尾端点未连接",
             step_id=step.step_id,
-            details={"previous_segment": len(segments), "next_segment": 1,
+            details={**connection_evidence,"previous_segment": len(segments), "next_segment": 1,
                      "previous_end": _segment_end(segments[-1]).model_dump(),
                      "next_start": _segment_start(segments[0]).model_dump(),
                      "tolerance": step.connection_tolerance},
@@ -1548,21 +1254,15 @@ def _sample_composite_path(step: AddCompositePathStep) -> list[ConstructionPoint
         if sampled and values:
             values = values[1:]
         sampled.extend(values)
-    if (step.closed and len(sampled) > 1
-            and _point_distance(sampled[0], sampled[-1])
-            <= step.connection_tolerance):
-        # The loop origin is already stored as the first vertex.  Drop only
-        # the duplicate terminal sample; the implicit closing edge spans one
-        # sampling interval and is handled by closure measurement.  Keeping
-        # the first vertex in place preserves segment-index reporting.
+    if step.closed and len(sampled) > 1 and _point_distance(sampled[0], sampled[-1]) <= step.connection_tolerance:
         sampled.pop()
     if len(sampled) < 2:
         raise ConstructionPlanError(
             "empty_step_result", "复合路径没有生成足够的采样点", step_id=step.step_id,
         )
-    if len(sampled) > 500:
+    if len(sampled) > COMPOSITE_POINT_BUDGET:
         raise ConstructionPlanError(
-            "composite_path_too_dense", "复合路径采样点超过 500 个", step_id=step.step_id,
+            "composite_path_too_dense", f"复合路径采样点超过 {COMPOSITE_POINT_BUDGET} 个", step_id=step.step_id,
         )
     return sampled
 
@@ -1577,12 +1277,6 @@ def _validate_composite_path_quality(
     self_intersection_count = _self_intersection_count(
         edges, closed=step.closed, tolerance=step.connection_tolerance,details=intersection_pairs,
     )
-    safety_report = analyze_composite_segments(
-        [segment.model_dump(mode="json") for segment in step.segments],
-        tolerance=step.connection_tolerance,
-        closed=step.closed,
-    )
-    curve_contacts = [contact.as_dict() for contact in safety_report.contacts]
     continuity = _composite_continuity(step)
     effective = step.effective_junction_constraints()
     required_by_joint = {item['junction_index']: item['required_continuity'] for item in effective}
@@ -1600,6 +1294,7 @@ def _validate_composite_path_quality(
             'expanded_segment_indices':[owners[a],owners[b]],
             'edges':[[p.model_dump() for p in edges[index]] for index in (a,b)]}
             for a,b in pairs], 'coordinates':'plan.units','diagnostic_pair_limit':16,
+            'joint_diagnostics': continuity['joint_diagnostics'],
             'repair_instruction':'按conflicts定位相交或重复的原始段，修正端点、圆弧角度或段顺序；保留正确段和用户尺寸。不能增加采样点、关闭检查或重画无关部件来绕过检查。'}
 
     if duplicate_count and not step.allow_duplicate_segments:
@@ -1609,38 +1304,15 @@ def _validate_composite_path_quality(
             step_id=step.step_id,
             details=conflict_details(duplicate_pairs),
         )
-    affected_segments = {i for pair in intersection_pairs for i in pair}
-    for contact in curve_contacts:
-        affected_segments.update(contact["segment_indices"])
-    verified_contacts = [
-        contact for contact in curve_contacts
-        if contact["kind"] != "near_contact"
-    ]
-    has_contact = bool(self_intersection_count) or bool(curve_contacts)
-    if (has_contact or safety_report.unresolved) and not step.allow_self_intersection:
-        unresolved_only = safety_report.unresolved and not has_contact
-        safety_details = {
-            **conflict_details(intersection_pairs),
-            "curve_contacts": curve_contacts,
-            "affected_segment_indices": sorted(affected_segments),
-            "failure_scope": (
-                "unresolved_topology" if unresolved_only
-                else "intersecting_segments_only"
-            ),
-        }
-        if safety_report.unresolved:
-            safety_details["unresolved_topology"] = True
-            safety_details["escalation"] = "replan_or_human_review"
+    if self_intersection_count and not step.allow_self_intersection:
         raise ConstructionPlanError(
             "self_intersecting_composite_path",
-            (
-                f"复合路径包含 {self_intersection_count + len(verified_contacts)} "
-                "处已确认自相交或接触"
-                if not unresolved_only
-                else "复合路径拓扑尚未判定，需重规划或人工复核"
-            ),
+            f"复合路径包含 {self_intersection_count} 处自相交",
             step_id=step.step_id,
-            details=safety_details,
+            details={**conflict_details(intersection_pairs),
+                'affected_sample_edge_indices': sorted({i for pair in intersection_pairs for i in pair}),
+                'affected_segment_indices': sorted({owners[i] for pair in intersection_pairs for i in pair}),
+                'failure_scope': 'intersecting_segments_only'},
         )
     if failed_required:
         raise ConstructionPlanError(
@@ -1673,6 +1345,11 @@ def _validate_composite_path_quality(
                 f" {step.max_sampling_error:.6g}"
             ),
             step_id=step.step_id,
+            details={"maximum_sampling_error": maximum_sampling_error,
+                     "max_sampling_error": step.max_sampling_error,
+                     "effective_samples_per_curve": _effective_composite_samples(step),
+                     "sampled_point_count": len(sampled), "max_point_budget": COMPOSITE_POINT_BUDGET,
+                     "units": "plan.units"},
         )
     return {
         "schema": "cad.curve-quality.v1",
@@ -1692,9 +1369,6 @@ def _validate_composite_path_quality(
         ),
         "self_intersection_count": self_intersection_count,
         "duplicate_segment_count": duplicate_count,
-        "curve_contact_count": len(curve_contacts),
-        "curve_contacts": curve_contacts,
-        "topology_unresolved": safety_report.unresolved,
         "maximum_curvature": round(maximum_curvature, 9),
         "maximum_sampling_error": round(maximum_sampling_error, 9),
         "max_sampling_error": step.max_sampling_error,
@@ -1709,14 +1383,21 @@ def _sample_composite_segment(
     if isinstance(segment, CompositeLineSegment):
         return [segment.start, segment.end]
     if isinstance(segment, CompositeArcSegment):
-        spec = composite_arc_spec(segment)
+        sweep = ((segment.start_angle - segment.end_angle) % 360.0
+                 if segment.clockwise
+                 else (segment.end_angle - segment.start_angle) % 360.0)
+        if math.isclose(sweep, 0.0, abs_tol=1e-12) and not math.isclose(
+            segment.end_angle, segment.start_angle, abs_tol=1e-12,
+        ):
+            sweep = 360.0
+        direction = -1.0 if segment.clockwise else 1.0
         return [
             ConstructionPoint(
                 x=segment.center.x + segment.radius * math.cos(math.radians(
-                    spec.start_deg + spec.sweep_deg * index / samples_per_curve
+                    segment.start_angle + direction * sweep * index / samples_per_curve
                 )),
                 y=segment.center.y + segment.radius * math.sin(math.radians(
-                    spec.start_deg + spec.sweep_deg * index / samples_per_curve
+                    segment.start_angle + direction * sweep * index / samples_per_curve
                 )),
             )
             for index in range(samples_per_curve + 1)
@@ -1737,7 +1418,7 @@ def _path_edges(
     points: list[ConstructionPoint], *, closed: bool,
 ) -> list[tuple[ConstructionPoint, ConstructionPoint]]:
     edges = list(zip(points, points[1:]))
-    if closed and len(points) > 2 and points[-1] != points[0]:
+    if closed and len(points) > 2:
         edges.append((points[-1], points[0]))
     return edges
 
@@ -1982,29 +1663,17 @@ def _maximum_composite_sampling_error(step: AddCompositePathStep, samples_per_cu
     for segment in step.segments:
         if isinstance(segment, CompositeLineSegment):
             continue
-        samples = _sample_composite_segment(segment, effective_samples)
-        for index, (start, end) in enumerate(zip(samples, samples[1:])):
-            # Midpoint alone misses an S-shaped interval whose midpoint lies
-            # on its chord. Probe both sides as well, using the same intervals
-            # that will actually be persisted and displayed.
-            for fraction in (.25, .5, .75):
-                parameter = (index + fraction) / effective_samples
-                if isinstance(segment, CompositeArcSegment):
-                    spec = composite_arc_spec(segment)
-                    angle = spec.start_deg + spec.sweep_deg * parameter
-                    midpoint = ConstructionPoint(
-                        x=segment.center.x + segment.radius * math.cos(math.radians(angle)),
-                        y=segment.center.y + segment.radius * math.sin(math.radians(angle)),
-                    )
-                elif isinstance(segment, CompositeBezierSegment):
-                    midpoint = _bezier_point(segment.control_points, parameter)
-                else:
-                    midpoint = _bspline_point(
-                        segment.control_points, segment.degree, parameter,
-                    )
-                maximum = max(
-                    maximum, _point_to_segment_distance(midpoint, start, end),
-                )
+        if isinstance(segment,CompositeArcSegment):
+            sweep=((segment.start_angle-segment.end_angle)%360 if segment.clockwise
+                   else (segment.end_angle-segment.start_angle)%360)
+            if math.isclose(sweep,0.,abs_tol=1e-12) and not math.isclose(segment.start_angle,segment.end_angle,abs_tol=1e-12):sweep=360.
+            error=segment.radius*(1-math.cos(math.radians(sweep)/effective_samples/2))
+        else:
+            from .cad_curve_kernel import spline_curve,uniform_error_bound
+            controls=tuple((p.x,p.y) for p in segment.control_points)
+            degree=len(controls)-1 if isinstance(segment,CompositeBezierSegment) else segment.degree
+            error=uniform_error_bound(spline_curve(controls,degree),effective_samples)
+        maximum=max(maximum,error)
     return maximum
 
 
@@ -2042,8 +1711,10 @@ def _segment_end(segment: CompositePathSegment) -> ConstructionPoint:
     if isinstance(segment, CompositeLineSegment):
         return segment.end
     if isinstance(segment, CompositeArcSegment):
-        spec = composite_arc_spec(segment)
-        angle = math.radians(spec.start_deg + spec.sweep_deg)
+        sweep = ((segment.start_angle - segment.end_angle) % 360.0
+                 if segment.clockwise
+                 else (segment.end_angle - segment.start_angle) % 360.0)
+        angle = math.radians(segment.start_angle + (-sweep if segment.clockwise else sweep))
         return ConstructionPoint(
             x=segment.center.x + segment.radius * math.cos(angle),
             y=segment.center.y + segment.radius * math.sin(angle),
@@ -2058,21 +1729,21 @@ def _point_distance(left: ConstructionPoint, right: ConstructionPoint) -> float:
 def _bezier_point(
     control_points: list[ConstructionPoint], parameter: float,
 ) -> ConstructionPoint:
-    try:
-        x, y = _certified_bezier_point(control_points, parameter)
-    except CurveEvaluationError as exc:
-        raise ValueError(f"{exc.code}: {exc.message}") from exc
-    return ConstructionPoint(x=x, y=y)
+    return _bspline_point(control_points,len(control_points)-1,parameter)
 
 
 def _bspline_point(
     control_points: list[ConstructionPoint], degree: int, parameter: float,
 ) -> ConstructionPoint:
-    try:
-        x, y = _certified_bspline_point(control_points, degree, parameter)
-    except CurveEvaluationError as exc:
-        raise ValueError(f"{exc.code}: {exc.message}") from exc
-    return ConstructionPoint(x=x, y=y)
+    from .cad_curve_kernel import spline_curve
+    curve=spline_curve(tuple((p.x,p.y) for p in control_points),degree)
+    point=curve.point(parameter)
+    return ConstructionPoint(x=point.x,y=point.y)
+
+
+def _clamped_uniform_knots(control_point_count: int, degree: int) -> list[float]:
+    from ezdxf.math import open_uniform_knot_vector
+    return list(open_uniform_knot_vector(control_point_count,degree+1,normalize=True))
 
 
 def _translate_geometry(geometry: dict[str, Any], dx: float, dy: float) -> dict[str, Any]:
@@ -2093,10 +1764,6 @@ def _translate_geometry(geometry: dict[str, Any], dx: float, dy: float) -> dict[
         for value in result["control_points"]:
             value["x"] += dx
             value["y"] += dy
-    exact = result.get("exact_composite")
-    if isinstance(exact, dict):
-        translate_exact(exact, dx, dy)
-        refresh_exact_geometry(result)
     return result
 
 
@@ -2212,15 +1879,21 @@ def _run_single_assertion(
                     f"实际尺寸 {width:g} x {height:g}，要求 {assertion.width:g} x {assertion.height:g}",
                 )
         elif isinstance(assertion, ClosedAssertion):
-            if not selected or any(
-                item.get("type") not in {"circle", "ellipse"}
-                and not (
-                    item.get("type") in {"polyline", "spline"}
-                    and item.get("closed") is True
-                )
+            individually_closed = bool(selected) and all(
+                item.get("type") in {"circle", "ellipse"}
+                or (item.get("type") in {"polyline", "spline"} and item.get("closed") is True)
                 for item in selected
-            ):
-                _fail_assertion(assertion, "目标包含未闭合图元")
+            )
+            if not individually_closed:
+                from .cad_path_relation_acceptance import assemble_closed_boundary
+                from .cad_structure_contract import StructureContractError
+                try:
+                    assemble_closed_boundary(selected)
+                except StructureContractError as exc:
+                    raise ConstructionPlanError(
+                        'assertion_failed', '目标未组成唯一闭合边界', assertion_id=assertion.assertion_id,
+                        details={'boundary_validation': exc.details, 'target_ref': assertion.target_ref},
+                    ) from exc
         elif isinstance(assertion, RadialPatternAssertion):
             if len(selected) != 1 or selected[0].get("type") != "polyline" or not selected[0].get("closed"):
                 _fail_assertion(assertion, "径向重复轮廓必须是一条可验证的闭合多段线")
@@ -2332,14 +2005,6 @@ def _fail_assertion(assertion: ConstructionAssertion, message: str) -> None:
 
 
 def _closed_geometry_area(geometry: dict[str, Any]) -> float:
-    exact = geometry.get("exact_composite")
-    if isinstance(exact, dict) and geometry.get("closed") is True:
-        try:
-            return abs(float(measure_exact_composite(exact)["area_mm2"]))
-        except (TypeError, ValueError) as exc:
-            raise ConstructionPlanError(
-                "invalid_exact_geometry", f"精确复合图元无法可靠测量面积：{exc}",
-            ) from exc
     kind = geometry.get("type")
     if kind == "circle":
         return math.pi * float(geometry["radius"]) ** 2
@@ -2370,17 +2035,6 @@ def _bounds(geometries: list[dict[str, Any]]) -> dict[str, float]:
         raise ConstructionPlanError("empty_target", "无法计算空目标的边界")
     points: list[tuple[float, float]] = []
     for item in geometries:
-        exact = item.get("exact_composite")
-        if isinstance(exact, dict):
-            try:
-                measured = exact_bounds(exact)
-            except (TypeError, ValueError) as exc:
-                raise ConstructionPlanError(
-                    "invalid_exact_geometry", f"精确复合图元无法可靠测量边界：{exc}",
-                ) from exc
-            points.extend(((measured["min_x"], measured["min_y"]),
-                           (measured["max_x"], measured["max_y"])))
-            continue
         kind = item.get("type")
         if kind == "line":
             points.extend(_xy(item[key]) for key in ("start", "end"))
@@ -2395,18 +2049,25 @@ def _bounds(geometries: list[dict[str, Any]]) -> dict[str, float]:
         elif kind == "arc":
             x, y = _xy(item["center"])
             radius = float(item["radius"])
-            try:
-                spec = resolve_arc(
-                    item.get("start_angle"), item.get("end_angle"),
-                    item.get("clockwise"),
-                    strict=item.get("clockwise") is not None,
-                    source="cad_construction._bounds",
+            start = float(item["start_angle"])
+            end = float(item["end_angle"])
+            sweep = (end - start) % 360.0
+            angles = [start, end]
+            if math.isclose(sweep, 0.0, abs_tol=1e-9) and not math.isclose(
+                end, start, abs_tol=1e-9,
+            ):
+                angles.extend((0.0, 90.0, 180.0, 270.0))
+            else:
+                for candidate in (0.0, 90.0, 180.0, 270.0):
+                    if (candidate - start) % 360.0 <= sweep + 1e-9:
+                        angles.append(candidate)
+            points.extend(
+                (
+                    x + radius * math.cos(math.radians(angle)),
+                    y + radius * math.sin(math.radians(angle)),
                 )
-            except ArcSemanticsError as exc:
-                raise ConstructionPlanError(exc.code, exc.message, details=exc.details) from exc
-            bounds = arc_bounds((x, y), radius, spec)
-            points.extend(((bounds["min_x"], bounds["min_y"]),
-                           (bounds["max_x"], bounds["max_y"])))
+                for angle in angles
+            )
         elif kind == "ellipse":
             x, y = _xy(item["center"])
             axis_x = float(item["major_axis"]["x"])

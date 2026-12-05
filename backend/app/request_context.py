@@ -3,6 +3,101 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Iterator
+import hashlib
+import json
+from copy import deepcopy
+import uuid
+
+
+def build_execution_context(message, route, project_id, project, *, conversation_id=None, variant_id=None):
+    """Freeze a new request after routing; never repair a persisted task."""
+    from .cad_requirement_contract import (project_requirement_state,
+        requirement_contract, build_requirement_source_index)
+    selection=deepcopy(route.get('drawing_selection'))
+    snapshot={'request_id':str(uuid.uuid4()),'conversation_id':conversation_id,
+        'schema':'cad.execution-context.v1','project_id':project_id,
+        'source_variant_id':(selection or {}).get('variant_id') or route.get('selected_variant_id') or variant_id,
+        'drawing_selection':selection,'operation':route.get('operation'),
+        'decision_source':route.get('decision_source'),
+        'requirement_state':project_requirement_state(project) if project else None,
+        'requirements':deepcopy((project or {}).get('requirements') or {}),
+        'constraints':deepcopy((project or {}).get('constraints') or {})}
+    contract=requirement_contract([{'source_id':f'user:{i}','text':s} for i,s in enumerate(
+        (project or {}).get('requirements',{}).get('source_texts') or [message])])
+    snapshot['contract_version']=hashlib.sha256(json.dumps(contract,ensure_ascii=False,
+        sort_keys=True,default=str).encode()).hexdigest()
+    snapshot['source_index']=build_requirement_source_index(contract,request_id=snapshot['request_id'],
+        project_id=project_id,contract_version=snapshot['contract_version'])
+    snapshot['sha256']=hashlib.sha256(json.dumps(snapshot,ensure_ascii=False,sort_keys=True,
+        separators=(',',':'),default=str).encode('utf-8')).hexdigest()
+    return snapshot
+
+
+def execution_context_stale_reason(snapshot, route, project_id, project):
+    from .cad_requirement_contract import project_requirement_state
+    if not execution_context_is_valid(snapshot,stringify=True):return 'snapshot_integrity'
+    if (snapshot.get('project_id')!=project_id or snapshot.get('operation')!=route.get('operation')
+            or snapshot.get('drawing_selection')!=route.get('drawing_selection')):
+        return 'route_binding_changed'
+    if snapshot.get('project_id'):
+        if callable(project):project=project()
+        if not project:return 'project_missing'
+        if project_requirement_state(project)!=snapshot.get('requirement_state'):return 'requirements_changed'
+        if snapshot.get('source_variant_id') and not any(v.get('id')==snapshot['source_variant_id']
+                for v in project.get('variants') or []):return 'source_variant_missing'
+    return None
+
+_REQUEST_EXECUTION_CONTEXT = ContextVar('request_execution_context', default=None)
+
+
+def set_request_execution_context(value):
+    return _REQUEST_EXECUTION_CONTEXT.set(value)
+
+
+def reset_request_execution_context(token):
+    _REQUEST_EXECUTION_CONTEXT.reset(token)
+
+
+@contextmanager
+def request_execution_scope(value):
+    token = set_request_execution_context(value)
+    try:
+        yield value
+    finally:
+        reset_request_execution_context(token)
+
+
+def iterate_in_execution_scope(iterator, snapshot, *, user_id=None):
+    """Bind only while advancing/closing, never hold tokens across yield."""
+    from contextlib import nullcontext
+    try:
+        while True:
+            with request_execution_scope(snapshot), agent_user_scope(user_id) if user_id is not None else nullcontext():
+                try:event=next(iterator)
+                except StopIteration:return
+            yield event
+    finally:
+        if hasattr(iterator,'close'):
+            with request_execution_scope(snapshot), agent_user_scope(user_id) if user_id is not None else nullcontext():
+                iterator.close()
+
+
+def execution_context_is_valid(snapshot, *, stringify: bool = False) -> bool:
+    """Check the existing request digest without leaking malformed input errors.
+
+    Prepared HTTP routes historically stringify opaque values; persisted
+    confirmations and resumes use strict JSON. Keep that distinction explicit.
+    """
+    if not isinstance(snapshot, dict) or not isinstance(snapshot.get('sha256'), str):
+        return False
+    try:
+        unsigned = {k: v for k, v in snapshot.items() if k != 'sha256'}
+        options = {'default': str} if stringify else {}
+        encoded = json.dumps(unsigned, ensure_ascii=False, sort_keys=True,
+                             separators=(',', ':'), **options).encode('utf-8')
+        return snapshot['sha256'] == hashlib.sha256(encoded).hexdigest()
+    except (TypeError, ValueError, RecursionError, OverflowError):
+        return False
 
 
 _agent_user_id: ContextVar[str] = ContextVar(

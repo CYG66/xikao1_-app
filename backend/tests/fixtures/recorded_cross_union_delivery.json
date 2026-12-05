@@ -1,0 +1,190 @@
+{
+  "source": "画一个十字形，由两条等宽矩形垂直交叉组成，总宽4米总高4米，臂宽1米\n总宽4米、总高4米，水平与竖直两臂宽度均1米，中心(0,0)，坐标单位米。",
+  "plan": {
+    "shared_points": {},
+    "schema_version": "cad.construction-plan.v1",
+    "units": "m",
+    "project_id": null,
+    "source_version": null,
+    "steps": [
+      {
+        "step_id": "cross-outline-1",
+        "output_ref": "cross_outline",
+        "layer_id": 1,
+        "semantic": {
+          "assembly_id": "cross-shape-1",
+          "assembly_label": "十字形",
+          "object_id": "cross-outline",
+          "object_type": "outline",
+          "label": "十字形外轮廓（水平臂与竖直臂并集）",
+          "role": "outer_boundary"
+        },
+        "op": "add_polyline",
+        "vertices": [
+          {
+            "x": 2.0,
+            "y": 0.5
+          },
+          {
+            "x": 0.5,
+            "y": 0.5
+          },
+          {
+            "x": 0.5,
+            "y": 2.0
+          },
+          {
+            "x": -0.5,
+            "y": 2.0
+          },
+          {
+            "x": -0.5,
+            "y": 0.5
+          },
+          {
+            "x": -2.0,
+            "y": 0.5
+          },
+          {
+            "x": -2.0,
+            "y": -0.5
+          },
+          {
+            "x": -0.5,
+            "y": -0.5
+          },
+          {
+            "x": -0.5,
+            "y": -2.0
+          },
+          {
+            "x": 0.5,
+            "y": -2.0
+          },
+          {
+            "x": 0.5,
+            "y": -0.5
+          },
+          {
+            "x": 2.0,
+            "y": -0.5
+          }
+        ],
+        "closed": true
+      }
+    ],
+    "constraints": [],
+    "constraint_backend": "auto",
+    "assertions": [
+      {
+        "kind": "closed",
+        "assertion_id": "cross-closed",
+        "target_ref": "cross_outline"
+      },
+      {
+        "kind": "bounds_size",
+        "assertion_id": "cross-bounds",
+        "target_ref": "cross_outline",
+        "width": 4.0,
+        "height": 4.0,
+        "tolerance": 0.001
+      },
+      {
+        "kind": "area",
+        "assertion_id": "cross-area",
+        "target_ref": "cross_outline",
+        "area": 7.0,
+        "tolerance": 0.01
+      }
+    ],
+    "budgets": {
+      "max_steps": 100,
+      "max_entities": 500
+    },
+    "free_outline_layout": [
+      {
+        "target_ref": "cross_outline",
+        "width": 4.0,
+        "height": 4.0,
+        "right_of_ref": null,
+        "gap": 0.0,
+        "gap_reference": "edge",
+        "center": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      }
+    ]
+  },
+  "geometries": [
+    {
+      "id": 1,
+      "layer_id": 1,
+      "type": "polyline",
+      "vertices": [
+        {
+          "x": 2000.0,
+          "y": 500.0,
+          "z": 0.0
+        },
+        {
+          "x": 500.0,
+          "y": 500.0,
+          "z": 0.0
+        },
+        {
+          "x": 500.0,
+          "y": 2000.0,
+          "z": 0.0
+        },
+        {
+          "x": -500.0,
+          "y": 2000.0,
+          "z": 0.0
+        },
+        {
+          "x": -500.0,
+          "y": 500.0,
+          "z": 0.0
+        },
+        {
+          "x": -2000.0,
+          "y": 500.0,
+          "z": 0.0
+        },
+        {
+          "x": -2000.0,
+          "y": -500.0,
+          "z": 0.0
+        },
+        {
+          "x": -500.0,
+          "y": -500.0,
+          "z": 0.0
+        },
+        {
+          "x": -500.0,
+          "y": -2000.0,
+          "z": 0.0
+        },
+        {
+          "x": 500.0,
+          "y": -2000.0,
+          "z": 0.0
+        },
+        {
+          "x": 500.0,
+          "y": -500.0,
+          "z": 0.0
+        },
+        {
+          "x": 2000.0,
+          "y": -500.0,
+          "z": 0.0
+        }
+      ],
+      "closed": true
+    }
+  ],
+  "provenance": "Actual current-entry DeepSeek Flash R3 C21 draft; unchanged geometry, incomplete source evidence before representation handoff fix."
+}

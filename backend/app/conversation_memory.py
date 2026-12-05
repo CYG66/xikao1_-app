@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .cad_length_units import LENGTH_UNIT_PATTERN
+
 from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
@@ -12,8 +14,7 @@ import threading
 from typing import Any
 
 from .agent_skills import _template_layout_requirements
-from .cad_creation_intent import has_local_plural_reference
-from .startup_guard import assert_startup_admitted
+from .cad_creation_intent import has_local_plural_reference, historical_reference_text
 
 
 OBJECT_TYPES = ("project", "drawing", "variant", "mission", "printer", "task", "action")
@@ -68,25 +69,6 @@ UUID_PATTERN = re.compile(
 )
 
 
-def is_explicit_new_creation(message: str) -> bool:
-    """True when the turn itself specifies a complete object to create."""
-    text = message.strip()
-    if not re.match(r"^(?:请|帮我|麻烦)?\s*(?:画|做|生成|新建|创建|绘制)", text):
-        return False
-    has_object = any(
-        word in text
-        for word in (
-            "圆", "矩形", "正方形", "长方形", "椭圆", "弧", "线", "轮廓",
-            "钢板", "平台", "基座", "井盖", "导轨", "台阶", "采光顶", "法兰",
-        )
-    )
-    has_measure = bool(
-        re.search(r"\d", text)
-        and re.search(r"毫米|厘米|米|mm|cm|m\b|[（(]\s*-?\d", text, re.IGNORECASE)
-    )
-    return has_object and has_measure
-
-
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -95,7 +77,6 @@ class ConversationMemoryStore:
     """Small project-object memory isolated by the App's conversation id."""
 
     def __init__(self, path: Path | None = None) -> None:
-        assert_startup_admitted()
         configured = os.getenv("XLINE_AGENT_MEMORY_STORE", "").strip()
         root = (
             Path(tempfile.gettempdir()) / "xline-agent"
@@ -262,20 +243,11 @@ class ConversationMemoryStore:
                 "memory": context,
                 "retrieved": self.retrieve(conversation_id, message),
             }
-        if is_explicit_new_creation(message):
-            # Demonstratives such as "这一圈" or "这个圆" inside a complete
-            # create request describe the object being created, not a
-            # reference to an earlier drawing.
-            return {
-                "message": message,
-                "resolved": False,
-                "required": False,
-                "memory": context,
-                "retrieved": self.retrieve(conversation_id, message),
-            }
         lowered = message.lower()
         local_plural = has_local_plural_reference(message)
-        reference_text = lowered.replace("它们", "") if local_plural else lowered
+        reference_text = historical_reference_text(lowered)
+        if local_plural:
+            reference_text = reference_text.replace("它们", "")
         required = any(word in reference_text for word in REFERENCE_WORDS)
         if not required:
             return {
@@ -327,19 +299,12 @@ class ConversationMemoryStore:
                 f"{item.get('label') or item['id']}（{item['type']}）"
                 for item in candidates[:4]
             ) or "无可用对象"
-            if not candidates and re.search(r"镜像", message):
-                question = (
-                    "请说明要镜像的图纸或对象，并确认镜像轴是左右还是上下、"
-                    "原有标注是否随图形一起镜像。"
-                )
-            else:
-                question = f"请明确你指的是哪个对象。当前候选：{labels}。"
             return {
                 "message": message,
                 "resolved": False,
                 "required": True,
                 "ambiguous": True,
-                "question": question,
+                "question": f"请明确你指的是哪个对象。当前候选：{labels}。",
                 "candidates": candidates,
                 "memory": context,
                 "retrieved": self.retrieve(conversation_id, message),
@@ -946,11 +911,11 @@ class ConversationMemoryStore:
         has_known_value = any(word in text for word in (*shape_names, *colors))
         parameter_only = bool(re.search(
             r"(?:宽高|宽度和高度|宽度高度)\s*(?:均|都)?\s*(?:为|是|改为|改成|调整为|调整成)?\s*"
-            r"\d+(?:\.\d+)?\s*(?:米|m|厘米|cm|毫米|mm)",
+            fr"\d+(?:\.\d+)?\s*(?:{LENGTH_UNIT_PATTERN})",
             text,
         )) or bool(re.search(
             r"(?:宽度|高度|半径|直径|线宽|数量|间距)\s*(?:为|是|改为|改成|调整为|调整成|[:：])?\s*"
-            r"\d+(?:\.\d+)?\s*(?:米|m|厘米|cm|毫米|mm|个)?",
+            fr"\d+(?:\.\d+)?\s*(?:{LENGTH_UNIT_PATTERN}|个)?",
             text,
         ))
         if not any(word in text for word in DESIGN_MEMORY_WORDS) and not parameter_only and not (
@@ -993,7 +958,7 @@ class ConversationMemoryStore:
                 parsed_quantity = digits.get(raw, 1)
             result["quantity"] = max(1, min(50, parsed_quantity))
         result.update(_template_layout_requirements(text))
-        pair = re.search(r"(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(米|m|厘米|cm|毫米|mm)?", text)
+        pair = re.search(fr"(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*({LENGTH_UNIT_PATTERN})?", text)
         if pair:
             factor = {"厘米": 0.01, "cm": 0.01, "毫米": 0.001, "mm": 0.001}.get(pair.group(3) or "米", 1.0)
             result["width_m"] = round(float(pair.group(1)) * factor, 4)
@@ -1001,7 +966,7 @@ class ConversationMemoryStore:
         same_size = re.search(
             r"(?:宽高|宽度和高度|宽度高度)\s*(?:均|都)?\s*"
             r"(?:为|是|改为|改成|调整为|调整成|[:：])?\s*"
-            r"(\d+(?:\.\d+)?)\s*(米|m|厘米|cm|毫米|mm)",
+            fr"(\d+(?:\.\d+)?)\s*({LENGTH_UNIT_PATTERN})",
             text,
         )
         if same_size:
@@ -1014,7 +979,7 @@ class ConversationMemoryStore:
         for key, label in (("width_m", "宽度"), ("height_m", "高度")):
             single_size = re.search(
                 rf"{label}\s*(?:为|是|改为|改成|调整为|调整成|[:：])?\s*"
-                r"(\d+(?:\.\d+)?)\s*(米|m|厘米|cm|毫米|mm)",
+                fr"(\d+(?:\.\d+)?)\s*({LENGTH_UNIT_PATTERN})",
                 text,
             )
             if single_size:
@@ -1031,7 +996,7 @@ class ConversationMemoryStore:
             value = float(line_width.group(1))
             result["line_width_mm"] = round(value * (10 if line_width.group(2) in {"cm", "厘米"} else 1), 2)
         for key, label in (("radius_m", "半径"), ("diameter_m", "直径")):
-            match = re.search(rf"{label}\s*(?:为|是|[:：])?\s*(\d+(?:\.\d+)?)\s*(米|m|厘米|cm|毫米|mm)", text)
+            match = re.search(rf"{label}\s*(?:为|是|[:：])?\s*(\d+(?:\.\d+)?)\s*({LENGTH_UNIT_PATTERN})", text)
             if match:
                 factor = {"厘米": 0.01, "cm": 0.01, "毫米": 0.001, "mm": 0.001}.get(match.group(2), 1.0)
                 result[key] = round(float(match.group(1)) * factor, 4)
@@ -1198,6 +1163,18 @@ class ConversationMemoryStore:
                 str(item.get("object_id")) for item in (variant.get("logical_objects") or [])
                 if isinstance(item, dict) and item.get("object_id")
             ] if isinstance(variant, dict) else []
+            if isinstance(result.get('cad_history_navigation'), dict) and isinstance(variant, dict):
+                previous_context = memory.get('active_cad_context') or {}
+                known_geometry = {g['id'] for g in variant.get('geometries') or []}
+                old_geometry = set(previous_context.get('selected_geometry_ids') or [])
+                old_objects = set(previous_context.get('selected_object_ids') or [])
+                if (previous_context.get('project_id') == project_id
+                        and (old_geometry or old_objects)
+                        and old_geometry.issubset(known_geometry)
+                        and old_objects.issubset(set(logical_object_ids))):
+                    selected_geometry_ids = sorted(old_geometry)
+                    selected_object_ids = sorted(old_objects)
+                    target = {'geometry_ids': selected_geometry_ids, 'object_ids': selected_object_ids}
             identity_contract = variant.get("identity_contract") if isinstance(variant, dict) else None
             active_target: dict[str, Any] | None = None
             if isinstance(target, dict):

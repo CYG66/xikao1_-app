@@ -18,7 +18,7 @@ from ..agent_skills import (
     validate_drawing,
 )
 from ..drawing_store import cad_directory as _cad_directory
-from ..drawing_store import build_path_preview_contract, preview_paths, resolve_drawing
+from ..drawing_store import build_path_preview_contract, preview_paths, resolve_drawing, geometry_preview_paths
 from ..schemas import (
     DrawingJsonImportRequest,
     DrawingLayerRoleRequest,
@@ -307,6 +307,7 @@ def drawing_preview(file_name: str) -> dict[str, object]:
         "ok": True,
         "file_name": file_name,
         "geometries": payload.get("lines", []),
+        "geometry_paths": geometry_preview_paths(payload),
         "planned_paths": planned_paths,
         "path_preview": build_path_preview_contract(payload, file_name=file_name),
         "segments": segments,
@@ -367,6 +368,29 @@ def save_drawing(command: DrawingSaveRequest) -> dict[str, object]:
                 "end": {"x": round(segment.end_x * 1000, 3), "y": round(segment.end_y * 1000, 3), "z": 0.0},
             }
         )
+    if command.geometries is not None:
+        from pydantic import TypeAdapter, ValidationError
+        from ..tooling import CadGeometry
+        from typing import get_args
+        try:
+            # Validate through the same native CAD schema as construction.
+            models = get_args(get_args(CadGeometry)[0])
+            by_type = {get_args(m.model_fields['type'].annotation)[0]: m for m in models}
+            for g in command.geometries:
+                model = by_type[g['type']]
+                core = {k:v for k,v in g.items() if k in model.model_fields}
+                for key in ('start','end','center','position','major_axis'):
+                    if isinstance(core.get(key),dict):core[key]={k:v for k,v in core[key].items() if k in {'x','y','z'}}
+                for key in ('vertices','control_points'):
+                    if isinstance(core.get(key),list):core[key]=[{k:v for k,v in p.items() if k in {'x','y','z'}} for p in core[key]]
+                model.model_validate(core,strict=True)
+            preview_paths({'lines':command.geometries})
+        except (ValidationError, ValueError, KeyError, TypeError, AttributeError):
+            return {"ok": False, "message": "原生图元字段不合法，未保存。"}
+        lines = command.geometries
+        ids = [g.get('id') for g in lines]
+        if any(not isinstance(i,int) or isinstance(i,bool) or i<=0 for i in ids) or len(set(ids))!=len(ids):
+            return {"ok": False, "message": "图元身份必须唯一，未保存。"}
     if not lines:
         return {"ok": False, "message": "图纸中没有有效线段。"}
     feasibility = check_drawing_feasibility(lines)
@@ -382,6 +406,13 @@ def save_drawing(command: DrawingSaveRequest) -> dict[str, object]:
         "editor_path_metadata": command.path_metadata,
         **layer_drawing_paths(lines, "center"),
     }
+    if command.geometries is not None:
+        # Native entities are authoritative; role layering must not rewrite
+        # their existing layer identity or discard curve fields.
+        payload['lines'] = lines
+        payload['layers'] = list({g.get('layer_id',1): {
+            'layer_id':g.get('layer_id',1),'name':str(g.get('layer_id',1)),
+            'role':g.get('role','printing')} for g in lines}.values())
     version = drawing_versions.save(
         directory,
         file_name,

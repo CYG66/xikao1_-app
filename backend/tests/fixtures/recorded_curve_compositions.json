@@ -1,0 +1,527 @@
+[
+  {
+    "case": "K5",
+    "repeat": 1,
+    "source": "画一条连续开放路径：先从(-2000,0)画直线到(-500,0)，再接三次贝塞尔曲线，四个控制点依次为(-500,0)、(300,1400)、(1700,-600)、(2800,450)。坐标单位毫米，不添加辅助线或标注。",
+    "plan": {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "mm",
+      "project_id": null,
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "path-line",
+          "output_ref": "open_path_line",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "continuous_open_path",
+            "assembly_label": "连续开放路径",
+            "object_id": "path_line",
+            "object_type": "drawing_part",
+            "label": "直线段",
+            "role": "open_path_segment"
+          },
+          "op": "add_line",
+          "start": {
+            "x": -2000.0,
+            "y": 0.0
+          },
+          "end": {
+            "x": -500.0,
+            "y": 0.0
+          }
+        },
+        {
+          "step_id": "path-bezier",
+          "output_ref": "open_path_bezier",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "continuous_open_path",
+            "assembly_label": "连续开放路径",
+            "object_id": "path_bezier",
+            "object_type": "drawing_part",
+            "label": "三次贝塞尔曲线段",
+            "role": "open_path_segment"
+          },
+          "op": "add_bezier",
+          "control_points": [
+            {
+              "x": -500.0,
+              "y": 0.0
+            },
+            {
+              "x": 300.0,
+              "y": 1400.0
+            },
+            {
+              "x": 1700.0,
+              "y": -600.0
+            },
+            {
+              "x": 2800.0,
+              "y": 450.0
+            }
+          ]
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 500
+      },
+      "free_outline_layout": []
+    },
+    "geometries": [
+      {
+        "id": 1,
+        "layer_id": 1,
+        "type": "line",
+        "start": {
+          "x": -2000.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "end": {
+          "x": -500.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      {
+        "id": 2,
+        "layer_id": 1,
+        "type": "spline",
+        "degree": 3,
+        "control_points": [
+          {
+            "x": -500.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          {
+            "x": 300.0,
+            "y": 1400.0,
+            "z": 0.0
+          },
+          {
+            "x": 1700.0,
+            "y": -600.0,
+            "z": 0.0
+          },
+          {
+            "x": 2800.0,
+            "y": 450.0,
+            "z": 0.0
+          }
+        ],
+        "closed": false,
+        "periodic": false
+      }
+    ]
+  },
+  {
+    "case": "K5",
+    "repeat": 2,
+    "source": "画一条连续开放路径：先从(-2000,0)画直线到(-500,0)，再接三次贝塞尔曲线，四个控制点依次为(-500,0)、(300,1400)、(1700,-600)、(2800,450)。坐标单位毫米，不添加辅助线或标注。",
+    "plan": {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "mm",
+      "project_id": null,
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "step.line1",
+          "output_ref": "path.line1",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "open-path",
+            "assembly_label": "连续开放路径",
+            "object_id": "open-path-line-1",
+            "object_type": "drawing_part",
+            "label": "直线段(-2000,0)到(-500,0)",
+            "role": "path_segment"
+          },
+          "op": "add_line",
+          "start": {
+            "x": -2000.0,
+            "y": 0.0
+          },
+          "end": {
+            "x": -500.0,
+            "y": 0.0
+          }
+        },
+        {
+          "step_id": "step.bezier1",
+          "output_ref": "path.bezier1",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "open-path",
+            "assembly_label": "连续开放路径",
+            "object_id": "open-path-bezier-1",
+            "object_type": "drawing_part",
+            "label": "三次贝塞尔曲线段",
+            "role": "path_segment"
+          },
+          "op": "add_bezier",
+          "control_points": [
+            {
+              "x": -500.0,
+              "y": 0.0
+            },
+            {
+              "x": 300.0,
+              "y": 1400.0
+            },
+            {
+              "x": 1700.0,
+              "y": -600.0
+            },
+            {
+              "x": 2800.0,
+              "y": 450.0
+            }
+          ]
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 500
+      },
+      "free_outline_layout": []
+    },
+    "geometries": [
+      {
+        "id": 1,
+        "layer_id": 1,
+        "type": "line",
+        "start": {
+          "x": -2000.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "end": {
+          "x": -500.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      {
+        "id": 2,
+        "layer_id": 1,
+        "type": "spline",
+        "degree": 3,
+        "control_points": [
+          {
+            "x": -500.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          {
+            "x": 300.0,
+            "y": 1400.0,
+            "z": 0.0
+          },
+          {
+            "x": 1700.0,
+            "y": -600.0,
+            "z": 0.0
+          },
+          {
+            "x": 2800.0,
+            "y": 450.0,
+            "z": 0.0
+          }
+        ],
+        "closed": false,
+        "periodic": false
+      }
+    ]
+  },
+  {
+    "case": "K6",
+    "repeat": 1,
+    "source": "在同一张图中画两个独立图形：矩形左下角在(0,0)，宽3200毫米、高1600毫米；上方一条三次贝塞尔曲线，控制点依次是(0,2300)、(600,4200)、(2400,1100)、(3200,2600)。坐标单位毫米，只保留矩形轮廓和曲线。",
+    "plan": {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "mm",
+      "project_id": null,
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "rect1",
+          "output_ref": "rect_outer",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "rectangle_1",
+            "assembly_label": "矩形",
+            "object_id": "rect_outline",
+            "object_type": "drawing_part",
+            "label": "矩形轮廓",
+            "role": "outline"
+          },
+          "op": "add_rectangle",
+          "origin": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "width": 3200.0,
+          "height": 1600.0,
+          "rotation_deg": 0.0
+        },
+        {
+          "step_id": "curve1",
+          "output_ref": "bezier_upper",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "upper_curve",
+            "assembly_label": "三次贝塞尔曲线",
+            "object_id": "curve_stroke",
+            "object_type": "drawing_part",
+            "label": "上方三次贝塞尔曲线",
+            "role": "curve"
+          },
+          "op": "add_bezier",
+          "control_points": [
+            {
+              "x": 0.0,
+              "y": 2300.0
+            },
+            {
+              "x": 600.0,
+              "y": 4200.0
+            },
+            {
+              "x": 2400.0,
+              "y": 1100.0
+            },
+            {
+              "x": 3200.0,
+              "y": 2600.0
+            }
+          ]
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [
+        {
+          "kind": "bounds_size",
+          "assertion_id": "rect_bounds",
+          "target_ref": "rect_outer",
+          "width": 3200.0,
+          "height": 1600.0,
+          "tolerance": 0.001
+        }
+      ],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 500
+      },
+      "free_outline_layout": []
+    },
+    "geometries": [
+      {
+        "id": 1,
+        "layer_id": 1,
+        "type": "polyline",
+        "vertices": [
+          {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          {
+            "x": 3200.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          {
+            "x": 3200.0,
+            "y": 1600.0,
+            "z": 0.0
+          },
+          {
+            "x": 0.0,
+            "y": 1600.0,
+            "z": 0.0
+          }
+        ],
+        "closed": true
+      },
+      {
+        "id": 2,
+        "layer_id": 1,
+        "type": "spline",
+        "degree": 3,
+        "control_points": [
+          {
+            "x": 0.0,
+            "y": 2300.0,
+            "z": 0.0
+          },
+          {
+            "x": 600.0,
+            "y": 4200.0,
+            "z": 0.0
+          },
+          {
+            "x": 2400.0,
+            "y": 1100.0,
+            "z": 0.0
+          },
+          {
+            "x": 3200.0,
+            "y": 2600.0,
+            "z": 0.0
+          }
+        ],
+        "closed": false,
+        "periodic": false
+      }
+    ]
+  },
+  {
+    "case": "K6",
+    "repeat": 2,
+    "source": "在同一张图中画两个独立图形：矩形左下角在(0,0)，宽3200毫米、高1600毫米；上方一条三次贝塞尔曲线，控制点依次是(0,2300)、(600,4200)、(2400,1100)、(3200,2600)。坐标单位毫米，只保留矩形轮廓和曲线。",
+    "plan": {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "mm",
+      "project_id": null,
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "step.rect",
+          "output_ref": "rect_outline",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "rectangle_shape",
+            "assembly_label": "矩形",
+            "object_id": "rect_body",
+            "object_type": "drawing_part",
+            "label": "矩形轮廓",
+            "role": "outline"
+          },
+          "op": "add_rectangle",
+          "origin": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "width": 3200.0,
+          "height": 1600.0,
+          "rotation_deg": 0.0
+        },
+        {
+          "step_id": "step.curve",
+          "output_ref": "curve_path",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": "bezier_shape",
+            "assembly_label": "三次贝塞尔曲线",
+            "object_id": "bezier_stroke",
+            "object_type": "drawing_part",
+            "label": "三次贝塞尔曲线",
+            "role": "outline"
+          },
+          "op": "add_bezier",
+          "control_points": [
+            {
+              "x": 0.0,
+              "y": 2300.0
+            },
+            {
+              "x": 600.0,
+              "y": 4200.0
+            },
+            {
+              "x": 2400.0,
+              "y": 1100.0
+            },
+            {
+              "x": 3200.0,
+              "y": 2600.0
+            }
+          ]
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 500
+      },
+      "free_outline_layout": []
+    },
+    "geometries": [
+      {
+        "id": 1,
+        "layer_id": 1,
+        "type": "polyline",
+        "vertices": [
+          {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          {
+            "x": 3200.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          {
+            "x": 3200.0,
+            "y": 1600.0,
+            "z": 0.0
+          },
+          {
+            "x": 0.0,
+            "y": 1600.0,
+            "z": 0.0
+          }
+        ],
+        "closed": true
+      },
+      {
+        "id": 2,
+        "layer_id": 1,
+        "type": "spline",
+        "degree": 3,
+        "control_points": [
+          {
+            "x": 0.0,
+            "y": 2300.0,
+            "z": 0.0
+          },
+          {
+            "x": 600.0,
+            "y": 4200.0,
+            "z": 0.0
+          },
+          {
+            "x": 2400.0,
+            "y": 1100.0,
+            "z": 0.0
+          },
+          {
+            "x": 3200.0,
+            "y": 2600.0,
+            "z": 0.0
+          }
+        ],
+        "closed": false,
+        "periodic": false
+      }
+    ]
+  }
+]

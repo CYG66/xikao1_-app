@@ -223,7 +223,7 @@ def test_available_native_backend_solves_in_isolated_worker_and_is_reverified(
     assert target["end"]["x"] == pytest.approx(target["start"]["x"], abs=1e-5)
 
 
-def test_auto_backend_remains_builtin_without_explicit_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_auto_backend_routes_circle_centres_when_available(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("XLINE_CONSTRAINT_BACKEND_AUTO", raising=False)
     result = execute_construction_plan({
         "steps": [
@@ -241,8 +241,11 @@ def test_auto_backend_remains_builtin_without_explicit_opt_in(monkeypatch: pytes
             "target_ref": "two", "reference_ref": "one", "distance": 3,
         }],
     })
-    assert result["constraint_solve"]["backend"] == "builtin"
-    assert result["constraint_solve"]["native_result"] is None
+    native = available_constraint_backends()['solvespace']['available']
+    report = result['constraint_solve']
+    assert report['backend'] == ('solvespace' if native else 'builtin')
+    assert report['selection_reason'] == ('validated_circle_centres' if native else 'solvespace_unavailable')
+    assert bool(report['native_result']) == native
 
 
 @pytest.mark.parametrize("backend", ["planegcs", "solvespace"])

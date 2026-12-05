@@ -41,12 +41,16 @@ def _number(value: Any) -> float | None:
     return parsed if math.isfinite(parsed) else None
 
 
-def _geometry_id(value: Any) -> int | None:
+def positive_geometry_id(value: Any) -> int | None:
+    """Existing CAD id coercion; preserves legacy int(), bool and error behavior."""
     try:
         parsed = int(value)
     except (TypeError, ValueError):
         return None
     return parsed if parsed > 0 else None
+
+
+_geometry_id = positive_geometry_id  # Compatibility for existing catalog callers.
 
 
 def _points(geometry: dict[str, Any]) -> list[tuple[float, float]]:

@@ -118,9 +118,11 @@ def test_incomplete_source_never_automatically_passes(source):
     assert result['unknown_requirements']
 
 
-def test_upstream_review_survives_passed_structure():
+@pytest.mark.parametrize('trial_result',[None,{}, {'geometries':[]}])
+def test_upstream_review_survives_passed_structure_without_geometry(trial_result):
     result=construction_acceptance_summary(preflight_structure={'review_required':True},
         structure_contract={'id':'source'},structure_validation={'status':'passed'},
         composition_contract=None,composition_validation=None,
-        source_acceptance={'coverage':'complete','checks':[{'status':'passed'}]})
+        source_acceptance={'coverage':'complete','checks':[{'status':'passed'}]},
+        trial_result=trial_result)
     assert result['review_required'] and result['status']=='review_required'

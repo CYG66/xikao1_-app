@@ -1,0 +1,31 @@
+{
+  "source": "将刚才复制的那个圆再向右复制300毫米，原有两个圆不变。",
+  "payload": {
+    "schema_version": "cad.language-interpretation.v1",
+    "is_cad_edit": true,
+    "operation": "duplicate",
+    "target": {
+      "scope": "reference",
+      "reference": "recent_copy"
+    },
+    "parameters": {
+      "direction": "right",
+      "distance_mm": 300
+    },
+    "assumptions": [
+      "复制源为最近一次复制操作生成的圆（后端已解析的 recent_copy 引用）",
+      "向右偏移 300 毫米为复制品相对源圆的位置偏移"
+    ],
+    "constraints": [
+      {
+        "kind": "preserve_non_target"
+      }
+    ],
+    "evidence_text": [
+      "将刚才复制的那个圆再向右复制300毫米",
+      "原有两个圆不变"
+    ],
+    "confidence": 0.97
+  },
+  "origin": ".local-dev/reference-history-20261203/final/final-followup-review/new-consecutive-copies-0.json"
+}

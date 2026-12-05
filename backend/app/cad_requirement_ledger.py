@@ -5,6 +5,27 @@ import json
 import re
 
 
+class SourceEvidenceError(ValueError):
+    def __init__(self, reason, source_id, fragment_index):
+        self.diagnostic={'reason':reason,'source_id':source_id,'fragment_index':fragment_index}
+        super().__init__(f'{reason}: source={source_id}, fragment={fragment_index}')
+
+
+def bind_source_fragments(ledger, references):
+    """Bind literal fragments separately; never synthesize a contiguous quote."""
+    sources={s['source_id']:s['text'] for s in ledger['sources']}
+    evidence=[]
+    for index,reference in enumerate(references):
+        source_id=reference['source_id'];quote=reference['quote']
+        if source_id not in sources:
+            raise SourceEvidenceError('unknown_source_id',source_id,index)
+        start=sources[source_id].find(quote) if quote.strip() else -1
+        if start<0:
+            raise SourceEvidenceError('nonliteral_source_fragment',source_id,index)
+        evidence.append({'source_id':source_id,'start':start,'end':start+len(quote),'text':quote})
+    return evidence
+
+
 def project_requirement_ledger(original, followups=(), *, missing=(), previous=None):
     """Retain source-local evidence; never infer global parameter ownership."""
     sources,items=[],[]
@@ -42,7 +63,7 @@ def candidate_requirement_snapshot(project_ledger, construction_ledger):
     from .cad_requirement_contract import requirement_contract
     result['requirement_contract']=requirement_contract([s for s in result.get('sources',[]) if s.get('origin')=='user'])
     result["model_assumptions"]=deepcopy((construction_ledger or {}).get("model_assumptions",[]))
-    for key in ("geometry_acceptance","derived_requirements","source_geometry_acceptance"):
+    for key in ("geometry_acceptance","derived_requirements","source_geometry_acceptance","independent_verification"):
         if key in (construction_ledger or {}):result[key]=deepcopy(construction_ledger[key])
     source_ids=[s["source_id"] for s in result.get("sources",[])]
     for item in result.get("derived_requirements",[]):
@@ -84,6 +105,13 @@ def candidate_requirement_snapshot(project_ledger, construction_ledger):
                 'authority':check['authority']})
     result.pop("revision_sha256",None)
     result["revision_sha256"]=_revision(result)
+    return result
+
+
+def attach_independent_verification(ledger, report):
+    result=deepcopy(ledger)
+    result['independent_verification']=deepcopy(report)
+    result['revision_sha256']=_revision(result)
     return result
 
 
@@ -146,7 +174,7 @@ def requirement_ledger(source_text, *, assumptions=(), clarification=None,
     return payload
 
 
-def bind_geometry_acceptance(ledger, composition_contract, geometries):
+def bind_geometry_acceptance(ledger, composition_contract, geometries, *, evidence_context=None):
     """Bind a supported source contract to measured geometry, not model claims.
 
     Evidence linkage is weaker than per-item acceptance and is deliberately
@@ -156,7 +184,9 @@ def bind_geometry_acceptance(ledger, composition_contract, geometries):
     result=deepcopy(ledger)
     result["geometry_acceptance"]={"status":"not_checked","checks":[]}
     if composition_contract is not None:
-        measured=validate_explicit_composition(composition_contract,geometries)
+        from .cad_validation_evidence import ConstructionEvidence
+        if evidence_context is None:evidence_context=ConstructionEvidence()
+        measured=evidence_context.measure(validate_explicit_composition,composition_contract,geometries,evidence_context=evidence_context)
         check_id="source-composition-1"
         result["geometry_acceptance"]={"status":"partial","checks":[{
             "check_id":check_id,"authority":"backend_measured_geometry",

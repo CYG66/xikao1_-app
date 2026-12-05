@@ -1,0 +1,154 @@
+{
+  "provenance": "Manually reviewed reference CAD drawing for acceptance tests only; no production generator. Six existing cubic Bezier segments, smooth rounded heart.",
+  "source": "生成一个左右对称、平滑闭合的爱心，中心在(2,3)，宽4米高4米",
+  "plan": {
+    "units": "m",
+    "steps": [
+      {
+        "op": "add_composite_path",
+        "step_id": "boundary",
+        "output_ref": "outline",
+        "semantic": {
+          "label": "爱心轮廓",
+          "object_id": "outline",
+          "assembly_id": "heart",
+          "assembly_label": "爱心",
+          "object_type": "outline",
+          "role": "outer_boundary"
+        },
+        "segments": [
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": 2,
+                "y": 4.2
+              },
+              {
+                "x": 1.7,
+                "y": 4.2
+              },
+              {
+                "x": 1.5,
+                "y": 5
+              },
+              {
+                "x": 1,
+                "y": 5
+              }
+            ]
+          },
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": 1,
+                "y": 5
+              },
+              {
+                "x": 0.4,
+                "y": 5
+              },
+              {
+                "x": 0,
+                "y": 4.4
+              },
+              {
+                "x": 0,
+                "y": 3.8
+              }
+            ]
+          },
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": 0,
+                "y": 3.8
+              },
+              {
+                "x": 0,
+                "y": 2.5
+              },
+              {
+                "x": 1.85,
+                "y": 1
+              },
+              {
+                "x": 2,
+                "y": 1
+              }
+            ]
+          },
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": 2,
+                "y": 1
+              },
+              {
+                "x": 2.15,
+                "y": 1
+              },
+              {
+                "x": 4,
+                "y": 2.5
+              },
+              {
+                "x": 4,
+                "y": 3.8
+              }
+            ]
+          },
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": 4,
+                "y": 3.8
+              },
+              {
+                "x": 4,
+                "y": 4.4
+              },
+              {
+                "x": 3.6,
+                "y": 5
+              },
+              {
+                "x": 3,
+                "y": 5
+              }
+            ]
+          },
+          {
+            "kind": "bezier",
+            "control_points": [
+              {
+                "x": 3,
+                "y": 5
+              },
+              {
+                "x": 2.5,
+                "y": 5
+              },
+              {
+                "x": 2.3,
+                "y": 4.2
+              },
+              {
+                "x": 2,
+                "y": 4.2
+              }
+            ]
+          }
+        ],
+        "closed": true,
+        "continuity": "C1",
+        "samples_per_curve": 32,
+        "max_sampling_error": 0.0002
+      }
+    ]
+  }
+}

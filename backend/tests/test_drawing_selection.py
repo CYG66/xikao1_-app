@@ -525,9 +525,11 @@ def test_group_selection_preserves_structured_operation(
     assert error is None
     assert edit["instance"] == 2
     assert edit["operation"] == operation
+    assert edit['target_resolution']['reason'] == 'canvas_selection'
+    assert edit['assumptions'] == ['目标按当前有效画布选区确定']
     assert {
         key: value for key, value in edit.items()
-        if key not in {"instance", "instances", "geometry_ids"}
+        if key not in {"instance", "instances", "geometry_ids", "target_resolution", "assumptions"}
     } == original_parameters
 
 

@@ -91,9 +91,9 @@ class TestMirror:
         assert _instances(out) == [1, 2, 3]
         assert out[0]["template_instance"] == 1  # source untouched
         mirror_items = [item for item in out if item["template_instance"] == 3]
-        # duplicate edges that coincide with the source are dropped (L-shape
-        # mirror keeps 4 of the 6 edges; the notch moves from x=0 to x=2000)
-        assert len(mirror_items) == 4
+        # A new instance is a complete reflected contour, including edges
+        # coincident with the source; dropping them leaves an open instance.
+        assert len(mirror_items) == 6
         corner_keys = {
             tuple(sorted(((item["start"]["x"], item["start"]["y"]),
                           (item["end"]["x"], item["end"]["y"]))))
@@ -184,7 +184,7 @@ class TestOffset:
         })
         assert out is None and "半径" in str(err)
 
-    def test_offset_rectangle_scales(self):
+    def test_offset_rectangle_keeps_equal_distance_on_each_side(self):
         source = _rectangle(1, 0, 0)
         out, err = edit_candidate_geometries(source, {
             "operation": "offset", "instance": 1, "offset_side": "inside",
@@ -192,8 +192,8 @@ class TestOffset:
         })
         assert err is None and out is not None
         lo, hi = _x_range(out, 2)
-        # closed outline scales about its center: 2000 wide * (1000-400)/1000
-        assert hi - lo == pytest.approx(1200.0)
+        # 200 mm on each side: 2000 - 2*200, independent of its height.
+        assert (lo, hi) == pytest.approx((200, 1800))
 
     def test_offset_line_translates_along_normal(self):
         source = [{"id": 1, "type": "line", "start": {"x": 0, "y": 0},
@@ -384,7 +384,7 @@ class TestMachineGates:
         preflight = build_cad_edit_preflight(source, tampered, contract)
         assert preflight["ready"] is False
 
-    def test_logical_graph_adopts_array_instances(self):
+    def test_logical_graph_preserves_array_object_identity(self):
         source = _rectangle(1, 0, 0)
         edit = {
             "operation": "array", "instance": 1, "array_mode": "rectangular",
@@ -402,7 +402,9 @@ class TestMachineGates:
         objs, _ = evolve_logical_graph_for_edit(source, out, objects, {}, contract)
         object_ids = [item.get("object_id") for item in objs]
         assert any(value == "rect-1" for value in object_ids)
-        assert any(value in object_ids for value in ("rectangle-2", "rectangle-3", "rectangle-4"))
+        assert set(object_ids) == {"rect-1", "rect-2", "rect-3", "rect-4"}
+        assert all(item.get("derived_from_object_id") == "rect-1" for item in objs[1:])
+        assert all(len(item["geometry_refs"]) == 4 for item in objs)
 
 
 # ---------------------------------------------------------------- parse

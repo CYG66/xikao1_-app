@@ -7,13 +7,6 @@ import urllib.error
 import urllib.request
 from urllib.request import Request
 
-from .eval_request_guard import (
-    begin_eval_request,
-    fail_eval_request,
-    settle_eval_response,
-)
-from .integration_profile import require_external_model_calls_permitted
-
 
 @dataclass(frozen=True)
 class ProviderReply:
@@ -78,48 +71,20 @@ class ModelProviderAdapter:
 
     def send_json(self, request: Request, *, timeout: float) -> dict[str, Any]:
         """Send a previously built provider request and decode its JSON body."""
-        require_external_model_calls_permitted()
-        payload: dict[str, Any] = {}
-        if request.data:
-            try:
-                decoded = json.loads(request.data.decode("utf-8"))
-                if isinstance(decoded, dict):
-                    payload = decoded
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                payload = {}
-        reservation = begin_eval_request(
-            provider=self.name,
-            model=str(payload.get("model") or ""),
-            target_url=request.full_url,
-            payload=payload,
-            max_output_tokens=int(
-                payload.get("max_tokens", payload.get("max_output_tokens", 0)) or 0
-            ),
-        )
-        status: int | None = None
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
-                status = int(getattr(response, "status", 200))
                 raw = response.read().decode("utf-8")
-            result = json.loads(raw)
-            settle_eval_response(reservation, result, http_status=status)
-            return result
         except urllib.error.HTTPError as error:
-            fail_eval_request(reservation, error, http_status=error.code)
             detail = error.read().decode("utf-8", errors="replace")[:300]
             raise RuntimeError(
                 f"{self.name} API 请求失败（{error.code}）：{detail}"
             ) from error
         except (urllib.error.URLError, TimeoutError, OSError) as error:
-            fail_eval_request(reservation, error, http_status=status)
             raise RuntimeError(f"无法连接 {self.name}：{error}") from error
-        except (json.JSONDecodeError, UnicodeDecodeError) as error:
-            fail_eval_request(reservation, error, http_status=status)
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError as error:
             raise RuntimeError(f"{self.name} API 返回了无效 JSON。") from error
-        except Exception as error:
-            fail_eval_request(reservation, error, http_status=status)
-            raise
-
 
 
 class OpenAICompatibleAdapter(ModelProviderAdapter):

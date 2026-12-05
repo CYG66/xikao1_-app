@@ -6,7 +6,6 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .config import MAX_ANGULAR_VELOCITY, MAX_LINEAR_VELOCITY
-from .arc_semantics import ArcSemanticsError, resolve_arc
 from .state import robot_state
 
 
@@ -19,22 +18,21 @@ class EmptyArguments(ToolArguments):
 
 
 class RectangleArguments(ToolArguments):
-    width_m: float = Field(ge=0.1, le=50.0)
-    height_m: float = Field(ge=0.1, le=50.0)
+    width_m: float = Field(gt=0.0, allow_inf_nan=False)
+    height_m: float = Field(gt=0.0, allow_inf_nan=False)
 
 
 class CadPoint(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    x: float = Field(ge=-100000.0, le=100000.0)
-    y: float = Field(ge=-100000.0, le=100000.0)
-    z: float = Field(default=0.0, ge=-10000.0, le=10000.0)
+    x: float = Field(allow_inf_nan=False)
+    y: float = Field(allow_inf_nan=False)
+    z: float = Field(default=0.0, allow_inf_nan=False)
 
 
 class CadGeometryBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: int = Field(ge=1, le=1000000)
     layer_id: int = Field(default=1, ge=1, le=1000)
-    geometry_id: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class CadLine(CadGeometryBase):
@@ -45,42 +43,22 @@ class CadLine(CadGeometryBase):
 
 class CadPolyline(CadGeometryBase):
     type: Literal["polyline"]
-    vertices: list[CadPoint] = Field(min_length=2, max_length=500)
+    vertices: list[CadPoint] = Field(min_length=2, max_length=4096)
     closed: bool = False
-    precision: Literal["preview_only", "exact_subgeometry"] | None = None
-    exact_composite: dict[str, Any] | None = None
 
 
 class CadCircle(CadGeometryBase):
     type: Literal["circle"]
     center: CadPoint
-    radius: float = Field(gt=0.0, le=50000.0)
+    radius: float = Field(gt=0.0, allow_inf_nan=False)
 
 
 class CadArc(CadGeometryBase):
     type: Literal["arc"]
     center: CadPoint
-    radius: float = Field(gt=0.0, le=50000.0)
+    radius: float = Field(gt=0.0, allow_inf_nan=False)
     start_angle: float = Field(ge=-3600.0, le=3600.0)
     end_angle: float = Field(ge=-3600.0, le=3600.0)
-    clockwise: bool | None = Field(
-        default=None,
-        strict=True,
-        description=(
-            "Optional directed-arc contract. Omit for the legacy positive-sweep "
-            "arc. True/False selects the clockwise/counter-clockwise branch."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def validate_arc_direction(self) -> "CadArc":
-        if self.clockwise is not None:
-            try:
-                resolve_arc(self.start_angle, self.end_angle, self.clockwise,
-                            strict=True, source="cad_arc")
-            except ArcSemanticsError as exc:
-                raise ValueError(f"{exc.code}: {exc.message}") from exc
-        return self
 
 
 class CadEllipse(CadGeometryBase):
@@ -110,7 +88,7 @@ class CadText(CadGeometryBase):
     type: Literal["text"]
     position: CadPoint
     content: str = Field(min_length=1, max_length=200)
-    height: float = Field(default=50.0, gt=0.0, le=1000.0)
+    height: float = Field(default=50.0, gt=0.0, allow_inf_nan=False)
     rotation: float = Field(default=0.0, ge=-3600.0, le=3600.0)
     style: str = Field(default="Standard", min_length=1, max_length=64)
     width_factor: float = Field(default=1.0, gt=0.0, le=10.0)
@@ -128,10 +106,10 @@ CadGeometry = Annotated[
 class CadBounds(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    min_x: float = Field(ge=-100000.0, le=100000.0)
-    min_y: float = Field(ge=-100000.0, le=100000.0)
-    max_x: float = Field(ge=-100000.0, le=100000.0)
-    max_y: float = Field(ge=-100000.0, le=100000.0)
+    min_x: float = Field(allow_inf_nan=False)
+    min_y: float = Field(allow_inf_nan=False)
+    max_x: float = Field(allow_inf_nan=False)
+    max_y: float = Field(allow_inf_nan=False)
 
     @model_validator(mode="after")
     def validate_order(self) -> "CadBounds":
@@ -318,18 +296,17 @@ class CadGeometryPatch(BaseModel):
     end: CadPoint | None = None
     center: CadPoint | None = None
     position: CadPoint | None = None
-    vertices: list[CadPoint] | None = Field(default=None, min_length=2, max_length=500)
+    vertices: list[CadPoint] | None = Field(default=None, min_length=2, max_length=4096)
     control_points: list[CadPoint] | None = Field(default=None, min_length=2, max_length=100)
-    radius: float | None = Field(default=None, gt=0.0, le=50000.0)
+    radius: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
     major_axis: CadPoint | None = None
     ratio: float | None = Field(default=None, gt=0.0, le=1.0)
     start_angle: float | None = Field(default=None, ge=-3600.0, le=3600.0)
     end_angle: float | None = Field(default=None, ge=-3600.0, le=3600.0)
-    clockwise: bool | None = Field(default=None, strict=True)
     degree: int | None = Field(default=None, ge=1, le=5)
     closed: bool | None = None
     content: str | None = Field(default=None, min_length=1, max_length=200)
-    height: float | None = Field(default=None, gt=0.0, le=1000.0)
+    height: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
     rotation: float | None = Field(default=None, ge=-3600.0, le=3600.0)
     style: str | None = Field(default=None, min_length=1, max_length=64)
     width_factor: float | None = Field(default=None, gt=0.0, le=10.0)

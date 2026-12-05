@@ -258,6 +258,13 @@ def validate_logical_object_continuity(
         source_logical_objects, target_logical_objects, source_topology, target_topology
     )
     errors = list(target_validation["errors"])
+    if isinstance(edit_contract, dict) and edit_contract.get('operation') == 'chain':
+        replayed = _replay_chain_logical_graph(source_geometries, target_geometries,
+                                              source_logical_objects, source_topology, edit_contract)
+        if replayed is None or logical_graph_fingerprint(*replayed) != logical_graph_fingerprint(
+                target_logical_objects, target_topology):
+            errors.append(_error('chain_logical_graph_mismatch',
+                                 '复合修改的最终对象与拓扑不符合逐步重放结果。'))
     source_by_id={str(o.get("object_id")):o for o in source_logical_objects or []}
     for obj in target_logical_objects or []:
         original=source_by_id.get(str(obj.get("object_id")))
@@ -284,10 +291,37 @@ def validate_logical_object_continuity(
             and edit_contract.get("operation") == "translate"
             and (edit_contract.get("parameters") or {}).get("boundary_policy") == "split_shared"
         )
-        if difference["shared_geometry_changes"] and not declared_split:
+        copy_mappings = _proven_copy_mappings(source_geometries, target_geometries, edit_contract)
+        copy_operation = edit_contract.get('operation') if isinstance(edit_contract, dict) else None
+        added_geometry = {g['id'] for g in target_geometries} - {g['id'] for g in source_geometries}
+        if copy_operation in {'duplicate','mirror','offset','array'} and added_geometry and not copy_mappings:
+            code = 'duplicate_identity_unverified' if copy_operation == 'duplicate' else 'copy_identity_unverified'
+            errors.append(_error(code, '副本来源映射无法通过确定性重放验证，不能交付对象身份。'))
+        copied_topology = {'shared_geometries': [], 'relations': []}
+        for copy_mapping in copy_mappings:
+            object_map = {}
+            for original in source_logical_objects:
+                refs = original.get('geometry_refs') or []
+                if not refs or not set(refs) <= set(copy_mapping):
+                    continue
+                copies = [obj for obj in target_logical_objects or []
+                    if obj.get('object_id') not in source_by_id
+                    and obj.get('derived_from_object_id') == original.get('object_id')
+                    and set(obj.get('geometry_refs') or []) == {copy_mapping[i] for i in refs}]
+                if len(copies) == 1:
+                    object_map[original['object_id']] = copies[0]['object_id']
+            batch_topology = _copied_topology(_normalized_topology(source_topology), copy_mapping, object_map)
+            for key in copied_topology:
+                copied_topology[key].extend(batch_topology[key])
+        expected_shared = _shared_map(copied_topology)
+        actual_shared = _shared_map(target_topology)
+        old_geometry_ids = {g['id'] for g in source_geometries}
+        unexpected_shared = [i for i in difference['shared_geometry_changes']
+                             if i in old_geometry_ids or i not in expected_shared or actual_shared.get(i) != expected_shared[i]]
+        if unexpected_shared and not declared_split:
             errors.append(_error(
                 "shared_topology_drift", "共享边界归属在修改过程中发生了变化",
-                geometry_ids=difference["shared_geometry_changes"],
+                geometry_ids=unexpected_shared,
             ))
         changed_relations = (
             difference["added_relations"] + difference["removed_relations"]
@@ -297,7 +331,8 @@ def validate_logical_object_continuity(
             if not allowed.intersection({
                 str(relation.get("source_object_id") or ""),
                 str(relation.get("target_object_id") or ""),
-            })
+            }) and not (relation in difference['added_relations']
+                        and _canonical(relation) in {_canonical(r) for r in copied_topology['relations']})
         ]
         if unexpected_relations:
             errors.append(_error(
@@ -420,6 +455,155 @@ def _adopt_new_template_instances(
     return adopted
 
 
+def _proven_copy_mappings(source, target, contract):
+    """Recover legacy mappings by replay; never infer identity from list order."""
+    from .cad_candidate_state import geometry_evidence_hash
+    from .cad_edit_contract import cad_edit_contract_to_edit
+    from .cad_edit_gate import _semantic_geometry_fingerprint
+    from .incremental_cad import edit_candidate_geometries
+    if not isinstance(contract, dict) or contract.get('operation') not in {'duplicate','mirror','offset','array'}:
+        return []
+    try:
+        # Ignore the submitted proof during execution so it cannot influence the
+        # fresh source-to-copy edges. This also upgrades proofless old contracts.
+        edit = cad_edit_contract_to_edit(contract)
+        submitted = edit.pop('execution_identity', {})
+        replay, error = edit_candidate_geometries(source, edit)
+        if replay is None or error or _semantic_geometry_fingerprint(replay) != _semantic_geometry_fingerprint(target):
+            return []
+        actual = edit['execution_identity']
+        members = actual['members']
+        if submitted:
+            if not isinstance(submitted, dict):
+                return []
+            claimed = submitted.get('members')
+            if (submitted.get('source_hash') != actual['source_hash']
+                    or submitted.get('result_hash') != geometry_evidence_hash(target)
+                    or not isinstance(claimed, list) or len(claimed) != len(members)
+                    or any(not isinstance(m, dict) or type(m.get('source_geometry_id')) is not int
+                           or type(m.get('geometry_id')) is not int
+                           or type(m.get('copy_index', 0)) is not int or m.get('copy_index', 0) < 0
+                           or not isinstance(m.get('operation_id'), str) or not m['operation_id']
+                           for m in claimed)
+                    or len({m['operation_id'] for m in claimed}) != 1):
+                return []
+            def edges(items):
+                return sorted((m['source_geometry_id'], m['geometry_id'], m.get('operation'), m.get('copy_index',0)) for m in items)
+            if edges(claimed) != edges(members):
+                return []
+        batches = {}
+        for member in members:
+            index = member.get('copy_index', 0)
+            if type(index) is not int or index < 0:
+                return []
+            batch = batches.setdefault(index, {})
+            if member['source_geometry_id'] in batch:
+                return []
+            batch[member['source_geometry_id']] = member['geometry_id']
+        new_ids = {g['id'] for g in target} - {g['id'] for g in source}
+        mapped_ids = [value for batch in batches.values() for value in batch.values()]
+        if (not members or len(set(mapped_ids)) != len(members) or set(mapped_ids) != new_ids
+                or any(set(batch) != set(next(iter(batches.values()))) for batch in batches.values())):
+            return []
+        return [batches[index] for index in sorted(batches)]
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return []
+
+
+def _copied_topology(topology, geometry_map, object_map):
+    return {
+        'shared_geometries': [{**deepcopy(s), 'geometry_id': geometry_map[s['geometry_id']],
+            'object_ids': [object_map[o] for o in s['object_ids']]}
+            for s in topology.get('shared_geometries') or []
+            if s.get('geometry_id') in geometry_map and s.get('object_ids')
+            and all(o in object_map for o in s['object_ids'])],
+        'relations': [{**deepcopy(r), 'source_object_id': object_map[r['source_object_id']],
+                       'target_object_id': object_map[r['target_object_id']]}
+            for r in topology.get('relations') or []
+            if r.get('source_object_id') in object_map and r.get('target_object_id') in object_map],
+    }
+
+
+def _duplicate_bounds(obj, mapping, source, target):
+    refs = set(obj.get('geometry_refs') or [])
+    before = _geometry_bounds([g for g in source if g['id'] in refs])
+    after = _geometry_bounds([g for g in target if g['id'] in {mapping[i] for i in refs}])
+    previous = obj.get('bounds')
+    if after is not None and _bounds_are_reliable(previous, after):
+        return after
+    # A divider represents a region rather than its full boundary. Carry that
+    # region through a measured pure translation instead of shrinking it.
+    if isinstance(previous, dict) and before and after and all(
+        abs((after[hi]-after[lo])-(before[hi]-before[lo])) < 1e-6
+        for lo, hi in (('min_x','max_x'), ('min_y','max_y'))):
+        return {**deepcopy(previous), **{k: float(previous[k]) + after['min_'+k[-1]] - before['min_'+k[-1]]
+                for k in ('min_x','max_x','min_y','max_y')}}
+    return deepcopy(previous)
+
+
+def _clone_logical_objects(objects, mapping, source, target, *, suffix=None,
+                           created_instance=None, refresh_duplicate_bounds=False):
+    """Clone mapped objects, retaining the two public naming conventions."""
+    clones = []
+    existing_ids = {str(item.get('object_id') or '') for item in objects}
+    existing_assemblies = {str(item['assembly_id']) for item in objects if item.get('assembly_id')}
+    assembly_copies = {}
+    for obj in objects:
+        refs = list(obj.get('geometry_refs') or [])
+        if created_instance is not None:
+            refs = [_positive_int(ref) for ref in refs]
+        if not refs or any(ref not in mapping for ref in refs):
+            continue
+        clone = deepcopy(obj)
+        old_id = str(obj.get('object_id') or '')
+        if created_instance is None:
+            clone['object_id'] = old_id + suffix
+            clone['label'] = str(clone.get('label') or '图形') + ' 副本'
+            clone['assembly_id'] = str(clone.get('assembly_id') or old_id) + suffix
+            clone['assembly_label'] = str(clone.get('assembly_label') or obj.get('label') or '图形') + ' 副本'
+        else:
+            clone['object_id'] = _copied_object_id(old_id or 'object', created_instance, existing_ids)
+            existing_ids.add(clone['object_id'])
+            clone['label'] = _copied_label(str(obj.get('label') or '图形'), created_instance)
+            if obj.get('assembly_id'):
+                original_assembly = str(obj['assembly_id'])
+                if original_assembly not in assembly_copies:
+                    assembly_copies[original_assembly] = _copied_object_id(
+                        original_assembly, created_instance, existing_assemblies)
+                    existing_assemblies.add(assembly_copies[original_assembly])
+                clone['assembly_id'] = assembly_copies[original_assembly]
+                clone['assembly_label'] = _copied_label(str(obj.get('assembly_label') or '图形'), created_instance)
+        clone['identity_key'] = clone['object_id']
+        clone['derived_from_object_id'] = old_id or None
+        clone['geometry_refs'] = [mapping[ref] for ref in refs]
+        if refresh_duplicate_bounds:
+            clone['bounds'] = _duplicate_bounds(obj, mapping, source, target)
+        clones.append(clone)
+    return clones
+
+
+def _replay_chain_logical_graph(source, target, objects, topology, contract):
+    """Derive final graph through existing step executors without saving."""
+    from .cad_edit_chain import replay_cad_edit_chain
+    from .cad_edit_contract import cad_edit_contract_to_edit
+    from .incremental_cad import edit_candidate_geometries
+    from .cad_edit_gate import _semantic_geometry_fingerprint
+    expected, error, _ = replay_cad_edit_chain(source, contract)
+    if expected is None or error or _semantic_geometry_fingerprint(expected) != _semantic_geometry_fingerprint(target):
+        return None
+    working = deepcopy(source)
+    current_objects, current_topology = preserve_logical_graph(objects, topology)
+    for step in contract['chain_steps']:
+        edit = cad_edit_contract_to_edit(step)
+        updated, error = edit_candidate_geometries(working, edit)
+        if updated is None or error:
+            return None
+        current_objects, current_topology = evolve_logical_graph_for_edit(
+            working, updated, current_objects, current_topology, step)
+        working = updated
+    return current_objects, current_topology
+
+
 def evolve_logical_graph_for_edit(
     source_geometries: list[dict[str, Any]],
     target_geometries: list[dict[str, Any]],
@@ -431,6 +615,10 @@ def evolve_logical_graph_for_edit(
     objects, graph_topology = preserve_logical_graph(logical_objects, topology)
     if not objects:
         return objects, graph_topology
+    if isinstance(edit_contract, dict) and edit_contract.get('operation') == 'chain':
+        replayed = _replay_chain_logical_graph(source_geometries, target_geometries,
+                                              logical_objects, topology, edit_contract)
+        return replayed if replayed is not None else (objects, graph_topology)
     if not isinstance(edit_contract, dict):
         objects = _adopt_new_template_instances(
             source_geometries, target_geometries, objects
@@ -451,6 +639,7 @@ def evolve_logical_graph_for_edit(
     }
     if operation in {"delete", "retain"}:
         kept: list[dict[str, Any]] = []
+        changed_objects = set()
         for item in objects:
             refs = [
                 value for raw in item.get("geometry_refs") or []
@@ -459,39 +648,35 @@ def evolve_logical_graph_for_edit(
             if refs:
                 updated = deepcopy(item)
                 updated["geometry_refs"] = refs
+                if refs != item.get('geometry_refs'):
+                    changed_objects.add(str(item.get('object_id')))
                 kept.append(updated)
+        kept = _refresh_changed_object_bounds(source_geometries, target_geometries, kept,
+                                             changed_object_ids=changed_objects)
         return kept, _prune_topology(graph_topology, kept, target_ids)
     parameters = edit_contract.get("parameters") or {}
-    selected_refs=list((edit_contract.get('target') or {}).get('geometry_ids') or [])
-    created_refs=list(parameters.get('created_geometry_ids') or [])
-    if operation in {'duplicate','mirror','offset','array'} and selected_refs and created_refs:
-        if len(created_refs)%len(selected_refs):return objects,graph_topology
-        selected_set=set(selected_refs);clones=[]
-        for start in range(0,len(created_refs),len(selected_refs)):
-            mapping=dict(zip(sorted(selected_refs),created_refs[start:start+len(selected_refs)]))
-            suffix=f".copy.{created_refs[start]}";object_mapping={}
-            for obj in objects:
-                refs=list(obj.get('geometry_refs') or [])
-                if not refs or not set(refs)<=selected_set:continue
-                clone=deepcopy(obj);oldid=clone['object_id'];clone['object_id']=oldid+suffix
-                object_mapping[oldid]=clone['object_id'];clone['identity_key']=clone['object_id']
-                clone['derived_from_object_id']=oldid;clone['geometry_refs']=[mapping[i] for i in refs]
-                clone['label']=str(clone.get('label') or '图形')+' 副本'
-                clone['assembly_id']=str(clone.get('assembly_id') or oldid)+suffix
-                clone['assembly_label']=str(clone.get('assembly_label') or obj.get('label') or '图形')+' 副本'
-                clones.append(clone)
-            for relation in list(graph_topology.get('relations') or []):
-                if relation.get('source_object_id') in object_mapping and relation.get('target_object_id') in object_mapping:
-                    graph_topology.setdefault('relations',[]).append({**deepcopy(relation),
-                        'source_object_id':object_mapping[relation['source_object_id']],
-                        'target_object_id':object_mapping[relation['target_object_id']]})
-            for shared in list(graph_topology.get('shared_geometries') or []):
-                if shared.get('geometry_id') in mapping and all(i in object_mapping for i in shared.get('object_ids') or []):
-                    graph_topology.setdefault('shared_geometries',[]).append({**deepcopy(shared),
-                        'geometry_id':mapping[shared['geometry_id']],
-                        'object_ids':[object_mapping[i] for i in shared['object_ids']]})
-        objects=_refresh_changed_object_bounds(source_geometries,target_geometries,objects+clones)
-        return objects,graph_topology
+    if operation in {'duplicate','mirror','offset','array'}:
+        mappings = _proven_copy_mappings(source_geometries, target_geometries, edit_contract)
+        if not mappings:
+            return objects, graph_topology
+        clones = []
+        by_id = {g['id']: g for g in target_geometries}
+        instance_scope = (edit_contract.get('target') or {}).get('scope') == 'instance'
+        for mapping in mappings:
+            instances = {_positive_int(by_id[i].get('template_instance')) for i in mapping.values()}
+            instance = next(iter(instances)) if instance_scope and len(instances) == 1 else None
+            batch_clones = _clone_logical_objects(
+                objects, mapping, source_geometries, target_geometries,
+                suffix=f".copy.{min(mapping.values())}", created_instance=instance,
+                refresh_duplicate_bounds=operation == 'duplicate',
+            )
+            clones.extend(batch_clones)
+            object_mapping = {c['derived_from_object_id']: c['object_id'] for c in batch_clones}
+            copied = _copied_topology(_normalized_topology(topology), mapping, object_mapping)
+            for key in ('relations', 'shared_geometries'):
+                graph_topology.setdefault(key, []).extend(copied[key])
+        objects = _refresh_changed_object_bounds(source_geometries, target_geometries, objects + clones)
+        return objects, graph_topology
     if operation == "translate" and parameters.get("boundary_policy") == "split_shared":
         target = edit_contract.get("target") or {}
         target_object_ids = [
@@ -557,7 +742,7 @@ def evolve_logical_graph_for_edit(
                 )
             ]
             return objects, graph_topology
-    if operation in {"mirror", "offset", "array", "add_template", "rearrange_layout"}:
+    if operation in {"add_template", "rearrange_layout"}:
         objects = _adopt_new_template_instances(
             source_geometries, target_geometries, objects
         )
@@ -565,63 +750,7 @@ def evolve_logical_graph_for_edit(
             source_geometries, target_geometries, objects
         )
         return objects, graph_topology
-    if operation != "duplicate":
-        return objects, graph_topology
-
-    target = edit_contract.get("target")
-    created_instance = _positive_int(edit_contract.get("created_instance_id"))
-    instance_ids = target.get("instance_ids") if isinstance(target, dict) else None
-    if created_instance is None or not isinstance(instance_ids, list) or len(instance_ids) != 1:
-        return objects, graph_topology
-    source_instance = _positive_int(instance_ids[0])
-    source_instance_geometries = [
-        item for item in source_geometries
-        if _positive_int(item.get("template_instance")) == source_instance
-    ]
-    new_geometries = [
-        item for item in target_geometries
-        if _positive_int(item.get("template_instance")) == created_instance
-        and _positive_int(item.get("id")) not in source_ids
-    ]
-    if not source_instance_geometries or len(source_instance_geometries) != len(new_geometries):
-        return objects, graph_topology
-    id_map = {
-        int(source_item["id"]): int(target_item["id"])
-        for source_item, target_item in zip(source_instance_geometries, new_geometries)
-    }
-    existing_ids = {str(item.get("object_id") or "") for item in objects}
-    clones: list[dict[str, Any]] = []
-    assembly_copies={}
-    existing_assemblies={str(item["assembly_id"]) for item in objects if item.get("assembly_id")}
-    for item in objects:
-        refs = [_positive_int(value) for value in item.get("geometry_refs") or []]
-        if not refs or any(value not in id_map for value in refs):
-            continue
-        clone = deepcopy(item)
-        source_object_id = str(item.get("object_id") or "")
-        clone["object_id"] = _copied_object_id(
-            source_object_id or "object", created_instance, existing_ids
-        )
-        existing_ids.add(clone["object_id"])
-        clone["identity_key"] = clone["object_id"]
-        clone["derived_from_object_id"] = source_object_id or None
-        clone["label"] = _copied_label(str(item.get("label") or "图形"), created_instance)
-        if item.get("assembly_id"):
-            original_assembly=str(item["assembly_id"])
-            if original_assembly not in assembly_copies:
-                assembly_copies[original_assembly]=_copied_object_id(original_assembly,created_instance,existing_assemblies)
-                existing_assemblies.add(assembly_copies[original_assembly])
-            clone["assembly_id"]=assembly_copies[original_assembly]
-            clone["assembly_label"]=_copied_label(str(item.get("assembly_label") or "图形"),created_instance)
-        clone["geometry_refs"] = [id_map[int(value)] for value in refs]
-        bounds = _geometry_bounds([
-            geometry for geometry in new_geometries
-            if _positive_int(geometry.get("id")) in clone["geometry_refs"]
-        ])
-        if bounds is not None:
-            clone["bounds"] = bounds
-        clones.append(clone)
-    return objects + clones, graph_topology
+    return objects, graph_topology
 
 
 def logical_object_ids_for_edit(
@@ -811,6 +940,7 @@ def _refresh_changed_object_bounds(
     source_geometries: list[dict[str, Any]],
     target_geometries: list[dict[str, Any]],
     objects: list[dict[str, Any]],
+    *, changed_object_ids=None,
 ) -> list[dict[str, Any]]:
     source_by_id = {
         value: item for item in source_geometries
@@ -824,7 +954,8 @@ def _refresh_changed_object_bounds(
         geometry_id for geometry_id in set(source_by_id) & set(target_by_id)
         if _canonical(source_by_id[geometry_id]) != _canonical(target_by_id[geometry_id])
     }
-    if not changed_ids:
+    changed_ids.update(set(source_by_id) ^ set(target_by_id))
+    if not changed_ids and not changed_object_ids:
         return objects
     refreshed: list[dict[str, Any]] = []
     for item in objects:
@@ -833,7 +964,7 @@ def _refresh_changed_object_bounds(
             value for raw in item.get("geometry_refs") or []
             if (value := _positive_int(raw)) is not None
         }
-        if refs.intersection(changed_ids):
+        if refs.intersection(changed_ids) or str(item.get('object_id')) in (changed_object_ids or set()):
             bounds = _geometry_bounds([
                 target_by_id[geometry_id]
                 for geometry_id in refs

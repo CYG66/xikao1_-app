@@ -1,29 +1,19 @@
 """Conservative, instance-scoped edits on an existing CAD candidate."""
 
 from __future__ import annotations
+from .cad_length_units import length_factors
 
 import re
 import math
 from copy import deepcopy
 from typing import Any
 
-from .cad_target_resolver import bind_resolved_target, resolve_cad_target
+from .cad_target_resolver import bind_resolved_target, resolve_cad_target, _points
 from .geometry_catalog import build_geometry_catalog
-from .arc_semantics import (
-    ArcSemanticsError,
-    arc_bounds,
-    arc_spec_from_mapping,
-    reflect_arc_spec,
-    rotate_arc_spec,
-)
-from .exact_composite import (
-    clone_exact_identity,
-    exact_bounds,
-    refresh_exact_geometry,
-)
 
 
-_ORDINALS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5}
+_ORDINALS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+             "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
 _DISTANCE = r"(\d+(?:\.\d+)?)\s*(毫米|厘米|米|mm|cm|m)(?![a-zA-Z])"
 
 
@@ -62,6 +52,8 @@ def _attribute_or_spatial_selector(text: str) -> dict[str, Any] | None:
     for value, words in geometry_types.items():
         if any(word in text for word in words):
             return {"kind": "attribute", "attribute": "geometry_type", "value": value}
+    if re.search(r'(?:当前)?(?:这|该|一|整)条(?:贝塞尔(?:曲线)?|样条(?:曲线)?|曲线)', text):
+        return {"kind": "unique_geometry_type", "geometry_type": "spline"}
     spatial = re.search(
         r"第\s*(\d+|[一二两三四五])\s*个?(?:图形|实例)?(?:的)?"
         r"(左侧|左边|右侧|右边|上方|上面|下方|下面)(?:的)?"
@@ -95,7 +87,7 @@ def _attribute_or_spatial_selector(text: str) -> dict[str, Any] | None:
 
 
 def _millimeters(value: str, unit: str) -> float:
-    return float(value) * {"米": 1000, "m": 1000, "厘米": 10, "cm": 10, "毫米": 1, "mm": 1}[unit]
+    return float(value) * length_factors('mm')[unit]
 
 
 def _instance_prefix(instance_ids: list[int]) -> str:
@@ -128,12 +120,25 @@ def _translation_instruction(
 
 def _compound_translation(text: str) -> tuple[float, float, str] | None:
     """Parse explicit horizontal and vertical displacement clauses."""
+    return explicit_translation_components(text, require_both_axes=True)
+
+
+def translation_direction_vector(direction: str) -> tuple[int,int]:
+    return {
+        '左':(-1,0),'西':(-1,0),'右':(1,0),'东':(1,0),
+        '上':(0,1),'北':(0,1),'前':(1,0),
+        '下':(0,-1),'南':(0,-1),'后':(-1,0),
+    }[direction]
+
+
+def explicit_translation_components(text: str, *, require_both_axes=False) -> tuple[float, float, str] | None:
+    """Bind each explicit direction to its adjacent distance, in millimetres."""
     matches = re.findall(
         r"(?:向|往)?(左|右|上|下|东|西|南|北|前|后)"
-        r"(?:侧|方)?\s*(?:平移|移动|挪动|挪|移)?\s*" + _DISTANCE,
+        r"(?:侧|方)?\s*(?:平移|移动|偏移|挪动|挪|移)?\s*" + _DISTANCE,
         text,
     )
-    if len(matches) < 2:
+    if not matches or (require_both_axes and len(matches) < 2):
         return None
     dx = 0.0
     dy = 0.0
@@ -149,7 +154,7 @@ def _compound_translation(text: str) -> tuple[float, float, str] | None:
         else:
             has_y = True
             dy += distance * (-1 if direction in {"下", "南"} else 1)
-    if not has_x or not has_y or (math.isclose(dx, 0.0) and math.isclose(dy, 0.0)):
+    if (require_both_axes and (not has_x or not has_y)) or (math.isclose(dx, 0.0) and math.isclose(dy, 0.0)):
         return None
     return dx, dy, "vehicle" if vehicle_frame else "drawing"
 
@@ -171,6 +176,8 @@ def _instance_numbers(text: str) -> list[int]:
 
 
 def _batch_rotation_pivot(text: str) -> str | None:
+    if re.search(r'(?:绕|以)(?:图纸|坐标|图纸坐标)?原点',text):
+        return "origin"
     if any(word in text for word in ("各自中心", "分别旋转", "分别绕")):
         return "each_instance_center"
     if any(word in text for word in ("组合中心", "整体中心", "整组中心", "作为整体")):
@@ -189,41 +196,15 @@ def _batch_scale_pivot(text: str) -> str | None:
 
 
 def _scale_factor(text: str) -> float | None:
-    normalized = re.sub(r"[\s，。！？、,!?；;：:]+", "", text.lower())
-    normalized=re.sub(r'(到|为)原来(?:的)?',r'\1',normalized)
-    if "缩小一半" in normalized or "缩小到一半" in normalized:
-        return 0.5
-    percent = re.search(r"(等比例缩放|缩放|扩大|放大|缩小)(到|为)?(\d+(?:\.\d+)?)%", normalized)
-    if percent:
-        value = float(percent.group(3)) / 100.0
-        if percent.group(1) in {"等比例缩放", "缩放"} or percent.group(2):
-            return value
-        return 1.0 - value if percent.group(1) == "缩小" else 1.0 + value
-    multiple = re.search(
-        r"(等比例缩放|缩放|扩大|放大|缩小)(到|为)?(\d+(?:\.\d+)?|一|二|两|三)倍",
-        normalized,
-    )
-    if not multiple:
-        return None
-    chinese_numbers = {"一": 1.0, "二": 2.0, "两": 2.0, "三": 3.0}
-    raw = multiple.group(3)
-    value = float(raw) if raw[0].isdigit() else chinese_numbers.get(raw, 0.0)
-    if value <= 0:
-        return None
-    action = multiple.group(1)
-    if action == "缩小":
-        if multiple.group(2) or value < 1.0:
-            return value
-        return 1.0 / (2.0 if value == 1.0 else value)
-    if action in {"等比例缩放", "缩放"}:
-        return value
-    return 2.0 if value == 1.0 else value
+    from .cad_edit_intent import scale_factor_from_text
+    return scale_factor_from_text(text)
 
 
 def _rotation_prefix(pivot: str | None) -> str:
     return {
         "each_instance_center": "分别绕各自中心",
         "group_center": "作为整体绕组合中心",
+        "origin": "绕原点",
     }.get(pivot, "")
 
 
@@ -337,7 +318,7 @@ def resolve_incremental_correction(
         degrees = float(angles[-1]) if angles else abs(angle)
         pivot = parameters.get("pivot")
         if len(target_ids) > 1 and pivot not in {
-            "each_instance_center", "group_center",
+            "each_instance_center", "group_center", "origin",
         }:
             return None
         return f"{prefix}{_rotation_prefix(pivot)}{direction}旋转{degrees:g}度"
@@ -367,7 +348,10 @@ def resolve_incremental_correction(
         value = _millimeters(*distances[-1])
     if dimension not in {"宽度", "高度", "半径"} or not isinstance(value, (int, float)) or value <= 0:
         return None
-    return f"{prefix}{dimension}改为{value:g}毫米"
+    from .cad_edit_intent import resize_anchor_from_text,resize_anchor_suffix
+    anchor=resize_anchor_from_text(tail) or parameters.get('resize_anchor')
+    if anchor=='conflicting':return None
+    return f"{prefix}{dimension}改为{value:g}毫米"+resize_anchor_suffix(anchor)
 
 
 def resolve_incremental_followup(
@@ -466,7 +450,7 @@ def resolve_incremental_followup(
                 return None
             pivot = parameters.get("pivot")
             if len(target_ids) > 1 and pivot not in {
-                "each_instance_center", "group_center",
+                "each_instance_center", "group_center", "origin",
             }:
                 return None
             direction = "顺时针" if angle < 0 else "逆时针"
@@ -476,7 +460,8 @@ def resolve_incremental_followup(
             value = parameters.get("value_mm")
             if dimension not in {"宽度", "高度", "半径"} or not isinstance(value, (int, float)) or value <= 0:
                 return None
-            return f"{prefix}{dimension}改为{value:g}毫米"
+            from .cad_edit_intent import resize_anchor_suffix
+            return f"{prefix}{dimension}改为{value:g}毫米"+resize_anchor_suffix(parameters.get('resize_anchor'))
         if operation == "scale":
             factor = parameters.get("factor")
             pivot = parameters.get("pivot")
@@ -490,6 +475,10 @@ def resolve_incremental_followup(
                 return None
             return f"{prefix}{_scale_prefix(pivot)}{factor:g}倍"
         return None
+    compound = _compound_translation(text)
+    if compound is not None:
+        dx, dy, frame = compound
+        return _translation_instruction(prefix, dx, dy, frame=frame)
     distance = re.search(r"(左|右|上|下|东|西|南|北)(?:侧|方)?\s*(?:平移|移动|挪动|挪|移)\s*" + _DISTANCE, text)
     if distance:
         return f"{prefix}向{distance.group(1)}移动{distance.group(2)}{distance.group(3)}"
@@ -538,6 +527,8 @@ def resolve_incremental_followup(
 
 
 def parse_incremental_edit(message: str) -> dict[str, Any] | None:
+    from .cad_source_intent import partition_preview_intent
+    message,_=partition_preview_intent(message)
     from .cad_target_resolver import recent_creation_selector
     recent=recent_creation_selector(message)
     if recent:
@@ -555,7 +546,7 @@ def parse_incremental_edit(message: str) -> dict[str, Any] | None:
         text = target_clause.group(1).strip()
     if not any(token in text for token in (
         "图形", "图纸", "篮球场", "羽毛球场", "场地", "实例", "车位",
-        "直线", "线段", "折线", "多段线", "圆", "圆形", "圆弧", "椭圆", "样条",
+        "直线", "线段", "折线", "多段线", "圆", "圆形", "圆弧", "椭圆", "样条", "曲线", "贝塞尔", "矩形", "长方形",
         "图层", "喷墨线", "喷涂线", "打印路径", "参考线", "标注", "辅助线",
         "中心圆", "中圈", "外框", "边框", "外围轮廓", "中线", "中心线", "图元",
     )):
@@ -627,6 +618,9 @@ def parse_incremental_edit(message: str) -> dict[str, Any] | None:
             if selector.get("kind") in ("spatial", "position_ordinal"):
                 edit.pop("instance", None)
                 edit.pop("instances", None)
+        if (logical_object_selector is not None and not explicit_geometry_ids
+                and not edit.get('instance') and not edit.get('instances') and selector is None):
+            edit['logical_object_selector']=logical_object_selector
         if (
             (whole_group or (
                 edit.get("operation") == "scale" and whole_candidate
@@ -661,6 +655,20 @@ def parse_incremental_edit(message: str) -> dict[str, Any] | None:
         text,
     )
     logical_object_selector = None
+    primitive_targets=list(re.finditer(r'(左侧|左边|最左|右侧|右边|最右|上方|上面|最上|下方|下面|最下|左|右|上|下)(?:的)?(圆形|圆(?!弧)|矩形|长方形)',text))
+    primitive_target=primitive_targets[0] if len(primitive_targets)==1 else None
+    if primitive_target:
+        word,noun=primitive_target.groups()
+        logical_object_selector={'label':primitive_target[0],
+            'position':('left' if '左' in word else 'right' if '右' in word else 'top' if '上' in word else 'bottom'),
+            'object_type':'circle' if noun in {'圆','圆形'} else 'rectangle'}
+    if logical_object_selector is None:
+        named=re.match(r'^(?:请)?(?:将|把)(?P<label>[\w\u4e00-\u9fff]{1,32}?)(?:的)?半径(?:改为|改成|调整为|变为|设为)',message.strip())
+        if named:
+            label=named['label']
+            if (label not in {'圆','圆形','图形','对象'}
+                    and not re.search(r'这个|那个|刚才|之前|当前|原来|选中|全部|所有|整个|和|与|及|、',label)):
+                logical_object_selector={'label':label}
     if logical_position_match:
         position = {
             "中间": "middle", "中央": "middle", "正中": "middle",
@@ -767,11 +775,9 @@ def parse_incremental_edit(message: str) -> dict[str, Any] | None:
     if "旋转" in text:
         angle = re.search(r"(?:(顺时针|逆时针)(?:方向)?)?\s*旋转\s*(\d+(?:\.\d+)?)\s*度", text)
         if angle:
-            pivot = (
-                _batch_rotation_pivot(text)
-                if multiple_instances or selector and selector.get("kind") == "spatial"
-                else "instance_center"
-            )
+            pivot = _batch_rotation_pivot(text) or (
+                None if multiple_instances or selector and selector.get("kind") in {"spatial", "unique_geometry_type"}
+                else "instance_center")
             return selected({"operation": "rotate", "instance": None if multiple_instances else instance,
                     **({"instances": multiple_instances} if multiple_instances else {}),
                     "angle_degrees": (float(angle.group(2)) * (-1 if angle.group(1) == "顺时针" else 1)
@@ -794,7 +800,7 @@ def parse_incremental_edit(message: str) -> dict[str, Any] | None:
             "pivot": pivot,
         })
     if "复制" in text and not any(word in text for word in ('镜像','对称复制','阵列','复制成')):
-        direction = re.search(r"(?:向|往|到)?(左|右|上|下)(?:侧|方|边)?\s*(?:移动|平移|复制)?\s*" + _DISTANCE, text)
+        direction = re.search(r"(?:向|往|到)?(左|右|上|下)(?:侧|方|边)?\s*(?:移动|平移|偏移|复制)?\s*" + _DISTANCE, text)
         gap = re.search(r"(?:间距|相距)\s*(?:为|是)?\s*" + _DISTANCE, text)
         side = re.search(r"(?:向|往|到)(左|右|上|下)(?:侧|方)?", text)
         if direction or (gap and side):
@@ -890,7 +896,7 @@ def parse_incremental_edit(message: str) -> dict[str, Any] | None:
         explicit=list(re.finditer(r'([xy])\s*[=＝]\s*([-+]?\d+(?:\.\d+)?)\s*(毫米|厘米|米|mm|cm|m)',text,re.I))
         if explicit:
             match=explicit[-1];axis='vertical' if match[1].lower()=='x' else 'horizontal'
-            coordinate=float(match[2])*{'毫米':1,'厘米':10,'米':1000,'mm':1,'cm':10,'m':1000}[match[3].lower()]
+            coordinate=float(match[2])*length_factors('mm')[match[3].lower()]
         elif re.search(r'(?:关于|沿|以|镜像轴.*?)[\s]*[xyXY]轴',text):
             axis='horizontal' if re.search(r'[xX]轴',text) else 'vertical';coordinate=0.0
         return selected({"operation": "mirror", "instance": None if multiple_instances else instance,
@@ -915,10 +921,12 @@ def parse_incremental_edit(message: str) -> dict[str, Any] | None:
         row_spacing = re.search(r"(?:行间距|行距|上下间距|行间隔)\s*(?:为|是)?\s*" + _DISTANCE, text)
         column_spacing = re.search(r"(?:列间距|列距|左右间距|列间隔)\s*(?:为|是)?\s*" + _DISTANCE, text)
         if any(word in text for word in ("环形", "圆周", "围绕", "绕中心")) or ('圆形阵列' in text and not (rows and columns)):
-            count = re.search(r"(?:\d+|[一二两三四五六七八九十]+)\s*(?:个|份)?", text)
+            # Remove target ordinals before reading a quantity with a unit.
+            count_text = re.sub(r'第\s*(?:\d+|[一二两三四五六七八九十]+)\s*(?:个|片|座|组|块)?', '', text)
+            count = re.search(r"(\d+|[一二两三四五六七八九十]+)\s*(?:个|份)", count_text)
             polar_count = None
             if count:
-                raw = count.group(0).rstrip("个份").strip()
+                raw = count.group(1)
                 polar_count = int(raw) if raw.isdigit() else _ORDINALS.get(raw)
             angle = re.search(r"每\s*([\d.]+)\s*度", text)
             return selected({"operation": "array", "instance": None if multiple_instances else instance,
@@ -986,11 +994,7 @@ def parse_incremental_edit(message: str) -> dict[str, Any] | None:
         text,
     )
     if move:
-        dx, dy = {
-            "左": (-1, 0), "西": (-1, 0), "右": (1, 0), "东": (1, 0),
-            "上": (0, 1), "北": (0, 1), "前": (1, 0),
-            "下": (0, -1), "南": (0, -1), "后": (-1, 0),
-        }[move.group(1)]
+        dx, dy = translation_direction_vector(move.group(1))
         distance = _millimeters(move.group(2), move.group(3))
         targets = multiple_instances
         return selected({
@@ -1018,8 +1022,12 @@ def parse_incremental_edit(message: str) -> dict[str, Any] | None:
         })
     size = re.search(r"(宽度|高度|半径)\s*(?:改成|改为|修改为|调整为|调成|设为|设置为|变成|为)\s*" + _DISTANCE, text)
     if size:
+        from .cad_edit_intent import resize_anchor_from_text
+        anchor=resize_anchor_from_text(message)
         return selected({"operation": "resize", "instance": None if multiple_instances else instance,
                 **({"instances": multiple_instances} if multiple_instances else {}),
+                **({'resize_anchor':anchor} if anchor and anchor!='conflicting' else {}),
+                **({'constraint_conflict':True} if anchor=='conflicting' else {}),
                 "dimension": size.group(1),
                 "value_mm": _millimeters(size.group(2), size.group(3))})
     return None
@@ -1233,7 +1241,6 @@ def _split_shared_boundaries_for_edit(
         while next_id in used:
             next_id += 1
         clone["id"] = next_id
-        _assign_copy_identity(clone, item, next_id)
         used.add(next_id)
         created.append(next_id)
         output.append(clone)
@@ -1243,104 +1250,14 @@ def _split_shared_boundaries_for_edit(
     return output, selected, created
 
 
-def _exact_segments(geometry: dict[str, Any]) -> list[dict[str, Any]]:
-    exact = geometry.get("exact_composite")
-    if not isinstance(exact, dict):
-        return []
-    segments = exact.get("segments")
-    return [item for item in segments if isinstance(item, dict)] if isinstance(segments, list) else []
-
-
-def _points(geometry: dict[str, Any]) -> list[dict[str, Any]]:
-    result: list[dict[str, Any]] = []
-    for key in ("start", "end", "center", "position"):
-        if isinstance(geometry.get(key), dict):
-            result.append(geometry[key])
-    for key in ("vertices", "control_points"):
-        if isinstance(geometry.get(key), list):
-            result.extend(item for item in geometry[key] if isinstance(item, dict))
-    result.extend(_points_from_exact(geometry))
-    return result
-
-
-def _points_from_exact(geometry: dict[str, Any]) -> list[dict[str, Any]]:
-    result: list[dict[str, Any]] = []
-    for segment in _exact_segments(geometry):
-        for key in ("start", "end", "center"):
-            if isinstance(segment.get(key), dict):
-                result.append(segment[key])
-        for point in segment.get("control_points") or []:
-            if isinstance(point, dict):
-                result.append(point)
-    return result
-
-
 def _bounds(items: list[dict[str, Any]]) -> tuple[float, float, float, float] | None:
     xs: list[float] = []
     ys: list[float] = []
     for item in items:
-        exact = item.get("exact_composite")
-        if isinstance(exact, dict):
-            measured = exact_bounds(exact)
-            xs.extend([measured["min_x"], measured["max_x"]])
-            ys.extend([measured["min_y"], measured["max_y"]])
-            continue
-        # An arc's centre is not a point on its trace.  Pulling it into the
-        # generic point pass would make a small first-quadrant arc report the
-        # whole circle's extent (for example 0..r instead of 5..8.66 for a
-        # 30..60 degree arc at r=10), which then corrupts mirror axes and group
-        # pivots derived from these bounds.
-        for key in ("start", "end", "center", "position"):
-            point = item.get(key)
-            if not isinstance(point, dict):
-                continue
-            if item.get("type") == "arc" and key == "center":
-                continue
+        for point in _points(item):
             xs.append(float(point["x"]))
             ys.append(float(point["y"]))
-        for key in ("vertices", "control_points"):
-            if isinstance(item.get(key), list):
-                for point in item[key]:
-                    if isinstance(point, dict):
-                        xs.append(float(point["x"]))
-                        ys.append(float(point["y"]))
-        if item.get("type") == "arc":
-            center = item.get("center")
-            radius = item.get("radius")
-            if not isinstance(center, dict) or not isinstance(radius, (int, float)):
-                continue
-            try:
-                spec = arc_spec_from_mapping(
-                    item,
-                    strict=isinstance(item.get("clockwise"), bool),
-                    source="incremental.bounds",
-                )
-            except (ArcSemanticsError, TypeError, ValueError):
-                continue
-            measured = arc_bounds(
-                (float(center["x"]), float(center["y"])), float(radius), spec,
-            )
-            xs.extend([measured["min_x"], measured["max_x"]])
-            ys.extend([measured["min_y"], measured["max_y"]])
-        for segment in _exact_segments(item):
-            if segment.get("kind") != "arc":
-                continue
-            center = segment.get("center")
-            radius = segment.get("radius")
-            if not isinstance(center, dict) or not isinstance(radius, (int, float)):
-                continue
-            try:
-                spec = arc_spec_from_mapping(
-                    segment, strict=True, source="incremental.exact_bounds",
-                )
-            except (ArcSemanticsError, TypeError, ValueError):
-                continue
-            measured = arc_bounds(
-                (float(center["x"]), float(center["y"])), float(radius), spec,
-            )
-            xs.extend([measured["min_x"], measured["max_x"]])
-            ys.extend([measured["min_y"], measured["max_y"]])
-        if item.get("type") in {"circle", "ellipse"}:
+        if item.get("type") in {"circle", "arc", "ellipse"}:
             center = item.get("center")
             if not isinstance(center, dict):
                 continue
@@ -1354,34 +1271,11 @@ def _bounds(items: list[dict[str, Any]]) -> tuple[float, float, float, float] | 
     return (min(xs), min(ys), max(xs), max(ys)) if xs else None
 
 
-def _rotation_center(items: list[dict[str, Any]]) -> tuple[float, float] | None:
-    """Resolve the pivot used by ``instance_center`` rotations.
-
-    A single arc rotates about its defining circle centre, which keeps the arc
-    in place while its traversal sweeps.  Using the arc's bounding-box centre
-    would translate the arc for no reason.  Groups and other geometry use the
-    true drawn bounds, never the whole-circle extent of an arc.
-    """
-
-    if len(items) == 1 and items[0].get("type") == "arc":
-        center = items[0].get("center")
-        if isinstance(center, dict):
-            try:
-                return float(center["x"]), float(center["y"])
-            except (KeyError, TypeError, ValueError):
-                pass
-    bounds = _bounds(items)
-    if bounds is None:
-        return None
-    return ((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2)
-
-
 def _translate(items: list[dict[str, Any]], dx: float, dy: float) -> None:
     for geometry in items:
         for point in _points(geometry):
             point["x"] = float(point["x"]) + dx
             point["y"] = float(point["y"]) + dy
-        refresh_exact_geometry(geometry)
 
 
 def _rotate(items: list[dict[str, Any]], degrees: float, cx: float, cy: float) -> None:
@@ -1398,41 +1292,9 @@ def _rotate(items: list[dict[str, Any]], degrees: float, cx: float, cy: float) -
             axis["x"] = round(x * cosine - y * sine, 8)
             axis["y"] = round(x * sine + y * cosine, 8)
         if geometry.get("type") == "arc":
-            for start_key, end_key in (("start_angle", "end_angle"), ("startAngle", "endAngle")):
-                if start_key not in geometry or end_key not in geometry:
-                    continue
-                if start_key == "start_angle":
-                    spec = arc_spec_from_mapping(
-                        geometry,
-                        strict=isinstance(geometry.get("clockwise"), bool),
-                        source="incremental.rotate",
-                    )
-                else:
-                    spec = arc_spec_from_mapping(
-                        {"start_angle": geometry[start_key],
-                         "end_angle": geometry[end_key],
-                         "clockwise": geometry.get("clockwise")},
-                        strict=isinstance(geometry.get("clockwise"), bool),
-                        source="incremental.rotate",
-                    )
-                rotated_start, rotated_end = rotate_arc_spec(spec, degrees)
-                geometry[start_key] = rotated_start
-                geometry[end_key] = rotated_end
-                break
-        for segment in _exact_segments(geometry):
-            if segment.get("kind") != "arc":
-                continue
-            spec = arc_spec_from_mapping(segment, strict=True,
-                                          source="incremental.exact_rotate")
-            rotated_start, rotated_end = rotate_arc_spec(spec, degrees)
-            segment["start_angle"] = rotated_start
-            segment["end_angle"] = rotated_end
-            refreshed = arc_spec_from_mapping(segment, strict=True,
-                                               source="incremental.exact_rotate")
-            segment["sweep_deg"] = float(refreshed.sweep_deg)
-            segment["clockwise"] = bool(refreshed.clockwise)
-            segment["full_circle"] = bool(refreshed.full_circle)
-        refresh_exact_geometry(geometry)
+            for key in ("start_angle", "end_angle", "startAngle", "endAngle"):
+                if key in geometry:
+                    geometry[key] = (float(geometry[key]) + degrees) % 360
 
 
 def _scale(items: list[dict[str, Any]], factor: float, cx: float, cy: float) -> None:
@@ -1449,36 +1311,11 @@ def _scale(items: list[dict[str, Any]], factor: float, cx: float, cy: float) -> 
             geometry.get("radius"), (int, float)
         ):
             geometry["radius"] = round(float(geometry["radius"]) * factor, 8)
-        for segment in _exact_segments(geometry):
-            if segment.get("kind") == "arc" and isinstance(
-                segment.get("radius"), (int, float)
-            ):
-                segment["radius"] = round(float(segment["radius"]) * factor, 8)
-        refresh_exact_geometry(geometry)
         if geometry_type == "text" and isinstance(
             geometry.get("height"), (int, float)
         ):
             geometry["height"] = round(float(geometry["height"]) * factor, 8)
 
-
-
-def _assign_copy_identity(
-    copied: dict[str, Any], source: dict[str, Any], new_id: int,
-) -> None:
-    """Give an exact-bearing copy its own authority identity and source link."""
-    exact = copied.get("exact_composite")
-    if not isinstance(exact, dict):
-        return
-    base = str(source.get("geometry_id") or exact.get("geometry_id") or f"geometry:{source.get('id')}")
-    geometry_id = f"{base}#copy:{new_id}"
-    logical_base = str(exact.get("logical_object_id") or base)
-    copied["geometry_id"] = geometry_id
-    clone_exact_identity(
-        exact,
-        geometry_id=geometry_id,
-        logical_object_id=f"{logical_base}#copy:{new_id}",
-        assembly_id=exact.get("assembly_id"),
-    )
 
 
 def _geometry_signature(geometry: dict[str, Any]) -> tuple[Any, ...]:
@@ -1498,11 +1335,6 @@ def _geometry_signature(geometry: dict[str, Any]) -> tuple[Any, ...]:
                     round(float(point.get("x", 0)), 6),
                     round(float(point.get("y", 0)), 6),
                 ))
-    for point in _points_from_exact(geometry):
-        points.append((
-            round(float(point.get("x", 0)), 6),
-            round(float(point.get("y", 0)), 6),
-        ))
     points.sort()
     radius = geometry.get("radius")
     return (
@@ -1510,7 +1342,7 @@ def _geometry_signature(geometry: dict[str, Any]) -> tuple[Any, ...]:
         tuple(points),
         round(float(radius), 6) if isinstance(radius, (int, float)) else None,
         tuple((key,round(float(geometry[key]),6) if isinstance(geometry[key],(int,float)) else geometry[key])
-              for key in ('closed','degree','start_angle','end_angle','clockwise','ratio','rotation','content','height') if key in geometry),
+              for key in ('closed','degree','start_angle','end_angle','ratio','rotation','content','height') if key in geometry),
         tuple(round(float((geometry.get('major_axis') or {}).get(key,0)),6) for key in ('x','y'))
               if geometry.get('type')=='ellipse' else (),
     )
@@ -1548,52 +1380,20 @@ def _mirror_transform(items: list[dict[str, Any]], axis: str, coordinate: float 
             for start_key, end_key in (("start_angle", "end_angle"), ("startAngle", "endAngle")):
                 if start_key not in geometry or end_key not in geometry:
                     continue
-                if start_key == "start_angle":
-                    spec = arc_spec_from_mapping(
-                        geometry,
-                        strict=isinstance(geometry.get("clockwise"), bool),
-                        source="incremental.mirror",
-                    )
+                start = float(geometry[start_key])
+                end = float(geometry[end_key])
+                if axis == "vertical":
+                    reflected_start, reflected_end = 180.0 - end, 180.0 - start
                 else:
-                    spec = arc_spec_from_mapping(
-                        {"start_angle": geometry[start_key],
-                         "end_angle": geometry[end_key],
-                         "clockwise": geometry.get("clockwise")},
-                        strict=isinstance(geometry.get("clockwise"), bool),
-                        source="incremental.mirror",
-                    )
-                reflected_start, reflected_end, reflected_clockwise = reflect_arc_spec(
-                    spec, axis,
-                )
-                geometry[start_key] = reflected_start
-                geometry[end_key] = reflected_end
-                if reflected_clockwise is None:
-                    geometry.pop("clockwise", None)
-                else:
-                    geometry["clockwise"] = reflected_clockwise
-                break
-        for segment in _exact_segments(geometry):
-            if segment.get("kind") != "arc":
-                continue
-            spec = arc_spec_from_mapping(segment, strict=True,
-                                          source="incremental.exact_mirror")
-            reflected_start, reflected_end, reflected_clockwise = reflect_arc_spec(
-                spec, axis,
-            )
-            segment["start_angle"] = reflected_start
-            segment["end_angle"] = reflected_end
-            segment["clockwise"] = bool(reflected_clockwise)
-            refreshed = arc_spec_from_mapping(segment, strict=True,
-                                               source="incremental.exact_mirror")
-            segment["sweep_deg"] = float(refreshed.sweep_deg)
-            segment["full_circle"] = bool(refreshed.full_circle)
-        if geometry_type == "text":
+                    reflected_start, reflected_end = -end, -start
+                geometry[start_key] = reflected_start % 360.0
+                geometry[end_key] = reflected_end % 360.0
+        elif geometry_type == "text":
             for key in ("rotation", "Rotation"):
                 if key not in geometry:
                     continue
                 angle = float(geometry[key])
                 geometry[key] = ((180.0 - angle) if axis == "vertical" else -angle) % 360.0
-        refresh_exact_geometry(geometry)
 
 
 def _line_direction(items: list[dict[str, Any]]) -> float | None:
@@ -1615,100 +1415,6 @@ def _line_direction(items: list[dict[str, Any]]) -> float | None:
     return 0.0 if width >= height else math.pi / 2
 
 
-def _is_closed_loop(items: list[dict[str, Any]]) -> bool:
-    """True when the line items form one single closed outline (e.g. rectangle)."""
-    lines = [item for item in items if item.get("type") == "line"]
-    if len(lines) < 3:
-        return False
-    neighbors: dict[tuple[float, float], list[tuple[float, float]]] = {}
-    for line in lines:
-        start, end = line.get("start"), line.get("end")
-        if not isinstance(start, dict) or not isinstance(end, dict):
-            return False
-        a = (round(float(start["x"]), 6), round(float(start["y"]), 6))
-        b = (round(float(end["x"]), 6), round(float(end["y"]), 6))
-        if a == b:
-            return False
-        neighbors.setdefault(a, []).append(b)
-        neighbors.setdefault(b, []).append(a)
-    if any(len(value) != 2 for value in neighbors.values()):
-        return False
-    origin = next(iter(neighbors))
-    previous = origin
-    current = neighbors[origin][0]
-    steps = 1
-    while current != origin:
-        options = [point for point in neighbors[current] if point != previous]
-        if len(options) != 1:
-            return False
-        previous, current = current, options[0]
-        steps += 1
-        if steps > len(lines):
-            return False
-    return steps == len(lines)
-
-
-def _array_rectangular_copies(
-    selected: list[dict[str, Any]],
-    used_ids: set[str],
-    next_id: int,
-    new_instance: int,
-    rows: int,
-    columns: int,
-    row_spacing_mm: float,
-    column_spacing_mm: float,
-) -> list[dict[str, Any]]:
-    copies: list[dict[str, Any]] = []
-    current = new_instance
-    for row in range(rows):
-        for column in range(columns):
-            if row == 0 and column == 0:
-                continue
-            for item in selected:
-                copied = deepcopy(item)
-                while str(next_id) in used_ids:
-                    next_id += 1
-                copied["id"] = next_id
-                _assign_copy_identity(copied, item, next_id)
-                used_ids.add(str(next_id))
-                next_id += 1
-                copied["template_instance"] = current
-                _translate(
-                    [copied],
-                    column * column_spacing_mm,
-                    row * row_spacing_mm,
-                )
-                copies.append(copied)
-            current += 1
-    return copies
-
-
-def _array_polar_copies(
-    selected: list[dict[str, Any]],
-    used_ids: set[str],
-    next_id: int,
-    new_instance: int,
-    count: int,
-    angle_degrees: float,
-    cx: float,
-    cy: float,
-) -> list[dict[str, Any]]:
-    copies: list[dict[str, Any]] = []
-    current = new_instance
-    for step in range(1, count):
-        for item in selected:
-            copied = deepcopy(item)
-            while str(next_id) in used_ids:
-                next_id += 1
-            copied["id"] = next_id
-            _assign_copy_identity(copied, item, next_id)
-            used_ids.add(str(next_id))
-            next_id += 1
-            copied["template_instance"] = current
-            _rotate([copied], angle_degrees * step, cx, cy)
-            copies.append(copied)
-        current += 1
-    return copies
 
 
 def _apply_constraint_edit(
@@ -1837,6 +1543,8 @@ def _resize_selected_geometry(
     if dimension not in {"宽度", "高度", "半径"} or target <= 0:
         return None, "尺寸必须大于零。"
     if dimension == "半径":
+        if edit.get('resize_anchor') not in {None,'center'}:
+            return None, "半径修改以圆心为固定点，不能使用角点。"
         circles = [item for item in selected if item.get("type") in {"circle", "arc"}]
         if len(selected) != 1 or len(circles) != 1:
             return None, "半径修改需要明确选择单个圆形。"
@@ -1849,6 +1557,12 @@ def _resize_selected_geometry(
     if not coordinates or max(coordinates) <= min(coordinates):
         return None, "选中图元没有可修改的宽高。"
     center = (max(coordinates) + min(coordinates)) / 2
+    anchor=edit.get('resize_anchor') or 'center'
+    if anchor not in {'center','lower_left','lower_right','upper_left','upper_right'}:
+        return None, "请明确尺寸修改的固定点。"
+    if anchor!='center':
+        use_min=('left' in anchor if axis=='x' else 'lower' in anchor)
+        center=min(coordinates) if use_min else max(coordinates)
     factor = target / (max(coordinates) - min(coordinates))
     for item in selected:
         for point in _points(item):
@@ -2010,18 +1724,22 @@ def _resolve_edit_selector(
                 item for item in geometries
                 if str(item.get("type") or "").lower() == selector.get("value")
             ]
+        elif attribute == "path_semantic":
+            from .cad_import import PATH_SEMANTIC_TO_ROLE, ROLE_TO_PATH_SEMANTIC
+            value = selector.get("value")
+            if value not in PATH_SEMANTIC_TO_ROLE:
+                return "当前路径语义选择器无效。"
+            selected = [item for item in geometries
+                        if (str(item.get("path_semantic") or "").upper()
+                            or ROLE_TO_PATH_SEMANTIC.get(str(item.get("role") or "printing").lower())) == value]
         elif attribute == "semantic":
             value = selector.get("value")
-            semantic = {
-                "printing": "DRAW", "reference": "TRAVEL",
-                "annotation": "ANNOTATION", "ignored": "IGNORE",
-                "auxiliary": "AUXILIARY",
-            }.get(value)
-            selected = [
-                item for item in geometries
-                if str(item.get("role") or "").lower() == value
-                or str(item.get("path_semantic") or "").upper() == semantic
-            ]
+            from .cad_import import geometry_role_and_semantic
+            if value == 'auxiliary':
+                selected = [item for item in geometries
+                            if str(item.get('path_semantic') or '').upper() == 'AUXILIARY']
+            else:
+                selected = [item for item in geometries if geometry_role_and_semantic(item)[0] == value]
         else:
             return "当前属性选择器无效。"
         if not selected:
@@ -2116,7 +1834,7 @@ def edit_candidate_geometries(
 ) -> tuple[list[dict[str, Any]] | None, str | None]:
     import hashlib
     import json
-    if edit.get('operation')!='duplicate':
+    if edit.get('operation') not in {'duplicate','mirror','offset','array'}:
         return _edit_candidate_geometries(source,edit)
     previous_proof = deepcopy(edit.get('execution_identity') or {})
     operation_id=hashlib.sha256(json.dumps({'source':source,'edit':edit},sort_keys=True,default=str).encode()).hexdigest()
@@ -2127,10 +1845,13 @@ def edit_candidate_geometries(
     old_ids={g.get('id') for g in source};members=[]
     for g in result:
         source_id=g.pop('_cad_source_id',None)
+        copy_index=g.pop('_cad_copy_index',None)
         if g['id'] not in old_ids:
             members.append({'operation_id':operation_id,'operation':edit.get('operation'),
                 'source_geometry_id':source_id if source_id in old_ids else None,
                 'geometry_id':g['id']})
+            if copy_index is not None:
+                members[-1]['copy_index'] = copy_index
     from .cad_candidate_state import geometry_evidence_hash
     edit['execution_identity']={'source_hash':geometry_evidence_hash(source),
         'result_hash':geometry_evidence_hash(result),'members':members}
@@ -2139,7 +1860,7 @@ def edit_candidate_geometries(
     actual = edit['execution_identity']
     previous_members = previous_proof.get('members') or []
     def edges(items):
-        return sorted(((m.get('source_geometry_id'), m.get('geometry_id'), m.get('operation'))
+        return sorted(((m.get('source_geometry_id'), m.get('geometry_id'), m.get('operation'), m.get('copy_index',0))
                        for m in items if isinstance(m, dict)), key=repr)
     if (previous_proof.get('source_hash') == actual['source_hash']
         and previous_proof.get('result_hash') == actual['result_hash']
@@ -2162,6 +1883,10 @@ def _edit_candidate_geometries(
         return None, "本轮包含多个约束或否定要求，请明确本次执行哪一种约束。"
     if not geometries:
         return None, "当前候选没有可修改的图元。"
+    if (edit.get('selector') or {}).get('kind') == 'unique_geometry_type' and not edit.get('geometry_ids'):
+        resolution=resolve_cad_target(edit,geometries)
+        if resolution.get('status')!='resolved':return None,resolution['question']
+        bind_resolved_target(edit,resolution)
     has_unconfirmed_groups = any(
         not isinstance(item.get("template_instance"), int) or item["template_instance"] < 1
         for item in geometries
@@ -2384,10 +2109,11 @@ def _edit_candidate_geometries(
                 degrees = float(edit["angle_degrees"])
             except (KeyError, TypeError, ValueError):
                 return None, "请明确顺时针或逆时针旋转，以及旋转角度。"
-            center = _rotation_center(selected)
-            if center is None or not math.isfinite(degrees):
+            bounds = _bounds(selected)
+            if bounds is None or not math.isfinite(degrees):
                 return None, "无法计算选中线段的旋转中心或角度。"
-            _rotate(selected, degrees, center[0], center[1])
+            cx,cy=(0.0,0.0) if edit.get('pivot')=='origin' else ((bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2)
+            _rotate(selected, degrees, cx, cy)
             return geometries, None
         if operation == "scale":
             try:
@@ -2439,19 +2165,25 @@ def _edit_candidate_geometries(
                 return None, "请明确顺时针或逆时针旋转，以及旋转角度。"
             pivot = edit.get("pivot")
             if not math.isfinite(degrees) or pivot not in {
-                "each_instance_center", "group_center",
+                "each_instance_center", "group_center", "origin",
             }:
                 return None, "批量旋转必须明确选择各自中心或组合中心。"
-            if pivot == "each_instance_center":
+            if pivot == "origin":
+                _rotate(selected,degrees,0.0,0.0)
+            elif pivot == "each_instance_center":
                 for value in instances:
                     items = [
                         item for item in geometries
                         if item["template_instance"] == value
                     ]
-                    center = _rotation_center(items)
-                    if center is None:
+                    bounds = _bounds(items)
+                    if bounds is None:
                         return None, f"无法计算第 {value} 个图形的旋转中心。"
-                    _rotate(items, degrees, center[0], center[1])
+                    _rotate(
+                        items, degrees,
+                        (bounds[0] + bounds[2]) / 2,
+                        (bounds[1] + bounds[3]) / 2,
+                    )
             else:
                 bounds = _bounds(selected)
                 if bounds is None:
@@ -2512,14 +2244,15 @@ def _edit_candidate_geometries(
             return [item for item in geometries if item["template_instance"] != instance], None
         return selected, None
     if edit["operation"] == "rotate":
-        center = _rotation_center(selected)
+        bounds = _bounds(selected)
         try:
             degrees = float(edit["angle_degrees"])
         except (KeyError, TypeError, ValueError):
             return None, "请明确顺时针或逆时针旋转，以及旋转角度。"
-        if center is None or not math.isfinite(degrees):
+        if bounds is None or not math.isfinite(degrees):
             return None, "无法计算图形旋转中心或角度。"
-        _rotate(selected, degrees, center[0], center[1])
+        cx,cy=(0.0,0.0) if edit.get('pivot')=='origin' else ((bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2)
+        _rotate(selected, degrees, cx, cy)
         return geometries, None
     if edit["operation"] == "scale":
         bounds = _bounds(selected)
@@ -2536,36 +2269,19 @@ def _edit_candidate_geometries(
         )
         return geometries, None
     if edit["operation"] == "duplicate":
-        direction = edit.get("direction")
-        distance = edit.get("distance_mm")
-        if direction not in {"左", "右", "上", "下"} or not isinstance(distance, (int, float)) or distance <= 0:
-            return None, "请指定复制到哪个方向，以及正的移动距离或实例间距。"
-        bounds = _bounds(selected)
-        if bounds is None or len(groups) >= 50:
-            return None, "无法计算复制位置或已达到实例数量上限。"
-        axis_size = (bounds[2] - bounds[0]) if direction in {"左", "右"} else (bounds[3] - bounds[1])
-        offset = distance + (axis_size if edit.get("placement") == "gap" else 0)
-        dx = offset * (-1 if direction == "左" else 1) if direction in {"左", "右"} else 0
-        dy = offset * (-1 if direction == "下" else 1) if direction in {"上", "下"} else 0
-        if offset < axis_size - 1e-6:
-            return None, "复制位置与原图形重叠，请增大位移或指定间距。"
+        if len(groups) >= 50:
+            return None, "已达到实例数量上限。"
+        from .cad_selected_operations import apply_selected_operation
+        result, error = apply_selected_operation(geometries, selected, edit, reject_duplicate_overlap=True)
+        if result is None:
+            return None, error
         new_instance = max(groups) + 1
-        used_ids = {str(item.get("id")) for item in geometries}
-        next_id = max((int(value) for value in used_ids if value.isdigit()), default=0) + 1
-        for item in selected:
-            copied = deepcopy(item)
-            while str(next_id) in used_ids:
-                next_id += 1
-            copied["id"] = next_id
-            copied["_cad_source_id"] = item.get("id")
-            _assign_copy_identity(copied, item, next_id)
-            used_ids.add(str(next_id))
-            next_id += 1
-            copied["template_instance"] = new_instance
-            _translate([copied], dx, dy)
-            geometries.append(copied)
-        edit["new_instance"] = new_instance
-        return geometries, None
+        created = set(edit['created_geometry_ids'])
+        for item in result:
+            if item['id'] in created:
+                item['template_instance'] = new_instance
+        edit['new_instance'] = new_instance
+        return result, None
     if edit["operation"] == "align":
         reference = edit.get("reference_instance")
         alignment = edit.get("alignment")
@@ -2592,212 +2308,80 @@ def _edit_candidate_geometries(
         _translate(selected, edit["dx_mm"], edit["dy_mm"])
         return geometries, None
     if edit["operation"] == "mirror":
-        axis = edit.get("mirror_axis")
-        if axis not in {"vertical", "horizontal"}:
-            return None, "请明确镜像方向（左右镜像或上下镜像）。"
-        keep_source = edit.get("keep_source", True)
-        bounds = _bounds(selected)
-        if bounds is None:
-            return None, "无法计算镜像轴。"
-        used_ids = {str(item.get("id")) for item in geometries}
-        next_id = max((int(value) for value in used_ids if value.isdigit()), default=0) + 1
+        keep_source = edit.get('keep_source', True)
+        if keep_source and len(groups) >= 50:
+            return None, "已达到实例数量上限。"
+        from .cad_selected_operations import apply_selected_operation
+        result, error = apply_selected_operation(geometries, selected, edit)
+        if result is None:
+            return None, error
         if keep_source:
-            if len(groups) >= 50:
-                return None, "已达到实例数量上限。"
             new_instance = max(groups) + 1
+            created = set(edit['created_geometry_ids'])
+            for item in result:
+                if item['id'] in created:
+                    item['template_instance'] = new_instance
+            edit['new_instance'] = new_instance
         else:
-            new_instance = instance
-        mirrored: list[dict[str, Any]] = []
-        for item in selected:
-            copied = deepcopy(item)
-            while str(next_id) in used_ids:
-                next_id += 1
-            copied["id"] = next_id
-            _assign_copy_identity(copied, item, next_id)
-            used_ids.add(str(next_id))
-            next_id += 1
-            copied["template_instance"] = new_instance
-            mirrored.append(copied)
-        _mirror_transform(mirrored, axis, edit.get('mirror_coordinate_mm'))
-        source_signatures = {_geometry_signature(item) for item in selected}
-        mirrored = [
-            item for item in mirrored
-            if _geometry_signature(item) not in source_signatures
-        ]
-        if not mirrored:
-            # The selected shape is symmetric about the requested axis, so the
-            # mirrored copy coincides with the source: a copy request has no
-            # meaningful second instance. Reject instead of teleporting a
-            # shifted duplicate that was never requested.
-            return None, (
-                "该图形在此方向上完全对称，镜像结果与原图重合，"
-                "请明确镜像轴位置。"
-            )
-        if keep_source:
-            geometries.extend(mirrored)
-            edit["new_instance"] = new_instance
-        else:
-            geometries = [
-                item for item in geometries if item["template_instance"] != instance
-            ]
-            for copied in mirrored:
-                copied["template_instance"] = instance
-            geometries.extend(mirrored)
-            edit.pop("new_instance", None)
-        return geometries, None
+            edit.pop('new_instance', None)
+        return result, None
     if edit["operation"] == "offset":
-        side = edit.get("offset_side")
-        distance = edit.get("distance_mm")
-        if side not in {"inside", "outside"} or not isinstance(distance, (int, float)) or distance <= 0:
-            return None, "请明确向内或向外偏移，以及正的偏移距离。"
         if len(groups) >= 50:
             return None, "已达到实例数量上限。"
-        new_instance = max(groups) + 1
-        used_ids = {str(item.get("id")) for item in geometries}
-        next_id = max((int(value) for value in used_ids if value.isdigit()), default=0) + 1
-        copies: list[dict[str, Any]] = []
-        for item in selected:
-            copied = deepcopy(item)
-            while str(next_id) in used_ids:
-                next_id += 1
-            copied["id"] = next_id
-            _assign_copy_identity(copied, item, next_id)
-            used_ids.add(str(next_id))
-            next_id += 1
-            copied["template_instance"] = new_instance
-            geometry_type = str(copied.get("type") or "")
-            if geometry_type in {"circle", "arc"}:
-                radius = float(copied.get("radius", 0))
-                new_radius = radius - distance if side == "inside" else radius + distance
-                if new_radius <= 0:
-                    return None, "向内偏移距离超过图形半径。"
-                copied["radius"] = round(new_radius, 8)
-            elif geometry_type == "line" and _is_closed_loop(selected):
-                bounds = _bounds(selected)
-                if bounds is None:
-                    return None, "无法计算偏移基准。"
-                width = bounds[2] - bounds[0]
-                height = bounds[3] - bounds[1]
-                size = min(width, height)
-                if size <= 1e-9:
-                    return None, "无法计算偏移比例。"
-                factor = (size - 2 * distance) / size if side == "inside" else (size + 2 * distance) / size
-                if factor <= 0:
-                    return None, "向内偏移距离过大。"
-                _scale(
-                    [copied], factor,
-                    (bounds[0] + bounds[2]) / 2,
-                    (bounds[1] + bounds[3]) / 2,
-                )
-            elif geometry_type == "line":
-                start, end = copied.get("start"), copied.get("end")
-                if not isinstance(start, dict) or not isinstance(end, dict):
-                    return None, "线段坐标无效。"
-                lx = float(end["x"]) - float(start["x"])
-                ly = float(end["y"]) - float(start["y"])
-                length = math.hypot(lx, ly)
-                if length < 1e-9:
-                    return None, "线段长度无效。"
-                nx, ny = -ly / length, lx / length
-                sign = -1 if side == "inside" else 1
-                _translate([copied], sign * distance * nx, sign * distance * ny)
-            else:
-                bounds = _bounds([copied])
-                if bounds is None:
-                    return None, "无法计算偏移基准。"
-                width = bounds[2] - bounds[0]
-                height = bounds[3] - bounds[1]
-                size = min(width, height)
-                if size <= 1e-9:
-                    return None, "无法计算偏移比例。"
-                factor = (size - 2 * distance) / size if side == "inside" else (size + 2 * distance) / size
-                if factor <= 0:
-                    return None, "向内偏移距离过大。"
-                _scale(
-                    [copied], factor,
-                    (bounds[0] + bounds[2]) / 2,
-                    (bounds[1] + bounds[3]) / 2,
-                )
-            copies.append(copied)
-        geometries.extend(copies)
-        edit["new_instance"] = new_instance
-        return geometries, None
+        from .cad_selected_operations import apply_selected_operation
+        next_instance = max(groups) + 1
+        result, error = apply_selected_operation(geometries, selected, edit)
+        if result is None:
+            return None, error
+        created = set(edit['created_geometry_ids'])
+        for item in result:
+            if item['id'] in created:
+                item['template_instance'] = next_instance
+        edit['new_instance'] = next_instance
+        return result, None
     if edit["operation"] == "array":
         mode = edit.get("array_mode")
         if mode == "rectangular":
-            rows = edit.get("rows")
-            columns = edit.get("columns")
-            row_spacing = edit.get("row_spacing_mm")
-            column_spacing = edit.get("column_spacing_mm")
-            if (
-                not isinstance(rows, int) or not isinstance(columns, int)
-                or rows < 1 or columns < 1
-                or not isinstance(row_spacing, (int, float)) or row_spacing <= 0
-                or not isinstance(column_spacing, (int, float)) or column_spacing <= 0
-            ):
-                return None, "矩形阵列需要行数、列数以及正的行列间距。"
-            total = rows * columns
-            if total > 50 or len(groups) + total - 1 > 50:
-                return None, "阵列后实例总数不能超过 50 个。"
-            new_instance = max(groups) + 1
-            used_ids = {str(item.get("id")) for item in geometries}
-            next_id = max((int(value) for value in used_ids if value.isdigit()), default=0) + 1
-            geometries.extend(_array_rectangular_copies(
-                selected, used_ids, next_id, new_instance,
-                rows, columns, row_spacing, column_spacing,
-            ))
-            edit["new_instance"] = new_instance
-            return geometries, None
-        if mode == "polar":
-            count = edit.get("count")
-            angle = edit.get("angle_degrees")
-            if not isinstance(count, int) or count < 2 or count > 50:
-                return None, "环形阵列需要 2 到 50 之间的份数。"
-            if not isinstance(angle, (int, float)) or abs(angle) < 1e-9:
-                return None, "环形阵列需要正的每份间隔角度。"
-            if len(groups) + count - 1 > 50:
-                return None, "阵列后实例总数不能超过 50 个。"
-            bounds = _bounds(selected)
-            if bounds is None:
-                return None, "无法计算环形阵列中心。"
-            new_instance = max(groups) + 1
-            used_ids = {str(item.get("id")) for item in geometries}
-            next_id = max((int(value) for value in used_ids if value.isdigit()), default=0) + 1
-            geometries.extend(_array_polar_copies(
-                selected, used_ids, next_id, new_instance,
-                count, float(angle),
-                (bounds[0] + bounds[2]) / 2,
-                (bounds[1] + bounds[3]) / 2,
-            ))
-            edit["new_instance"] = new_instance
-            return geometries, None
-        return None, "请明确矩形阵列（N 行 M 列）或环形阵列。"
+            rows, columns = edit.get("rows"), edit.get("columns")
+            total = rows * columns if type(rows) is int and type(columns) is int else None
+        elif mode == "polar":
+            total = edit.get("count")
+            # Instance commands require an explicit interval, as before.
+            if "angle_degrees" not in edit:
+                return None, "环形阵列需要明确每份间隔角度。"
+        else:
+            return None, "请明确矩形阵列（N 行 M 列）或环形阵列。"
+        if type(total) is int and (total > 50 or len(groups) + total - 1 > 50):
+            return None, "阵列后实例总数不能超过 50 个。"
+        from .cad_selected_operations import apply_selected_operation
+        result, error = apply_selected_operation(geometries, selected, edit)
+        if result is None:
+            return None, error
+        new_instance = max(groups) + 1
+        created = edit['created_geometry_ids']
+        instance_by_id = {identity: new_instance + index // len(selected)
+                          for index, identity in enumerate(created)}
+        for item in result:
+            if item['id'] in instance_by_id:
+                item['template_instance'] = instance_by_id[item['id']]
+        edit['new_instance'] = new_instance
+        return result, None
     if edit["operation"] == "constraint":
         return _apply_constraint_edit(geometries, edit)
 
-    dimension, target = edit["dimension"], edit["value_mm"]
-    if target <= 0:
-        return None, "尺寸必须大于零。"
+    dimension = edit["dimension"]
+    # Retain the instance entry's existing refusal messages; both entries
+    # execute dimensions and fixed-point transforms through the same helper.
     if dimension == "半径":
         circles = [item for item in selected if item.get("type") in {"circle", "arc"}]
         if len(selected) != 1 or len(circles) != 1:
             return None, "半径修改需要明确选择单个圆形，不能自动修改复合图形中的圆。"
-        circles[0]["radius"] = target
-        return geometries, None
-    axis = "x" if dimension == "宽度" else "y"
-    coordinates: list[float] = []
-    for item in selected:
-        if item.get("type") in {"circle", "arc", "ellipse"}:
-            return None, "该组包含圆弧或椭圆，单轴改尺寸会使其变形；请明确缩放整个图形或使用无圆弧的图纸。"
-        coordinates.extend(float(point[axis]) for point in _points(item))
-    if not coordinates or max(coordinates) <= min(coordinates):
+    elif any(item.get("type") in {"circle", "arc", "ellipse"} for item in selected):
+        return None, "该组包含圆弧或椭圆，单轴改尺寸会使其变形；请明确缩放整个图形或使用无圆弧的图纸。"
+    result,error=_resize_selected_geometry(geometries,selected,edit)
+    if error=="选中图元没有可修改的宽高。":
         return None, "选中图形没有可修改的宽高。"
-    center = (max(coordinates) + min(coordinates)) / 2
-    factor = target / (max(coordinates) - min(coordinates))
-    for item in selected:
-        for point in _points(item):
-            point[axis] = center + (float(point[axis]) - center) * factor
-    return geometries, None
+    return result,error
 
 
 def space_two_instances(

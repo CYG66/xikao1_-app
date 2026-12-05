@@ -6,7 +6,7 @@ eligible for the execution planner.
 """
 from __future__ import annotations
 
-from math import cos, pi, radians, sin, tan
+from math import cos, pi, sin
 from io import StringIO
 import os
 import re
@@ -14,8 +14,6 @@ import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Iterable
-
-from .arc_semantics import ArcSemanticsError, resolve_arc
 
 
 UNIT_FACTORS = {
@@ -180,6 +178,20 @@ def convert_dxf_to_dwg(source: Path, target: Path, timeout: int = 90) -> dict[st
     raise RuntimeError("DWG 导出转换失败：" + "；".join(errors))
 
 
+def geometry_role_and_semantic(geometry):
+    """Resolve entity tags consistently for selection and layer materialization."""
+    semantic=str(geometry.get('path_semantic') or '').upper()
+    role=str(geometry.get('role') or 'printing').lower()
+    if semantic=='ANNOTATION':return 'annotation','AUXILIARY'
+    if semantic=='IGNORE':return 'ignored','SKIP'
+    if semantic in PATH_SEMANTIC_TO_ROLE:
+        if semantic=='AUXILIARY' and role in {'annotation','ignored'}:
+            return role,semantic
+        return PATH_SEMANTIC_TO_ROLE[semantic],semantic
+    if role not in {'printing','reference','annotation','ignored'}:role='printing'
+    return role,ROLE_TO_PATH_SEMANTIC[role]
+
+
 def classify_layer_semantic(name: str, *, visible: bool = True, locked: bool = False) -> str:
     """Classify one DXF layer into the user-facing path semantics."""
     normalized = str(name or "").strip().lower()
@@ -290,6 +302,8 @@ def parse_dxf(
     factor = UNIT_FACTORS.get(resolved_unit)
     if factor is None:
         raise ValueError("单位只能是 mm、cm、m、in、ft 或 auto。")
+    if layer_roles:
+        layer_roles = {name: ROLE_TO_PATH_SEMANTIC.get(role, role) for name, role in layer_roles.items()}
 
     geometries: list[dict[str, Any]] = []
     warnings: list[str] = []
@@ -372,19 +386,13 @@ def parse_dxf(
         chord = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
         if chord <= 1e-9:
             return None
-        theta = 4.0 * __import__("math").atan(bulge)
-        radius = abs(chord * (1 + bulge * bulge) / (4 * bulge))
-        midpoint = ((x1 + x2) / 2, (y1 + y2) / 2)
-        normal = (-(y2 - y1) / chord, (x2 - x1) / chord)
-        offset = chord * (1 - bulge * bulge) / (4 * bulge)
-        center = {"x": midpoint[0] + normal[0] * offset, "y": midpoint[1] + normal[1] * offset, "z": 0.0}
-        start_angle = __import__("math").degrees(__import__("math").atan2(y1 - center["y"], x1 - center["x"]))
-        end_angle = start_angle + __import__("math").degrees(theta)
-        return {
-            "center": center, "radius": round(radius, 3),
-            "start_angle": start_angle, "end_angle": end_angle,
-            "clockwise": bool(bulge < 0.0),
-        }
+        from ezdxf.math import bulge_to_arc
+        from math import degrees
+        center, start_angle, end_angle, radius = bulge_to_arc((x1,y1),(x2,y2),bulge)
+        # Canonical arcs are counter-clockwise. ezdxf reverses the endpoints
+        # for negative bulges, preserving the locus instead of its complement.
+        return {"center":{"x":center.x,"y":center.y,"z":start.get('z',0.0)},
+                "radius":round(radius,3),"start_angle":degrees(start_angle),"end_angle":degrees(end_angle)}
 
     def add_polyline(
         entity: Any,
@@ -393,6 +401,7 @@ def parse_dxf(
         closed: bool,
         *,
         source_block: str | None,
+        role: str | None = None,
     ) -> bool:
         """Preserve bulge segments as arcs instead of also printing their chords."""
         if len(vertices) < 2:
@@ -405,6 +414,7 @@ def parse_dxf(
                 entity,
                 {"vertices": vertices, "closed": closed},
                 source=source_block,
+                role=role,
             )
             return True
         for index in range(segment_count):
@@ -413,9 +423,9 @@ def parse_dxf(
             bulge = bulges[index] if index < len(bulges) else 0.0
             arc = bulge_arc(start, end, bulge)
             if arc:
-                add("arc", entity, arc, source=source_block)
+                add("arc", entity, arc, source=source_block, role=role)
             else:
-                add("line", entity, {"start": start, "end": end}, source=source_block)
+                add("line", entity, {"start": start, "end": end}, source=source_block, role=role)
         return True
 
     def parse_entity(entity: Any, *, source_block: str | None = None) -> bool:
@@ -559,7 +569,9 @@ def parse_dxf(
                 raw_vertices = list(getattr(boundary, "vertices", []) or [])
                 vertices = [point(value[:2]) for value in raw_vertices]
                 if len(vertices) >= 2:
-                    add("polyline", entity, {"vertices": vertices, "closed": True}, role="reference")
+                    add_polyline(entity,vertices,
+                        [float(v[2]) if len(v)>2 else 0.0 for v in raw_vertices],
+                        bool(getattr(boundary,'is_closed',True)),source_block=source_block,role='reference')
                     converted += 1
             if converted:
                 warnings.append(f"HATCH 已提取 {converted} 个边界并设为 reference，未将填充区域作为喷墨路径")
@@ -677,122 +689,8 @@ def export_dxf(payload: dict[str, Any]) -> tuple[bytes, list[str]]:
             elif kind == "circle":
                 entity = modelspace.add_circle(point(geometry.get("center")), float(geometry["radius"]), dxfattribs={"layer": layer})
             elif kind == "arc":
-                center = point(geometry.get("center"))
-                radius = float(geometry["radius"])
-                start = float(geometry.get("start_angle", 0.0))
-                end = float(geometry.get("end_angle", 360.0))
-                if geometry.get("clockwise") is None:
-                    # Legacy arc: keep the historical ARC output unchanged.
-                    entity = modelspace.add_arc(
-                        center, radius, start, end, dxfattribs={"layer": layer})
-                else:
-                    try:
-                        spec = resolve_arc(
-                            start, end, bool(geometry.get("clockwise")),
-                            strict=True, source="dxf_export")
-                    except ArcSemanticsError as exc:
-                        raise ValueError(f"{exc.code}: {exc.message}") from exc
-                    if abs(spec.sweep_deg) < 1e-9:
-                        raise ValueError("arc_zero_sweep: directed arc has no length")
-                    if spec.full_circle:
-                        entity = modelspace.add_circle(
-                            center,
-                            radius,
-                            dxfattribs={"layer": layer},
-                        )
-                        warnings.append(
-                            f"图元 {geometry.get('id', '?')} 为整圆；DXF CIRCLE "
-                            "不保留起止角与有向路径，仅保留同一圆周轨迹"
-                        )
-                    elif spec.clockwise:
-                        start_point = (center[0] + radius * cos(radians(spec.start_deg)),
-                                       center[1] + radius * sin(radians(spec.start_deg)))
-                        end_point = (center[0] + radius * cos(radians(spec.end_deg)),
-                                     center[1] + radius * sin(radians(spec.end_deg)))
-                        bulge = tan(radians(spec.sweep_deg) / 4.0)
-                        entity = modelspace.add_lwpolyline(
-                            [(start_point[0], start_point[1], bulge),
-                             (end_point[0], end_point[1], 0.0)],
-                            format="xyb",
-                            dxfattribs={"layer": layer},
-                        )
-                    else:
-                        entity = modelspace.add_arc(
-                            center, radius, spec.start_deg, spec.end_deg,
-                            dxfattribs={"layer": layer})
+                entity = modelspace.add_arc(point(geometry.get("center")), float(geometry["radius"]), float(geometry.get("start_angle", 0.0)), float(geometry.get("end_angle", 360.0)), dxfattribs={"layer": layer})
             elif kind in {"polyline", "lwpolyline"}:
-                exact = geometry.get("exact_composite")
-                if isinstance(exact, dict) and exact.get("segments"):
-                    # Exact sub-geometry is the exported authority; the
-                    # sampled vertices are preview-only and must not be written
-                    # as a second copy of the same curve.
-                    from .exact_composite import validate_exact_composite
-                    validate_exact_composite(exact)
-                    before_members = len(modelspace)
-                    for member in exact["segments"]:
-                        member_kind = str(member.get("kind") or "")
-                        if member_kind == "line":
-                            entity = modelspace.add_line(
-                                point(member.get("start")), point(member.get("end")),
-                                dxfattribs={"layer": layer},
-                            )
-                        elif member_kind == "arc":
-                            center = point(member.get("center"))
-                            radius = float(member["radius"])
-                            spec_sweep = float(member.get("sweep_deg") or 0.0)
-                            if abs(spec_sweep) < 1e-9:
-                                raise ValueError("arc_zero_sweep: exact arc has no length")
-                            if abs(spec_sweep) >= 360.0 - 1e-7:
-                                entity = modelspace.add_circle(
-                                    center, radius, dxfattribs={"layer": layer})
-                                warnings.append(
-                                    f"复合图元 {exact.get('geometry_id', '?')} 的整周成员"
-                                    "按 DXF CIRCLE 导出，起止角不保留"
-                                )
-                            elif bool(member.get("clockwise")):
-                                start_point = (
-                                    center[0] + radius * cos(radians(float(member["start_angle"]))),
-                                    center[1] + radius * sin(radians(float(member["start_angle"]))),
-                                )
-                                end_point = (
-                                    center[0] + radius * cos(radians(float(member["end_angle"]))),
-                                    center[1] + radius * sin(radians(float(member["end_angle"]))),
-                                )
-                                bulge = tan(radians(spec_sweep) / 4.0)
-                                entity = modelspace.add_lwpolyline(
-                                    [(start_point[0], start_point[1], bulge),
-                                     (end_point[0], end_point[1], 0.0)],
-                                    format="xyb", dxfattribs={"layer": layer},
-                                )
-                            else:
-                                entity = modelspace.add_arc(
-                                    center, radius, float(member["start_angle"]),
-                                    float(member["end_angle"]), dxfattribs={"layer": layer},
-                                )
-                        elif member_kind in {"bezier", "spline"}:
-                            points = [
-                                point(value) for value in member.get("control_points", [])
-                            ]
-                            if len(points) < 2:
-                                raise ValueError("精确样条成员控制点少于 2 个")
-                            degree = int(member.get("degree", len(points) - 1))
-                            knots = member.get("knots")
-                            if member_kind == "bezier" and not knots:
-                                knots = [0.0] * (len(points)) + [1.0] * (len(points))
-                            entity = modelspace.add_open_spline(
-                                control_points=points, degree=degree,
-                                knots=knots or None, dxfattribs={"layer": layer},
-                            )
-                        else:
-                            raise ValueError(f"未知精确成员类型 {member_kind or 'unknown'}")
-                        entity.dxf.layer = layer
-                    written_members = len(modelspace) - before_members
-                    if written_members != len(exact["segments"]):
-                        raise ValueError(
-                            f"精确复合成员导出数量不一致：期望 {len(exact['segments'])}，"
-                            f"实际 {written_members}"
-                        )
-                    continue
                 vertices = [point(value) for value in geometry.get("vertices", [])]
                 if len(vertices) < 2:
                     raise ValueError("折线顶点少于 2 个")

@@ -1,0 +1,172 @@
+{
+  "projection": {
+    "source": "画圆柱体轮廓，底面半径0.75米，高2.2米，俯视顶圆可见。",
+    "question": "请明确圆柱体的投影方式：俯视圆与侧视轮廓两个独立视图，还是能看到顶面的三维效果投影？三维效果还需指定视角或投影约定。",
+    "supplement": "采用俯视圆与侧视轮廓两个独立正投影视图。",
+    "plan": {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "mm",
+      "project_id": "ea84f214-24c8-4a82-8733-bcf66c99e0de",
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "top-view-circle",
+          "output_ref": "top_circle",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": null,
+            "assembly_label": null,
+            "object_id": null,
+            "object_type": "drawing_part",
+            "label": "圆柱体俯视顶圆",
+            "role": "top_view"
+          },
+          "op": "add_circle",
+          "center": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "radius": 750.0
+        },
+        {
+          "step_id": "side-view-profile",
+          "output_ref": "side_profile",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": null,
+            "assembly_label": null,
+            "object_id": null,
+            "object_type": "drawing_part",
+            "label": "圆柱体侧视轮廓",
+            "role": "side_view"
+          },
+          "op": "add_centered_rectangle",
+          "center": {
+            "x": 2500.0,
+            "y": 0.0
+          },
+          "width": 1500.0,
+          "height": 2200.0,
+          "rotation_deg": 0.0
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 500
+      },
+      "free_outline_layout": []
+    }
+  },
+  "resize": {
+    "source": "将选中圆的半径改为0.48米，圆心保持不变。",
+    "envelope": {
+      "schema_version": "cad.unified-planning.v1",
+      "task": "modify",
+      "requirements": [
+        {
+          "source_text": "将选中圆的半径改为0.48米",
+          "contract_paths": [
+            "edit.target.scope",
+            "edit.operation",
+            "edit.parameters.dimension",
+            "edit.parameters.value_mm"
+          ]
+        },
+        {
+          "source_text": "圆心保持不变",
+          "contract_paths": [
+            "edit.parameters.resize_anchor"
+          ]
+        }
+      ],
+      "edit": {
+        "schema_version": "cad.language-interpretation.v1",
+        "is_cad_edit": true,
+        "operation": "resize",
+        "target": {
+          "scope": "selection",
+          "instance_ids": []
+        },
+        "parameters": {
+          "dimension": "radius",
+          "value_mm": 480.0,
+          "resize_anchor": "center"
+        },
+        "assumptions": [],
+        "constraints": [
+          {
+            "kind": "preserve_non_target"
+          }
+        ],
+        "evidence_text": [
+          "将选中圆的半径改为0.48米",
+          "圆心保持不变"
+        ],
+        "confidence": 1.0
+      },
+      "semantic_review": {
+        "status": "accept",
+        "findings": [],
+        "initial_task": "modify",
+        "authority": "model_semantic_review"
+      },
+      "model_attempts": [
+        {
+          "stage": "planning",
+          "status": "parsed"
+        },
+        {
+          "stage": "semantic_review",
+          "status": "parsed"
+        }
+      ],
+      "original_request": "将选中圆的半径改为0.48米，圆心保持不变。",
+      "scene_binding": {
+        "project_id": "ba28790e-9acf-4820-8c41-bfc3d69b83c7",
+        "variant_id": "c537bb5c-aae2-41c8-b45c-3e1662558f93",
+        "geometry_hash": "a07cb490c8bf8657514f67018029229c27888a107e7487de3863b291b2b7d70d"
+      }
+    },
+    "base_source": "创建圆，圆心(-1.7,0.6)米，半径0.32米。",
+    "base_plan": {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "m",
+      "project_id": null,
+      "source_version": null,
+      "steps": [
+        {
+          "step_id": "step1",
+          "output_ref": "circle1",
+          "layer_id": 1,
+          "semantic": {
+            "assembly_id": null,
+            "assembly_label": null,
+            "object_id": null,
+            "object_type": "drawing_part",
+            "label": "圆",
+            "role": null
+          },
+          "op": "add_circle",
+          "center": {
+            "x": -1.7,
+            "y": 0.6
+          },
+          "radius": 0.32
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 500
+      },
+      "free_outline_layout": []
+    }
+  }
+}

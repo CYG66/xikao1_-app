@@ -105,16 +105,23 @@ def bind_creation_history(parent,variant,project_id,edit_contract=None):
 
 
 def candidate_is_accepted(variant):
-    if not isinstance(variant, dict):
+    return authoritative_acceptance_summary(variant) is not None
+
+
+def candidate_snapshot_matches(variant, stored):
+    """Compare candidate identity and its geometry/evidence in one project."""
+    if not isinstance(variant, dict) or not isinstance(stored, dict):
         return False
-    record = variant.get('construction_record')
-    record = record if isinstance(record, dict) else {}
-    summaries = [variant.get('acceptance_summary'), record.get('acceptance_summary')]
-    evidence = [s for s in summaries if isinstance(s, dict)]
-    return isinstance(variant.get('acceptance_summary'), dict) and bool(evidence) and all(
-        s.get('status') == 'passed' and s.get('review_required') is not True
-        for s in evidence
-    )
+    fields = ('id', 'parent_variant_id', 'created_at', 'geometries',
+              'logical_objects', 'topology', 'acceptance_summary')
+    def snapshot(value):
+        record = value.get('construction_record')
+        return {**{key: value.get(key) for key in fields},
+                'record_acceptance': record.get('acceptance_summary') if isinstance(record, dict) else None}
+    try:
+        return bool(variant.get('id')) and geometry_evidence_hash(snapshot(variant)) == geometry_evidence_hash(snapshot(stored))
+    except (ValueError, TypeError):
+        return False
 
 
 def authoritative_acceptance_summary(variant):
@@ -126,6 +133,29 @@ def authoritative_acceptance_summary(variant):
     evidence=[v for v in values if isinstance(v,dict)]
     if not isinstance(variant.get('acceptance_summary'), dict) or not evidence or not all(v.get('status') == 'passed' and v.get('review_required') is not True for v in evidence):
         return None
+    semantic=((record or {}).get('source_acceptance') or {}).get('semantic_acceptance') or {}
+    if evidence[0].get('source')=='independent_agent_measured_and_audited':
+        import hashlib,json
+        proof=(record or {}).get('independent_verification') or {}
+        sources=(variant.get('requirement_ledger') or (record or {}).get('requirement_ledger') or {}).get('sources') or []
+        if (proof.get('formal_delivery_authorized') is not True
+                or proof.get('geometry_hash')!=geometry_evidence_hash(variant.get('geometries') or [])
+                or proof.get('source_sha256')!=hashlib.sha256(json.dumps(sources,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+                or (proof.get('coverage_audit') or {}).get('verdict')!='complete'):
+            return None
+        if any(c.get('tool')=='creation_before' for c in proof.get('checks',[])):
+            trace=(record or {}).get('execution_evidence')
+            if (not trace or trace!=proof.get('execution_evidence')
+                    or trace.get('geometry_hash')!=geometry_evidence_hash(variant.get('geometries') or [])):
+                return None
+    if semantic.get('coverage')=='heart_outline_features_measured_features':
+        # Old "passed" summaries used only local feature windows. Re-measure
+        # the immutable saved outline so an obsolete verdict cannot authorize
+        # selection or delivery. Keep the historical record and drawing intact.
+        from .cad_semantic_acceptance import verify_default_heart_profile
+        geometries=variant.get('geometries') or []
+        if len(geometries)!=1 or not verify_default_heart_profile(geometries[0])['passed']:
+            return None
     return evidence[0]
 
 

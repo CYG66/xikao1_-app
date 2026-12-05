@@ -1,0 +1,164 @@
+{
+  "source": "坐标单位厘米。创建两个原生闭合圆，共同圆心(25,-30)，内圆半径8厘米，外圆半径19厘米；两圆同心，保持为两个独立对象，不添加连接线。",
+  "geometries": [
+    {
+      "id": 1,
+      "layer_id": 1,
+      "type": "circle",
+      "center": {
+        "x": 250.0,
+        "y": -300.0,
+        "z": 0.0
+      },
+      "radius": 80.0
+    },
+    {
+      "id": 2,
+      "layer_id": 1,
+      "type": "circle",
+      "center": {
+        "x": 250.0,
+        "y": -300.0,
+        "z": 0.0
+      },
+      "radius": 190.0
+    }
+  ],
+  "records": [
+    {
+      "repeat": 0,
+      "response_id": "6817ef3d-008f-4071-89b3-85a67b8f3db7",
+      "plan": {
+        "schema_version": "cad.independent-verification.v1",
+        "obligations": [
+          {
+            "requirement_id": "inner_circle",
+            "source_id": "user-1",
+            "quote": "共同圆心(25,-30)，内圆半径8厘米",
+            "tool": "circle",
+            "expected_mm": {
+              "center_x": 250,
+              "center_y": -300,
+              "radius": 80
+            }
+          },
+          {
+            "requirement_id": "outer_circle",
+            "source_id": "user-1",
+            "quote": "共同圆心(25,-30)，外圆半径19厘米",
+            "tool": "circle",
+            "expected_mm": {
+              "center_x": 250,
+              "center_y": -300,
+              "radius": 190
+            }
+          }
+        ],
+        "unsupported_requirements": [],
+        "semantic_coverage": "complete",
+        "relations": [
+          {
+            "source_id": "user-1",
+            "quote": "内圆半径8厘米，外圆半径19厘米",
+            "kind": "inside",
+            "subjects": [
+              "inner_circle",
+              "outer_circle"
+            ]
+          },
+          {
+            "source_id": "user-1",
+            "quote": "两圆同心",
+            "kind": "concentric",
+            "subjects": [
+              "inner_circle",
+              "outer_circle"
+            ]
+          },
+          {
+            "source_id": "user-1",
+            "quote": "保持为两个独立对象",
+            "kind": "separate_closed",
+            "subjects": [
+              "inner_circle",
+              "outer_circle"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "repeat": 1,
+      "response_id": "624e3ea7-b007-4740-8af8-42f5cbad9c3f",
+      "plan": {
+        "schema_version": "cad.independent-verification.v1",
+        "obligations": [
+          {
+            "requirement_id": "inner_circle",
+            "source_id": "user-1",
+            "quote": "共同圆心(25,-30)，内圆半径8厘米",
+            "tool": "circle",
+            "expected_mm": {
+              "center_x": 250,
+              "center_y": -300,
+              "radius": 80
+            }
+          },
+          {
+            "requirement_id": "outer_circle",
+            "source_id": "user-1",
+            "quote": "共同圆心(25,-30)，外圆半径19厘米",
+            "tool": "circle",
+            "expected_mm": {
+              "center_x": 250,
+              "center_y": -300,
+              "radius": 190
+            }
+          }
+        ],
+        "unsupported_requirements": [],
+        "semantic_coverage": "complete",
+        "relations": [
+          {
+            "source_id": "user-1",
+            "quote": "内圆半径8厘米，外圆半径19厘米",
+            "kind": "inside",
+            "subjects": [
+              "inner_circle",
+              "outer_circle"
+            ]
+          },
+          {
+            "source_id": "user-1",
+            "quote": "两圆同心",
+            "kind": "concentric",
+            "subjects": [
+              "inner_circle",
+              "outer_circle"
+            ]
+          },
+          {
+            "source_id": "user-1",
+            "quote": "保持为两个独立对象",
+            "kind": "separate_closed",
+            "subjects": [
+              "inner_circle",
+              "outer_circle"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "outer_source_refs": [
+    {
+      "source_id": "user-1",
+      "quote": "共同圆心(25,-30)"
+    },
+    {
+      "source_id": "user-1",
+      "quote": "外圆半径19厘米"
+    }
+  ],
+  "note": "Literal model outputs from frozen production failures; new explicit fragment form only demonstrates provenance transport, not automatic semantic acceptance."
+}

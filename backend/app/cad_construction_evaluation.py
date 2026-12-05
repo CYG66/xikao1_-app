@@ -143,7 +143,7 @@ def _evaluate_case(
         "schema_valid": plan is not None if status == "ready" else True,
         "trial_executed": trial is not None if status == "ready" else True,
         "feasible": (
-            bool((trial.get("feasibility") or {}).get("ok"))
+            bool(((trial or {}).get("feasibility") or {}).get("ok"))
             if status == "ready" and expected.get("require_feasible", True)
             else True
         ),

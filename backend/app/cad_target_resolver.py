@@ -13,8 +13,15 @@ _MIN_TARGET_MARGIN = 0.15
 _TARGET_SCORE_SCHEMA = "cad.target-score.v1"
 
 
+def active_target_reference(message):
+    """Shared anaphora recognition; identity still comes from bound context."""
+    return bool(re.search(
+        r'它|这个(?:图形|对象|方案)|刚才(?:那个|的|选中)|该(?:图形|对象)|选中的|'
+        r'刚才(?:移动|修改|旋转|缩放|调整|编辑)(?:过)?的(?:圆形|圆|线段|矩形|图形|对象)', message))
+
+
 def recent_creation_selector(message):
-    match=re.search(r'(?:刚才|上一步)复制(?:出来)?的(?:圆形|圆)',message)
+    match=re.search(r'(?:刚才|上一步)复制(?:出来)?的(?:那个|这个)?(?:圆形|圆)',message)
     return {'text':match[0],'operation':'duplicate','type':'circle'} if match else None
 
 
@@ -155,6 +162,23 @@ def resolve_logical_object_target(
     selector: dict[str, Any], logical_objects: list[dict[str, Any]]
 ) -> dict[str, Any]:
     """Resolve spatial language against confirmed logical objects."""
+    label=str(selector.get('label') or '').strip()
+    if label:
+        named=[o for o in logical_objects if isinstance(o,dict) and o.get('confirmed') is not False
+               and str(o.get('label') or '').strip()==label]
+        if len(named)>1:
+            return {'status':'needs_clarification','reason':'duplicate_logical_label',
+                    'question':'多个对象名称相同，请在画布点选目标。','candidate_object_ids':[o['object_id'] for o in named]}
+        if len(named)==1:
+            obj=named[0];ids=sorted({int(v) for v in obj.get('geometry_refs') or [] if str(v).isdigit()})
+            if not ids:
+                return {'status':'needs_clarification','reason':'named_object_geometry_missing','question':'该对象缺少当前图元引用，请重新选择。'}
+            return {'status':'resolved','object_id':str(obj['object_id']),'object_ids':[str(obj['object_id'])],
+                    'label':label,'geometry_ids':ids,'confidence':1.0,'reason':'unique_confirmed_label',
+                    'scoring':_authoritative_scoring(candidate_kind='logical_object',candidate_ids=[str(obj['object_id'])],evidence_kind='unique_confirmed_label')}
+        if not selector.get('position'):
+            return {'status':'needs_clarification','reason':'named_object_not_found',
+                    'question':'当前候选中没有唯一匹配该名称的对象，请核对名称或在画布点选。'}
     object_type = str(selector.get("object_type") or "").strip()
     candidates = [
         item for item in logical_objects
@@ -563,6 +587,21 @@ def resolve_cad_target(
             ),
         }
 
+    selector = target_spec.get('selector') or {}
+    if selector.get('kind') == 'unique_geometry_type':
+        ids = [int(g['id']) for g in geometries
+               if g.get('type') == selector.get('geometry_type')
+               and g.get('selected') is not False
+               and g.get('role') not in {'reference', 'annotation', 'ignored'}
+               and str(g.get('id', '')).isdigit()]
+        if len(ids) != 1:
+            return _clarification('ambiguous_curve_target' if ids else 'curve_target_missing', groups,
+                                  '当前候选中没有唯一的曲线，请在画布点选要修改的曲线。')
+        return {'status': 'resolved', 'scope': 'geometry', 'geometry_ids': ids,
+                'reason': 'unique_geometry_type', 'confidence': 1.0,
+                'scoring': _authoritative_scoring(candidate_kind='geometry',
+                    candidate_ids=ids, evidence_kind='unique_geometry_type')}
+
     if target_spec.get("instances") == "all":
         if not groups:
             return _clarification("no_instances", [], "当前图纸中没有可修改的图形。")
@@ -813,7 +852,7 @@ def bind_resolved_target(target_spec: dict[str, Any], resolution: dict[str, Any]
     if resolution.get("status") != "resolved":
         return
     target_spec.pop("position", None)
-    if isinstance(target_spec.get("selector"), dict) and target_spec["selector"].get("kind") == "extreme":
+    if isinstance(target_spec.get("selector"), dict) and target_spec["selector"].get("kind") in {"extreme", "unique_geometry_type"}:
         target_spec.pop("selector", None)
     if resolution.get("scope") == "geometry":
         target_spec.pop("instance", None)

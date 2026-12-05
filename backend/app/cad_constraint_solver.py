@@ -21,14 +21,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-from .arc_semantics import arc_spec_from_mapping, rotate_arc_spec
-from .cad_constraint_graph import (
-    ConstraintGraph,
-    ConstraintGraphEdge,
-    build_constraint_graph,
-)
-from .exact_composite import exact_bounds, exact_points, refresh_exact_geometry
+from .cad_plan_references import REFERENCE_DESCRIPTION
 
 
 class ConstraintSolveError(ValueError):
@@ -47,8 +40,8 @@ class _StrictModel(BaseModel):
 
 class _BinaryConstraint(_StrictModel):
     constraint_id: str = Field(min_length=1, max_length=64)
-    target_ref: str = Field(min_length=1, max_length=128)
-    reference_ref: str = Field(min_length=1, max_length=128)
+    target_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '约束目标必须恰含一个图元；仅目标可变。')
+    reference_ref: str = Field(min_length=1, max_length=256, description=REFERENCE_DESCRIPTION + '约束参考必须恰含一个图元。')
     tolerance: float = Field(default=0.001, gt=0.0, le=1000.0)
 
     @model_validator(mode="after")
@@ -82,7 +75,15 @@ class EqualSizeConstraint(_BinaryConstraint):
 
 class CenterDistanceConstraint(_BinaryConstraint):
     kind: Literal["center_distance"]
-    distance: float = Field(ge=0.0, le=100000.0)
+    distance: float = Field(ge=0.0, allow_inf_nan=False,
+        description='约束使用图元固有center（圆、圆弧、椭圆），其他图元使用坐标外包框中心；按plan.units计。与center_distance断言的集合外包框中心定义不同。')
+
+
+class EndpointCoincidentConstraint(_BinaryConstraint):
+    """Rigidly translate one open primitive to an explicitly selected endpoint."""
+    kind: Literal['endpoint_coincident'] = Field(description='仅builtin；只平移单一目标，保留长度、半径、方向，参考不变；不保证相切或其他关系。')
+    target_endpoint: Literal['start', 'end']
+    reference_endpoint: Literal['start', 'end']
 
 
 ConstructionConstraint = Annotated[
@@ -93,6 +94,7 @@ ConstructionConstraint = Annotated[
         EqualRadiusConstraint,
         EqualSizeConstraint,
         CenterDistanceConstraint,
+        EndpointCoincidentConstraint,
     ],
     Field(discriminator="kind"),
 ]
@@ -104,6 +106,12 @@ def available_constraint_backends() -> dict[str, dict[str, Any]]:
     py_slvs = importlib.util.find_spec("slvs") is not None
     py_planegcs = importlib.util.find_spec("planegcs") is not None
     solvespace_python = os.getenv("XLINE_SOLVESPACE_PYTHON", "").strip()
+    if not solvespace_python:
+        # Same repository-local environment created by setup_native_solver.ps1.
+        prefix = Path(__file__).resolve().parents[1] / '.local-dev' / 'native-solvespace'
+        local_python = prefix / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+        if local_python.is_file():
+            solvespace_python = str(local_python)
     planegcs_python = os.getenv("XLINE_PLANEGCS_PYTHON", "").strip()
     return {
         "builtin": {"available": True, "executable": None, "transport": "in_process"},
@@ -133,29 +141,63 @@ def solve_geometric_constraints(
     """Solve constraints and verify residuals on an isolated geometry copy."""
     capabilities = available_constraint_backends()
     requested = backend
-    auto_preference = os.getenv("XLINE_CONSTRAINT_BACKEND_AUTO", "builtin").strip().lower()
-    if auto_preference not in {"builtin", "solvespace", "planegcs"}:
-        auto_preference = "builtin"
-    selected = auto_preference if backend == "auto" else backend
+    auto_preference = os.getenv("XLINE_CONSTRAINT_BACKEND_AUTO", "").strip().lower()
+    selection_reason = 'explicit_backend'
+    selected = backend
+    if backend == 'auto':
+        if auto_preference in {'builtin', 'solvespace', 'planegcs'}:
+            selected = auto_preference
+            selection_reason = 'deployment_override'
+        else:
+            # Promote only the validated circle-centre family. Do not split a
+            # mixed batch: its other relations may share and move these objects.
+            circle_centres = bool(constraints) and all(
+                isinstance(c, (ConcentricConstraint, CenterDistanceConstraint))
+                for c in constraints
+            )
+            if circle_centres:
+                circle_centres = all(
+                    _single_geometry(geometries, symbol_table, ref, c.constraint_id).get('type') == 'circle'
+                    for c in constraints for ref in (c.target_ref, c.reference_ref)
+                )
+            selected = 'solvespace' if circle_centres and capabilities['solvespace']['available'] else 'builtin'
+            selection_reason = ('validated_circle_centres' if selected == 'solvespace' else
+                                'solvespace_unavailable' if circle_centres else 'existing_builtin_path')
     if selected != "builtin" and not capabilities[selected]["available"]:
         raise ConstraintSolveError(
             "constraint_backend_unavailable",
             f"约束求解后端 {selected} 当前不可用",
         )
 
+    for constraint in constraints:
+        target = _single_geometry(geometries, symbol_table, constraint.target_ref, constraint.constraint_id)
+        reference = _single_geometry(geometries, symbol_table, constraint.reference_ref, constraint.constraint_id)
+        if target['id'] == reference['id']:
+            raise ConstraintSolveError('constraint_overlapping_references',
+                '目标与参考引用了同一图元，不能通过不同别名施加自引用约束', constraint_id=constraint.constraint_id)
+        if isinstance(constraint, EndpointCoincidentConstraint):
+            if selected != 'builtin':
+                raise ConstraintSolveError('constraint_backend_kind_unsupported',
+                    '端点重合目前只由builtin后端执行；未调用原生后端或隐式回退', constraint_id=constraint.constraint_id)
+            _endpoint(target, constraint.target_endpoint, constraint.constraint_id)
+            _endpoint(reference, constraint.reference_endpoint, constraint.constraint_id)
+
+    # A bounding box midpoint of an open path is not a concentric centre.
+    # Validate before either native or built-in solving can move any geometry.
+    for constraint in constraints:
+        if isinstance(constraint, ConcentricConstraint):
+            for ref in (constraint.target_ref,constraint.reference_ref):
+                g=_single_geometry(geometries,symbol_table,ref,constraint.constraint_id)
+                if g.get('type')=='line' or (g.get('type') in {'polyline','spline'} and not g.get('closed')):
+                    error=ConstraintSolveError('constraint_geometry_type_unsupported',
+                        f'同心约束不能绑定开放路径 {ref} 的外包框中心；请引用实际圆/圆弧或闭合对象。',constraint_id=constraint.constraint_id)
+                    error.details={'affected_output_refs':[constraint.target_ref,constraint.reference_ref],
+                        'inapplicable_constraint':constraint.model_dump(mode='json'),
+                        'repair_instruction':'修正模型自拟约束的对象范围，不得把开放曲线路径的外包框中心当成局部圆弧圆心；保留来源要求并重新验证。'}
+                    raise error
     solved = deepcopy(geometries)
     native_report: dict[str, Any] | None = None
     fallback_ids: list[str] = []
-    graph_mode = selected == "planegcs" and _constraint_graph_enabled()
-    if selected == "solvespace" and _constraint_graph_enabled():
-        raise ConstraintSolveError(
-            "constraint_graph_backend_unsupported",
-            "统一约束图整草图求解当前只支持 PlaneGCS；未将 SolveSpace 静默降级为逐对求解",
-        )
-    constraint_graph = (
-        _build_constraint_graph(solved, symbol_table, constraints)
-        if graph_mode else None
-    )
     if selected == "builtin":
         for constraint in constraints:
             target = _single_geometry(solved, symbol_table, constraint.target_ref, constraint.constraint_id)
@@ -171,29 +213,19 @@ def solve_geometric_constraints(
             if isinstance(constraint, EqualSizeConstraint):
                 fallback_ids.append(constraint.constraint_id)
         before_native = deepcopy(solved)
-        if graph_mode:
-            native_result = _run_native_graph_solver(
-                selected,
-                solved,
-                constraint_graph,
-                unit_scale=unit_scale,
-                executable=str(capabilities[selected]["executable"]),
-            )
-        else:
-            native_result = _run_native_solver(
-                selected,
-                solved,
-                symbol_table,
-                constraints,
-                unit_scale=unit_scale,
-                executable=str(capabilities[selected]["executable"]),
-            )
+        native_result = _run_native_solver(
+            selected,
+            solved,
+            symbol_table,
+            constraints,
+            unit_scale=unit_scale,
+            executable=str(capabilities[selected]["executable"]),
+        )
         solved = native_result["geometries"]
         _verify_native_scope(before_native, solved, symbol_table, constraints)
         native_report = {
             key: value for key, value in native_result.items() if key != "geometries"
         }
-        native_report["mode"] = "constraint_graph" if graph_mode else "pairwise"
 
     reports: list[dict[str, Any]] = []
     for constraint in constraints:
@@ -219,222 +251,30 @@ def solve_geometric_constraints(
             "metric": metric,
         })
     failures = [item for item in reports if not item['verified']]
-    residual_failed_ids = [item['constraint_id'] for item in failures]
     if failures:
         error = ConstraintSolveError(
             'constraint_residual_exceeded',
-            '最终几何未同时满足约束：' + ', '.join(residual_failed_ids),
+            '最终几何未同时满足约束：' + ', '.join(item['constraint_id'] for item in failures),
             constraint_id=failures[0]['constraint_id'],
         )
         # Sequential failure is not proof of mathematical infeasibility.
         error.category = 'constraint_unsatisfied'
         error.reports = deepcopy(reports)
         error.failed_constraints = deepcopy(failures)
-        error.residual_failed_constraint_ids = residual_failed_ids
         raise error
     return solved, {
         "schema": "cad.constraint-solve.v1",
         "requested_backend": requested,
         "backend": selected,
+        "selection_reason": selection_reason,
         "external_backends": capabilities,
         "verified": all(item["verified"] for item in reports),
         "constraint_count": len(reports),
         "constraints": reports,
         "native_result": native_report,
-        "constraint_graph": (
-            constraint_graph.summary() if constraint_graph is not None
-            else {"enabled": False}
-        ),
-        "residual_failed_constraint_ids": [],
         "builtin_fallback_constraint_ids": fallback_ids,
         "geometry_is_authoritative": True,
     }
-
-
-def _constraint_graph_enabled() -> bool:
-    """Feature flag for whole-sketch solving.  Off preserves pairwise transport."""
-    return os.getenv("XLINE_CONSTRAINT_GRAPH", "off").strip().lower() in {
-        "1", "true", "on", "yes",
-    }
-
-
-def _build_constraint_graph(
-    geometries: list[dict[str, Any]],
-    symbol_table: dict[str, list[int]],
-    constraints: list[ConstructionConstraint],
-) -> ConstraintGraph:
-    edges: list[ConstraintGraphEdge] = []
-    for constraint in constraints:
-        target = _single_geometry(
-            geometries, symbol_table, constraint.target_ref, constraint.constraint_id,
-        )
-        reference = _single_geometry(
-            geometries, symbol_table, constraint.reference_ref, constraint.constraint_id,
-        )
-        edges.append(ConstraintGraphEdge(
-            constraint_id=constraint.constraint_id,
-            kind=constraint.kind,
-            target_ref=constraint.target_ref,
-            reference_ref=constraint.reference_ref,
-            target_geometry_id=int(target["id"]),
-            reference_geometry_id=int(reference["id"]),
-            constraint=constraint,
-        ))
-    return build_constraint_graph(
-        [int(geometry["id"]) for geometry in geometries], edges,
-    )
-
-
-def _run_native_graph_solver(
-    backend: Literal["solvespace", "planegcs"],
-    geometries: list[dict[str, Any]],
-    graph: ConstraintGraph | None,
-    *,
-    unit_scale: float,
-    executable: str,
-) -> dict[str, Any]:
-    if graph is None:
-        raise ConstraintSolveError(
-            "constraint_graph_invalid_request", "缺少统一约束图请求",
-        )
-    components: list[dict[str, Any]] = []
-    expected_constraint_ids: list[str] = []
-    expected_components: dict[str, set[str]] = {}
-    for component in graph.components:
-        edges = [{
-            "constraint_id": edge.constraint_id,
-            "target_geometry_id": int(edge.target_geometry_id),
-            "reference_geometry_id": int(edge.reference_geometry_id),
-            "constraint": edge.constraint.model_dump(mode="json"),
-        } for edge in component.edges]
-        expected_constraint_ids.extend(edge["constraint_id"] for edge in edges)
-        expected_components[component.component_id] = {
-            edge["constraint_id"] for edge in edges
-        }
-        components.append({
-            **component.summary(),
-            "edges": edges,
-        })
-    payload = {
-        "schema": "cad.native-constraint-request.v1",
-        "mode": "constraint_graph",
-        "backend": backend,
-        "geometries": geometries,
-        "components": components,
-        "unit_scale": unit_scale,
-    }
-    result = _invoke_native_worker(
-        backend, payload, expected_geometry_count=len(geometries),
-        executable=executable,
-    )
-    if result.get("schema") != "cad.native-constraint-result.v1":
-        raise ConstraintSolveError(
-            "constraint_backend_invalid_response",
-            f"约束求解后端 {backend} 返回了错误的 schema",
-        )
-    if result.get("backend") != backend:
-        raise ConstraintSolveError(
-            "constraint_backend_invalid_response",
-            f"约束求解后端 {backend} 返回了错误的来源身份",
-        )
-    if result.get("mode") != "constraint_graph":
-        raise ConstraintSolveError(
-            "constraint_backend_invalid_response",
-            f"约束求解后端 {backend} 未按统一约束图模式返回",
-        )
-
-    def invalid(detail: str) -> None:
-        raise ConstraintSolveError(
-            "constraint_backend_invalid_response",
-            f"约束求解后端 {backend} 响应协议不完整：{detail}",
-        )
-
-    output = result.get("geometries")
-    if not isinstance(output, list) or len(output) != len(geometries):
-        invalid("图元集合长度不匹配")
-    expected_geometry_ids = [int(item.get("id", -1)) for item in geometries]
-    returned_geometry_ids: list[int] = []
-    for expected, actual in zip(geometries, output):
-        if not isinstance(actual, dict):
-            invalid("图元记录不是字典")
-        try:
-            actual_id = int(actual.get("id"))
-        except (TypeError, ValueError):
-            invalid("图元缺少可解析的身份")
-        returned_geometry_ids.append(actual_id)
-        if actual_id != int(expected.get("id", -1)):
-            invalid(f"图元身份或顺序异常：{actual_id}")
-        for key in ("type", "source_step_id", "logical_object_id", "assembly_id"):
-            if key in expected and actual.get(key) != expected.get(key):
-                invalid(f"图元 {actual_id} 的 {key} 身份异常")
-        expected_exact = expected.get("exact_composite")
-        if isinstance(expected_exact, dict):
-            actual_exact = actual.get("exact_composite")
-            if (
-                not isinstance(actual_exact, dict)
-                or actual_exact.get("source_step_id")
-                != expected_exact.get("source_step_id")
-            ):
-                invalid(f"图元 {actual_id} 的精确复合来源身份异常")
-    if returned_geometry_ids != expected_geometry_ids:
-        invalid("图元集合缺失、重复或未知")
-
-    reports = result.get("components")
-    if not isinstance(reports, list) or len(reports) != len(graph.components):
-        invalid("未返回全部约束图连通分量")
-    seen_components: set[str] = set()
-    returned_constraint_ids: list[str] = []
-    for report in reports:
-        if not isinstance(report, dict):
-            invalid("分量记录不是字典")
-        component_id = report.get("component_id")
-        if not isinstance(component_id, str) or component_id not in expected_components:
-            invalid(f"未知或缺失的分量 ID：{component_id!r}")
-        if component_id in seen_components:
-            invalid(f"重复的分量 ID：{component_id}")
-        seen_components.add(component_id)
-        constraints = report.get("constraints")
-        if not isinstance(constraints, list):
-            invalid(f"分量 {component_id} 的约束记录不是列表")
-        for item in constraints:
-            if not isinstance(item, dict):
-                invalid(f"分量 {component_id} 的约束记录不是字典")
-            constraint_id = item.get("constraint_id")
-            if not isinstance(constraint_id, str):
-                invalid(f"分量 {component_id} 的约束缺少 ID")
-            if constraint_id not in expected_components[component_id]:
-                invalid(
-                    f"约束 {constraint_id} 归属到错误分量 {component_id}"
-                )
-            if constraint_id in returned_constraint_ids:
-                invalid(f"重复的约束 ID：{constraint_id}")
-            returned_constraint_ids.append(constraint_id)
-    if seen_components != set(expected_components):
-        invalid("分量集合缺失或未知")
-    if (
-        len(returned_constraint_ids) != len(expected_constraint_ids)
-        or sorted(returned_constraint_ids) != sorted(expected_constraint_ids)
-    ):
-        invalid("约束集合缺失、重复或未知")
-
-    flat_reports = result.get("constraints")
-    if not isinstance(flat_reports, list):
-        invalid("顶层约束记录不是列表")
-    flat_ids: list[str] = []
-    for item in flat_reports:
-        if not isinstance(item, dict):
-            invalid("顶层约束记录不是字典")
-        constraint_id = item.get("constraint_id")
-        if not isinstance(constraint_id, str):
-            invalid("顶层约束缺少 ID")
-        flat_ids.append(constraint_id)
-    if (
-        len(flat_ids) != len(expected_constraint_ids)
-        or len(flat_ids) != len(set(flat_ids))
-        or sorted(flat_ids) != sorted(expected_constraint_ids)
-    ):
-        invalid("顶层约束集合缺失、重复或未知")
-    return result
 
 
 def _run_native_solver(
@@ -446,6 +286,8 @@ def _run_native_solver(
     unit_scale: float,
     executable: str,
 ) -> dict[str, Any]:
+    timeout_seconds = float(os.getenv("XLINE_NATIVE_SOLVER_TIMEOUT_SECONDS", "8"))
+    timeout_seconds = min(60.0, max(0.5, timeout_seconds))
     payload = {
         "schema": "cad.native-constraint-request.v1",
         "backend": backend,
@@ -454,21 +296,6 @@ def _run_native_solver(
         "constraints": [item.model_dump(mode="json") for item in constraints],
         "unit_scale": unit_scale,
     }
-    return _invoke_native_worker(
-        backend, payload, expected_geometry_count=len(geometries),
-        executable=executable,
-    )
-
-
-def _invoke_native_worker(
-    backend: Literal["solvespace", "planegcs"],
-    payload: dict[str, Any],
-    *,
-    expected_geometry_count: int,
-    executable: str,
-) -> dict[str, Any]:
-    timeout_seconds = float(os.getenv("XLINE_NATIVE_SOLVER_TIMEOUT_SECONDS", "8"))
-    timeout_seconds = min(60.0, max(0.5, timeout_seconds))
     try:
         completed = subprocess.run(
             [executable, "-m", "app.native_constraint_worker"],
@@ -499,11 +326,6 @@ def _invoke_native_worker(
             "constraint_backend_invalid_response",
             f"约束求解后端 {backend} 返回了无效结果：{detail or '非 JSON 输出'}",
         ) from exc
-    if not isinstance(result, dict):
-        raise ConstraintSolveError(
-            "constraint_backend_invalid_response",
-            f"约束求解后端 {backend} 返回的结果不是 JSON 对象",
-        )
     if completed.returncode != 0 or result.get("schema") != "cad.native-constraint-result.v1":
         message = str(result.get("message") or completed.stderr.strip() or "原生求解失败")
         raise ConstraintSolveError(
@@ -511,7 +333,7 @@ def _invoke_native_worker(
             f"约束求解后端 {backend} 失败：{message}",
         )
     output = result.get("geometries")
-    if not isinstance(output, list) or len(output) != expected_geometry_count:
+    if not isinstance(output, list) or len(output) != len(geometries):
         raise ConstraintSolveError(
             "constraint_backend_invalid_response",
             f"约束求解后端 {backend} 未返回完整图元集合",
@@ -556,11 +378,15 @@ def _single_geometry(
             constraint_id=constraint_id,
         )
     if len(ids) != 1:
-        raise ConstraintSolveError(
+        error = ConstraintSolveError(
             "constraint_requires_single_geometry",
             f"约束引用 {output_ref} 包含 {len(ids)} 个图元，当前约束要求单图元",
             constraint_id=constraint_id,
         )
+        error.details = {'reference': output_ref, 'geometry_ids': list(ids),
+                         'required_cardinality': 1, 'actual_cardinality': len(ids),
+                         'repair_instruction': '当前约束只接受单图元；请引用明确部件，不得从整体中任取一个图元或删除其余部件。'}
+        raise error
     geometry_id = int(ids[0])
     for geometry in geometries:
         if int(geometry.get("id", -1)) == geometry_id:
@@ -576,6 +402,11 @@ def _apply_constraint(
     target: dict[str, Any], reference: dict[str, Any],
     constraint: ConstructionConstraint, unit_scale: float,
 ) -> None:
+    if isinstance(constraint, EndpointCoincidentConstraint):
+        tx, ty = _endpoint(target, constraint.target_endpoint, constraint.constraint_id)
+        rx, ry = _endpoint(reference, constraint.reference_endpoint, constraint.constraint_id)
+        _translate(target, rx-tx, ry-ty)
+        return
     if isinstance(constraint, ConcentricConstraint):
         tx, ty = _center(target)
         rx, ry = _center(reference)
@@ -626,6 +457,9 @@ def _constraint_residual(
     target: dict[str, Any], reference: dict[str, Any],
     constraint: ConstructionConstraint, unit_scale: float,
 ) -> tuple[float, str]:
+    if isinstance(constraint, EndpointCoincidentConstraint):
+        return math.dist(_endpoint(target, constraint.target_endpoint, constraint.constraint_id),
+                         _endpoint(reference, constraint.reference_endpoint, constraint.constraint_id)), 'endpoint_distance_mm'
     if isinstance(constraint, ConcentricConstraint):
         tx, ty = _center(target); rx, ry = _center(reference)
         return math.hypot(tx - rx, ty - ry), "distance_mm"
@@ -647,6 +481,26 @@ def _constraint_residual(
     return math.inf, "unsupported"
 
 
+def _endpoint(geometry, selector, constraint_id):
+    kind = geometry.get('type')
+    if kind == 'line':
+        point = geometry[selector]
+    elif kind == 'polyline' and not geometry.get('closed') and len(geometry.get('vertices', [])) >= 2:
+        point = geometry['vertices'][0 if selector == 'start' else -1]
+    elif kind == 'arc':
+        delta = float(geometry['end_angle']) - float(geometry['start_angle'])
+        if abs(delta % 360) < 1e-9:
+            raise ConstraintSolveError('constraint_geometry_type_unsupported',
+                '零扫角或整圆没有唯一开放端点', constraint_id=constraint_id)
+        angle = math.radians(float(geometry[selector + '_angle']))
+        return (float(geometry['center']['x']) + float(geometry['radius'])*math.cos(angle),
+                float(geometry['center']['y']) + float(geometry['radius'])*math.sin(angle))
+    else:
+        raise ConstraintSolveError('constraint_geometry_type_unsupported',
+            '端点重合只支持直线、开放多段线和非整圆圆弧；不猜测圆或闭合对象的端点', constraint_id=constraint_id)
+    return float(point['x']), float(point['y'])
+
+
 def _points(geometry: dict[str, Any]) -> list[dict[str, Any]]:
     values: list[dict[str, Any]] = []
     for key in ("start", "end", "center"):
@@ -655,18 +509,10 @@ def _points(geometry: dict[str, Any]) -> list[dict[str, Any]]:
     for key in ("vertices", "control_points"):
         if isinstance(geometry.get(key), list):
             values.extend(item for item in geometry[key] if isinstance(item, dict))
-    exact = geometry.get("exact_composite")
-    if isinstance(exact, dict):
-        values.extend(exact_points(exact))
     return values
 
 
 def _center(geometry: dict[str, Any]) -> tuple[float, float]:
-    exact = geometry.get("exact_composite")
-    if isinstance(exact, dict):
-        bounds = exact_bounds(exact)
-        return ((bounds["min_x"] + bounds["max_x"]) / 2.0,
-                (bounds["min_y"] + bounds["max_y"]) / 2.0)
     if isinstance(geometry.get("center"), dict):
         center = geometry["center"]
         return float(center["x"]), float(center["y"])
@@ -679,10 +525,6 @@ def _center(geometry: dict[str, Any]) -> tuple[float, float]:
 
 
 def _size(geometry: dict[str, Any]) -> tuple[float, float]:
-    exact = geometry.get("exact_composite")
-    if isinstance(exact, dict):
-        bounds = exact_bounds(exact)
-        return bounds["width_mm"], bounds["height_mm"]
     if geometry.get("type") in {"circle", "arc"}:
         diameter = 2.0 * float(geometry["radius"])
         return diameter, diameter
@@ -693,22 +535,6 @@ def _size(geometry: dict[str, Any]) -> tuple[float, float]:
 
 
 def _direction_angle(geometry: dict[str, Any]) -> float:
-    exact = geometry.get("exact_composite")
-    if isinstance(exact, dict):
-        from .exact_composite import _tangent
-        for segment in exact.get("segments") or []:
-            if segment.get("kind") == "line":
-                start, end = segment["start"], segment["end"]
-                return math.atan2(
-                    float(end["y"]) - float(start["y"]),
-                    float(end["x"]) - float(start["x"]),
-                )
-            if segment.get("kind") in {"bezier", "spline", "arc"}:
-                dx, dy = _tangent(segment, 0.0)
-                return math.atan2(dy, dx)
-        raise ConstraintSolveError(
-            "constraint_geometry_type_unsupported", "精确复合图元没有可求方向的实际成员",
-        )
     if geometry.get("type") == "line":
         start, end = geometry["start"], geometry["end"]
     elif geometry.get("type") == "polyline" and len(geometry.get("vertices") or []) >= 2:
@@ -727,7 +553,6 @@ def _translate(geometry: dict[str, Any], dx: float, dy: float) -> None:
     for point in _points(geometry):
         point["x"] = float(point["x"]) + dx
         point["y"] = float(point["y"]) + dy
-    refresh_exact_geometry(geometry)
 
 
 def _rotate(geometry: dict[str, Any], angle: float) -> None:
@@ -742,53 +567,9 @@ def _rotate(geometry: dict[str, Any], angle: float) -> None:
         x, y = float(axis["x"]), float(axis["y"])
         axis["x"] = x * cos_a - y * sin_a
         axis["y"] = x * sin_a + y * cos_a
-    if geometry.get("type") == "arc":
-        degrees = math.degrees(angle)
-        for start_key, end_key in (("start_angle", "end_angle"), ("startAngle", "endAngle")):
-            if start_key not in geometry or end_key not in geometry:
-                continue
-            if start_key == "start_angle":
-                spec = arc_spec_from_mapping(
-                    geometry,
-                    strict=isinstance(geometry.get("clockwise"), bool),
-                    source="constraint.rotate",
-                )
-            else:
-                spec = arc_spec_from_mapping(
-                    {"start_angle": geometry[start_key],
-                     "end_angle": geometry[end_key],
-                     "clockwise": geometry.get("clockwise")},
-                    strict=isinstance(geometry.get("clockwise"), bool),
-                    source="constraint.rotate",
-                )
-            geometry[start_key], geometry[end_key] = rotate_arc_spec(spec, degrees)
-            break
-    exact = geometry.get("exact_composite")
-    if isinstance(exact, dict):
-        for segment in exact.get("segments") or []:
-            if segment.get("kind") != "arc":
-                continue
-            spec = arc_spec_from_mapping(segment, strict=True, source="constraint.rotate.exact")
-            start, end = rotate_arc_spec(spec, math.degrees(angle))
-            segment["start_angle"] = start
-            segment["end_angle"] = end
-            refreshed = arc_spec_from_mapping(segment, strict=True, source="constraint.rotate.exact")
-            segment["sweep_deg"] = float(refreshed.sweep_deg)
-            segment["clockwise"] = bool(refreshed.clockwise)
-            segment["full_circle"] = bool(refreshed.full_circle)
-        refresh_exact_geometry(geometry)
 
 
 def _scale(geometry: dict[str, Any], sx: float, sy: float) -> None:
-    exact = geometry.get("exact_composite")
-    if isinstance(exact, dict) and any(
-        segment.get("kind") in {"arc", "bezier", "spline"}
-        for segment in exact.get("segments") or []
-    ) and not math.isclose(sx, sy, rel_tol=1e-12, abs_tol=1e-12):
-        raise ConstraintSolveError(
-            "constraint_geometry_type_unsupported",
-            "精确复合曲线不支持非等比缩放约束",
-        )
     cx, cy = _center(geometry)
     if geometry.get("type") in {"circle", "arc"}:
         if abs(sx - sy) > 1e-9:
@@ -800,11 +581,6 @@ def _scale(geometry: dict[str, Any], sx: float, sy: float) -> None:
     for point in _points(geometry):
         point["x"] = cx + (float(point["x"]) - cx) * sx
         point["y"] = cy + (float(point["y"]) - cy) * sy
-    if isinstance(exact, dict):
-        for segment in exact.get("segments") or []:
-            if segment.get("kind") == "arc":
-                segment["radius"] = float(segment["radius"]) * sx
-        refresh_exact_geometry(geometry)
 
 
 def _normalize_signed_angle(value: float) -> float:

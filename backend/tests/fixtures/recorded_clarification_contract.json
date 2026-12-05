@@ -1,0 +1,8 @@
+{
+  "source": "复制选中的圆到右侧，间距80毫米。请先问我这是圆心距离还是边缘净间距，不要直接修改图纸。",
+  "origin": ".local-dev/clarification-contract-20261203/baseline/protocol-review/ask-then-copy-1.json",
+  "outputs": [
+    "{\"schema_version\": \"cad.unified-planning.v1\", \"task\": \"clarify\", \"requirements\": [{\"source_text\": \"复制选中的圆到右侧\", \"contract_paths\": [\"edit.operation\", \"edit.target.scope\", \"edit.parameters.direction\"]}, {\"source_text\": \"间距80毫米\", \"contract_paths\": [\"edit.parameters.distance_mm\", \"edit.parameters.placement\"]}, {\"source_text\": \"请先问我这是圆心距离还是边缘净间距，不要直接修改图纸\", \"contract_paths\": [\"question\"]}], \"construction\": null, \"edit\": null, \"question\": \"请确认：80 毫米是指两个圆的圆心距（圆心到圆心），还是两圆边缘之间的净间距？确认前我不会修改图纸。\"}",
+    "{\"schema_version\": \"cad.unified-planning.v1\", \"task\": \"clarify\", \"requirements\": [{\"source_text\": \"复制选中的圆到右侧\", \"contract_paths\": [\"edit.operation\", \"edit.target.scope\", \"edit.parameters.direction\"]}, {\"source_text\": \"间距80毫米\", \"contract_paths\": [\"edit.parameters.distance_mm\"]}, {\"source_text\": \"请先问我这是圆心距离还是边缘净间距，不要直接修改图纸\", \"contract_paths\": [\"question\"]}], \"construction\": null, \"edit\": {\"schema_version\": \"cad.language-interpretation.v1\", \"is_cad_edit\": true, \"operation\": \"duplicate\", \"target\": {\"scope\": \"selection\"}, \"parameters\": {\"distance_mm\": 80, \"direction\": \"right\"}, \"assumptions\": [\"80毫米的基准（圆心距或边缘净间距）尚未确认，因此不执行修改\"], \"constraints\": [], \"evidence_text\": [\"复制选中的圆到右侧\", \"间距80毫米\"], \"confidence\": 0.9}, \"question\": \"请确认：80 毫米是指两个圆的圆心距（圆心到圆心），还是两圆边缘之间的净间距？确认前我不会修改图纸。\"}"
+  ]
+}

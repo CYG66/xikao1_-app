@@ -4,11 +4,69 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any
+import re
+
+
+def scale_factor_from_text(text: str, *, legacy: bool = False) -> float | None:
+    """Shared scale lexer; retain the public adapter's historical semantics."""
+    normalized = re.sub(r"[\s，。！？、,!?；;：:]+", "", text.lower())
+    if not legacy:
+        normalized = re.sub(r'(到|为)原来(?:的)?', r'\1', normalized)
+    if "缩小一半" in normalized or "缩小到一半" in normalized:
+        return 0.5
+    actions = r'扩大|放大|缩小' if legacy else r'等比例缩放|缩放|扩大|放大|缩小'
+    percent = re.search(r'(' + actions + r')(到|为)?(\d+(?:\.\d+)?)%', normalized)
+    if percent:
+        value = float(percent[3]) / 100.0
+        if percent[1] in {'等比例缩放', '缩放'} or percent[2]:
+            return value
+        return 1.0 - value if percent[1] == '缩小' else 1.0 + value
+    multiple = re.search(r'(' + actions + r')(到|为)?(\d+(?:\.\d+)?|一|二|两|三)倍', normalized)
+    if not multiple:
+        return None
+    raw = multiple[3]
+    value = float(raw) if raw[0].isdigit() else {'一': 1.0, '二': 2.0, '两': 2.0, '三': 3.0}[raw]
+    if value <= 0:
+        return None
+    if multiple[1] == '缩小':
+        if not legacy and (multiple[2] or value < 1.0):
+            return value
+        return 1.0 / (2.0 if value == 1.0 else value)
+    if multiple[1] in {'等比例缩放', '缩放'}:
+        return value
+    return 2.0 if value == 1.0 else value
+
+
+_RESIZE_ANCHORS={'左下角':'lower_left','右下角':'lower_right',
+                 '左上角':'upper_left','右上角':'upper_right','中心':'center','圆心':'center'}
+
+
+def resize_anchor_suffix(anchor: str | None) -> str:
+    return next(('，'+name+'不动' for name,value in _RESIZE_ANCHORS.items() if value==anchor),'')
+
+
+def resize_anchor_from_text(text: str) -> str | None:
+    """Read an explicit fixed drawing-space corner/centre for a size edit."""
+    pattern=(r'(?:^|[，,。；;\n])\s*(?:(?:保持)?(?P<held>左下角|右下角|左上角|右上角|中心|圆心)'
+             r'(?:保持)?(?:不动|(?:位置)?不变)|固定(?P<fixed>左下角|右下角|左上角|右上角|中心|圆心))(?=$|[，,。；;\n])')
+    values={_RESIZE_ANCHORS[m['held'] or m['fixed']] for m in re.finditer(pattern,text)}
+    # A shared predicate applies to every explicitly listed subject. Only a
+    # bare anchor denotes the edited object's anchor; qualified peer anchors
+    # (e.g. 右圆的圆心) must not become its pivot.
+    for clause in re.split(r'[，,。；;\n]',text):
+        if re.search(r'不要|不必|无需|不能|并非|不要求|如果|若',clause):continue
+        held=re.fullmatch(r'\s*(?:保持)?(.+?)(?:都|均|全部)?(?:保持)?(?:位置)?(?:不动|不变)\s*',clause)
+        if not held:continue
+        subjects=re.split(r'以及|和|与|及|、',held[1])
+        if len(subjects)<2:continue
+        for subject in subjects:
+            if subject.strip() in _RESIZE_ANCHORS:values.add(_RESIZE_ANCHORS[subject.strip()])
+    return next(iter(values)) if len(values)==1 else 'conflicting' if values else None
 
 
 _PARAMETER_KEYS = {
     "dx_mm", "dy_mm", "angle_degrees", "pivot", "factor", "dimension",
-    "value_mm", "direction", "distance_mm", "placement", "alignment",
+    "value_mm", "resize_anchor", "direction", "distance_mm", "placement", "alignment",
     "reference_instance", "new_instance", "coordinate_frame", "local_axis",
     "local_direction_explicit", "boundary_policy", "shared_geometry_ids",
     "created_geometry_ids", "created_object_ids", "constraint_kind", "constraint_type",

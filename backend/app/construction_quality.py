@@ -103,12 +103,11 @@ def _profile(segment: dict[str, Any]) -> dict[str, Any] | None:
             return None
         radius = radius_mm / 1000.0
         start_angle, end_angle = math.radians(start_degrees), math.radians(end_degrees)
-        tangent_sign = -1.0 if bool(segment.get("clockwise", False)) else 1.0
         return {
             "start": (center[0] + radius * math.cos(start_angle), center[1] + radius * math.sin(start_angle)),
             "end": (center[0] + radius * math.cos(end_angle), center[1] + radius * math.sin(end_angle)),
-            "entry_heading": start_angle + tangent_sign * math.pi / 2,
-            "exit_heading": end_angle + tangent_sign * math.pi / 2,
+            "entry_heading": start_angle + math.pi / 2,
+            "exit_heading": end_angle + math.pi / 2,
             "entry_curvature": 1.0 / radius,
             "exit_curvature": 1.0 / radius,
             "maximum_curvature": 1.0 / radius,

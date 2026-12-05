@@ -106,7 +106,7 @@ def test_successful_truncation_fallback_is_reused_only_within_same_request():
             service._structured_review_text([], mode="advanced", max_tokens_override=16384)
             result = {}; merge_structured_usage(result)
         assert result["structured_usage"]["calls"] == 3
-        assert provider.call_args_list[2].kwargs["model_override"] == "deepseek-chat"
+        assert provider.call_args_list[2].kwargs["model_override"] == "deepseek-flash"
         assert provider.call_args_list[2].kwargs["stream_structured"] is False
         assert provider.call_args_list[2].kwargs["max_tokens_override"] == 8192
         with structured_usage_scope():

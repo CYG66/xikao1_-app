@@ -2,8 +2,18 @@
 from contextvars import ContextVar
 from functools import wraps
 from inspect import isgeneratorfunction
+from contextlib import contextmanager
 
 owner_conversation = ContextVar("project_owner_conversation", default=None)
+
+
+@contextmanager
+def _owner_scope(value):
+    token = owner_conversation.set(value)
+    try:
+        yield
+    finally:
+        owner_conversation.reset(token)
 
 
 def owned_request(function):
@@ -18,26 +28,23 @@ def owned_request(function):
     if isgeneratorfunction(function):
         @wraps(function)
         def stream(*args, **kwargs):
+            request_owner = owner(kwargs)
             iterator = function(*args, **kwargs)
             try:
                 while True:
-                    token = owner_conversation.set(owner(kwargs))
-                    try:
-                        value = next(iterator)
-                    except StopIteration:
-                        return
-                    finally:
-                        owner_conversation.reset(token)
+                    with _owner_scope(request_owner):
+                        try:
+                            value = next(iterator)
+                        except StopIteration:
+                            return
                     yield value
             finally:
-                iterator.close()
+                with _owner_scope(request_owner):
+                    iterator.close()
         return stream
 
     @wraps(function)
     def call(*args, **kwargs):
-        token = owner_conversation.set(owner(kwargs))
-        try:
+        with _owner_scope(owner(kwargs)):
             return function(*args, **kwargs)
-        finally:
-            owner_conversation.reset(token)
     return call

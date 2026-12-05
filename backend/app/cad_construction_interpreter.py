@@ -5,103 +5,17 @@ Evaluation can explicitly bypass deterministic strategies without affecting chat
 """
 
 from __future__ import annotations
+from .cad_length_units import length_factors
+from .cad_validation_evidence import construction_evidence_scope, current_construction_evidence
 
 from copy import deepcopy
 import json
 import math
 import re
 
-from .cad_plan_component_repair import ComponentRepairError
-from .cad_residual_repair import build_residual_vector
-from .eval_request_guard import is_eval_fatal
-from .arc_semantics import resolve_arc
-
-
-_DEFORMATION_DENIAL = re.compile(
-    r"不要[^，。；;]{0,6}(拉伸|变形|压扁)|"
-    r"不得[^，。；;]{0,6}(拉伸|变形|压扁)|"
-    r"禁止[^，。；;]{0,6}(拉伸|变形|压扁)|"
-    r"保持(原|原有|原有)?(形状|比例)|不要改变(形状|比例)"
-)
-_DEFORMATION_ALLOWANCE = re.compile(
-    r"(允许|可以|可)[^，。；;]{0,10}(非等比|不等比|自由变形|拉伸|压扁)|"
-    r"拉伸到|压扁到|自由变形|"
-    r"不必保持比例|无需保持比例|不要求保持比例"
-)
-_FIXED_ORIENTATION = re.compile(
-    r"(?:尖|顶|瓣|开口|缺口|正面|底边)[^。；;\n]{0,8}(?:朝|向|对|指向)(?:上|下|左|右)|"
-    r"(?:不要|不得|禁止|保持)[^。；;\n]{0,6}(?:旋转|转向|朝向|方向)|"
-    r"旋转(?:角度)?\s*[=为]?\s*-?\d+|"
-    r"(?:水平|垂直)(?:放置|摆放|朝向)"
-)
-
-
-def _source_requires_fixed_orientation(text):
-    """Return True when the source fixes the object's orientation."""
-    return bool(_FIXED_ORIENTATION.search(str(text or "")))
-
-
-def _source_allows_outline_deformation(text):
-    """Return True only when the source explicitly permits non-proportional fit."""
-    text = str(text or "")
-    if _DEFORMATION_DENIAL.search(text):
-        return False
-    return bool(_DEFORMATION_ALLOWANCE.search(text))
-
-
-def _source_requires_shape_preservation(text):
-    """Return True only when the source explicitly requires shape preservation."""
-    text = str(text or "")
-    if _DEFORMATION_ALLOWANCE.search(text):
-        return False
-    return bool(_DEFORMATION_DENIAL.search(text))
-
-
-def _step_has_inherent_shape(step, source_text=""):
-    """Whether a sampled outline step carries declared curve geometry."""
-    op = str(step.get("op") or "")
-    if op in {"add_bezier", "add_spline", "add_parametric_curve"}:
-        return True
-    if op in {"add_composite_path", "add_rotational_path"}:
-        if op == "add_rotational_path":
-            return True
-        return any(str(segment.get("kind") or "line") != "line"
-                   for segment in step.get("segments") or [])
-    if op == "add_polyline":
-        return _polyline_has_inherent_shape(step, source_text)
-    return False
-
-
-_MATHEMATICAL_SHAPE_IDENTITY = re.compile(
-    r"圆(?!弧)|椭圆|螺旋|星形线|心形线|玫瑰线|双曲线|抛物线|渐开线|摆线|"
-    r"正弦|余弦|悬链线|阿基米德"
-)
-
-
-def _step_has_mathematical_identity(step):
-    """Curve identity that an independent x/y fit would destroy.
-
-    A plain polyline is a qualitative outline: its declared width/height can
-    be fitted independently.  A sampled curve is protected only when its
-    declared identity names a mathematical shape invariant (circle, ellipse,
-    spiral, rose, astroid-like curve...).  A generic heart outline is
-    qualitative and may honour two explicit dimensions; a parametric circle
-    or ellipse may not.
-    """
-    op = str(step.get("op") or "")
-    if op == "add_rotational_path":
-        return True
-    if op not in {"add_bezier", "add_spline", "add_parametric_curve",
-                  "add_composite_path"}:
-        return False
-    semantic = step.get("semantic") if isinstance(step.get("semantic"), dict) else {}
-    label = str(semantic.get("label") or semantic.get("assembly_label") or "")
-    if _MATHEMATICAL_SHAPE_IDENTITY.search(label):
-        return True
-    if op == "add_composite_path":
-        return any(str(segment.get("kind") or "line") != "line"
-                   for segment in step.get("segments") or [])
-    return False
+# Source intent must agree across validation, assumption removal and handle
+# alignment. In particular, 光滑 must not be downgraded before being verified.
+SMOOTH_BOUNDARY_SOURCE_PATTERN = r'平滑|光滑|smooth|切向连续|C1'
 
 
 def _coerce_model_payload(value):
@@ -136,10 +50,8 @@ from .cad_standard_templates import template_profile
 
 from .cad_construction import (
     CadConstructionPlan,
-    ClosedAssertion,
     ConstructionPoint,
     ConstructionPlanError,
-    _polyline_has_inherent_shape,
     construction_geometry_bounds,
     construction_geometry_area,
     construction_plan_json_schema,
@@ -152,11 +64,10 @@ from .cad_sketch_graph import (
 from .cad_parametric import ParametricError, polar_requirements, verify_polar_requirements
 from .cad_creation_intent import has_compound_primitives, local_creation_objects
 from .cad_requirement_ledger import requirement_ledger, bind_geometry_acceptance
-from .cad_source_acceptance import verify_scoped_primitives, extract_scoped_primitives
+from .cad_source_acceptance import verify_scoped_primitives, extract_scoped_primitives, record_complete_source_proof
 from .cad_structure_contract import (
     StructureContractError, reference_contract, explicit_dimensions, validate_structure,
     explicit_composition, validate_explicit_composition, validate_plan_structure,
-    legacy_composition_contract, object_inventory_sidecar,
 )
 
 
@@ -226,9 +137,9 @@ def clarify_construction_request(source_text: str) -> dict[str, Any]:
     text = source_text.strip()
     lowered = text.lower()
     shape = next((name for name in (
-        "爱心", "心形", "矩形", "长方形", "正方形", "圆", "椭圆",
+        "爱心", "心形", "矩形", "长方形", "正方形", "椭圆", "圆弧", "圆",
         "圆弧", "弧线", "样条", "贝塞尔", "多边形", "轮廓", "曲线",
-        "线段", "折线", "台阶", "踏步", "楼梯",
+        "线段", "折线",
     ) if name in lowered), None)
     if shape is None:
         from .cad_creation_intent import local_creation_objects
@@ -271,6 +182,10 @@ def clarify_construction_request(source_text: str) -> dict[str, Any]:
     if explicit_free_curve_scope:
         has_size = True
 
+    from .cad_vertex_acceptance import open_straight_path_requirements
+    path_source=open_straight_path_requirements(text)
+    if path_source.get('coverage')=='complete':
+        shape='折线';has_size=True;curved_shape=False
     if shape is None:
         key = "shape"
         question = "你要生成什么图形？请直接说明对象，例如“生成一个闭合爱心轮廓”。"
@@ -281,20 +196,7 @@ def clarify_construction_request(source_text: str) -> dict[str, Any]:
         example='坐标单位为米，使用原文给出的控制点。'
     elif not has_size:
         key = "size"
-        anchor_match = re.search(
-            r"左上角|右上角|左下角|右下角|左侧|右侧|旁边|附近|边上", text
-        )
-        vague_anchor = bool(
-            anchor_match
-            and re.search(r"附近|旁边|边上|靠", text)
-        )
-        if vague_anchor:
-            question = (
-                f"已识别为“{shape}”，还缺少数值和位置。请提供直径或半径，"
-                f"并说明相对{anchor_match.group(0)}的偏移距离。"
-            )
-        else:
-            question = f"已识别为“{shape}”，还缺少尺寸。请提供最大宽度和高度，或说明直径/半径。"
+        question = f"已识别为“{shape}”，还缺少尺寸。请提供最大宽度和高度，或说明直径/半径。"
         example = f"新建 CAD 图纸，生成一个{shape}闭合轮廓，最大宽 5 米、高 5 米。"
     elif curved_shape and not has_curve_rule:
         key = "curve_constraints"
@@ -314,119 +216,6 @@ def clarify_construction_request(source_text: str) -> dict[str, Any]:
         "suggested_prompt": example,
         "prompt_template": "新建 CAD 图纸，生成一个【图形】，最大宽【数值+单位】、最大高【数值+单位】，并说明【闭合/对称/曲线类型】。",
     }
-
-
-_POSITION_ANCHOR = re.compile(
-    r"(?P<anchor>左上角|左下角|右上角|右下角|旁边|附近|边上|居中|"
-    r"中心(?:在|位于|坐标)?)"
-)
-_STAIR_SHAPE = re.compile(r"(?:台阶|踏步|楼梯|梯级)")
-_MIRROR_SHAPE = re.compile(r"(?:镜像|对称复制)")
-
-
-def _dimension_present(text: str, labels: str) -> bool:
-    return bool(re.search(
-        rf"(?:{labels})\s*(?:为|是|约|=|：|:)?\s*{_NUMBER}\s*{_UNIT}",
-        text, re.IGNORECASE,
-    ))
-
-
-def _parameter_group_satisfied(text: str, group: str) -> bool:
-    """Whether a parameter group is already explicit in effective sources."""
-    if group == "stair_profile":
-        total = _dimension_present(text, r"总宽|宽度|水平总长|总长")
-        height = _dimension_present(text, r"总高|高度|垂直总高")
-        tread = _dimension_present(text, r"踏面|踏步深|踏面深|单级宽")
-        riser = _dimension_present(text, r"单级高|级高|踏步高")
-        return (total and height) or (tread and riser)
-    if group == "placement":
-        point = bool(re.search(_POINT, text))
-        if point and re.search(r"中心|位置|坐标|位于", text):
-            return True
-        horizontal = bool(re.search(
-            rf"(?:水平|左右|横向|X)\s*(?:偏移|距离|间距)?\s*{_NUMBER}\s*{_UNIT}",
-            text, re.IGNORECASE,
-        ))
-        vertical = bool(re.search(
-            rf"(?:垂直|上下|纵向|Y)\s*(?:偏移|距离|间距)?\s*{_NUMBER}\s*{_UNIT}",
-            text, re.IGNORECASE,
-        ))
-        if horizontal and vertical:
-            return True
-        offset = re.search(r"(?:偏移|距离)[^，。；;]{0,24}", text)
-        return bool(offset and len(re.findall(rf"{_NUMBER}\s*{_UNIT}", offset.group(0))) >= 2)
-    if group == "mirror_axis":
-        return bool(re.search(
-            r"(?:沿|关于|以)?\s*(?:左右|上下|水平|垂直|竖直|横向|纵向)[^，。；;]{0,8}"
-            r"(?:方向|轴)?\s*(?:镜像|对称)",
-            text,
-        )) or bool(re.search(r"关于[^，。；;]{0,12}(?:轴|线)[^，。；;]{0,8}镜像", text))
-    return False
-
-
-def required_parameter_groups(source_text: str) -> list[str]:
-    """Return object-level facts a create request cannot be planned without.
-
-    This is a conservative classification, not a shape catalogue: it only
-    distinguishes facts that change the executable geometry (absolute size,
-    placement, stair profile, mirror axis).  Free proportions explicitly
-    delegated by the user stay out of the list.  A group that is already
-    explicit in the source is never returned: coverage must not turn into a
-    repeated question for a value the user has already supplied.
-    """
-    text = str(source_text or "")
-    groups: list[str] = []
-    if _STAIR_SHAPE.search(text) and not _parameter_group_satisfied(text, "stair_profile"):
-        groups.append("stair_profile")
-    if _POSITION_ANCHOR.search(text) and not _parameter_group_satisfied(text, "placement"):
-        groups.append("placement")
-    if _MIRROR_SHAPE.search(text) and not _parameter_group_satisfied(text, "mirror_axis"):
-        groups.append("mirror_axis")
-    return groups
-
-
-def enrich_clarification(source_text: str, clarification: dict[str, Any]) -> dict[str, Any]:
-    """Keep a model question but add necessary facts it failed to ask for.
-
-    The model owns wording; this function owns coverage.  It never invents a
-    value and never asks for control points.  A model question that already
-    covers a group is left untouched so correct clarifications stay concise.
-    """
-    if not isinstance(clarification, dict):
-        return clarification
-    question = str(clarification.get("question") or "").strip()
-    key = str(clarification.get("question_key") or "")
-    if not question or key not in {"size", "construction_scope"}:
-        return clarification
-    groups = required_parameter_groups(source_text)
-    additions: list[str] = []
-    if "stair_profile" in groups and re.search(r"例如|比如|例如总宽", question):
-        additions.append("分别给出总宽、总高和踏面深度")
-    elif "stair_profile" in groups and not re.search(
-        r"踏面|踏步深|单级高|级高|总高|总宽", question
-    ):
-        additions.append("说明总宽和总高，或踏面深度与单级高度")
-    elif "stair_profile" in groups and not (
-        re.search(r"总宽", question) and re.search(r"总高", question)
-    ) and not (re.search(r"踏面", question) and re.search(r"级高|单级高", question)):
-        additions.append("请把总宽和总高（或踏面深度与单级高度）分别给出")
-    if "placement" in groups and not re.search(
-        r"位置|坐标|偏移|左上|左下|右上|右下|中心", question
-    ):
-        anchor = _POSITION_ANCHOR.search(source_text)
-        anchor_text = anchor.group("anchor") if anchor else "基准点"
-        additions.append(
-            f"给出相对{anchor_text}的水平、垂直偏移距离"
-        )
-    if "mirror_axis" in groups and not re.search(r"镜像轴|左右|上下|水平|垂直", question):
-        additions.append("说明沿左右还是上下方向镜像")
-    if not additions:
-        return clarification
-    enriched = "；".join(additions)
-    if enriched:
-        enriched = "请同时" + enriched
-    merged = f"{question.rstrip('。？?')}。{enriched}。"
-    return {**clarification, "question": merged, "suggested_prompt": merged}
 
 
 def construction_interpretation_json_schema() -> dict[str, Any]:
@@ -498,8 +287,6 @@ def interpret_sketch_graph_candidates(
                         })
         interpreted = StructuredSketchGraphInterpretation.model_validate(payload)
     except Exception as exc:
-        if is_eval_fatal(exc) or getattr(exc, "repair_budget_exhausted", False):
-            raise
         return {
             **_failure("invalid_model_output", str(exc), "structured_model"),
             "deterministic_repairs": repairs,
@@ -562,193 +349,13 @@ def interpret_sketch_graph_candidates(
     }
 
 
-def _semantic_backend_binding(result: dict[str, Any] | None) -> dict[str, Any]:
-    """Resolve a backend-trusted logical-object binding for semantic acceptance.
-
-    Trust anchor is the construction result produced by ``execute_construction_plan``:
-    its ``logical_objects[*].geometry_refs`` were resolved against the executor's
-    current geometry ids and the object graph was validated backend-side.  A
-    model-declared ``object_id``/label on an individual geometry is never promoted
-    to identity; the identity anchor is the backend-resolved geometry reference
-    list.  Connected components remain a limited fallback inside the verifier and
-    are never treated as the sole identity for arbitrary multi-object drawings.
-
-    Returns a binding descriptor with ``trust`` in ``trusted`` / ``degraded``.
-    A degraded descriptor carries no trusted mapping: the caller must not pretend
-    the binding was verified.
-    """
-    from .logical_topology import validate_logical_object_graph
-    from .cad_semantic_dispatch import active_geometries
-
-    issues: list[dict[str, Any]] = []
-    geometries = result.get("geometries") if isinstance(result, dict) else None
-    objects = result.get("logical_objects") if isinstance(result, dict) else None
-    topology = result.get("topology") if isinstance(result, dict) else None
-
-    if not isinstance(geometries, list) or not geometries:
-        issues.append({"code": "geometry_list_missing",
-                        "detail": "执行结果没有可验收几何。"})
-        return {"trust": "degraded", "logical_objects": None, "topology": None,
-                "issues": issues, "source": None, "graph_validation": None}
-    if not isinstance(objects, list) or not objects:
-        issues.append({"code": "logical_objects_missing",
-                        "detail": "后端执行结果未提供逻辑对象清单；不得把模型自报身份当作可信绑定。"})
-        return {"trust": "degraded", "logical_objects": None, "topology": None,
-                "issues": issues, "source": None, "graph_validation": None}
-
-    validation = validate_logical_object_graph(geometries, objects, topology)
-    if not validation.get("verified"):
-        for error in validation.get("errors", []):
-            issues.append({
-                "code": error.get("code", "logical_graph_invalid"),
-                "detail": error.get("message", ""),
-                "object_id": error.get("object_id"),
-                "geometry_ids": error.get("geometry_ids"),
-            })
-        return {"trust": "degraded", "logical_objects": None, "topology": None,
-                "issues": issues,
-                "source": "execute_construction_plan.logical_objects",
-                "graph_validation": validation}
-
-    active = active_geometries(geometries)
-    active_ids = {geometry.get("id") for geometry in active}
-    owned_ids: set[Any] = set()
-    for obj in objects:
-        if not isinstance(obj, dict):
-            issues.append({"code": "logical_object_not_object",
-                           "detail": "逻辑对象条目结构非法。"})
-            continue
-        refs = obj.get("geometry_refs")
-        if refs is None:
-            refs = obj.get("geometry_ids") or []
-        owned_ids.update(refs)
-    unowned = sorted(active_ids - owned_ids)
-    if unowned:
-        issues.append({"code": "incomplete_membership",
-                       "detail": "存在未归属到任何逻辑对象的活动几何；对象清单不完整。",
-                       "geometry_ids": unowned})
-
-    if issues:
-        return {"trust": "degraded", "logical_objects": None, "topology": None,
-                "issues": issues,
-                "source": "execute_construction_plan.logical_objects",
-                "graph_validation": validation}
-
-    return {"trust": "trusted", "logical_objects": deepcopy(objects),
-            "topology": deepcopy(topology) if isinstance(topology, dict) else None,
-            "issues": [], "source": "execute_construction_plan.logical_objects",
-            "graph_validation": validation}
-
-
-def _verify_semantic_requirements_bound(original_requirement: str, result: dict[str, Any]) -> dict[str, Any]:
-    """Run semantic acceptance with a backend-resolved object binding.
-
-    The mapping is validated before the verifier reads it.  When the binding is
-    missing or unverifiable the verifier falls back to its two-argument form and
-    the result is explicitly marked degraded; a degraded result can never be
-    promoted to an overall PASS.
-    """
-    from .cad_semantic_acceptance import verify_semantic_requirements
-    from .cad_structure_contract import StructureContractError
-
-    binding = _semantic_backend_binding(result)
-    geometries = result.get("geometries") or []
-    kwargs: dict[str, Any] = {}
-    if binding["trust"] == "trusted":
-        kwargs = {"logical_objects": binding["logical_objects"],
-                  "topology": binding["topology"]}
-    try:
-        proof = dict(verify_semantic_requirements(original_requirement, geometries, **kwargs))
-    except StructureContractError as source_error:
-        if binding["trust"] != "degraded":
-            raise
-        # Degraded binding: do not let an exception-derived source verdict be
-        # treated as a clean pass; record an unverified caller-side verdict.
-        proof = {
-            "status": "unverified",
-            "review_required": True,
-            "reason": "caller_binding_unverified",
-            "reason_detail": ("逻辑对象映射缺失、过期或未通过后端图校验；绑定不确定，"
-                              "不得整体验收为通过。"),
-            "checks": [],
-            "source_error": {"message": str(source_error), "details": source_error.details},
-        }
-    proof["binding"] = {
-        "binding_source": binding["source"] if binding["trust"] == "trusted" else "none_unverified_mapping",
-        "binding_trust": binding["trust"],
-        "issues": binding["issues"],
-        "model_declared_object_id_trusted": False,
-        "identity_anchor": "backend_resolved_geometry_refs",
-    }
-    if binding["trust"] == "degraded":
-        proof["review_required"] = True
-        if proof.get("status") == "passed":
-            proof["status"] = "unverified"
-            proof["reason"] = "caller_binding_unverified"
-            proof["reason_detail"] = ("逻辑对象映射缺失、过期或未通过后端图校验；绑定不确定，"
-                                      "不得整体验收为通过。")
-    return proof
-
-
-_OPEN_CONTOUR = re.compile(r"([^，。；;\n]{0,12}?)(不闭合|不封闭|未闭合|开口|开放轮廓)")
-
-
-def _drop_source_contradicted_closed_assertions(plan, source_text):
-    """Remove a closure assertion only for the uniquely bound open object.
-
-    A subject word such as ``outline``/``center`` is not an object identity: it
-    can match several steps in the same plan.  This function therefore binds the
-    open clause by its position in the same clause sequence used by the
-    deterministic parser.  If the plan step count or target refs do not match
-    that one-to-one sequence, nothing is dropped.
-    """
-    text = str(source_text or "")
-    clauses = [item.strip() for item in re.split(r"[；;。\n]+", text) if item.strip()]
-    steps = list(plan.steps)
-    open_targets: set[str] = set()
-    for index, clause in enumerate(clauses):
-        match = _OPEN_CONTOUR.search(clause)
-        if not match:
-            continue
-        positional = f"shape-{index + 1}"
-        if any(str(step.output_ref) == positional for step in steps):
-            open_targets.add(positional)
-            continue
-        subject = match.group(1).strip(" ，,、的")
-        if not subject:
-            continue
-        labelled = []
-        for step in steps:
-            semantic = getattr(step, "semantic", None)
-            label = (semantic.get("label") if isinstance(semantic, dict)
-                     else getattr(semantic, "label", "")) if semantic else ""
-            if subject in str(label or ""):
-                labelled.append(step)
-        if len(labelled) == 1:
-            open_targets.add(str(labelled[0].output_ref))
-    if not open_targets:
-        return []
-    dropped = []
-    kept = []
-    for assertion in plan.assertions:
-        if not isinstance(assertion, ClosedAssertion):
-            kept.append(assertion)
-            continue
-        target = str(getattr(assertion, "target_ref", "") or "")
-        if target not in open_targets:
-            kept.append(assertion)
-            continue
-        dropped.append(assertion.model_dump(mode="json"))
-    if dropped:
-        plan.assertions = kept
-    return dropped
-
-
+@construction_evidence_scope
 def interpret_construction_request(
     source_text: str,
     model_callback: ConstructionModelCallback | None = None,
     *,
     force_structured_model: bool = False,
+    _semantic_verifier=None,
     _allow_measured_rotation: bool = True,
     _allow_radial_bounds_repair: bool = True,
     _allow_arc_direction_repair: bool = True,
@@ -772,7 +379,7 @@ def interpret_construction_request(
         snapshot_tail = original_requirement.split(snapshot_marker, 1)[1].strip()
         json_start = snapshot_tail.find("{")
         try:
-            snapshot, _ = json.JSONDecoder().raw_decode(snapshot_tail[json_start:]) if json_start >= 0 else (None, 0)
+            snapshot, snapshot_end = json.JSONDecoder().raw_decode(snapshot_tail[json_start:]) if json_start >= 0 else (None, 0)
         except (TypeError, ValueError):
             snapshot = None
         if isinstance(snapshot, dict):
@@ -784,12 +391,35 @@ def interpret_construction_request(
                 # Persisted confirmed dimensions may predate the follow-up
                 # ledger.  Bind them only when there is one subject; a local
                 # component size must never become a whole-drawing size.
-                if len(local_creation_objects("\n".join(sources))) <= 1 and isinstance(requirements, dict):
+                from .cad_requirement_contract import requirement_contract
+                existing_contract = requirement_contract([
+                    {'source_id':f'original-{i}', 'text':s} for i,s in enumerate(sources)])
+                # A source side/radius is not a bounding width/height. Keep
+                # the old missing-dimension fallback for legacy size answers,
+                # but never upgrade inferred bounds over these explicit facts.
+                nonbounding_size=any(f['field'] in {'side_length','radius','diameter','circumradius'}
+                    for f in existing_contract['facts'])
+                if nonbounding_size and isinstance(requirements,dict):
+                    # The model must see the same authority boundary as the
+                    # verifier, not stale inferred bounding fields in JSON.
+                    clean_snapshot=deepcopy(snapshot)
+                    clean_requirements=clean_snapshot.get('requirements',clean_snapshot)
+                    clean_dimensions=clean_requirements.get('dimensions')
+                    source_fields={f['field'] for f in existing_contract['facts']}
+                    if isinstance(clean_dimensions,dict):
+                        for field in ('width','height'):
+                            if field not in source_fields:clean_dimensions.pop(field+'_m',None)
+                        encoded=snapshot_tail[json_start:json_start+snapshot_end]
+                        text=text.replace(encoded,json.dumps(clean_snapshot,ensure_ascii=False),1)
+                if (len(local_creation_objects("\n".join(sources))) <= 1 and isinstance(requirements, dict)
+                        and not nonbounding_size):
                     dimensions = requirements.get("dimensions")
                     if isinstance(dimensions, dict):
+                        source_fields = {fact['field'] for fact in existing_contract['facts']}
                         labels = {"width_m": "宽度", "height_m": "高度", "radius_m": "半径", "diameter_m": "直径"}
                         confirmed = [f"{label}{dimensions[key]}米" for key, label in labels.items()
-                                     if isinstance(dimensions.get(key), (int, float)) and dimensions[key] > 0]
+                                     if key.removesuffix('_m') not in source_fields
+                                     and isinstance(dimensions.get(key), (int, float)) and dimensions[key] > 0]
                         if confirmed:
                             # A caption before ':' is parsed as an explicit
                             # component name. These committed global values
@@ -797,6 +427,13 @@ def interpret_construction_request(
                             sources.append("，".join(confirmed))
                 original_requirement = "\n".join(sources)
     from .cad_requirement_contract import requirement_contract
+    from .cad_axis_requirements import ellipse_axes
+    axis_requirements = ellipse_axes(original_requirement)
+    if axis_requirements['status'] == 'conflict':
+        return {**_failure('conflicting_axis_dimensions','长轴/短轴或全轴/半轴尺寸存在冲突，请确认。',
+                          'source_requirements',clarification_required=True),
+                'clarification':{'status':'clarification_required','question_key':'size',
+                    'question':'请确认椭圆长轴、短轴的实际全长或半轴长度。'}}
     from .cad_source_acceptance import source_texts
     scalar_contract=requirement_contract([{'source_id':f'request-{i+1}','text':s}
         for i,s in enumerate(source_texts(original_requirement))])
@@ -819,22 +456,25 @@ def interpret_construction_request(
                 'clarification':coordinate_clarification}
     from .cad_semantic_acceptance import semantic_requirements
     user_text='\n'.join(source_texts(original_requirement))
+    if ('圆柱体' in user_text and re.search(r'俯视|顶圆',user_text)
+            and not re.search(r'正投影|多视图|透视|等轴|等距|俯视图.{0,8}侧视图|侧视图.{0,8}俯视图',user_text)):
+        question='请明确圆柱体的投影方式：俯视圆与侧视轮廓两个独立视图，还是能看到顶面的三维效果投影？三维效果还需指定视角或投影约定。'
+        return {**_failure('missing_projection_convention',question,'source_requirements',clarification_required=True),
+                'clarification':{'status':'clarification_required','question_key':'curve_constraints','question':question,'suggested_prompt':question},
+                'provider_attempted':False}
     semantics=semantic_requirements(original_requirement)
+    if (semantics and not coordinate_scale(user_text)['has_scale']
+            and not re.search(rf'{_NUMBER}\s*{_UNIT}',user_text,re.I)
+            and _requested_area_square_metres(user_text) is None
+            and not re.search(r'(?:尺寸|大小)(?:随意|由你决定)|自行决定尺寸',user_text)):
+        names=local_creation_objects(user_text);name=names[0] if names else '该图形'
+        question=f'已识别为{name}。请提供实际整体宽度和高度；模型不会自行编造实际尺寸。'
+        return {**_failure('missing_dimensions',question,'source_requirements',clarification_required=True),
+            'clarification':{'status':'clarification_required','question_key':'size','question':question,
+                'recognized_shape':name,'recognized_size':False,'suggested_prompt':question},'provider_attempted':False}
     structure_contract = reference_contract(original_requirement)
-    legacy_contract = explicit_composition(original_requirement)
-    inventory_sidecar = object_inventory_sidecar(original_requirement)
-    if isinstance(legacy_contract, dict) and isinstance(inventory_sidecar, dict):
-        composition_contract: dict[str, Any] | None = {**legacy_contract, **inventory_sidecar}
-    elif isinstance(legacy_contract, dict):
-        composition_contract = legacy_contract
-    else:
-        composition_contract = inventory_sidecar
-    # Inventory side-cars feed only the ownership reconciliation below; legacy
-    # composition guards must not treat them as an explicit component contract.
-    legacy_composition = legacy_composition_contract(composition_contract)
-    # Multi-object named-component dimension guard runs ahead of the single
-    # subject semantics guard so a compound request is challenged for every
-    # component size before any single-subject "missing_dimensions" reply.
+    composition_contract = explicit_composition(original_requirement)
+    width_m, height_m = explicit_dimensions(original_requirement)
     if composition_contract and composition_contract.get("kind") == "named_components":
         shared = composition_contract.get("dimensions") or {}
         scoped = composition_contract.get("component_dimensions") or {}
@@ -896,16 +536,6 @@ def interpret_construction_request(
                 },
                 "provider_attempted": False,
             }
-    width_m, height_m = explicit_dimensions(original_requirement)
-    if (semantics and not coordinate_scale(user_text)['has_scale']
-            and not re.search(rf'{_NUMBER}\s*{_UNIT}',user_text,re.I)
-            and _requested_area_square_metres(user_text) is None
-            and not re.search(r'(?:尺寸|大小)(?:随意|由你决定)|自行决定尺寸',user_text)):
-        names=local_creation_objects(user_text);name=names[0] if names else '该图形'
-        question=f'已识别为{name}。请提供实际整体宽度和高度；模型不会自行编造实际尺寸。'
-        return {**_failure('missing_dimensions',question,'source_requirements',clarification_required=True),
-            'clarification':{'status':'clarification_required','question_key':'size','question':question,
-                'recognized_shape':name,'recognized_size':False,'suggested_prompt':question},'provider_attempted':False}
     if structure_contract and (width_m is None or height_m is None):
         name = structure_contract["matched_object"]
         question = f"已识别为{name}，将按已核验的制图依据保留全部组成和布局。请提供实际宽度和高度；标准比例不是唯一的实际尺寸。"
@@ -928,14 +558,15 @@ def interpret_construction_request(
     from .cad_template_plan import template_plan_from_text
     from .agent_skills import recognize_drawing_template, recognize_drawing_template_set
     try:
-        template_plan = None if force_structured_model or structure_contract or legacy_composition else template_plan_from_text(original_requirement)
+        template_plan = None if force_structured_model or structure_contract or composition_contract else template_plan_from_text(original_requirement)
     except ValueError as exc:
         return _failure("invalid_template_parameters", str(exc), "parameterized_template")
     # A partially covered template request must never fall back to a primitive
     # parser that would silently construct just the remaining circle/rectangle.
     partial_template = template_plan is None and bool(recognize_drawing_template(original_requirement) or recognize_drawing_template_set(original_requirement))
-    plan = template_plan or (None if force_structured_model or partial_template or structure_contract or legacy_composition or compound_model_request else parse_rule_construction_plan(original_requirement))
+    plan = template_plan or (None if force_structured_model or partial_template or structure_contract or composition_contract or compound_model_request else parse_rule_construction_plan(original_requirement))
     parser = "parameterized_template" if template_plan else "deterministic_rules"
+    junction_source_failure = None
     evidence: list[str] = []
     confidence = 1.0
     assumptions: list[str] = []
@@ -953,10 +584,34 @@ def interpret_construction_request(
         parser = "structured_model"
         payload: dict[str, Any] = {}
         model_text, normalization_facts = normalize_construction_request(text)
+        from .cad_length_units import planning_unit_contract
+        unit_contract=planning_unit_contract(original_requirement)
+        model_text+='\n[统一来源单位契约：plan_values按plan.units直接使用一次，不再按原文单位二次换算；仅为原文参数，不是生成坐标。缺失坐标单位不可猜测，其他来源与模型假设不能覆盖此表]\n'+json.dumps(unit_contract,ensure_ascii=False)
+        from .cad_circle_group_acceptance import circle_relation_source
+        circle_source=circle_relation_source(original_requirement)
+        complete_circle_source=bool(circle_source and circle_source['inventory_complete'] and not circle_source['unconsumed_text'])
+        if circle_source:
+            model_text+='\n[圆工具来源契约：这是已识别的局部来源事实，unconsumed_text中的要求仍须实现，不能据此宣称完整覆盖。尺寸及坐标单位mm，按plan.units转换一次。center为null表示自由圆心，只须提供有限数值初值，不可把数学公式字符串写入数值字段。后端将绑定固定坐标、编译并求解关系，再独立验收；不必手算交点。用户允许的方向或镜像不再追问，confidence评估需求理解，不以手算坐标为依据。必须生成每个原文对象，semantic.label使用原名称，部件明确所属assembly_id及assembly_label。]\n'+json.dumps(circle_source,ensure_ascii=False)
+        from .cad_primitive_layout_acceptance import cylinder_view_requirements
+        cylinder_views=cylinder_view_requirements(original_requirement)
+        if cylinder_views:
+            model_text+='\n[原文两个独立正投影视图的角色与尺寸关系；不提供生成坐标]\n'+json.dumps(cylinder_views,ensure_ascii=False)
+        from .cad_projection_acceptance import projection_requirements
+        projection=projection_requirements(original_requirement)
+        if projection:
+            model_text+='\n[原文投影棱线约束，与独立测量使用同一来源；不提供生成坐标]\n'+json.dumps(projection,ensure_ascii=False)
         from .cad_path_relation_acceptance import perpendicular_arm_requirements
+        from .cad_path_relation_acceptance import line_arc_source_requirements
+        endpoint_relations=line_arc_source_requirements(original_requirement)
+        if endpoint_relations['coverage']=='complete':
+            model_text+='\n[原文线弧端点关系；长度单位mm，按plan.units转换一次。圆心偏移相对于直线末点，不是图元包围框中心距；仅来源事实，不提供候选计划]\n'+json.dumps(endpoint_relations,ensure_ascii=False)
         arm_relations=perpendicular_arm_requirements(original_requirement)
         if arm_relations:
             model_text+='\n[用户尺寸作用域和直角连接关系，非候选坐标或模板]\n'+json.dumps(arm_relations,ensure_ascii=False)
+        from .cad_semantic_source_coverage import source_dimension_relation_guidance
+        dimension_relations=source_dimension_relation_guidance(original_requirement)
+        if dimension_relations:
+            model_text+='\n[由现有来源契约确定性求得的尺寸关系；单位mm，非生成器或候选计划；输出须按plan.units转换，后端仍独立实测]\n'+json.dumps(dimension_relations,ensure_ascii=False)
         from .cad_repetition_acceptance import tiling_structure_requirements
         tiling=tiling_structure_requirements(original_requirement)
         if tiling:
@@ -996,34 +651,54 @@ def interpret_construction_request(
         if structure_contract:
             model_text += "\n[独立结构契约：来自已核验来源，不得删减组成或改写规则]\n" + json.dumps(structure_contract, ensure_ascii=False)
             model_text += "\n根据最新确认宽高将归一化关系转换为构造计划。基准框可平移，坐标y向上。每个组成是独立闭合路径。已有来源已明确星位、星径和朝向，不得再次索要这些信息，不得用仅外框代替完整对象。"
-        if legacy_composition:
-            model_text += "\n[原文明确组成契约，不得省略或替换组成]\n"+json.dumps(legacy_composition,ensure_ascii=False)
+        if composition_contract:
+            model_text += "\n[原文明确组成契约，不得省略或替换组成]\n"+json.dumps(composition_contract,ensure_ascii=False)
         from .cad_requirement_contract import build_requirement_source_index, requirement_contract
         from .cad_source_acceptance import source_texts
         planning_sources = build_requirement_source_index(
             requirement_contract([{'source_id':f'user:{i}','text':s} for i,s in enumerate(source_texts(original_requirement))])
         )
         model_text += "\n[后端只读需求来源索引；source_requirement_refs只能引用这些条目，模型不得创建或修改来源]\n" + json.dumps(planning_sources, ensure_ascii=False)
+        from .cad_requirement_contract import junction_intent_guidance
+        model_text += '\n[连接意图来源权限；由现有来源校验器计算，不是模型假设]\n' + json.dumps(junction_intent_guidance(planning_sources), ensure_ascii=False)
         try:
             payload = model_callback(
-                model_text, _request_construction_schema(text),
+                model_text, _request_construction_schema(text, source_index=planning_sources),
             )
             payload = _coerce_model_payload(deepcopy(payload))
+            deterministic_repairs = []
+            model_plan=payload.get('plan') if isinstance(payload,dict) else None
+            if isinstance(model_plan,dict):
+                requested=model_plan.get('constraint_backend','auto')
+                if requested in {'builtin','solvespace','planegcs'}:
+                    deterministic_repairs.append({'kind':'model_backend_delegated_to_runtime',
+                                                  'model_backend':requested,'effective_backend':'auto'})
+                # Reference repairs may run diagnostic geometry. Delegate before
+                # those trials too, not only before the final construction.
+                if requested in {'auto','builtin','solvespace','planegcs'}:
+                    model_plan['constraint_backend']='auto'
             # Resolve aliases (notably semantic.object_id -> output_ref)
             # before the strict plan model validates graph references.  This
             # is a symbol-table normalization, not a geometry repair.  Doing
             # it later wastes the single bounded model repair on names even
             # when the referenced logical object is unambiguous.
-            payload, deterministic_repairs = repair_construction_references_once(payload)
+            payload, reference_repairs = repair_construction_references_once(payload)
+            deterministic_repairs.extend(reference_repairs)
+            from .cad_circle_group_acceptance import bind_circle_relation_plan
+            payload, relation_repairs=bind_circle_relation_plan(payload,original_requirement)
+            deterministic_repairs.extend(relation_repairs)
             payload, winding_repairs = bind_sector_winding(payload, original_requirement)
             deterministic_repairs.extend(winding_repairs)
             payload, layout_repairs = compile_composition_plan(
-                payload, legacy_composition, original_requirement
+                payload, composition_contract, original_requirement
             )
             payload, chain_repairs = normalize_composite_path_connections_once(
                 payload, original_requirement
             )
             profile_repairs = []
+            from .cad_connection_direction import bind_native_arc_storage
+            payload, native_arc_repairs = bind_native_arc_storage(payload, original_requirement)
+            chain_repairs.extend(native_arc_repairs)
             # The reference explicitly requires sharp radial polygons. Keep
             # peak-count assertions, but do not misapply smooth-curve checks.
             if (structure_contract and isinstance(payload.get("plan"), dict)
@@ -1045,23 +720,14 @@ def interpret_construction_request(
             deterministic_repairs.extend(size_repairs)
             payload, center_repairs = bind_explicit_outline_center(payload, original_requirement)
             deterministic_repairs.extend(center_repairs)
+            from .cad_assertion_authority import reconcile_model_assertions,reconcile_model_endpoint_constraints
+            payload, endpoint_authority_repairs=reconcile_model_endpoint_constraints(payload,original_requirement)
+            deterministic_repairs.extend(endpoint_authority_repairs)
+            payload, authority_repairs = reconcile_model_assertions(payload, original_requirement)
+            deterministic_repairs.extend(authority_repairs)
             payload = bind_outline_requirements(payload, text)
             interpreted = StructuredConstructionInterpretation.model_validate(payload)
-        except ComponentRepairError as exc:
-            previous_plan = getattr(exc, "previous_plan", None)
-            return {
-                **_failure("component_repair_failed", exc.message, parser),
-                "construction_error": {
-                    "code": exc.code,
-                    "message": exc.message,
-                    "details": deepcopy(exc.details),
-                },
-                "deterministic_repairs": deterministic_repairs,
-                **({"rejected_plan": deepcopy(previous_plan)} if isinstance(previous_plan, dict) else {}),
-            }
         except Exception as exc:
-            if is_eval_fatal(exc) or getattr(exc, "repair_budget_exhausted", False):
-                raise
             rejected_plan = payload.get("plan") if isinstance(payload, dict) else None
             reference_diagnostic = None
             if isinstance(exc, ValidationError) and isinstance(rejected_plan, dict):
@@ -1124,6 +790,17 @@ def interpret_construction_request(
             if (not _evidence_is_grounded(text, interpreted.evidence_text)
                 or not grounded_shape):
                 return _failure("ungrounded_model_output", "澄清对象无法回指用户原文", parser)
+            if complete_circle_source and clarification.question_key in {'size','curve_constraints'}:
+                return {**_failure('confirmed_circle_relations_reasked',
+                    '圆的尺寸、固定圆心和中心关系已在原文明确；请使用数值初值输出完整计划，不得把交点计算或已允许的布局选择改写为缺参。',parser),
+                    'requirements_complete':True,'model_required':True,
+                    'rejected_clarification':clarification.model_dump()}
+            from .cad_projection_acceptance import projection_clarification_is_redundant, projection_requirements
+            if projection_clarification_is_redundant(original_requirement,clarification.question):
+                return {**_failure('confirmed_projection_reasked',
+                    '投影约定和尺寸已由原文确认；请使用已确认约束输出构造计划，不得再次询问相同参数。',parser),
+                    'requirements_complete':True,'rejected_clarification':clarification.model_dump(),
+                    'confirmed_projection_requirements':projection_requirements(original_requirement)}
             confirmed_fields = {f['field'] for f in scalar_contract['facts']
                                 if f['status']=='effective' and f['operator']=='eq'}
             if (clarification.question_key == 'curve_constraints'
@@ -1151,6 +828,12 @@ def interpret_construction_request(
                                   "suggested_prompt": question},
             }
         if not interpreted.is_construction_request or interpreted.plan is None:
+            from .cad_projection_acceptance import projection_requirements
+            confirmed_projection=projection_requirements(original_requirement)
+            if confirmed_projection and confirmed_projection['projected_edge_length_mm'] is not None:
+                return {**_failure('confirmed_projection_plan_missing',
+                    '原文已明确投影构造、完整棱线数量及尺寸；模型未提交计划属于规划失败，不是用户需求缺失。请按已确认约束输出构造计划。',parser),
+                    'requirements_complete':True,'confirmed_projection_requirements':confirmed_projection}
             return {
                 **_failure(
                 "not_construction_request", "模型未将输入识别为 CAD 构造请求。", parser,
@@ -1183,51 +866,53 @@ def interpret_construction_request(
         if local_constraints:
             source_validation=validate_junction_source_refs(local_constraints, source_index)
             if not source_validation['valid']:
-                raise ConstructionPlanError('invalid_junction_source_refs',
-                    '局部连接约束引用了无效或语义不匹配的需求来源。',
-                    details={'source_validation':source_validation})
+                junction_source_failure = {
+                    'source_validation': source_validation, 'allowed_source_index': source_index,
+                    'junction_intent_guidance': junction_intent_guidance(source_index),
+                    'affected_output_refs': [s.output_ref for s in plan.steps if getattr(s, 'junction_constraints', [])],
+                    'repair_instruction': '从只读来源索引中选择语义匹配的source_requirement_refs；不能省略或虚构来源，不能用模型假设授权尖角。保留用户要求和已有几何；修正引用后仍须通过完整验收。',
+                }
 
     try:
+        if junction_source_failure is not None:
+            raise ConstructionPlanError('invalid_junction_source_refs',
+                '局部连接约束引用了无效或语义不匹配的需求来源。',
+                details=junction_source_failure)
         # Reject missing/duplicated components before any coordinate execution.
         # Geometry validation below remains authoritative for dimensions and
         # topology; this phase only validates the model's declared inventory.
         preflight_structure = validate_plan_structure(structure_contract, plan)
-        if legacy_composition:
-            preflight_structure = validate_plan_structure(legacy_composition, plan) or preflight_structure
+        if composition_contract:
+            preflight_structure = validate_plan_structure(composition_contract, plan) or preflight_structure
         from .cad_repetition_acceptance import validate_repetition_plan
         repetition_preflight = validate_repetition_plan(original_requirement, plan)
         if repetition_preflight:
             preflight_structure = repetition_preflight
-        dropped_closed_assertions = _drop_source_contradicted_closed_assertions(
-            plan, original_requirement,
-        )
+        inventory_count=_explicit_line_inventory(original_requirement)
+        if inventory_count is not None and (len(plan.steps)!=inventory_count or any(s.op!='add_line' for s in plan.steps)):
+            raise ConstructionPlanError('source_inventory_mismatch','来源清单要求独立直线图元，不能用一条多段线或模型数量断言替代。',
+                details={'requires_structural_replan':True,'affected_output_refs':[s.output_ref for s in plan.steps],
+                    'required_line_steps':inventory_count,'observed_steps':len(plan.steps),'observed_operations':[s.op for s in plan.steps],
+                    'repair_instruction':'按用户完整直线清单重新编译独立add_line步骤；数量断言须作用于整图，不能绑定单条棱线并要求等于整图数量。保留用户长度、投影及连接要求，不得添加重复或退化边来凑数。'})
         result = execute_construction_plan(plan)
-        if dropped_closed_assertions:
-            result.setdefault("interpretation_repairs", []).append({
-                "code": "source_contradicted_closed_assertion_dropped",
-                "count": len(dropped_closed_assertions),
-                "assertions": dropped_closed_assertions,
-                "reason": "来源明确该轮廓不闭合/开口，模型闭合断言不是用户需求",
-            })
-        if re.search(r'平滑|光滑|smooth|切向连续|C1', original_requirement, re.I):
+        evidence_context=current_construction_evidence()
+        if re.search(SMOOTH_BOUNDARY_SOURCE_PATTERN, original_requirement, re.I):
             for quality in result.get('curve_quality', []):
-                if quality.get('kind') == 'composite' and quality.get('c1') is not True:
+                if quality.get('schema') == 'cad.curve-quality.v1' and quality.get('c1') is not True:
                     raise ConstructionPlanError('smoothness_requirement_failed',
                         '用户要求平滑闭合曲线，但复合路径连接未达到切向连续。',
                         step_id=quality.get('step_id'), details={
                             'affected_output_refs':[quality.get('output_ref')],
-                            'measured_continuity':quality.get('continuity'),
-                            'repair_instruction':'仅修复该复合路径的连接控制点，使相邻段达到C1切向连续；保留中心、尺寸和闭合性。'})
+                            'measured_continuity':quality.get('c1'),
+                            'maximum_tangent_delta_deg':quality.get('maximum_tangent_delta_deg'),
+                            'repair_instruction':'仅修复该复合路径的连接控制点，使相邻段达到几何切向连续（G1）；零导数不能冒充平滑接缝。保留中心、尺寸和闭合性。'})
         if len(scalar_contract['subjects']) == 1:
-            from .cad_source_acceptance import scalar_fact_scope_needs_object_binding
             overall = construction_geometry_bounds(result['geometries'])
             for fact in scalar_contract['facts']:
                 if (fact['status'] == 'effective' and fact['operator'] == 'eq'
                         and fact['subject'] == scalar_contract['subjects'][0]
                         and fact['field'] in {'width', 'height'}
                         and fact['binding'] == 'single_subject'):
-                    if scalar_fact_scope_needs_object_binding(fact, result.get('logical_objects')):
-                        continue
                     axis = 'x' if fact['field'] == 'width' else 'y'
                     actual = overall['max_'+axis] - overall['min_'+axis]
                     if abs(actual-fact['value_mm']) > .5:
@@ -1236,29 +921,57 @@ def interpret_construction_request(
                             details={'field': fact['field'], 'actual_mm': actual,
                                      'expected_mm': fact['value_mm'], 'source_evidence': fact['evidence']})
         try:
-            verify_polar_requirements(polar_requirements(text), result["geometries"])
+            polar_acceptance=verify_polar_requirements(polar_requirements(original_requirement), result["geometries"])
         except ParametricError as exc:
             raise ConstructionPlanError("source_requirement_mismatch", str(exc)) from exc
         try:
-            structure_validation = validate_structure(structure_contract, result["geometries"], width_m, height_m)
-            composition_validation = validate_explicit_composition(legacy_composition, result["geometries"])
-            source_acceptance = verify_scoped_primitives(original_requirement, result["geometries"],result["logical_objects"])
+            structure_validation = validate_structure(structure_contract, result["geometries"], width_m, height_m,evidence_context=evidence_context)
+            composition_validation = evidence_context.measure(validate_explicit_composition,composition_contract,result["geometries"],evidence_context=evidence_context)
+            source_acceptance = evidence_context.measure(verify_scoped_primitives,original_requirement,
+                result["geometries"],result["logical_objects"],evidence_context=evidence_context)
+            from .cad_structure_contract import verify_reference_source_coverage
+            reference_acceptance=verify_reference_source_coverage(original_requirement,structure_contract,
+                structure_validation,result['geometries'],evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance,'reference_source_acceptance',reference_acceptance,retain_unconsumed=True)
+            from .cad_wave_requirements import verify_wave_requirements
+            wave_acceptance=verify_wave_requirements(original_requirement,result['geometries'])
+            if wave_acceptance['status']!='not_checked':
+                source_acceptance['wave_acceptance']=wave_acceptance
+                if wave_acceptance['coverage']=='complete':source_acceptance['coverage']='complete'
+            if polar_acceptance:
+                source_acceptance['polar_acceptance']=polar_acceptance
+                from .cad_polar_source_coverage import verify_polar_source_coverage
+                polar_source_acceptance=verify_polar_source_coverage(original_requirement,polar_acceptance)
+                record_complete_source_proof(source_acceptance, 'polar_source_acceptance', polar_source_acceptance, retain_unconsumed=True)
             from .cad_source_acceptance import verify_final_source_contract
-            final_source_acceptance=verify_final_source_contract(original_requirement,result['geometries'],result['logical_objects'])
-            source_acceptance['final_source_acceptance']=final_source_acceptance
-            # The final contract is a second view of the same source, not a
-            # parallel requirement system.  Keep its checks nested for audit
-            # and merge only unresolved facts into the one summary gate; the
-            # base report's checks retain the ``source_requirement`` shape
-            # consumed by the candidate requirement ledger.
-            final_unknown=final_source_acceptance.get('unknown_requirements') or []
-            if final_unknown:
-                source_acceptance.setdefault('unknown_requirements',[]).extend(deepcopy(final_unknown))
-                source_acceptance['coverage']='partial'
-                source_acceptance['review_required']=True
-            # Generic explicit Bezier-chain requirements are verified from the
-            # measured curve-quality record, rather than left as unknown just
-            # because source_acceptance only handles primitive dimensions.
+            source_acceptance['final_source_acceptance']=verify_final_source_contract(original_requirement,result['geometries'],result['logical_objects'],evidence_context=evidence_context)
+            if source_acceptance['final_source_acceptance'].get('coverage')=='complete':
+                source_acceptance['coverage']='complete'
+            from .cad_primitive_layout_acceptance import verify_primitive_layout
+            primitive_layout_acceptance=verify_primitive_layout(original_requirement,result['geometries'],evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance, 'primitive_layout_acceptance', primitive_layout_acceptance, retain_unconsumed=True)
+            from .cad_source_acceptance import verify_single_round_primitive
+            primitive_acceptance = verify_single_round_primitive(original_requirement, result['geometries'])
+            record_complete_source_proof(source_acceptance, 'single_primitive_acceptance', primitive_acceptance, retain_unconsumed=True)
+            from .cad_rectangle_acceptance import verify_single_rectangle
+            rectangle_acceptance = verify_single_rectangle(original_requirement, result['geometries'],evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance, 'rectangle_acceptance', rectangle_acceptance, retain_unconsumed=True)
+            from .cad_vertex_acceptance import verify_vertex_path, verify_open_straight_path
+            open_path_acceptance=verify_open_straight_path(original_requirement,result['geometries'],evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance, 'open_path_acceptance', open_path_acceptance, retain_unconsumed=True)
+            vertex_acceptance = verify_vertex_path(original_requirement, result['geometries'])
+            record_complete_source_proof(source_acceptance, 'vertex_acceptance', vertex_acceptance)
+            from .cad_coordinate_requirements import verify_control_point_curve
+            coordinate_acceptance = verify_control_point_curve(original_requirement, result['geometries'])
+            record_complete_source_proof(source_acceptance, 'control_point_acceptance', coordinate_acceptance)
+            from .cad_axis_requirements import verify_ellipse_axes
+            axis_acceptance = verify_ellipse_axes(original_requirement, result['geometries'])
+            record_complete_source_proof(source_acceptance, 'axis_acceptance', axis_acceptance)
+            from .cad_composition_coverage import verify_composition_coverage
+            composition_acceptance = evidence_context.measure(verify_composition_coverage, original_requirement, result['geometries'], evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance, 'composition_acceptance', composition_acceptance)
+            # These are partial measurements of a Bezier chain, never proof
+            # that unrelated clauses or all source requirements were consumed.
             bezier_match = re.search(r'(\d+)\s*段.*?三次\s*Bezier', original_requirement, re.I)
             qualities = result.get('curve_quality') or []
             if bezier_match and len(qualities) == 1:
@@ -1272,106 +985,60 @@ def interpret_construction_request(
                 checks.append({'field':'bezier_continuity','expected':'C1','actual':quality.get('continuity_required'),
                                'status':'passed' if quality.get('c1') is True else 'failed',
                                'authority':'backend_measured_curve_quality'})
-                if actual_segments == required and quality.get('c1') is True and not quality.get('self_intersection_count'):
-                    source_acceptance['coverage']='complete'
-                    source_acceptance['unknown_requirements'] = [u for u in source_acceptance.get('unknown_requirements', [])
-                                                                 if u.get('reason') != '需求清单或完整覆盖证据缺失']
             from .cad_path_relation_acceptance import verify_path_relations
-            path_acceptance=verify_path_relations(original_requirement,result['geometries'])
+            path_acceptance=verify_path_relations(original_requirement,result['geometries'],evidence_context=evidence_context)
             if path_acceptance['status']!='not_checked':
                 source_acceptance['path_relation_acceptance']=path_acceptance
+            from .cad_path_relation_acceptance import verify_path_source_coverage
+            path_source=verify_path_source_coverage(original_requirement,path_acceptance,result['geometries'])
+            record_complete_source_proof(source_acceptance, 'path_source_acceptance', path_source)
             from .cad_stroke_acceptance import verify_stroke_requirements
             stroke_acceptance=verify_stroke_requirements(original_requirement,result['geometries'])
             if stroke_acceptance['status']!='not_checked':
                 source_acceptance['stroke_acceptance']=stroke_acceptance
-            semantic_acceptance=_verify_semantic_requirements_bound(original_requirement,result)
-            # Keep an applicable mandatory requirement visible to the summary
-            # even when the whole report is still ``not_checked`` (capability
-            # gap, e.g. star profile).  A report carrying A's explicit
-            # applicability decision is retained as well: a resolved_non_star /
-            # no_signal resolution must survive to the summary so the missing-
-            # report fallback cannot second-guess it; only a report with no
-            # retained signal and no usable decision may be dropped.
-            from .cad_semantic_dispatch import DECISION_TERMS
-            semantic_applicable = semantic_acceptance.get('applicable_requirement_kinds') or []
-            semantic_decision = semantic_acceptance.get('applicability_decision')
-            decision_retained = isinstance(semantic_decision, str) and semantic_decision in DECISION_TERMS
-            if (semantic_acceptance['status']!='not_checked' or semantic_applicable
-                    or decision_retained):
+            from .cad_semantic_acceptance import verify_semantic_requirements
+            from .cad_symmetric_divider_acceptance import verify_symmetric_divider_source
+            divider_acceptance=evidence_context.measure(verify_symmetric_divider_source,original_requirement,result['geometries'],evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance, 'divider_acceptance', divider_acceptance)
+            from .cad_radial_attachment_acceptance import verify_radial_attachment_source
+            radial_attachment_acceptance=evidence_context.measure(verify_radial_attachment_source,original_requirement,result['geometries'])
+            record_complete_source_proof(source_acceptance, 'radial_attachment_acceptance', radial_attachment_acceptance)
+            from .cad_circle_group_acceptance import verify_circle_group_source
+            circle_group_acceptance=verify_circle_group_source(original_requirement,result['geometries'])
+            record_complete_source_proof(source_acceptance, 'circle_group_acceptance', circle_group_acceptance)
+            semantic_acceptance=evidence_context.measure(_semantic_verifier or verify_semantic_requirements,original_requirement,result['geometries'])
+            if semantic_acceptance['status']!='not_checked':
                 source_acceptance['semantic_acceptance']=semantic_acceptance
+            from .cad_semantic_source_coverage import verify_measured_semantic_coverage
+            semantic_source_acceptance = verify_measured_semantic_coverage(original_requirement, semantic_acceptance,result['geometries'],evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance, 'semantic_source_acceptance', semantic_source_acceptance, retain_unconsumed=True)
+            from .cad_semantic_source_coverage import verify_periodic_outline_source, verify_semicircular_outline_source
+            arch_source = evidence_context.measure(verify_semicircular_outline_source, original_requirement,
+                                                   result['geometries'], evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance, 'arch_source_acceptance', arch_source, retain_unconsumed=True)
+            periodic_source = evidence_context.measure(verify_periodic_outline_source, original_requirement,
+                                                       result['geometries'], evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance, 'periodic_source_acceptance', periodic_source, retain_unconsumed=True)
+            from .cad_semantic_source_coverage import verify_polygonal_outline_source
+            polygonal_source=evidence_context.measure(verify_polygonal_outline_source,original_requirement,result['geometries'],evidence_context=evidence_context)
+            record_complete_source_proof(source_acceptance, 'polygonal_source_acceptance', polygonal_source)
+            from .cad_stroke_acceptance import verify_stroke_source_coverage
+            stroke_source_acceptance=verify_stroke_source_coverage(original_requirement,stroke_acceptance,semantic_acceptance)
+            record_complete_source_proof(source_acceptance, 'stroke_source_acceptance', stroke_source_acceptance, retain_unconsumed=True)
             from .cad_projection_acceptance import verify_projection_requirements
-            projection_acceptance = verify_projection_requirements(original_requirement,result['geometries'])
+            projection_acceptance = evidence_context.measure(verify_projection_requirements,original_requirement,result['geometries'])
             if projection_acceptance['status']!='not_checked':
                 source_acceptance['projection_acceptance']=projection_acceptance
+            from .cad_projection_acceptance import verify_projection_source_coverage
+            projection_source_acceptance=verify_projection_source_coverage(original_requirement,projection_acceptance)
+            record_complete_source_proof(source_acceptance, 'projection_source_acceptance', projection_source_acceptance)
             from .cad_repetition_acceptance import verify_repetition_requirements
-            repetition_acceptance=verify_repetition_requirements(original_requirement,result['geometries'])
+            repetition_acceptance=evidence_context.measure(verify_repetition_requirements,original_requirement,result['geometries'])
             if repetition_acceptance['status']!='not_checked':
                 source_acceptance['repetition_acceptance']=repetition_acceptance
-            # Close the source-requirement loop only after every independent
-            # verifier has run.  This reads their measurements; it never
-            # recognizes a new requirement, creates geometry or relaxes a
-            # verifier.  Any clause without a passed, source-bound measurement
-            # remains blocking.
-            from .cad_source_acceptance import build_requirement_coverage_evidence
-            coverage_evidence = build_requirement_coverage_evidence(
-                original_requirement, source_acceptance,
-                geometries=result.get("geometries") or [],
-                logical_objects=result.get("logical_objects") or [],
-            )
-            # Bind independent atomic facts before the repair decision.  The
-            # commit path rebinds on persisted candidates, but the repair loop
-            # runs earlier; without this call a measured closure or smoothness
-            # failure would not exist yet when should_repair() is evaluated.
-            from .cad_requirement_binding import bind_construction_coverage
-            plan_snapshot = plan.model_dump(mode="json") if hasattr(plan, "model_dump") else {}
-            coverage_evidence = bind_construction_coverage(
-                coverage_evidence,
-                logical_objects=list(result.get("logical_objects") or []),
-                geometries=list(result.get("geometries") or []),
-                plan_steps=list(plan_snapshot.get("steps") or []),
-                symbol_table=(result.get("symbol_table")
-                              if isinstance(result.get("symbol_table"), dict) else {}),
-                source_text=original_requirement,
-                # The trial pass needs the same atomic facts the commit pass
-                # will use.  Keeping these two passes identical prevents a
-                # measurable atomic error from remaining invisible until the
-                # candidate has already left the repair loop.
-                include_atomic=True,
-            )
-            source_acceptance['coverage_evidence'] = coverage_evidence
-            if coverage_evidence.get('state') == 'complete':
-                source_acceptance['status'] = 'passed'
-                source_acceptance['coverage'] = 'complete'
-                source_acceptance['review_required'] = False
-                source_acceptance['unknown_requirements'] = []
-            else:
-                source_acceptance['coverage'] = 'partial'
-                source_acceptance['review_required'] = True
-                closure_fact_ids = {
-                    evidence.get('requirement_id')
-                    for clause in coverage_evidence.get('clauses') or []
-                    for evidence in clause.get('unsupported_evidence') or []
-                }
-                existing = [
-                    item for item in (source_acceptance.get('unknown_requirements') or [])
-                    if not (isinstance(item, dict)
-                            and item.get('source_requirement_id') in closure_fact_ids)
-                ]
-                seen = {(item.get('source_requirement_id'),
-                         item.get('reason')) for item in existing if isinstance(item, dict)}
-                for blocker in coverage_evidence.get('blocking_requirements') or []:
-                    item = {
-                        'source_requirement_id': blocker.get('requirement_id'),
-                        'requirement': blocker.get('requirement'),
-                        'reason': blocker.get('reason'),
-                        'status': blocker.get('status'),
-                        'source': 'requirement_coverage_evidence',
-                    }
-                    key = (item['source_requirement_id'], item['reason'])
-                    if key not in seen:
-                        existing.append(item)
-                        seen.add(key)
-                source_acceptance['unknown_requirements'] = existing
+            from .cad_repetition_source_coverage import verify_repetition_source_coverage
+            repetition_source_acceptance=verify_repetition_source_coverage(original_requirement,repetition_acceptance)
+            record_complete_source_proof(source_acceptance, 'repetition_source_acceptance', repetition_source_acceptance, retain_unconsumed=True)
         except StructureContractError as exc:
             from .cad_local_repair import build_local_repair_scope
             details = dict(exc.details or {})
@@ -1409,27 +1076,30 @@ def interpret_construction_request(
             diagnostic_plan['assertions']=[]
             try:
                 diagnostic_trial=execute_construction_plan(diagnostic_plan)
+                from .cad_semantic_acceptance import verify_semantic_requirements
                 try:
-                    diagnostic_semantic=_verify_semantic_requirements_bound(original_requirement,diagnostic_trial)
+                    (_semantic_verifier or verify_semantic_requirements)(original_requirement,diagnostic_trial['geometries'])
+                    from .cad_repetition_acceptance import verify_repetition_requirements
+                    verify_repetition_requirements(original_requirement,diagnostic_trial['geometries'])
+                    from .cad_projection_acceptance import verify_projection_requirements
+                    verify_projection_requirements(original_requirement,diagnostic_trial['geometries'])
+                    from .cad_source_acceptance import verify_final_source_contract
+                    verify_final_source_contract(original_requirement,diagnostic_trial['geometries'],
+                                                 diagnostic_trial.get('logical_objects'))
                 except StructureContractError as source_error:
                     details['independent_source_failure']={
                         'message':str(source_error),'details':source_error.details,
-                        'status':'failed','review_required':True,
                         'diagnostic_only':True,'candidate_accepted':False}
                     details['repair_instruction']=(details.get('repair_instruction','')+
                         ' 同时修复independent_source_failure中的用户需求偏差；仅更改模型断言不能解决实际几何错误。')
-                    exc.details=details
-                else:
-                    # Diagnostic replay only: record status/review_required/reason
-                    # with the backend binding. This trial can never be persisted
-                    # or promoted to a candidate.
-                    details['independent_source_failure']={
-                        'status':diagnostic_semantic.get('status'),
-                        'review_required':diagnostic_semantic.get('review_required'),
-                        'reason':diagnostic_semantic.get('reason'),
-                        'coverage':diagnostic_semantic.get('coverage'),
-                        'binding':diagnostic_semantic.get('binding'),
-                        'diagnostic_only':True,'candidate_accepted':False}
+                    source_ids=set((source_error.details or {}).get('geometry_ids') or [])
+                    if source_ids:
+                        details['affected_output_refs']=sorted(set(details.get('affected_output_refs') or [])|
+                            {ref for ref,ids in diagnostic_trial['symbol_table'].items() if source_ids.intersection(ids)})
+                    if ((source_error.details or {}).get('requires_structural_replan')
+                            and source_ids=={g['id'] for g in diagnostic_trial['geometries']}):
+                        details['requires_structural_replan']=True
+                        details['repair_instruction']+=' 原文结构诊断覆盖全部输出，必须修复实际连接结构，不能只修改断言。'
                     exc.details=details
             except (ConstructionPlanError,ValueError):
                 pass
@@ -1450,7 +1120,7 @@ def interpret_construction_request(
                     verified=interpret_construction_request(source_text,lambda *_:{
                         'schema_version':'cad.construction-interpretation.v1','is_construction_request':True,
                         'plan':corrected,'confidence':confidence,'evidence_text':evidence,'assumptions':assumptions,
-                    },force_structured_model=True,_allow_arc_direction_repair=False)
+                    },force_structured_model=True,_allow_arc_direction_repair=False,_semantic_verifier=_semantic_verifier)
                     if verified.get('status')=='ready':
                         verified.setdefault('deterministic_repairs',[]).append({
                             'kind':'resolve_constrained_arc_branch','output_ref':target['output_ref'],
@@ -1459,7 +1129,7 @@ def interpret_construction_request(
                         return verified
         if (_allow_radial_bounds_repair and exc.code=='assertion_failed'
                 and re.search(r'astroid|星形线',original_requirement,re.I)
-                and not re.search(r'无尖角|没有尖角|平滑|切向连续|C1',original_requirement,re.I)):
+                and not re.search(r'无尖角|没有尖角|'+SMOOTH_BOUNDARY_SOURCE_PATTERN,original_requirement,re.I)):
             failed=next((a for a in plan.assertions if a.assertion_id==exc.assertion_id
                 and a.kind=='radial_pattern' and a.profile=='smooth'),None)
             if failed is not None:
@@ -1467,12 +1137,13 @@ def interpret_construction_request(
                 corrected['assertions']=[a for a in corrected['assertions'] if a['assertion_id']!=failed.assertion_id]
                 try:
                     trial=execute_construction_plan(corrected)
-                    proof=_verify_semantic_requirements_bound(original_requirement,trial)
+                    from .cad_semantic_acceptance import verify_semantic_requirements
+                    proof=(_semantic_verifier or verify_semantic_requirements)(original_requirement,trial['geometries'])
                     if proof.get('coverage')=='astroid_identity_radius_and_four_cusps':
                         verified=interpret_construction_request(source_text,lambda *_:{
                             'schema_version':'cad.construction-interpretation.v1','is_construction_request':True,
                             'plan':corrected,'confidence':confidence,'evidence_text':evidence,'assumptions':assumptions,
-                        },force_structured_model=True,_allow_radial_bounds_repair=False)
+                        },force_structured_model=True,_allow_radial_bounds_repair=False,_semantic_verifier=_semantic_verifier)
                         if (verified.get('status')=='ready'
                                 and verified['trial_result']['geometries']==trial['geometries']):
                             verified.setdefault('deterministic_repairs',[]).append({
@@ -1487,30 +1158,53 @@ def interpret_construction_request(
                 and not any(f['field'] in {'width','height'} for f in scalar_contract['facts'])):
             failed=next((a for a in plan.assertions if a.assertion_id==exc.assertion_id
                 and a.kind=='bounds_size'),None)
-            from .cad_repetition_acceptance import tooth_boundary_requirements,verify_repetition_requirements
+            from .cad_repetition_acceptance import tooth_boundary_requirements,verify_repetition_requirements,branch_structure_requirements
             from .cad_semantic_acceptance import regular_polygon_requirement
+            from .cad_wave_requirements import wave_requirements,verify_wave_requirements
+            wave_source=wave_requirements(original_requirement)
+            projection_source=bool(re.search(r'等轴|等距投影',original_requirement)
+                                   and re.search(r'投影棱长',original_requirement))
+            polar_source=polar_requirements(original_requirement)
+            branch_source=branch_structure_requirements(original_requirement)
             radial_source=(tooth_boundary_requirements(original_requirement)
-                           or regular_polygon_requirement(original_requirement))
+                           or regular_polygon_requirement(original_requirement) or wave_source or projection_source or polar_source or branch_source)
             if failed is not None and radial_source:
                 corrected=plan.model_dump(mode='json')
                 corrected['assertions']=[a for a in corrected['assertions'] if a['assertion_id']!=failed.assertion_id]
                 try:
                     trial=execute_construction_plan(corrected)
-                    if tooth_boundary_requirements(original_requirement):
+                    if branch_source:
+                        from .cad_repetition_source_coverage import verify_repetition_source_coverage
+                        proof=verify_repetition_requirements(original_requirement,trial['geometries'])
+                        radial_ok=verify_repetition_source_coverage(original_requirement,proof)['status']=='passed'
+                    elif polar_source:
+                        from .cad_polar_source_coverage import verify_polar_source_coverage
+                        proof=verify_polar_requirements(polar_source,trial['geometries'])
+                        radial_ok=verify_polar_source_coverage(original_requirement,proof)['status']=='passed'
+                    elif projection_source:
+                        from .cad_projection_acceptance import verify_projection_requirements,verify_projection_source_coverage
+                        proof=verify_projection_requirements(original_requirement,trial['geometries'])
+                        radial_ok=verify_projection_source_coverage(original_requirement,proof)['status']=='passed'
+                    elif tooth_boundary_requirements(original_requirement):
                         proof=verify_repetition_requirements(original_requirement,trial['geometries'])
                         radial_ok=any(c['name']=='齿形旋转重复关系' for c in proof.get('checks',[]))
+                    elif wave_source:
+                        proof=verify_wave_requirements(original_requirement,trial['geometries'])
+                        radial_ok=proof['status']=='passed'
                     else:
-                        proof=_verify_semantic_requirements_bound(original_requirement,trial)
+                        from .cad_semantic_acceptance import verify_semantic_requirements
+                        proof=(_semantic_verifier or verify_semantic_requirements)(original_requirement,trial['geometries'])
                         radial_ok=proof['status']=='passed'
                     if radial_ok:
                         verified=interpret_construction_request(source_text,lambda *_:{
                             'schema_version':'cad.construction-interpretation.v1','is_construction_request':True,
                             'plan':corrected,'confidence':confidence,'evidence_text':evidence,'assumptions':assumptions,
-                        },force_structured_model=True,_allow_radial_bounds_repair=False)
+                        },force_structured_model=True,_allow_radial_bounds_repair=False,_semantic_verifier=_semantic_verifier)
                         if (verified.get('status')=='ready'
                                 and verified['trial_result']['geometries']==trial['geometries']):
                             verified.setdefault('deterministic_repairs',[]).append({
-                                'kind':'source_radial_acceptance_replaces_unrequested_bounds',
+                                'kind':('source_branch_acceptance_replaces_unrequested_bounds' if branch_source else 'source_polar_acceptance_replaces_unrequested_bounds' if polar_source else 'source_projection_acceptance_replaces_unrequested_bounds' if projection_source else 'source_wave_acceptance_replaces_unrequested_bounds' if wave_source
+                                        else 'source_radial_acceptance_replaces_unrequested_bounds'),
                                 'rejected_model_assertion':failed.model_dump(mode='json'),
                                 'source_evidence':radial_source,'independent_acceptance':proof,
                                 'geometry_unchanged':True,'all_acceptance_reexecuted':True})
@@ -1536,7 +1230,7 @@ def interpret_construction_request(
                 verified = interpret_construction_request(source_text, lambda *_: {
                     'schema_version':'cad.construction-interpretation.v1','is_construction_request':True,
                     'plan':rotated,'confidence':confidence,'evidence_text':evidence,'assumptions':assumptions,
-                }, force_structured_model=True, _allow_measured_rotation=False)
+                }, force_structured_model=True, _allow_measured_rotation=False,_semantic_verifier=_semantic_verifier)
                 if verified.get('status') == 'ready':
                     verified.setdefault('deterministic_repairs', []).append({
                         'kind':'measured_curve_rotation','angle_degrees':angle,
@@ -1546,6 +1240,24 @@ def interpret_construction_request(
         # id. Resolve their exact symbolic target too, so a local error does
         # not cause unrelated components to be regenerated on the next turn.
         details = dict(exc.details or {})
+        # Feasibility rejects duplicates/zero edges before source structure
+        # validation. Still run the existing read-only structural diagnostic;
+        # never suppress the original error or persist diagnostic geometry.
+        if (exc.code in {'drawing_infeasible','logical_graph_invalid'} and details.get('measured_geometries')
+                and not details.get('geometry_evidence_truncated')):
+            from .cad_projection_acceptance import verify_projection_requirements
+            measured_geometry=details['measured_geometries']
+            try:
+                verify_projection_requirements(original_requirement,measured_geometry)
+            except StructureContractError as structural:
+                diagnostic=structural.details or {}
+                details['source_structure_diagnostic']={'message':str(structural),**diagnostic}
+                ids=set(diagnostic.get('geometry_ids') or [])
+                if diagnostic.get('requires_structural_replan') and ids=={g['id'] for g in measured_geometry}:
+                    details['requires_structural_replan']=True
+                    details['affected_output_refs']=sorted(ref for ref,values in details.get('geometry_refs',{}).items() if ids.intersection(values))
+                    details['repair_instruction']=diagnostic.get('repair_instruction',details.get('repair_instruction'))
+            exc.details=details
         if not details.get('affected_output_refs'):
             affected = [step.output_ref for step in plan.steps
                         if step.step_id == getattr(exc, 'step_id', None)]
@@ -1582,14 +1294,8 @@ def interpret_construction_request(
             "plan": plan.model_dump(mode="json"),
             "confidence": confidence,
             "assumptions": deepcopy(assumptions),
-            "residual_vector": _safe_residual_vector(
-                construction_error=exc.as_dict(),
-                plan=plan.model_dump(mode="json"),
-            ),
         }
     except Exception as exc:
-        if is_eval_fatal(exc):
-            raise
         return _failure("invalid_plan", str(exc), parser)
 
     if confidence < 0.75:
@@ -1598,122 +1304,37 @@ def interpret_construction_request(
             'rejected_plan':plan.model_dump(mode='json'),'diagnostic_trial_passed':True,
             'normalization_facts':normalization_facts,'persisted':False}
 
-    object_count_report = _logical_object_count_consistency(
-        trial_result=result,
-        composition_contract=composition_contract,
-        structure_contract=structure_contract,
-        scalar_contract=scalar_contract,
-        source=original_requirement,
-        source_acceptance=source_acceptance,
-    )
-    source_acceptance['object_count_consistency_acceptance'] = object_count_report
-    if object_count_report.get('unknown_requirements'):
-        source_acceptance.setdefault('unknown_requirements', []).extend(
-            deepcopy(object_count_report['unknown_requirements']))
-
-    object_identity_report = _object_identity_consistency(
-        trial_result=result,
-        composition_contract=composition_contract,
-        structure_contract=structure_contract,
-        scalar_contract=scalar_contract,
-        source=original_requirement,
-        source_acceptance=source_acceptance,
-    )
-    source_acceptance['object_identity_acceptance'] = object_identity_report
-    if object_identity_report.get('unknown_requirements'):
-        source_acceptance.setdefault('unknown_requirements', []).extend(
-            deepcopy(object_identity_report['unknown_requirements']))
-
     acceptance_summary = construction_acceptance_summary(
         preflight_structure=preflight_structure,
         structure_contract=structure_contract,
         structure_validation=structure_validation,
-        composition_contract=legacy_composition,
+        composition_contract=composition_contract,
         composition_validation=composition_validation,
         source_acceptance=source_acceptance,
         trial_result=result,
-        source=original_requirement,
     )
-
-    # A measured, source-scoped object-count/identity failure is already a
-    # determined, repairable construction failure.  Feed it into the existing
-    # invalid-result repair protocol instead of leaving the top-level status
-    # ``ready`` solely because the plan executed.  Only ``failed`` reports with
-    # an explicit mismatch enter this gate; unverified/unknown evidence never
-    # becomes an automatic retry.
-    repair_error = None
-    if object_count_report.get('status') == 'failed':
-        mismatch = next((u for u in object_count_report.get('unknown_requirements') or []
-                         if u.get('mismatch')), {})
-        expected = mismatch.get('expected_object_count')
-        actual = mismatch.get('actual_object_count')
-        repair_error = {
-            'code': 'object_count_mismatch',
-            'message': f'来源对象数量与后端归属对象不一致（要求 {expected}，实际 {actual}）。',
-            'details': {
-                'reason': mismatch.get('mismatch') or 'object_count_mismatch',
-                'failure_subtype': 'count',
-                'geometry_scope': 'logical_objects',
-                'expected_count': expected,
-                'actual_count': actual,
-                'baseline_source': (object_count_report.get('baseline') or {}).get('source'),
-                'requires_structural_replan': True,
-                'repair_instruction': '按来源清单补齐或删减对象；保留已通过对象的坐标、尺寸、单位、关系及原有断言，修复后重跑全部独立验收。',
-            },
-        }
-    elif object_identity_report.get('status') == 'failed':
-        failed_entries = [e for e in object_identity_report.get('unmatched_entries') or []
-                          if e.get('reason') in {'category_mismatch', 'channel_category_mismatch'}]
-        repair_error = {
-            'code': 'object_identity_mismatch',
-            'message': '来源对象身份与后端测量对象不一致。',
-            'details': {
-                'reason': 'object_identity_mismatch',
-                'failure_subtype': 'identity',
-                'geometry_scope': 'logical_objects',
-                'failed_entries': deepcopy(failed_entries),
-                'requires_structural_replan': True,
-                'repair_instruction': '按来源逐件对象修正类型与身份；保留已通过对象的尺寸、坐标、单位和关系，不得用模型标签替代测量。',
-            },
-        }
-    if repair_error is not None:
-        source_acceptance['repair_gate'] = {'status': 'invalid',
-            'reason': repair_error['details']['reason'],
-            'count_report_status': object_count_report.get('status'),
-            'identity_report_status': object_identity_report.get('status'),
-        }
-        return {
-            **_failure('trial_execution_failed', repair_error['message'], parser),
-            'construction_request_recognized': True,
-            'construction_error': repair_error,
-            'requirements_contract': outline_requirements(text),
-            'deterministic_repairs': deterministic_repairs,
-            'plan': plan.model_dump(mode='json'),
-            'confidence': confidence,
-            'assumptions': deepcopy(assumptions),
-            'source_acceptance': source_acceptance,
-            'acceptance_summary': acceptance_summary,
-            'trial_result': result,
-            'structure_contract': structure_contract,
-            'preflight_structure': preflight_structure,
-            'structure_validation': structure_validation,
-            'composition_contract': composition_contract,
-            'composition_validation': composition_validation,
-            'residual_vector': _safe_residual_vector(
-                construction_error=repair_error,
-                source_acceptance=source_acceptance,
-                plan=plan.model_dump(mode='json'),
-            ),
-        }
-
+    if template_plan is not None:
+        # Fresh chat and project confirmation use the same registered-template
+        # authority. Keep generic source coverage partial; do not fabricate a
+        # full-prose proof or override any independently reported uncertainty.
+        reports = [source_acceptance] + [v for k, v in source_acceptance.items()
+            if k.endswith('_acceptance') and isinstance(v, dict)]
+        blockers = any(r.get('review_required') or r.get('unknown_requirements')
+            or r.get('status') in {'failed', 'unverified', 'review_required'}
+            for r in reports)
+        blockers = blockers or any((r or {}).get('review_required') for r in
+            (preflight_structure, structure_validation, composition_validation))
+        if not blockers:
+            from .cad_template_plan import template_trial_acceptance
+            acceptance_summary = template_trial_acceptance(result)
     return {
         "schema": "cad.construction-interpretation-result.v1",
         "status": "ready",
         "parser": parser,
         "requirement_ledger": bind_geometry_acceptance(
             requirement_ledger(original_requirement, assumptions=assumptions,
-                structure_contract=structure_contract, composition_contract=legacy_composition),
-            legacy_composition, result["geometries"]),
+                structure_contract=structure_contract, composition_contract=composition_contract),
+            composition_contract, result["geometries"],evidence_context=evidence_context),
         "confidence": confidence,
         "evidence_text": evidence,
         "assumptions": assumptions,
@@ -1729,1080 +1350,21 @@ def interpret_construction_request(
         "source_acceptance": source_acceptance,
         "acceptance_summary": acceptance_summary,
         "trial_result": result,
-        "residual_vector": _safe_residual_vector(
-            source_acceptance=source_acceptance,
-            plan=plan.model_dump(mode="json"),
-        ),
         "template_specifications": template_profile(plan),
         **({"project_requirements": parameterize_design(text)} if template_plan else {}),
     }
 
 
-# Sub-report statuses that never constitute a complete acceptance, even when
-# the producer omitted ``review_required``. This is the single shared gate for
-# every generic ``*_acceptance`` report entering the summary loop.
-# ``not_checked`` is deliberately excluded: a channel with no applicable
-# requirement stays non-blocking; the semantic report's applicability is
-# judged exclusively by A's three-state verdict rather than this set.
-REVIEW_BLOCKING_REPORT_STATUSES = frozenset({"failed", "unverified", "review_required", "partial"})
-
-
-def _report_blocks_review(report: dict[str, Any] | None) -> bool:
-    """Shared gate for generic non-semantic sub-reports in the summary loop."""
-    report = report or {}
-    return (report.get("review_required") is True
-            or report.get("status") in REVIEW_BLOCKING_REPORT_STATUSES)
-
-
-def _logical_object_count_consistency(*, trial_result: dict[str, Any] | None,
-                                      composition_contract: dict[str, Any] | None,
-                                      structure_contract: dict[str, Any] | None,
-                                      scalar_contract: dict[str, Any] | None,
-                                      source: str | None,
-                                      source_acceptance: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Reconcile traceable T1 object-count baselines against backend-owned objects.
-
-    The actual side is grouped by backend ownership (``logical_objects`` /
-    ``geometry_refs`` / topology shared declarations); flat geometry counts are
-    never used.  The baseline side only reads conservative source contracts:
-    the source-side object inventory, explicit composition, vetted reference
-    structure, single-outline requirement.  Attribute counts (edges, teeth,
-    segments, lobes, strip/grid cells) are owned by their producers and are
-    deliberately not read here.
-
-    Inventory state handling:
-    - ``none``: no object-count requirement; fall through to the legacy
-      composition/reference/outline baselines and finally ``not_checked``.
-    - ``incomplete``: unresolved object phrase -> ``unverified`` + review;
-      no failed/missing/extra verdict is fabricated.
-    - ``complete``: reconcile ``logical_object_count`` against the
-      ownership-expanded N_obj; a provable mismatch yields ``failed``.
-
-    Decision order:
-    1. Inventory baseline present and identity verifiable -> compare
-       ownership-grouped object count; mismatch yields ``failed``.
-    2. No inventory baseline but a legacy T1 baseline exists -> same
-       ownership-grouped reconciliation.
-    3. No T1 baseline but the requirement contract exposes multiple declared
-       creation subjects -> weak signal, ``unverified`` only; no inferred
-       numeric conclusion is recorded.
-    4. No T1 baseline and no multi-subject signal -> ``not_checked``, non-blocking.
-    5. Identity missing/ambiguous/dangling/shared-declaration inconsistent ->
-       ``unverified``; no count verdict is fabricated.
-    """
-    from .cad_semantic_dispatch import active_geometries
-
-    trial_result = trial_result or {}
-    geometries = trial_result.get("geometries") or []
-    objects = trial_result.get("logical_objects") or []
-    graph_validation = trial_result.get("graph_validation") or {}
-    topology = trial_result.get("topology") or {}
-
-    active_ids = {
-        geometry.get("id") for geometry in active_geometries(geometries)
-        if geometry.get("id") is not None
-    }
-
-    def _active_refs(obj: dict[str, Any]) -> list[int]:
-        refs = obj.get("geometry_refs")
-        if not isinstance(refs, list):
-            refs = obj.get("geometry_ids") or []
-        normalized = []
-        for ref in refs:
-            try:
-                value = int(ref)
-            except (TypeError, ValueError):
-                continue
-            if value in active_ids:
-                normalized.append(value)
-        return normalized
-
-    # --- Source-side object inventory: three-state contract. ---
-    inventory_state = None
-    inventory_entries: list[dict[str, Any]] = []
-    inventory_count: Any = None
-    if isinstance(composition_contract, dict):
-        inventory_state = composition_contract.get("object_requirements_state")
-        inventory_entries = composition_contract.get("object_requirements") or []
-        inventory_count = composition_contract.get("logical_object_count")
-
-    def _inventory_grouping(entries: list[dict[str, Any]]) -> str:
-        for entry in entries or []:
-            noun = str(entry.get("object_noun") or "")
-            measure = str(entry.get("measure_word") or "")
-            if measure == "组" or "装配" in noun or "组件" in noun:
-                return "assembly"
-        return "object"
-
-    def _unverified_inventory(state: str, reason: str) -> dict[str, Any]:
-        return {
-            "schema": "cad.object-count-consistency.v1",
-            "status": "unverified",
-            "review_required": True,
-            "checks": [],
-            "unknown_requirements": [{
-                "source": "object_inventory",
-                "reason": reason,
-                "entries": deepcopy(inventory_entries),
-            }],
-            "authority": "backend_ownership_and_source_contract",
-            "baseline": {
-                "source": "object_inventory",
-                "contract_kind": "object_inventory",
-                "state": state,
-                "entries": deepcopy(inventory_entries),
-            },
-            "actual_object_count": None,
-            "note": "来源对象数量契约未形成可对账的数量结论，保留不确定性。",
-        }
-
-    baseline: dict[str, Any] | None = None
-    if inventory_state == "incomplete":
-        # Full-or-nothing: an unresolved object phrase stays unverified; no
-        # failed/missing_object/extra_object verdict is fabricated here.
-        return _unverified_inventory(
-            "incomplete",
-            "对象数量要求解析不完整：存在未绑定到已识别对象名词的数量短语，对象数量待人工复核")
-    if inventory_state == "complete":
-        if isinstance(inventory_count, int) and inventory_count >= 1:
-            baseline = {
-                "source": "object_inventory",
-                "contract_kind": "object_inventory",
-                "expected_object_count": inventory_count,
-                "evidence": [entry.get("evidence") for entry in inventory_entries],
-                "entries": deepcopy(inventory_entries),
-                "grouping": _inventory_grouping(inventory_entries),
-            }
-        else:
-            return _unverified_inventory(
-                "complete", "对象数量契约标记为完整，但派生对象数量缺失或不可用，保留不确定性。")
-
-    # A secretly complete scoped-primitive inventory is already measured and
-    # object-bound by ``cad_source_acceptance``.  Consume that evidence instead
-    # of treating the same source as an unknown multi-subject phrase.  It is
-    # used only when no stronger source contract supplied a baseline and its
-    # producer explicitly marked the scope complete.
-    if baseline is None and inventory_state in (None, "none"):
-        scope = (source_acceptance or {}).get("scope_evidence") or {}
-        count_baseline = scope.get("count_baseline") or {}
-        expected = count_baseline.get("expected_object_count")
-        if scope.get("state") == "complete" and isinstance(expected, int) and expected >= 1:
-            baseline = {
-                "source": "source_scoped_primitives",
-                "contract_kind": "measured_source_inventory",
-                "expected_object_count": expected,
-                "evidence": [entry.get("evidence") for entry in scope.get("entries") or []],
-                "entries": deepcopy(scope.get("entries") or []),
-                "grouping": count_baseline.get("grouping") or "object",
-            }
-
-    # --- T1 baseline extraction: no model self-report, no raw text counting. ---
-    if baseline is None and composition_contract:
-        counts = composition_contract.get("counts") or {}
-        if composition_contract.get("kind") == "named_components":
-            names = composition_contract.get("names") or []
-            expected = len(names)
-        else:
-            expected = sum(int(value) for value in counts.values())
-        if expected > 0:
-            baseline = {
-                "source": "explicit_composition",
-                "contract_kind": composition_contract.get("kind"),
-                "expected_object_count": expected,
-                "evidence": composition_contract.get("evidence"),
-            }
-    if baseline is None and isinstance(structure_contract, dict):
-        components = structure_contract.get("components")
-        if isinstance(components, list) and components:
-            baseline = {
-                "source": "reference_structure",
-                "contract_kind": "reference",
-                "expected_object_count": len(components),
-                "evidence": structure_contract.get("reference_sha256"),
-            }
-    if baseline is None:
-        outline = outline_requirements(source)
-        if outline and outline.get("entity_count") is not None:
-            baseline = {
-                "source": "outline_requirement",
-                "contract_kind": "outline",
-                "expected_object_count": int(outline["entity_count"]),
-                "evidence": outline.get("evidence_text"),
-            }
-
-    # --- Ownership-grouped actual object count and identity assessment. ---
-    identity_issues: list[dict[str, Any]] = []
-    owned_active: dict[str, set[int]] = {}
-    if not objects:
-        identity_issues.append({"code": "logical_objects_missing",
-                                "reason": "缺少后端逻辑对象台账，对象身份不可判定"})
-    for obj in objects:
-        object_id = str(obj.get("object_id") or "")
-        if not object_id:
-            identity_issues.append({"code": "invalid_object_id",
-                                    "reason": "存在缺少对象 ID 的逻辑对象"})
-            continue
-        refs = set(_active_refs(obj))
-        owned_active[object_id] = refs
-        if not refs:
-            identity_issues.append({"code": "inactive_object",
-                                    "reason": f"逻辑对象 {object_id} 没有归属活动几何",
-                                    "object_id": object_id})
-    if graph_validation and graph_validation.get("verified") is False:
-        for error in graph_validation.get("errors") or []:
-            identity_issues.append({
-                "code": error.get("code") or "graph_validation_failed",
-                "reason": error.get("message") or "逻辑图校验未通过",
-                "object_id": error.get("object_id"),
-            })
-    owned_ids = set().union(*owned_active.values()) if owned_active else set()
-    unowned_active = sorted(active_ids - owned_ids)
-    if unowned_active:
-        identity_issues.append({"code": "unowned_active_geometry",
-                                "reason": "存在未归属到逻辑对象的活动几何",
-                                "geometry_ids": unowned_active})
-
-    # Declared shared geometries are reconciled by their verified owners;
-    # geometry count and shape similarity never drive the object count.
-    shared_owners: dict[str, list[str]] = {}
-    declared_shared = topology.get("shared_geometries")
-    if not isinstance(declared_shared, list):
-        declared_shared = []
-    known_ids = set(owned_active)
-    for entry in declared_shared:
-        if not isinstance(entry, dict):
-            continue
-        geometry_id = entry.get("geometry_id")
-        owners = [str(value) for value in (entry.get("object_ids") or [])]
-        unknown_owners = sorted(set(owners) - known_ids)
-        if unknown_owners:
-            identity_issues.append({
-                "code": "unknown_shared_owner",
-                "reason": "共享拓扑声明的归属对象不在后端对象台账中",
-                "geometry_ids": [geometry_id],
-                "object_ids": unknown_owners,
-            })
-        shared_owners[str(geometry_id)] = owners
-
-    grouping = (baseline or {}).get("grouping") or "object"
-    obj_by_id = {str(obj.get("object_id") or ""): obj for obj in objects}
-    if grouping == "assembly":
-        assembly_members: dict[str, set[str]] = {}
-        missing_assembly: list[str] = []
-        for object_id, refs in owned_active.items():
-            if not refs:
-                continue
-            assembly_id = str((obj_by_id.get(object_id) or {}).get("assembly_id") or "")
-            if not assembly_id:
-                missing_assembly.append(object_id)
-                continue
-            assembly_members.setdefault(assembly_id, set()).add(object_id)
-        if missing_assembly:
-            identity_issues.append({
-                "code": "missing_assembly_id",
-                "reason": "装配体数量对账要求对象归属 assembly_id，但存在缺少装配体标识的对象",
-                "object_ids": missing_assembly,
-            })
-        actual_object_count = len(assembly_members)
-    else:
-        actual_object_count = sum(1 for refs in owned_active.values() if refs)
-
-    def _report(status: str, *, checks: list[dict[str, Any]] | None = None,
-                unknown: list[dict[str, Any]] | None = None, note: str | None = None,
-                actual: int | None = None) -> dict[str, Any]:
-        return {
-            "schema": "cad.object-count-consistency.v1",
-            "status": status,
-            "review_required": status in {"failed", "unverified"},
-            "checks": checks or [],
-            "unknown_requirements": unknown or [],
-            "authority": "backend_ownership_and_source_contract",
-            "baseline": baseline,
-            "grouping": grouping,
-            "shared_geometry_owners": shared_owners,
-            "actual_object_count": actual if actual is not None else (
-                actual_object_count if objects else None),
-            "note": note,
-        }
-
-    # Case 3: no traceable T1 object-count requirement.
-    if baseline is None:
-        subjects = list((scalar_contract or {}).get("subjects") or [])
-        if len(subjects) >= 2:
-            unknown = [{
-                "source": "requirement_contract",
-                "reason": "数量要求未被结构化契约捕获，仅存在多个已声明创建主体，对象数量待人工复核",
-                "subjects": subjects,
-            }]
-            return _report("unverified", unknown=unknown,
-                           note="T1 数量契约缺失；subjects 为既有解析器输出的弱信号，未推断具体数量。")
-        return _report("not_checked", note="无可追溯的对象数量契约要求，保持原行为。")
-
-    # Case 4: identity undeterminable -> unverified, never fabricate a verdict.
-    if identity_issues:
-        unknown = [{
-            "source": baseline["source"],
-            "reason": "对象身份不可判定，数量对账保留不确定性",
-            "issues": identity_issues,
-        }]
-        return _report("unverified", unknown=unknown,
-                       note="归属台账存在缺失、歧义、悬挂或共享声明不一致，未形成数量结论。")
-
-    # Case 1: reconcile T1 baseline against ownership-grouped N_obj.
-    expected = baseline["expected_object_count"]
-    check_metadata = {
-        "grouping": grouping,
-        "shared_geometry_owners": shared_owners,
-    }
-    if expected == actual_object_count:
-        checks = [{
-            "check_id": "object-count-ownership",
-            "status": "passed",
-            "authority": "backend_ownership_and_source_contract",
-            "expected_object_count": expected,
-            "actual_object_count": actual_object_count,
-            "baseline_source": baseline["source"],
-            **check_metadata,
-        }]
-        return _report("passed", checks=checks)
-
-    mismatch_kind = "missing_object" if actual_object_count < expected else "extra_object"
-    unknown = [{
-        "source": baseline["source"],
-        "reason": f"来源契约要求 {expected} 个对象，后端归属台账为 {actual_object_count} 个对象（{mismatch_kind}）",
-        "expected_object_count": expected,
-        "actual_object_count": actual_object_count,
-        "mismatch": mismatch_kind,
-        "baseline": baseline,
-        **check_metadata,
-    }]
-    checks = [{
-        "check_id": "object-count-ownership",
-        "status": "failed",
-        "authority": "backend_ownership_and_source_contract",
-        "expected_object_count": expected,
-        "actual_object_count": actual_object_count,
-        "baseline_source": baseline["source"],
-        **check_metadata,
-    }]
-    return _report("failed", checks=checks, unknown=unknown)
-
-
-# --- R-IDENTITY-1: object identity acceptance (bounded reconciliation) ------
-# The count report owns the "how many" verdict and is intentionally untouched.
-# This sub-report only decides whether each traceable source object requirement
-# can be bound to a backend object whose measured geometry/topology satisfies
-# it. Model-declared ``object_type``/``label`` are auxiliary hints only and
-# never establish identity; the trust anchor is the backend-resolved geometry
-# reference list behind a validated logical-object graph.
-
-_IDENTITY_CATEGORY_WORDS = {
-    "circle": ("圆", "圆形", "圆孔", "圆点"),
-    "rectangle": ("矩形", "长方形", "正方形", "四边形"),
-    "line": ("线段", "直线"),
-}
-
-_MEASURED_CATEGORIES = {"circle", "rectangle", "line"}
-
-
-def _identity_category_for_noun(noun: str) -> str:
-    noun = str(noun or "").strip()
-    for category, words in _IDENTITY_CATEGORY_WORDS.items():
-        if any(noun == word or noun.startswith(word) for word in words):
-            return category
-    if any(noun == box or noun.startswith(box) for box in ("立方体", "正方体")):
-        return "box_projection"
-    return "named_subject"
-
-
-def _closed_loop_rectangle_frame(lines: list[dict[str, Any]]):
-    """Measure whether line items form one closed orthogonal quadrilateral.
-
-    Reuses the endpoint-incidence reasoning already exercised by the projection
-    channel: a measured geometric property, never a model label. Returns an
-    ``(x, y, width, height)`` frame or ``None``.
-    """
-    if len(lines) < 3:
-        return None
-    adjacency: dict[tuple[float, float], list[tuple[float, float]]] = {}
-
-    def _point(point: dict[str, Any]) -> tuple[float, float]:
-        return (round(float(point["x"]), 6), round(float(point["y"]), 6))
-
-    for line in lines:
-        start, end = line.get("start"), line.get("end")
-        if not isinstance(start, dict) or not isinstance(end, dict):
-            return None
-        a, b = _point(start), _point(end)
-        if a == b:
-            return None
-        adjacency.setdefault(a, []).append(b)
-        adjacency.setdefault(b, []).append(a)
-    if any(len(neighbors) != 2 for neighbors in adjacency.values()):
-        return None
-    origin = next(iter(adjacency))
-    previous = origin
-    current = adjacency[origin][0]
-    visited = [origin]
-    steps = 0
-    while current != origin:
-        visited.append(current)
-        options = [point for point in adjacency[current] if point != previous]
-        if len(options) != 1:
-            return None
-        previous, current = current, options[0]
-        steps += 1
-        if steps > len(lines):
-            return None
-    if len(visited) != len(lines) or len(visited) != 4:
-        return None
-    vectors = []
-    for index, corner in enumerate(visited):
-        nxt = visited[(index + 1) % 4]
-        vectors.append((nxt[0] - corner[0], nxt[1] - corner[1]))
-    for index, vector in enumerate(vectors):
-        other = vectors[(index + 1) % 4]
-        if abs(vector[0] * other[0] + vector[1] * other[1]) > 1e-5:
-            return None
-    xs = [point[0] for point in visited]
-    ys = [point[1] for point in visited]
-    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
-    if x1 - x0 <= 0 or y1 - y0 <= 0:
-        return None
-    return x0, y0, x1 - x0, y1 - y0
-
-
-def _measured_object_descriptor(obj: dict[str, Any], geometries: list[dict[str, Any]],
-                                active_ids: set[int]) -> dict[str, Any]:
-    refs = {int(ref) for ref in (obj.get("geometry_refs") or obj.get("geometry_ids") or [])}
-    owned = [g for g in geometries
-             if g.get("id") is not None and int(g.get("id")) in refs and int(g.get("id")) in active_ids]
-    circle_geoms = [g for g in owned if g.get("type") == "circle"]
-    if circle_geoms:
-        return {"category": "circle", "evidence_grade": "measured_geometry",
-                "geometry_ids": [g["id"] for g in owned],
-                "detail": "测量到圆几何（圆心/半径由执行器产出）"}
-    from .cad_structure_contract import _frame
-    for geom in owned:
-        if _frame(geom):
-            return {"category": "rectangle", "evidence_grade": "measured_geometry",
-                    "geometry_ids": [g["id"] for g in owned],
-                    "detail": "测量到闭合矩形框"}
-    line_frame = _closed_loop_rectangle_frame([g for g in owned if g.get("type") == "line"])
-    if line_frame:
-        return {"category": "rectangle", "evidence_grade": "measured_geometry",
-                "geometry_ids": [g["id"] for g in owned],
-                "detail": "线段闭合正交四边形（四条线段表达），测量类别为矩形"}
-    if owned and all(g.get("type") == "line" for g in owned):
-        return {"category": "line", "evidence_grade": "measured_geometry",
-                "geometry_ids": [g["id"] for g in owned],
-                "detail": "测量到线段几何"}
-    return {"category": "unclassified", "evidence_grade": "insufficient",
-            "geometry_ids": [g["id"] for g in owned],
-            "detail": "现有测量通道不能判定该对象类别"}
-
-
-def _identity_baseline_entries(*, composition_contract, structure_contract,
-                               scalar_contract,
-                               source_acceptance=None) -> tuple[Any, list[dict[str, Any]], list[str]]:
-    """Collect traceable source object requirements for identity reconciliation.
-
-    Only existing structured channels are read: the source-side inventory,
-    legacy explicit composition counts/names, reference-structure components,
-    and the scoped-primitive evidence that has already measured and bound the
-    source's exact objects. Model self-report, plan step order and flat
-    geometry counts are never a baseline here.
-    """
-    entries: list[dict[str, Any]] = []
-    inventory_state: Any = None
-    count_key_category = {"circle": "circle", "rectangle": "rectangle",
-                         "line": "line", "closed_path": "named_subject"}
-    count_key_noun = {"circle": "圆", "rectangle": "矩形", "line": "线段", "closed_path": "轮廓"}
-    if isinstance(composition_contract, dict):
-        inventory_state = composition_contract.get("object_requirements_state")
-        for item in composition_contract.get("object_requirements") or []:
-            noun = str(item.get("object_noun") or "")
-            try:
-                quantity = int(item.get("quantity") or 1)
-            except (TypeError, ValueError):
-                quantity = 1
-            entries.append({
-                "requirement_id": item.get("requirement_id"),
-                "noun": noun,
-                "quantity": quantity,
-                "category": _identity_category_for_noun(noun),
-                "evidence": item.get("evidence"),
-                "evidence_span": item.get("evidence_span"),
-                "source_id": item.get("source_id"),
-                "baseline_channel": "object_inventory",
-            })
-        counts = composition_contract.get("counts") or {}
-        is_named_components = composition_contract.get("kind") == "named_components"
-        for key, value in counts.items():
-            try:
-                quantity = int(value)
-            except (TypeError, ValueError):
-                continue
-            if quantity <= 0:
-                continue
-            # Named components are already carried by the ``names`` entries;
-            # the generic closed_path count must not duplicate them.
-            if is_named_components and key == "closed_path":
-                continue
-            entries.append({
-                "requirement_id": f"legacy-count:{key}:{quantity}",
-                "noun": count_key_noun.get(key, str(key)),
-                "quantity": quantity,
-                "category": count_key_category.get(key, "named_subject"),
-                "evidence": composition_contract.get("evidence"),
-                "evidence_span": None,
-                "source_id": "legacy_composition",
-                "baseline_channel": "explicit_composition",
-            })
-        for name in composition_contract.get("names") or []:
-            entries.append({
-                "requirement_id": f"legacy-name:{name}",
-                "noun": str(name),
-                "quantity": 1,
-                "category": _identity_category_for_noun(name),
-                "evidence": composition_contract.get("evidence"),
-                "evidence_span": None,
-                "source_id": "legacy_composition",
-                "baseline_channel": "named_components",
-            })
-    if isinstance(structure_contract, dict):
-        for component in structure_contract.get("components") or []:
-            label = str(component.get("name") or component.get("label") or "参考组件")
-            entries.append({
-                "requirement_id": f"reference-component:{label}",
-                "noun": label,
-                "quantity": 1,
-                "category": "named_subject",
-                "evidence": structure_contract.get("reference_sha256"),
-                "evidence_span": None,
-                "source_id": "reference_structure",
-                "baseline_channel": "reference_structure",
-            })
-    scope = (source_acceptance or {}).get("scope_evidence") or {}
-    if not entries and scope.get("state") == "complete":
-        inventory_state = "complete"
-        for item in scope.get("entries") or []:
-            entries.append({
-                "requirement_id": item.get("requirement_id"),
-                "noun": item.get("subject"),
-                "quantity": int(item.get("quantity") or 1),
-                "category": item.get("category") or "named_subject",
-                "evidence": item.get("evidence"),
-                "evidence_span": None,
-                "source_id": "source_scoped_primitives",
-                "baseline_channel": "source_scoped_primitives",
-                "scope_object_ids": deepcopy(item.get("object_ids") or []),
-                "scope_geometry_ids": deepcopy(item.get("geometry_ids") or []),
-                "scope_assembly_ids": deepcopy(item.get("assembly_ids") or []),
-            })
-    subjects = list((scalar_contract or {}).get("subjects") or [])
-    return inventory_state, entries, subjects
-
-
-def _object_identity_consistency(*, trial_result: dict[str, Any] | None,
-                                 composition_contract: dict[str, Any] | None,
-                                 structure_contract: dict[str, Any] | None,
-                                 scalar_contract: dict[str, Any] | None,
-                                 source: str | None,
-                                 source_acceptance: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Bind traceable source object requirements to validated backend objects.
-
-    Verdict tiers:
-    - ``passed``: every applicable entry is bound through measured geometry, a
-      validated template result or an existing applicable source channel.
-    - ``failed``: a credible measured/channel proof shows the actual category
-      violates the requirement.
-    - ``unverified``: only model self-report, missing evidence or an unresolved
-      correspondence; no fabricated category verdict.
-    - ``not_checked``: no applicable identity requirement in any structured
-      channel; non-blocking.
-
-    The 2D projection scope is respected: a 3D solid requirement stays
-    unverified until a 3D channel exists; projection appearance is never used to
-    infer a 3D entity type.
-    """
-    from .cad_semantic_dispatch import active_geometries
-
-    trial_result = trial_result or {}
-    geometries = trial_result.get("geometries") or []
-    source = source or ""
-    source_acceptance = source_acceptance or {}
-
-    binding = _semantic_backend_binding(trial_result)
-    degraded_issues = binding.get("issues") or []
-
-    inventory_state, entries, subjects = _identity_baseline_entries(
-        composition_contract=composition_contract,
-        structure_contract=structure_contract,
-        scalar_contract=scalar_contract,
-        source_acceptance=source_acceptance)
-
-    solid_entity_request = bool(re.search(r"三维|实体|可操作", source))
-    for entry in entries:
-        if solid_entity_request and entry["category"] not in _MEASURED_CATEGORIES:
-            entry["category"] = "solid_entity"
-
-    report: dict[str, Any] = {
-        "schema": "cad.object-identity-acceptance.v1",
-        "status": "not_checked",
-        "review_required": False,
-        "identity_state": "not_applicable",
-        "evidence_grade": "none",
-        "matched_entries": [],
-        "unmatched_entries": [],
-        "unmatched_objects": [],
-        "ambiguous_bindings": [],
-        "checks": [],
-        "unknown_requirements": [],
-        "baseline": {
-            "inventory_state": inventory_state,
-            "entries": deepcopy(entries),
-            "binding_trust": binding.get("trust"),
-        },
-        "note": "",
-    }
-
-    def _finalize(status: str, *, identity_state: str, grade: str, note: str) -> dict[str, Any]:
-        report["status"] = status
-        report["identity_state"] = identity_state
-        report["evidence_grade"] = grade
-        report["review_required"] = status in {"failed", "unverified"}
-        report["note"] = note
-        return report
-
-    if inventory_state == "incomplete":
-        report["unknown_requirements"].append({
-            "source": "object_inventory",
-            "reason": "对象身份要求解析不完整：存在未绑定到已识别对象名词的数量短语，类别绑定待人工复核",
-            "entries": deepcopy(entries),
-        })
-        return _finalize("unverified", identity_state="unbound", grade="insufficient",
-                         note="对象身份契约未形成可对账结论，保留不确定性，未产生类别失败结论。")
-
-    if not entries:
-        if len(subjects) >= 2:
-            report["unknown_requirements"].append({
-                "source": "requirement_contract",
-                "reason": "身份要求未被结构化契约捕获，仅存在多个已声明创建主体，对象对应待人工复核",
-                "subjects": subjects,
-            })
-            return _finalize("unverified", identity_state="unbound", grade="insufficient",
-                             note="T1 身份契约缺失；subjects 为既有解析器弱信号，未推断类别结论。")
-        return _finalize("not_checked", identity_state="not_applicable", grade="none",
-                         note="无可追溯的对象身份要求，保持原行为。")
-
-    if degraded_issues:
-        report["unknown_requirements"].append({
-            "source": "backend_binding",
-            "reason": "对象身份不可判定：归属台账缺失、歧义、悬挂或图校验未通过",
-            "issues": degraded_issues,
-        })
-        return _finalize("unverified", identity_state="unbound", grade="insufficient",
-                         note="后端归属绑定未通过核验，身份对应保留不确定性；未采用模型自报身份补齐。")
-
-    objects = binding["logical_objects"] or []
-    active_ids = {int(g.get("id")) for g in active_geometries(geometries) if g.get("id") is not None}
-    descriptors = {
-        str(obj.get("object_id") or ""): _measured_object_descriptor(obj, geometries, active_ids)
-        for obj in objects if str(obj.get("object_id") or "")
-    }
-
-    projection_report = source_acceptance.get("projection_acceptance") or {}
-    semantic_report = source_acceptance.get("semantic_acceptance") or {}
-
-    def _channel_verdict(category: str) -> tuple[str | None, str]:
-        """Return an existing applicable-channel verdict without re-running it."""
-        if category == "box_projection":
-            if projection_report.get("status") == "passed":
-                return "passed", "verified_projection_channel"
-            if projection_report.get("status") == "failed":
-                return "failed", "verified_projection_channel"
-        if semantic_report.get("applicable_requirement_kinds"):
-            if semantic_report.get("status") == "passed":
-                return "passed", "verified_semantic_channel"
-            if semantic_report.get("status") == "failed":
-                return "failed", "verified_semantic_channel"
-        return None, "insufficient"
-
-    used_object_ids: set[str] = set()
-    matched_entries: list[dict[str, Any]] = []
-    unmatched_entries: list[dict[str, Any]] = []
-    ambiguous_bindings: list[dict[str, Any]] = []
-    any_failed = False
-    any_unverified = False
-
-    # Geometry ids already scoped to an object by an existing applicable channel.
-    # A whole-report channel verdict cannot bind objects its checks never touched.
-    channel_geometry_ids: set[Any] = set()
-    for channel_report in (projection_report, semantic_report):
-        for check in channel_report.get("checks") or []:
-            for geometry_id in check.get("geometry_ids") or []:
-                if geometry_id is not None:
-                    channel_geometry_ids.add(geometry_id)
-        for target in channel_report.get("object_acceptance") or []:
-            for geometry_id in (target.get("target_ref") or {}).get("geometry_ids") or []:
-                if geometry_id is not None:
-                    channel_geometry_ids.add(geometry_id)
-
-    def _bindings(object_ids: list[str]) -> list[dict[str, Any]]:
-        return [{
-            "object_id": object_id,
-            "geometry_ids": descriptors[object_id]["geometry_ids"],
-            "evidence_grade": descriptors[object_id]["evidence_grade"],
-            "detail": descriptors[object_id]["detail"],
-        } for object_id in object_ids]
-
-    for entry in entries:
-        requirement_id = entry["requirement_id"]
-        noun = entry["noun"]
-        quantity = entry["quantity"]
-        category = entry["category"]
-
-        if category in _MEASURED_CATEGORIES or entry.get("scope_object_ids"):
-            prebound = list(entry.get("scope_object_ids") or [])
-            if prebound:
-                invalid = [oid for oid in prebound
-                           if oid not in descriptors or oid in used_object_ids]
-                if invalid or len(prebound) != quantity:
-                    any_unverified = True
-                    unmatched_entries.append({
-                        "requirement_id": requirement_id,
-                        "noun": noun,
-                        "quantity": quantity,
-                        "category": category,
-                        "reason": "source_scope_binding_incomplete",
-                        "detail": "来源逐件测量证据中的对象绑定缺失、重复或已用于其他条目；"
-                                  "未按模型标签补齐。",
-                        "evidence": entry["evidence"],
-                        "invalid_object_ids": invalid,
-                    })
-                    continue
-                measured = [descriptors[oid]["category"] for oid in prebound]
-                if any(value != category for value in measured):
-                    proven = [value for value in measured if value != "unclassified"]
-                    if proven:
-                        any_failed = True
-                        reason = "category_mismatch"
-                        detail = (f"来源逐件测量绑定对象 {', '.join(prebound)}，"
-                                  f"但后端对象类别为 {sorted(set(measured))}，与来源要求 {category} 不一致。")
-                    else:
-                        any_unverified = True
-                        reason = "insufficient_evidence"
-                        detail = "来源逐件测量已绑定对象，但现有类别通道无法判定该对象类型。"
-                    unmatched_entries.append({
-                        "requirement_id": requirement_id,
-                        "noun": noun,
-                        "quantity": quantity,
-                        "category": category,
-                        "reason": reason,
-                        "detail": detail,
-                        "evidence": entry["evidence"],
-                        "matched_object_ids": prebound,
-                    })
-                    continue
-                used_object_ids.update(prebound)
-                matched_entries.append({
-                    "requirement_id": requirement_id,
-                    "noun": noun,
-                    "quantity": quantity,
-                    "category": category,
-                    "object_ids": prebound,
-                    "geometry_ids": [descriptors[oid]["geometry_ids"] for oid in prebound],
-                    "bindings": _bindings(prebound),
-                    "evidence": entry["evidence"],
-                    "evidence_grade": "measured_geometry",
-                    "justification": (
-                        f"来源条目「{noun}」已由逐件几何测量绑定到对象 "
-                        f"{', '.join(prebound)}；对象归属来自执行器台账，"
-                        "类别来自测量几何，未采用模型标签。"),
-                })
-                continue
-            matches = [
-                object_id for object_id, desc in descriptors.items()
-                if object_id not in used_object_ids and desc["category"] == category
-            ]
-            others = [
-                object_id for object_id, desc in descriptors.items()
-                if object_id not in used_object_ids and object_id not in matches
-                and desc["category"] != "unclassified"
-            ]
-            unknowns = [
-                object_id for object_id, desc in descriptors.items()
-                if object_id not in used_object_ids and desc["category"] == "unclassified"
-            ]
-            if len(matches) >= quantity:
-                assigned = matches[:quantity]
-                used_object_ids.update(assigned)
-                justification = (
-                    f"条目「{noun}」要求 {quantity} 个测量类别为{category}的对象；"
-                    f"对象 {', '.join(assigned)} 归属活动几何并通过后端图校验，"
-                    f"测量类别与条目一致；依据为执行器产出几何与归属图，未采用模型标签。"
-                )
-                if quantity > 1:
-                    justification += " 同规格同类对象集合匹配成立，个体配对顺序不唯一。"
-                matched_entries.append({
-                    "requirement_id": requirement_id,
-                    "noun": noun,
-                    "quantity": quantity,
-                    "category": category,
-                    "object_ids": assigned,
-                    "geometry_ids": [descriptors[object_id]["geometry_ids"]
-                                     for object_id in assigned],
-                    "bindings": _bindings(assigned),
-                    "evidence": entry["evidence"],
-                    "evidence_grade": "measured_geometry",
-                    "justification": justification,
-                })
-                if len(matches) > quantity:
-                    ambiguous_bindings.append({
-                        "requirement_id": requirement_id,
-                        "candidate_object_ids": matches,
-                        "reason": "集合匹配成立，个体配对存在多种合法对应，保留歧义不强行确定映射。",
-                    })
-            elif unknowns:
-                # An unclassified object is missing evidence, never a proven wrong
-                # type; the requirement stays unresolved rather than failed.
-                any_unverified = True
-                unmatched_entries.append({
-                    "requirement_id": requirement_id,
-                    "noun": noun,
-                    "quantity": quantity,
-                    "category": category,
-                    "reason": "insufficient_evidence",
-                    "detail": f"仅 {len(matches)} 个对象有自身可信分类证据，其余对象分类未判明；"
-                              "缺少可信几何证据，未按模型标签补齐，也未判为类型错误。",
-                    "evidence": entry["evidence"],
-                    "unmatched_object_ids": unknowns,
-                })
-            elif others:
-                # Scope complete: every remaining object is a classified, proven
-                # mismatch; no unknown object keeps the verdict open.
-                any_failed = True
-                unmatched_entries.append({
-                    "requirement_id": requirement_id,
-                    "noun": noun,
-                    "quantity": quantity,
-                    "category": category,
-                    "reason": "category_mismatch",
-                    "detail": f"作用域完整，测量证据证明已分类对象类别为 "
-                              f"{sorted({descriptors[oid]['category'] for oid in others})}，"
-                              f"与来源要求的 {category} 不一致。",
-                    "evidence": entry["evidence"],
-                    "matched_object_ids": matches,
-                    "other_object_ids": others,
-                })
-            else:
-                any_unverified = True
-                unmatched_entries.append({
-                    "requirement_id": requirement_id,
-                    "noun": noun,
-                    "quantity": quantity,
-                    "category": category,
-                    "reason": "insufficient_evidence",
-                    "detail": "现有测量通道未能为该条目凑齐足够的可信对象；缺少可信几何证据，未按模型标签补齐。",
-                    "evidence": entry["evidence"],
-                })
-            continue
-
-        # Non-measurable scope: defer to an already-verified applicable channel.
-        channel_verdict, channel_grade = _channel_verdict(category)
-        if category == "solid_entity":
-            any_unverified = True
-            unmatched_entries.append({
-                "requirement_id": requirement_id,
-                "noun": noun,
-                "quantity": quantity,
-                "category": category,
-                "reason": "missing_3d_channel",
-                "detail": "当前仅有二维投影/轮廓测量，缺少三维实体可操作性证据；不得由投影外观反推实体类型。",
-                "evidence": entry["evidence"],
-            })
-            continue
-        if channel_verdict == "passed":
-            # Per-object backing: only objects whose current refs intersect the
-            # channel's verified geometry ids may be bound. A whole-report pass
-            # never sweeps uncovered objects.
-            backed = [
-                object_id for object_id, desc in descriptors.items()
-                if object_id not in used_object_ids
-                and channel_geometry_ids.intersection(desc["geometry_ids"])
-            ]
-            if len(backed) >= quantity:
-                assigned = backed[:quantity]
-                used_object_ids.update(assigned)
-                matched_entries.append({
-                    "requirement_id": requirement_id,
-                    "noun": noun,
-                    "quantity": quantity,
-                    "category": category,
-                    "object_ids": assigned,
-                    "geometry_ids": [descriptors[object_id]["geometry_ids"]
-                                     for object_id in assigned],
-                    "bindings": _bindings(assigned),
-                    "evidence": entry["evidence"],
-                    "evidence_grade": channel_grade,
-                    "justification": f"既有适用通道的核验几何落到对象 "
-                                     f"{', '.join(assigned)}；绑定对象来自后端归属台账。",
-                })
-            else:
-                any_unverified = True
-                uncovered = [
-                    object_id for object_id in descriptors
-                    if object_id not in used_object_ids and object_id not in backed
-                ]
-                unmatched_entries.append({
-                    "requirement_id": requirement_id,
-                    "noun": noun,
-                    "quantity": quantity,
-                    "category": category,
-                    "reason": "channel_partial_coverage",
-                    "detail": f"通道结论仅覆盖 {len(backed)} 个对象，缺少 "
-                              f"{quantity - len(backed)} 个对象的对象级通道证据；"
-                              "未覆盖对象不建立身份绑定。",
-                    "evidence": entry["evidence"],
-                    "covered_object_ids": backed,
-                    "uncovered_object_ids": uncovered,
-                })
-        elif channel_verdict == "failed":
-            any_failed = True
-            covered = [
-                object_id for object_id, desc in descriptors.items()
-                if channel_geometry_ids.intersection(desc["geometry_ids"])
-            ]
-            unmatched_entries.append({
-                "requirement_id": requirement_id,
-                "noun": noun,
-                "quantity": quantity,
-                "category": category,
-                "reason": "channel_category_mismatch",
-                "detail": "既有适用验收通道的核验结论证明实际结果违反该条目要求。",
-                "evidence": entry["evidence"],
-                "covered_object_ids": covered,
-            })
-        else:
-            any_unverified = True
-            unmatched_entries.append({
-                "requirement_id": requirement_id,
-                "noun": noun,
-                "quantity": quantity,
-                "category": category,
-                "reason": "insufficient_evidence",
-                "detail": "当前通道缺少可作用于该条目的可信类别证据；身份对应保留不确定性。",
-                "evidence": entry["evidence"],
-            })
-
-    unmatched_objects = [
-        {"object_id": object_id,
-         "measured_category": descriptors[object_id]["category"],
-         "evidence_grade": descriptors[object_id]["evidence_grade"]}
-        for object_id in descriptors if object_id not in used_object_ids
-    ]
-
-    report["matched_entries"] = matched_entries
-    report["unmatched_entries"] = unmatched_entries
-    report["unmatched_objects"] = unmatched_objects
-    report["ambiguous_bindings"] = ambiguous_bindings
-    report["checks"] = [
-        {"check_id": "object-identity-binding", "status": "passed" if matched_entries else "failed",
-         "authority": "backend_measured_geometry_and_validated_binding",
-         "matched_entries": len(matched_entries), "unmatched_entries": len(unmatched_entries)}
-    ]
-
-    if any_failed:
-        return _finalize("failed", identity_state="partial", grade="insufficient",
-                         note="存在经可信证据证明违反来源类别要求的对象；数量对账结论不在本报告内。")
-    if any_unverified or unmatched_entries:
-        return _finalize("unverified", identity_state="partial" if matched_entries else "unbound",
-                         grade="insufficient",
-                         note="部分条目缺少可信类别证据或对应未定；未产生伪造的通过或失败结论。")
-    return _finalize("passed", identity_state="bound", grade="measured_geometry",
-                     note="全部适用条目已通过测量几何/既有适用通道绑定到后端对象。")
-
-
-def _source_recognizes_mandatory_kind(source_text: str | None) -> bool:
-    """Whether the source text itself signals a recognized or ambiguous kind.
-
-    Used only to decide how to treat a missing semantic report: a source with
-    no recognized signal keeps the prior non-blocking behavior when no report
-    is attached; a source that recognizes a mandatory kind, or leaves an
-    unresolved ambiguity, is conservatively blocked.
-
-    The text scans are A's exported functions; this caller never builds a
-    second vocabulary here and never inspects geometry profile.  An ambiguous
-    wording alone does not establish a requirement, but with no report to
-    resolve it the case cannot be released as "no applicable requirement".
-    """
-    if not source_text:
-        return False
-    try:
-        from .cad_semantic_acceptance import semantic_requirements
-        from .cad_semantic_dispatch import (
-            MANDATORY_REQUIREMENT_KINDS,
-            ambiguous_requirement_kinds_from_text,
-            recognized_star_family_unsupported_kinds_from_text,
-            recognized_unverifiable_kinds_from_text,
-        )
-        structured = any((req or {}).get("kind") in MANDATORY_REQUIREMENT_KINDS
-                         for req in semantic_requirements(source_text) or [])
-        explicit = bool(recognized_unverifiable_kinds_from_text(source_text))
-        ambiguous = bool(ambiguous_requirement_kinds_from_text(source_text))
-        family = bool(recognized_star_family_unsupported_kinds_from_text(source_text))
-        return structured or explicit or ambiguous or family
-    except Exception:
-        return False
-
-
-def _semantic_summary_verdict(report: dict[str, Any] | None, source: str | None) -> dict[str, Any]:
-    """Three-state semantic verdict consumed by the summary layer.
-
-    The verdict is delegated entirely to A's ``semantic_requirement_state``;
-    the summary layer never infers applicability from ``coverage`` or the
-    ``review_required`` flag.
-    """
-    from .cad_semantic_dispatch import semantic_requirement_state
-    if isinstance(report, dict):
-        return semantic_requirement_state(report, source)
-    if source and _source_recognizes_mandatory_kind(source):
-        from .cad_semantic_dispatch import (
-            ambiguous_requirement_kinds_from_text,
-            recognized_star_family_unsupported_kinds_from_text,
-            recognized_unverifiable_kinds_from_text,
-        )
-        explicit_kinds = recognized_unverifiable_kinds_from_text(source)
-        ambiguous_kinds = ambiguous_requirement_kinds_from_text(source)
-        family_kinds = recognized_star_family_unsupported_kinds_from_text(source)
-        applicable_kinds = explicit_kinds + [k for k in family_kinds if k not in explicit_kinds]
-        fallback_reasons = ["report_unavailable"]
-        if ambiguous_kinds:
-            fallback_reasons.append("ambiguous_requirement")
-        if family_kinds:
-            fallback_reasons.append("unsupported_semantic_kind")
-        return {"state": "unverified_or_partial",
-                "applicable_requirement_kinds": applicable_kinds,
-                "ambiguous_requirement_kinds": ambiguous_kinds,
-                "recognized_unknown_kinds": [], "review_required": True,
-                "reasons": fallback_reasons, "affected": []}
-    return {"state": "no_applicable_requirement", "applicable_requirement_kinds": [],
-            "ambiguous_requirement_kinds": [],
-            "recognized_unknown_kinds": [], "review_required": False,
-            "reasons": [], "affected": []}
-
-
 def construction_acceptance_summary(
     *, preflight_structure, structure_contract, structure_validation,
     composition_contract, composition_validation, source_acceptance,
-    trial_result=None, source: str | None = None,
+    trial_result=None,
 ):
     """Converge preflight uncertainty with post-execution geometry evidence."""
     # Preflight may legitimately be unable to expand a parametric/composite
     # operation. Once execution has produced actual geometry, a passed
     # source-backed structure/composition check resolves that temporary state.
-    post_structure_passed = bool(
+    post_structure_passed = bool((trial_result or {}).get('geometries')) and bool(
         (composition_contract and (composition_validation or {}).get("status") == "passed")
         or (structure_contract and (structure_validation or {}).get("status") == "passed")
     )
@@ -2814,54 +1376,26 @@ def construction_acceptance_summary(
         )
     )
     source_acceptance = source_acceptance or {}
-    coverage_evidence = source_acceptance.get("coverage_evidence")
-    closure_state = coverage_evidence.get("state") if isinstance(coverage_evidence, dict) else None
-    # The semantic report is judged exclusively by A's three-state verdict and
-    # is kept out of the generic report loop; otherwise a legacy no-applicable
-    # report carrying a stray review_required flag would false-fail the
-    # "no mandatory requirement" positive case.
-    semantic_report = source_acceptance.get("semantic_acceptance")
-    all_reports = [source_acceptance]
-    all_reports.extend(
-        value for key, value in source_acceptance.items()
-        if key != "semantic_acceptance" and key.endswith("_acceptance") and isinstance(value, dict)
-    )
     reports = [source_acceptance]
     reports.extend(
         value for key, value in source_acceptance.items()
-        if key != "semantic_acceptance" and key.endswith("_acceptance") and isinstance(value, dict)
-        and not (key == "final_source_acceptance" and closure_state == "complete")
+        if key.endswith("_acceptance") and isinstance(value, dict)
     )
-    from .cad_semantic_dispatch import state_allows_summary_passed
-    semantic_verdict = _semantic_summary_verdict(semantic_report, source)
-    semantic_blocks = not state_allows_summary_passed(semantic_verdict)
-    report_requires_review = any(_report_blocks_review(report) for report in reports)
-    # A passed post-execution structure/composition check does not by itself
-    # erase an upstream review.  It may be erased only when the requirement
-    # ledger independently proves every mandatory clause from measured
-    # geometry; a bare coverage string is not enough (P0 trust-boundary test).
-    coverage_proves_all_clauses = bool(
-        isinstance(coverage_evidence, dict)
-        and coverage_evidence.get("state") == "complete"
-        and int(coverage_evidence.get("verified_requirement_count") or 0) > 0
-        and not coverage_evidence.get("blocking_requirements")
+    report_requires_review = any(
+        report.get("review_required") is True
+        or report.get("status") in {"failed", "unverified", "review_required"}
+        for report in reports
     )
-    legacy_reports = (structure_validation, composition_validation)
-    if not coverage_proves_all_clauses:
-        legacy_reports = (preflight_structure,) + legacy_reports
-    review_required = (preflight_review_required or report_requires_review or semantic_blocks
-        or any((report or {}).get('review_required') is True for report in legacy_reports))
+    failed_checks = [deepcopy(check) for report in reports for check in report.get('checks', [])
+                     if isinstance(check, dict) and check.get('status') == 'failed']
+    report_requires_review = report_requires_review or bool(failed_checks)
+    review_required = (preflight_review_required or report_requires_review
+        or any((report or {}).get('review_required') is True for report in
+               (structure_validation,composition_validation)))
     verified_checks = sum(
-        1 for report in all_reports for check in report.get("checks", [])
+        1 for report in reports for check in report.get("checks", [])
         if isinstance(check, dict) and check.get("status") == "passed"
     )
-    # A completed requirement-coverage ledger is itself a measured evidence
-    # source.  Ordinary construction clauses are bound to their logical
-    # objects in ``cad_requirement_binding``; counting those verified clauses
-    # keeps the "zero independent checks can never pass" rule without
-    # manufacturing synthetic report checks (which carry a different schema).
-    if isinstance(coverage_evidence, dict):
-        verified_checks += int(coverage_evidence.get("verified_requirement_count") or 0)
     verified_checks += int(
         bool(composition_contract)
         and (composition_validation or {}).get("status") == "passed"
@@ -2874,43 +1408,26 @@ def construction_acceptance_summary(
     )
     # Executability never establishes source requirement coverage. Partial or
     # missing coverage remains reviewable even when every known check passes.
-    if closure_state:
-        coverage_complete = closure_state == 'complete'
-    else:
-        coverage_complete = source_acceptance.get('coverage') in {'complete', 'full'}
+    coverage_complete = source_acceptance.get('coverage') in {'complete', 'full'}
     unknown_requirements = source_acceptance.get('unknown_requirements', [])
-    # Coverage strings are never sole evidence: an applicable semantic
-    # requirement left unverified/partial blocks a complete verdict even when
-    # the producer emitted coverage=complete with no unknown requirements.
-    coverage_complete = coverage_complete and not unknown_requirements and not semantic_blocks
+    coverage_complete = coverage_complete and not unknown_requirements
     review_required = review_required or not coverage_complete
-    coverage_summary = None
-    if isinstance(coverage_evidence, dict):
-        coverage_summary = {
-            "state": coverage_evidence.get("state"),
-            "verified_requirement_count": coverage_evidence.get("verified_requirement_count"),
-            "partial_requirement_count": coverage_evidence.get("partial_requirement_count"),
-            "unverified_requirement_count": coverage_evidence.get("unverified_requirement_count"),
-            "blocking_requirements": deepcopy(coverage_evidence.get("blocking_requirements") or []),
-        }
     return {
         "status": "review_required" if review_required else "passed",
         "review_required": review_required,
         "authority": "backend_measured_geometry",
         "verified_checks": verified_checks,
+        "failed_checks": failed_checks,
         "requirement_coverage": "complete" if coverage_complete else "unknown",
         "unknown_requirements": deepcopy(unknown_requirements) or ([] if coverage_complete else [
             {'source':'source_acceptance','reason':'需求清单或完整覆盖证据缺失'}]),
-        "coverage_evidence": coverage_summary,
         "geometry_validity": 'passed' if (trial_result or {}).get('feasibility',{}).get('ok') is True else 'not_checked',
-        "constraint_satisfaction": (trial_result or {}).get('constraint_solve',{}).get('status','not_checked'),
+        "constraint_satisfaction": ('passed' if (trial_result or {}).get('constraint_solve',{}).get('verified')
+                                    and (trial_result or {}).get('constraint_solve',{}).get('constraint_count',0)>0
+                                    else 'not_checked'),
         "assertion_status": ('passed' if (trial_result or {}).get('assertions',{}).get('ok') is True
                              and (trial_result or {}).get('assertions',{}).get('count',0)>0 else 'not_checked'),
         "unverified_geometry_ids": source_acceptance.get("unverified_geometry_ids", []),
-        "semantic_requirement_state": semantic_verdict.get("state"),
-        "semantic_applicable_requirement_kinds": deepcopy(semantic_verdict.get("applicable_requirement_kinds") or []),
-        "semantic_incomplete_objects": deepcopy(semantic_verdict.get("affected") or []),
-        "semantic_incomplete_reasons": deepcopy(semantic_verdict.get("reasons") or []),
     }
 
 
@@ -2966,8 +1483,6 @@ def bind_component_layout(payload, contract, text):
                 # A bad fixed component must not cancel deterministic sizing
                 # of every other, already-correct component.
                 item={'target_ref':ref}
-                if _source_allows_outline_deformation(text):
-                    item['preserve_shape']=False
                 # A fixed radius/circumradius is a geometric identity. Do not
                 # convert it into a width/height fit, which can nonuniformly
                 # scale a polygon and invalidate its radius after placement.
@@ -3205,6 +1720,14 @@ def bind_named_radial_requirements(payload, contract, source_text):
     return payload, repairs
 
 
+def _explicit_line_inventory(text):
+    match=re.search(r'只画(?:可见及隐藏的)?\s*(\d+)\s*条(?:棱线|直线段)',text)
+    return int(match[1]) if match and 2<=int(match[1])<=32 else None
+
+
+PERIODIC_LOBE_PATTERN = r"(\d+|[二三四五六七八九十])\s*(?:片花瓣|瓣花|个凸瓣|个波瓣|瓣(?=闭合|封闭|轮廓))"
+
+
 def outline_requirements(source_text: str) -> dict[str, Any] | None:
     """Extract explicit periodic-boundary requirements, never generate points.
 
@@ -3213,8 +1736,20 @@ def outline_requirements(source_text: str) -> dict[str, Any] | None:
     scoped contracts; they must not silently bind to the first plan step.
     """
     text = source_text.split("\n后端试算反馈：", 1)[0]
-    repeat = re.search(r"(\d+|[二三四五六七八九十])\s*(?:片花瓣|瓣花|个凸瓣|个波瓣)", text)
+    if re.search(r'不(?:要)?闭合|非闭合|不(?:要)?封闭|开放(?:式)?(?:轮廓|曲线|边界)', text):
+        return None
+    repeat = re.search(PERIODIC_LOBE_PATTERN, text)
+    # Conflicting source counts cannot be resolved by choosing the first.
+    counts = {int(m[1]) if m[1].isdigit() else "零一二三四五六七八九十".index(m[1])
+              for m in re.finditer(PERIODIC_LOBE_PATTERN, text)}
+    if len(counts) > 1:
+        return None
     star = re.search(r"(\d+|[二三四五六七八九十])\s*角星", text)
+    if len({int(m[1]) if m[1].isdigit() else "零一二三四五六七八九十".index(m[1])
+            for m in re.finditer(r"(\d+|[二三四五六七八九十])\s*角星", text)}) > 1:
+        return None
+    if repeat and star:
+        return None
     # A mathematical curve or an explicit formula must not inherit the
     # polygonal-star schema merely because a parenthesis says 四角星.
     if star and re.search(r'星形线|参数式|[xy]\s*=',text,re.I):
@@ -3223,7 +1758,8 @@ def outline_requirements(source_text: str) -> dict[str, Any] | None:
         repeat = star
     elif not repeat or "轮廓" not in text or not re.search(r"闭合|封闭", text):
         return None
-    if re.search(r"多[个条朵]|两[个条朵]|[2-9]\s*[个条朵]|内部|内圈|外圈|多个轮廓", text):
+    # “5个凸瓣” counts features of one boundary, not five drawing objects.
+    if re.search(r"(?:多|两|[二三四五六七八九十百]|[1-9]\d+|[2-9])\s*[个条朵](?!凸瓣|波瓣)|内部|内圈|外圈|多个轮廓", text):
         return None
     token = repeat.group(1)
     return {"schema": "cad.outline-requirements.v1", "entity_count": 1, "closed": True,
@@ -3244,13 +1780,31 @@ def bind_outline_requirements(payload: dict[str, Any], text: str) -> dict[str, A
     if steps[0].get("op") == "add_rotational_path" and steps[0].get("count") != requirement["radial_lobes"]:
         raise ValueError("旋转重复次数与用户明确要求的结构数量不一致。")
     assertions = plan.setdefault("assertions", [])
-    assertions[:] = [a for a in assertions if a.get("kind") != "radial_pattern"]
-    assertions.extend([
-        {"kind": "entity_count", "assertion_id": "required-outline-count", "equals": 1},
+    # Replace model repetition assumptions only for the bound boundary.
+    # A different reference must survive for normal reference validation.
+    assertions[:] = [a for a in assertions if a.get("kind") != "radial_pattern"
+                    or a.get('target_ref') not in (None, target)]
+    required_assertions = [
+        {"kind": "entity_count", "assertion_id": "required-outline-count", "target_ref": None, "equals": 1},
         {"kind": "closed", "assertion_id": "required-outline-closure", "target_ref": target},
         {"kind": "radial_pattern", "assertion_id": "requested-radial-pattern", "target_ref": target,
          "lobes": requirement["radial_lobes"], "profile":requirement["profile"]},
-    ])
+    ]
+    # Plans may already contain backend-bound assertions after a repair or
+    # replay. Reuse equivalent checks, including serialized default fields.
+    # A colliding identifier on a different constraint must not erase it.
+    identifiers = {a.get('assertion_id') for a in assertions}
+    for assertion in required_assertions:
+        if any(all(existing.get(key) == value for key, value in assertion.items()
+                   if key != 'assertion_id') for existing in assertions):
+            continue
+        identifier = assertion['assertion_id']
+        suffix = 2
+        while assertion['assertion_id'] in identifiers:
+            assertion['assertion_id'] = f'{identifier}-{suffix}'
+            suffix += 1
+        assertions.append(assertion)
+        identifiers.add(assertion['assertion_id'])
     return payload
 
 
@@ -3264,6 +1818,8 @@ def normalize_construction_request(source_text: str) -> tuple[str, list[str]]:
     against ``source_text`` rather than these generated hints.
     """
     facts: list[str] = []
+    if re.search(r'正弦',source_text) and re.search(r'振幅|波幅',source_text):
+        facts.append('振幅/波幅是中线到波峰的最大距离，峰谷总高度是其两倍；波距是横向相邻同相位波峰的距离，不是曲线路径弧长。不能把振幅误当成整体高度。')
     from .cad_coordinate_requirements import coordinate_scale
     if coordinate_scale(source_text)['has_scale']:
         facts.append('控制点或顶点坐标及坐标单位已给定，已确定几何尺度，不再索要外包宽高或半径。必须保留原始点及其角色，控制点不能擅自替换为拟合点。')
@@ -3309,7 +1865,12 @@ def normalize_construction_request(source_text: str) -> tuple[str, list[str]]:
         source_text,
         re.IGNORECASE,
     )
-    if equal:
+    square_side=bool(equal and equal[0].lstrip().startswith('边长'))
+    # A side length is not a bounding-box width/height. Only an explicit
+    # square supports that conversion; polygons, tilings and 3D projections
+    # retain their local metric and are checked by their existing verifiers.
+    if equal and (not square_side or (re.search(r'正方形',source_text)
+                                     and not re.search(r'立方体|长方体|投影',source_text))):
         try:
             size = float(equal.group(1))
         except (TypeError, ValueError):
@@ -3444,7 +2005,7 @@ def normalize_explicit_area_once(
     }]
 
 
-def _request_construction_schema(text: str) -> dict[str, Any]:
+def _request_construction_schema(text: str, *, source_index=None) -> dict[str, Any]:
     """Limit free outlines to one existing boundary primitive.
 
     This changes the model's output contract, not geometry generation. Complex
@@ -3452,6 +2013,46 @@ def _request_construction_schema(text: str) -> dict[str, Any]:
     """
     text=text.split('\n后端试算反馈：',1)[0]
     schema = construction_interpretation_json_schema()
+    # The consumer requires explicit literal provenance for model plans.
+    # The request schema must not advertise that this evidence is optional.
+    schema['required']=list(dict.fromkeys([*schema.get('required',[]),'evidence_text']))
+    schema['properties']['evidence_text']['minItems']=1
+    from .cad_requirement_contract import build_requirement_source_index, requirement_contract, junction_intent_guidance
+    from .cad_source_acceptance import source_texts
+    if source_index is None:
+        source_index = build_requirement_source_index(requirement_contract([
+            {'source_id': f'user:{i}', 'text': s} for i, s in enumerate(source_texts(text))]))
+    permissions = junction_intent_guidance(source_index)['allowed_source_refs_by_intent']
+    junction = schema['$defs']['JunctionConstraint']
+    choices = []
+    for intent, refs in permissions.items():
+        if not refs:
+            continue
+        branch = deepcopy(junction)
+        properties = branch['properties']
+        properties['intent'] = {'type': 'string', 'enum': [intent]}
+        properties['required_continuity'] = {'type': 'string', 'enum': ['G1', 'C1'] if intent == 'smooth' else ['C0']}
+        properties['source_requirement_refs'] = {'type': 'array', 'minItems': 1, 'maxItems': 20,
+            'items': {'type': 'string', 'enum': refs}}
+        if 'source_requirement_refs' not in branch['required']:
+            branch['required'].append('source_requirement_refs')
+        choices.append(branch)
+    # An empty optional junction list remains valid. With no authorized
+    # intent, no junction item may claim invented source authority.
+    schema['$defs']['JunctionConstraint'] = {'oneOf': choices} if choices else {'not': {}}
+    inventory_count=_explicit_line_inventory(text)
+    if inventory_count is not None:
+        count=inventory_count;defs=schema['$defs'];props=defs['CadConstructionPlan']['properties']
+        props['steps']={'type':'array','minItems':count,'maxItems':count,'items':{'$ref':'#/$defs/AddLineStep'}}
+        props['shared_points']['minProperties']=2
+        defs['CadConstructionPlan'].setdefault('required',[]).append('shared_points')
+        defs['SharedEndpointReference']={'type':'object','properties':{
+            axis:{'type':'string','pattern':r'^@[A-Za-z][A-Za-z0-9_]{0,63}\.'+axis+'$'} for axis in ('x','y')},
+            'required':['x','y'],'additionalProperties':False}
+        for field in ('start','end'):defs['AddLineStep']['properties'][field]={'$ref':'#/$defs/SharedEndpointReference'}
+        if not re.search(r'宽|高',text):
+            props['assertions']={'type':'array','items':{'$ref':'#/$defs/EntityCountAssertion'}}
+        return schema
     from .cad_repetition_acceptance import branch_structure_requirements
     network=branch_structure_requirements(text)
     if network:
@@ -3466,10 +2067,7 @@ def _request_construction_schema(text: str) -> dict[str, Any]:
         # Canonical profiles can contain counters, doors or separate strokes.
         # A single-boundary restriction would make valid plans impossible.
         minimum = max((r.get('representation_contract',{}).get('minimum_path_count',1) for r in semantics),default=1)
-        steps_props = schema['$defs']['CadConstructionPlan']['properties']['steps']
-        steps_props['minItems'] = minimum
-        if minimum == 1:
-            steps_props['maxItems'] = 1
+        schema['$defs']['CadConstructionPlan']['properties']['steps']['minItems'] = minimum
         return schema
     if not ("轮廓" in text and "闭合" in text) or re.search(
         r"坐标|控制点|顶点|半径|直径|相切|平行|垂直|阵列|多个轮廓|两个轮廓", text
@@ -3539,6 +2137,30 @@ def bind_explicit_outline_center(payload, text):
     match = re.search(r'(?:几何中心|中心点|中心)(?:位于|在|为|是)?\s*'+_POINT, text)
     plan = payload.get('plan') or {}
     steps = plan.get('steps') or []
+    if len(steps)==1 and steps[0].get('op') in {'add_circle','add_arc'}:
+        # Reuse complete independent source measurement; do not reparse
+        # coordinates or infer units from the model's numeric magnitudes.
+        from .cad_source_acceptance import verify_single_round_primitive
+        trial=_trial_plan_without_assertions(plan)
+        if not trial:return payload,[]
+        try:
+            verify_single_round_primitive(text,trial['geometries'])
+        except StructureContractError as exc:
+            checks=exc.details.get('checks',[])
+            failed=[c for c in checks if c.get('status')=='failed']
+            if not failed or any(c.get('field')!='center' for c in failed):return payload,[]
+            expected=failed[0]['expected_mm']
+            candidate=deepcopy(trial['geometries'])
+            candidate[0]['center']=dict(zip(('x','y'),expected))
+            proof=verify_single_round_primitive(text,candidate)
+            if proof.get('coverage')!='complete':return payload,[]
+            scale=1000 if plan.get('units','m')=='m' else 1
+            result=deepcopy(payload)
+            result['plan']['steps'][0]['center']={k:v/scale for k,v in zip(('x','y'),expected)}
+            return result,[{'kind':'bind_explicit_outline_center','target_ref':steps[0]['output_ref'],
+                'from':deepcopy(steps[0].get('center')),'center':result['plan']['steps'][0]['center'],
+                'authority':'complete_single_primitive_source_measurement','source_checks':checks}]
+        return payload,[]
     if not match or len(steps) != 1:
         return payload, []
     step = steps[0]
@@ -3551,7 +2173,7 @@ def bind_explicit_outline_center(payload, text):
             units = supplied_units
     if not units:
         return payload, []
-    factor = {'毫米':1,'mm':1,'厘米':10,'cm':10,'米':1000,'m':1000}[units[-1].lower()]
+    factor = length_factors('mm')[units[-1].lower()]
     scale = 1000 if plan.get('units','m') == 'm' else 1
     center={'x':float(match[1])*factor/scale,'y':float(match[2])*factor/scale}
     from .cad_requirement_contract import requirement_contract
@@ -3586,16 +2208,6 @@ def bind_explicit_outline_center(payload, text):
     return payload, [{'kind':'bind_explicit_outline_center','target_ref':step['output_ref'],'center':item['center']}]
 
 
-def _plan_declares_radial_pattern(plan, target_ref):
-    """Return True when the plan declares radial repetition for this target."""
-    for assertion in plan.get("assertions") or []:
-        if not isinstance(assertion, dict):
-            continue
-        if assertion.get("kind") == "radial_pattern" and assertion.get("target_ref") == target_ref:
-            return True
-    return False
-
-
 def normalize_explicit_outline_size_once(
     payload: dict[str, Any], source_text: str,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -3604,6 +2216,36 @@ def normalize_explicit_outline_size_once(
     Fixed coordinates, radii, lengths, area and geometric constraints are not
     eligible. This only handles free control points, never template geometry.
     """
+    from .cad_capsule_acceptance import has_local_axis_dimensions
+    if has_local_axis_dimensions(source_text):
+        # Only an independent, fully consumed source proof can establish that
+        # model-authored bounds used local dimensions in a world-bounds tool.
+        raw=payload.get('plan') if isinstance(payload,dict) else None
+        trial=_trial_plan_without_assertions(raw) if isinstance(raw,dict) else None
+        if not trial:return payload, []
+        from .cad_source_acceptance import verify_final_source_contract
+        try:proof=verify_final_source_contract(source_text,trial['geometries'],trial.get('logical_objects'))
+        except StructureContractError:return payload, []
+        if proof.get('coverage')!='complete':return payload, []
+        values={c.get('field'):c.get('expected') for c in proof.get('checks',[]) if c.get('status')=='passed'}
+        if not all(isinstance(values.get(k),(int,float)) for k in ('length_mm','height_mm')):return payload, []
+        scale=1000 if raw.get('units','m')=='m' else 1
+        ids={g['id'] for g in trial['geometries']};kept=[];changes=[]
+        from .cad_construction import BoundsSizeAssertion,construction_geometry_bounds as measured_world_bounds
+        world=measured_world_bounds(trial['geometries'])
+        world_size=[world['max_x']-world['min_x'],world['max_y']-world['min_y']]
+        for assertion in raw.get('assertions',[]):
+            if assertion.get('kind')!='bounds_size':kept.append(assertion);continue
+            a=BoundsSizeAssertion.model_validate(assertion)
+            selected=ids if a.target_ref is None else set(trial.get('reference_table',trial['symbol_table']).get(a.target_ref,[]))
+            failed_world=max(abs(world_size[0]-a.width*scale),abs(world_size[1]-a.height*scale))>a.tolerance*scale
+            if failed_world and selected==ids and abs(a.width*scale-values['length_mm'])<=.5 and abs(a.height*scale-values['height_mm'])<=.5:
+                changes.append({'kind':'source_local_axis_proof_replaces_world_bounds',
+                    'assertion':deepcopy(assertion),'source_proof':proof,'geometry_unchanged':True})
+            else:kept.append(assertion)
+        if not changes:return payload, []
+        result=deepcopy(payload);result['plan']['assertions']=kept
+        return result,changes
     # Validation feedback is execution evidence, not a new user constraint.
     # An error mentioning a vertex/angle must not disable size fitting on retry.
     source_text = source_text.split("\n后端试算反馈：", 1)[0]
@@ -3673,38 +2315,19 @@ def normalize_explicit_outline_size_once(
     center = ((bounds["min_x"] + bounds["max_x"]) / (2 * unit),
               (bounds["min_y"] + bounds["max_y"]) / (2 * unit))
     seen = set()
-    inherent_shape = _step_has_inherent_shape(step, source_text)
-    allow_deformation = _source_allows_outline_deformation(source_text)
-    source_preserve = _source_requires_shape_preservation(source_text)
-    shape_policy = "preserve_shape"
-    if (inherent_shape or step["op"] == "add_parametric_curve"
-            or (step["op"] == "add_polyline" and source_preserve)):
-        # A sampled curve or declared intrinsic outline is fitted once,
-        # uniformly, at execution time.  Do not pre-scale its control points by
-        # independent x/y factors: that destroys the inherent shape before the
-        # layout can preserve it.
+    if step['op']=='add_parametric_curve':
+        # Fit the final sampled geometry. Rewriting the formula using a
+        # previous sample's extrema changes adaptive sample locations and
+        # can miss the requested bounds on the next execution.
         layout = plan.setdefault('free_outline_layout', [])
         layout[:] = [item for item in layout if item.get('target_ref') != step['output_ref']]
-        preserve = not allow_deformation
-        if (preserve and not source_preserve
-                and not _plan_declares_radial_pattern(plan, step['output_ref'])
-                and not _step_has_mathematical_identity(step)):
-            # Two independent dimensions stated by the source are authoritative
-            # for a free outline that has no radial/rotational identity.  When
-            # their ratio differs from the intrinsic ratio, honouring both is
-            # only possible with an independent fit; keep the request and record
-            # the policy instead of failing the whole plan.
-            intrinsic_ratio = width / height
-            requested_ratio = (sizes["width"] * 1000 / unit) / (sizes["height"] * 1000 / unit)
-            if abs(intrinsic_ratio - requested_ratio) > 0.01 * max(intrinsic_ratio, requested_ratio):
-                preserve = False
-                shape_policy = "explicit_size_priority"
         layout.append({'target_ref': step['output_ref'],
                        'width': sizes['width'] * 1000 / unit,
-                       'height': sizes['height'] * 1000 / unit,
-                       'preserve_shape': preserve,
-                       'auto_rotate': not _source_requires_fixed_orientation(source_text)})
-        points = []
+                       'height': sizes['height'] * 1000 / unit})
+    if step["op"] == "add_rotational_path":
+        step["fit_width"] = sizes["width"] * 1000 / unit
+        step["fit_height"] = sizes["height"] * 1000 / unit
+        points = []  # Fit the completed boundary, not its seed before rotation.
     for point in points:
         if id(point) in seen:
             continue
@@ -3720,7 +2343,6 @@ def normalize_explicit_outline_size_once(
                        "tolerance": max(1e-6, 0.001 * 1000 / unit)})
     return repaired, [{"kind": "normalize_explicit_outline_size", "target_ref": target,
                        "from": {"width": width, "height": height}, "to_metres": sizes,
-                       "shape_policy": shape_policy,
                        "scale_factors": list(factors)}]
 
 
@@ -3734,13 +2356,22 @@ def normalize_composite_path_connections_once(
     schema validation cannot distinguish that omission.  We only prepend the
     preceding explicit endpoint when the enclosing path requires continuity.
     The same pass binds an explicitly top/bottom semicircle to the matching arc
-    direction; it never creates a new segment or a shape-specific generator.
+    direction and aligns free cubic handles at measured non-smooth joints.
+    It never creates a new segment or a shape-specific generator. Every
+    proposed change remains subject to full execution and source acceptance.
     """
     plan = payload.get('plan') if isinstance(payload, dict) else None
     if not isinstance(plan, dict):
         return payload, []
     repaired = deepcopy(payload)
     changes: list[dict[str, Any]] = []
+
+    if plan.get('shared_points') and any(step.get('op') in {'add_composite_path','add_rotational_path'}
+                                        for step in plan.get('steps',[]) if isinstance(step,dict)):
+        from .cad_shared_points import resolve_shared_points
+        repaired['plan']=resolve_shared_points(repaired['plan'])
+        changes.append({'kind':'resolve_shared_points_before_connection_checks',
+                        'point_names':list(plan['shared_points']),'geometry_generated':False})
 
     def arc_point(segment: dict[str, Any], *, end: bool) -> dict[str, float] | None:
         center = segment.get('center')
@@ -3769,8 +2400,15 @@ def normalize_composite_path_connections_once(
         segments = step.get('segments')
         if not isinstance(segments, list):
             continue
+        from .cad_connection_direction import resolve_tangent_arc_directions
+        changes.extend(resolve_tangent_arc_directions(step,source_text))
+        source_points = list(re.finditer(_POINT, source_text))
+        repeated_center = (len(source_points) >= 2
+            and len({tuple(float(v) for v in p.groups()) for p in source_points}) == 1
+            and all(re.search(r'中心(?:在|为|是)?\s*$', source_text[max(0,p.start()-12):p.start()])
+                for p in source_points))
         fixed_source=bool(re.search(r'控制点|顶点|端点|起点|终点|边长|(?:线段|直线|直墙)[^，。；;\n]{0,16}(?:长|长度)',source_text)
-            or len(re.findall(_POINT,source_text))>=2)
+            or (len(source_points)>=2 and not repeated_center))
         if not fixed_source:
             # In a declared continuous path, an arc endpoint is determined
             # analytically; the adjoining free line endpoint is a variable.
@@ -3846,7 +2484,7 @@ def normalize_composite_path_connections_once(
                     step['segments']=segments=chain
                 break
         if (step.get('continuity') == 'C1'
-                and not re.search(r'(?:平滑|切向连续|\bC1\b)', source_text, re.I)):
+                and not re.search(SMOOTH_BOUNDARY_SOURCE_PATTERN, source_text, re.I)):
             step['continuity'] = 'C0'
             changes.append({'kind': 'remove_unrequested_c1_assumption',
                             'step_id': step.get('step_id')})
@@ -3874,13 +2512,9 @@ def normalize_composite_path_connections_once(
                 from .cad_construction import CompositeArcSegment
                 arc=CompositeArcSegment.model_validate(segment)
                 start,end=arc.start_angle,arc.end_angle
-                ccw_spec = resolve_arc(start, end, False, strict=False,
-                                       source="semicircle_orientation")
-                cw_spec = resolve_arc(start, end, True, strict=False,
-                                      source="semicircle_orientation")
-                ccw = ccw_spec.sweep_abs_deg
-                if not (math.isclose(ccw, 180.0, abs_tol=1e-6)
-                        and math.isclose(cw_spec.sweep_abs_deg, 180.0, abs_tol=1e-6)):
+                ccw = (end - start) % 360.0
+                cw = (start - end) % 360.0
+                if not (math.isclose(ccw, 180.0, abs_tol=1e-6) and math.isclose(cw, 180.0, abs_tol=1e-6)):
                     continue
                 ccw_mid_y = math.sin(math.radians(start + ccw / 2))
                 want_clockwise = (vertical == 'upper' and ccw_mid_y < 0) or (vertical == 'lower' and ccw_mid_y > 0)
@@ -3889,7 +2523,52 @@ def normalize_composite_path_connections_once(
                     changes.append({'kind': 'bind_semicircle_orientation',
                                     'step_id': step.get('step_id'), 'segment_index': index,
                                     'orientation': vertical})
+        if (step.get('op') == 'add_composite_path' and not fixed_source
+                and not plan.get('constraints')
+                and re.search(SMOOTH_BOUNDARY_SOURCE_PATTERN, source_text, re.I)
+                and not re.search(r'参数式|函数|\b[xy]\s*=|尖点|保留.{0,8}尖角|cusp', source_text, re.I)
+                and not any(j.get('intent') not in {None, 'smooth'} for j in step.get('junction_constraints', []))):
+            changes.extend(_align_free_cubic_joints(step))
     return (repaired, changes) if changes else (payload, [])
+
+
+def _align_free_cubic_joints(step: dict[str, Any]) -> list[dict[str, Any]]:
+    """Project free handles onto a shared derivative; preserve all endpoints.
+
+    This is only a proposed coordinate correction. The caller still executes
+    the full plan and all independent source, shape and topology acceptance.
+    Opposite or degenerate tangents have no uniquely defined direction here.
+    """
+    from .cad_construction import AddCompositePathStep, _composite_continuity
+    try:
+        measured = _composite_continuity(AddCompositePathStep.model_validate(step))
+    except ValueError:
+        return []
+    changes = []
+    for joint in measured['failed_joints']:
+        left = step['segments'][joint['left_segment_index']]
+        right = step['segments'][joint['right_segment_index']]
+        if not all(s.get('kind') == 'bezier' and len(s.get('control_points', [])) == 4 for s in (left, right)):
+            continue
+        lp, rp = left['control_points'], right['control_points']
+        points = [ConstructionPoint.model_validate(p) for p in (lp[-2], lp[-1], rp[0], rp[1])]
+        a, end, start, b = points
+        if math.dist((end.x, end.y), (start.x, start.y)) > 1e-12:
+            continue
+        u, v = (end.x-a.x, end.y-a.y), (b.x-start.x, b.y-start.y)
+        if min(math.hypot(*u), math.hypot(*v)) <= 1e-12:
+            continue
+        mean = tuple((x+y)/2 for x, y in zip(u, v))
+        if math.hypot(*mean) <= 1e-12 or any(sum(x*y for x, y in zip(mean, t)) <= 0 for t in (u, v)):
+            continue
+        before = [deepcopy(lp[-2]), deepcopy(rp[1])]
+        lp[-2] = {'x': end.x-mean[0], 'y': end.y-mean[1]}
+        rp[1] = {'x': start.x+mean[0], 'y': start.y+mean[1]}
+        changes.append({'kind': 'align_free_cubic_joint', 'step_id': step['step_id'],
+            'junction_index': joint['junction_index'], 'measurement_before': joint,
+            'handles_before': before, 'handles_after': [deepcopy(lp[-2]), deepcopy(rp[1])],
+            'endpoints_preserved': True, 'segments_preserved': True})
+    return changes
 
 
 def _scale_area_step(step: dict[str, Any], factor: float) -> bool:
@@ -4013,6 +2692,9 @@ def repair_construction_references_once(
 
     records = _construction_reference_records(steps)
     known_refs = {record["output_ref"] for record in records}
+    from .cad_plan_references import plan_reference_catalog
+    explicit_refs, _ = plan_reference_catalog(steps)
+    known_refs.update(explicit_refs)
     repairs: list[dict[str, Any]] = []
     # Preserve misplaced assertions verbatim only when no plan value competes.
     if isinstance(repaired.get("assertions"), list) and not plan.get("assertions"):
@@ -4272,12 +2954,25 @@ def _trial_plan_without_assertions(
     candidate = deepcopy(plan)
     candidate["assertions"] = []
     try:
-        return execute_construction_plan(CadConstructionPlan.model_validate(candidate))
+        evidence = current_construction_evidence()
+        if evidence is not None:
+            return evidence.measure(_execute_diagnostic_trial, candidate)
+        return _execute_diagnostic_trial(candidate)
     except Exception:
         return None
 
 
+def _execute_diagnostic_trial(candidate):
+    return execute_construction_plan(CadConstructionPlan.model_validate(candidate))
+
+
 def _target_is_provably_open(target_ref: str, steps: list[Any]) -> bool:
+    from .cad_plan_references import plan_reference_catalog
+    catalog, _ = plan_reference_catalog(steps)
+    members = catalog.get(target_ref, [])
+    if len(members) != 1:
+        return False
+    target_ref = members[0]
     for step in steps:
         if not isinstance(step, dict) or step.get("output_ref") != target_ref:
             continue
@@ -4549,6 +3244,22 @@ def parse_rule_construction_plan(source_text: str) -> CadConstructionPlan | None
     """
     if not any(marker in source_text for marker in _CONSTRUCTION_MARKERS):
         return None
+    from .cad_length_units import LENGTH_UNIT_PATTERN, length_factors
+    coordinate_pattern = rf'坐标单位(?:为|是|[:：])?\s*({LENGTH_UNIT_PATTERN})'
+    coordinate_units = re.findall(coordinate_pattern, source_text, re.I)
+    scales = {length_factors('m')[unit.lower()] for unit in coordinate_units}
+    if len(scales) > 1:
+        return None
+    coordinate_scale = next(iter(scales), 1.0)
+    from .cad_axis_requirements import ellipse_axes
+    axes = ellipse_axes(source_text)
+    if axes['status']=='complete' and axes['full_source']:
+        values=axes['dimensions'];center=axes['center_m'] or [0,0]
+        return CadConstructionPlan.model_validate({'units':'m','steps':[{
+            'op':'add_ellipse','step_id':'step-1','output_ref':'ellipse',
+            'semantic':{'label':'椭圆'},'center':{'x':center[0],'y':center[1]},
+            'major_radius':values['major_radius_m'],'minor_radius':values['minor_radius_m'],
+            'rotation_deg':axes['rotation_deg'] or 0}]})
     clauses = [
         value.strip() for value in re.split(r"[；;。\n]+", source_text)
         if value.strip()
@@ -4556,7 +3267,9 @@ def parse_rule_construction_plan(source_text: str) -> CadConstructionPlan | None
     steps: list[dict[str, Any]] = []
     assertions: list[dict[str, Any]] = []
     for clause in clauses:
-        parsed = _parse_clause(clause, len(steps) + 1)
+        if re.fullmatch(coordinate_pattern, clause, re.I):
+            continue
+        parsed = _parse_clause(clause, len(steps) + 1, coordinate_scale=coordinate_scale)
         if parsed is None:
             return None
         step, clause_assertions = parsed
@@ -4573,164 +3286,11 @@ def parse_rule_construction_plan(source_text: str) -> CadConstructionPlan | None
     })
 
 
-_HALF_ELLIPSE_SHAPE_TOLERANCE_MM = 25.0
-_CUBIC_ELLIPSE_RELATIVE_ERROR = 2.8e-4
-_APEX_LABELS = ("拱顶", "顶点", "最高点", "顶端", "峰点")
-_ENDPOINT_LABELS = ("两端", "端点", "弦端", "底端", "弦线", "底边")
-
-
-def _half_ellipse_user_tolerance_mm(clause: str) -> float | None:
-    """Read an explicit curve accuracy requirement, if the source states one."""
-    match = re.search(
-        rf"(?:形状|曲线|近似|轮廓)?\s*(?:误差|偏差|精度)"
-        rf"[^0-9，。；;]{{0,8}}({_NUMBER})\s*({_UNIT})",
-        clause, re.IGNORECASE,
-    )
-    if not match:
-        return None
-    return _to_m(match.group(1), match.group(2)) * 1000.0
-
-
-def _half_ellipse_named_size(clause: str, names: str) -> float | None:
-    match = re.search(
-        rf"(?:{names})\s*(?:为|是|约|=|：|:)?\s*({_NUMBER})\s*({_UNIT})",
-        clause, re.IGNORECASE,
-    )
-    if not match:
-        return None
-    return _to_m(match.group(1), match.group(2))
-
-
-def _half_ellipse_from_chord_and_apex(
-    clause: str, points: list[dict[str, float]], base: dict[str, Any],
-    semantic: dict[str, Any],
-) -> dict[str, Any] | None:
-    """Build a half-ellipse from source-bound chord ends and apex.
-
-    Existing ``AddEllipseStep`` remains the exact primitive when the source
-    supplies a centre and both semi-axes.  This rule is only for the three-point
-    form and requires the source to label which point is the apex.  It never
-    searches all three points for a geometrically convenient "apex": that would
-    turn a coincidence into object identity.
-
-    Two cubic Bezier quarter-arcs approximate the elliptical half.  Their shape
-    error is bounded by ``2.8e-4 * max(a, b)`` and is deliberately separate
-    from ``max_sampling_error``, which only bounds polyline sampling of the
-    Bezier itself.  The approximation is rejected when its bound exceeds the
-    applicable curve tolerance, and an explicit exact-ellipse request is also
-    rejected rather than being mislabeled as exact.
-    """
-    normalised = clause
-    if "半椭圆" not in normalised or len(points) != 3:
-        return None
-    if re.search(r"精确椭圆|准确椭圆|严格椭圆", normalised):
-        return None
-
-    matches = list(re.finditer(_POINT, normalised))
-    if len(matches) != 3:
-        return None
-    apex_indices: list[int] = []
-    for index, match in enumerate(matches):
-        previous_end = matches[index - 1].end() if index else 0
-        before = normalised[previous_end:match.start()]
-        if any(label in before for label in _APEX_LABELS):
-            apex_indices.append(index)
-    if len(apex_indices) != 1:
-        return None
-    if not any(label in normalised for label in _ENDPOINT_LABELS):
-        return None
-    apex_index = apex_indices[0]
-    apex = points[apex_index]
-    ends = [points[index] for index in range(3) if index != apex_index]
-    left, right = ends[0], ends[1]
-
-    chord_x = right["x"] - left["x"]
-    chord_y = right["y"] - left["y"]
-    length = math.hypot(chord_x, chord_y)
-    if length <= 1e-9:
-        return None
-    cx = (left["x"] + right["x"]) / 2.0
-    cy = (left["y"] + right["y"]) / 2.0
-    dx = chord_x / 2.0
-    dy = chord_y / 2.0
-    a = math.hypot(dx, dy)
-    if a <= 1e-9:
-        return None
-    ux, uy = dx / a, dy / a
-    vx, vy = -uy, ux
-    b = (apex["x"] - cx) * vx + (apex["y"] - cy) * vy
-    if b < 0:
-        vx, vy, b = -vx, -vy, -b
-    if b <= 1e-9:
-        return None
-    # The labelled apex must describe a half-ellipse, not an arbitrary triangle
-    # apex: its projection onto the chord is the chord midpoint.
-    along = (apex["x"] - cx) * ux + (apex["y"] - cy) * uy
-    if abs(along) > max(1e-6, a * 1e-6):
-        return None
-
-    span = _half_ellipse_named_size(normalised, r"跨度|总跨度|弦长|宽度|总宽")
-    if span is not None and abs(span - 2.0 * a) > 0.0005:
-        return None
-    height = _half_ellipse_named_size(normalised, r"拱高|矢高|高度|总高")
-    if height is not None and abs(height - b) > 0.0005:
-        return None
-
-    approx_error_mm = _CUBIC_ELLIPSE_RELATIVE_ERROR * max(a, b) * 1000.0
-    user_tolerance_mm = _half_ellipse_user_tolerance_mm(normalised)
-    tolerance_mm = (
-        min(_HALF_ELLIPSE_SHAPE_TOLERANCE_MM, user_tolerance_mm)
-        if user_tolerance_mm is not None else _HALF_ELLIPSE_SHAPE_TOLERANCE_MM
-    )
-    # Error sources compose: a Bezier approximation that is within tolerance
-    # and a 1 mm sampling bound that is within tolerance can still exceed the
-    # user tolerance when added.  Use the conservative sum as the admission
-    # bound until a tighter certified overall bound is available.
-    total_error_mm = approx_error_mm + 1.0
-    if total_error_mm > tolerance_mm:
-        return None
-
-    open_contour = bool(_OPEN_CONTOUR.search(normalised))
-    closed_marker = bool(re.search(
-        r"闭合|封闭|底边|底部[^，。；;]{0,8}(?:直线|线段)|弦线[^，。；;]{0,8}(?:直线|闭合)",
-        normalised,
-    ))
-    closed = closed_marker and not open_contour
-    kappa = 4.0 / 3.0 * math.tan(math.pi / 8.0)
-
-    def world(x: float, y: float) -> dict[str, float]:
-        return {"x": cx + x * ux + y * vx, "y": cy + x * uy + y * vy}
-
-    left_point = world(-a, 0.0)
-    top_point = world(0.0, b)
-    right_point = world(a, 0.0)
-    segments = [
-        {"kind": "bezier", "control_points": [
-            left_point, world(-a, kappa * b), world(-kappa * a, b), top_point,
-        ]},
-        {"kind": "bezier", "control_points": [
-            top_point, world(kappa * a, b), world(a, kappa * b), right_point,
-        ]},
-    ]
-    if closed:
-        segments.append({"kind": "line", "start": right_point, "end": left_point})
-    return {
-        **base,
-        "op": "add_composite_path",
-        "semantic": semantic,
-        "segments": segments,
-        "closed": closed,
-        "continuity": "C0",
-        "max_sampling_error": 0.001,
-    }
-
-
 def _parse_clause(
-    clause: str, index: int,
+    clause: str, index: int, *, coordinate_scale: float = 1.0,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
     if not any(marker in clause for marker in _CONSTRUCTION_MARKERS):
         return None
-    coordinate_scale = _coordinate_scale(clause)
     base = {
         "step_id": f"step-{index}",
         "output_ref": f"shape-{index}",
@@ -4764,8 +3324,7 @@ def _parse_clause(
         width = _to_m(rectangle.group(1), rectangle.group(2))
         height = _to_m(rectangle.group(3), rectangle.group(4))
         rotation = _angle(clause, "旋转") or 0.0
-        center = _first_point_after(clause, ("几何中心", "中心点", "中心"),
-                                    coordinate_scale)
+        center = _first_point_after(clause, ("几何中心", "中心点", "中心"), coordinate_scale)
         if center is not None:
             step = {
                 **base, "op": "add_centered_rectangle", "semantic": semantic,
@@ -4824,33 +3383,10 @@ def _parse_clause(
     if circle_reversed:
         return ({
             **base, "op": "add_circle", "semantic": semantic,
-            "center": _point(circle_reversed.group(3), circle_reversed.group(4),
-                             coordinate_scale),
+            "center": _point(circle_reversed.group(3), circle_reversed.group(4), coordinate_scale),
             "radius": _to_m(circle_reversed.group(1), circle_reversed.group(2)),
         }, [{"kind": "closed", "assertion_id": f"closed-{index}",
              "target_ref": base["output_ref"]}])
-
-    if "半椭圆" in clause:
-        points = [
-            _point(x, y, coordinate_scale) for x, y in re.findall(_POINT, clause)
-        ]
-        half_ellipse = _half_ellipse_from_chord_and_apex(
-            clause, points, base, semantic,
-        )
-        if half_ellipse is not None:
-            if half_ellipse.get("closed"):
-                assertions.append({
-                    "kind": "closed", "assertion_id": f"closed-{index}",
-                    "target_ref": base["output_ref"],
-                })
-            return half_ellipse, assertions
-        # The clause has already declared a half-ellipse.  Falling through to
-        # the generic polyline branch would connect the three supplied points
-        # into an ungrounded triangle merely because their role labels or
-        # dimensions did not satisfy the ellipse rule.  Return no rule plan so
-        # the caller can move to a legal curve path or ask for clarification;
-        # never reinterpret the same coordinates as a different primitive.
-        return None
 
     ellipse = re.search(
         rf"(?:椭圆).*?(?:中心|圆心)\s*{_POINT}.*?长半轴\s*({_NUMBER})\s*({_UNIT})"
@@ -4886,8 +3422,7 @@ def _parse_clause(
 
 
 def _to_m(number: str, unit: str) -> float:
-    scale = {"米": 1.0, "m": 1.0, "厘米": 0.01, "cm": 0.01,
-             "毫米": 0.001, "mm": 0.001}
+    scale = length_factors('m', float_values=True)
     return float(number) * scale[unit.lower()]
 
 
@@ -4903,22 +3438,11 @@ def _rotated_rectangle_bounds(
     )
 
 
-def _coordinate_scale(text: str) -> float:
-    """Metres per coordinate unit declared by the source clause."""
-    lowered = text.lower()
-    if "毫米" in lowered or re.search(r"\bmm\b", lowered):
-        return 0.001
-    if "厘米" in lowered or re.search(r"\bcm\b", lowered):
-        return 0.01
-    return 1.0
-
-
 def _point(x: str, y: str, scale: float = 1.0) -> dict[str, float]:
     return {"x": float(x) * scale, "y": float(y) * scale}
 
 
-def _first_point_after(text: str, markers: tuple[str, ...],
-                       scale: float = 1.0) -> dict[str, float] | None:
+def _first_point_after(text: str, markers: tuple[str, ...], scale: float = 1.0) -> dict[str, float] | None:
     for marker in markers:
         match = re.search(rf"{marker}\s*(?:在|为|是)?\s*{_POINT}", text)
         if match:
@@ -4966,19 +3490,3 @@ def _failure(
         "parser": parser,
         "error": {"code": code, "message": message},
     }
-
-
-def _safe_residual_vector(
-    *, construction_error: dict[str, Any] | None = None,
-    source_acceptance: dict[str, Any] | None = None,
-    plan: dict[str, Any] | None = None,
-) -> dict[str, Any] | None:
-    """Build measured residual evidence without turning it into a new failure."""
-    try:
-        return build_residual_vector(
-            construction_error=construction_error,
-            source_acceptance=source_acceptance,
-            plan=plan,
-        )
-    except Exception:
-        return None

@@ -1,0 +1,47 @@
+{
+  "source": "现在画矩形，坐标单位为毫米，左下角(20,30)，宽240毫米、高120毫米。",
+  "payload": {
+    "schema_version": "cad.construction-interpretation.v1",
+    "is_construction_request": true,
+    "plan": {
+      "shared_points": {},
+      "schema_version": "cad.construction-plan.v1",
+      "units": "mm",
+      "steps": [
+        {
+          "step_id": "rect-1",
+          "output_ref": "rect-1",
+          "layer_id": 1,
+          "semantic": {
+            "object_type": "drawing_part",
+            "label": "矩形"
+          },
+          "op": "add_rectangle",
+          "origin": {
+            "x": 20.0,
+            "y": 30.0
+          },
+          "width": 240.0,
+          "height": 120.0,
+          "rotation_deg": 0.0
+        }
+      ],
+      "constraints": [],
+      "constraint_backend": "auto",
+      "assertions": [],
+      "budgets": {
+        "max_steps": 100,
+        "max_entities": 500
+      },
+      "free_outline_layout": []
+    },
+    "evidence_text": [
+      "画矩形",
+      "坐标单位为毫米",
+      "左下角(20,30)",
+      "宽240毫米、高120毫米"
+    ],
+    "assumptions": [],
+    "confidence": 0.99
+  }
+}

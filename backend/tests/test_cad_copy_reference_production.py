@@ -1,6 +1,7 @@
 """Offline production editing; initial accepted geometry is an explicit fixture."""
 from copy import deepcopy
 from unittest.mock import patch
+import pytest
 from app.agent_service import robot_agent
 from app.creative_projects import CreativeProjectStore
 from app.cad_construction import execute_construction_plan
@@ -19,7 +20,8 @@ def run_edit(store,project_id,variant_id,message,selection=None):
     return result
 
 
-def test_copy_then_recent_reference_changes_only_copy_via_agent(tmp_path):
+@pytest.mark.parametrize('reference',['刚才复制的圆','刚才复制的那个圆'])
+def test_copy_then_recent_reference_changes_only_copy_via_agent(tmp_path,reference):
     store=CreativeProjectStore(tmp_path/'projects.json')
     project=store.create('circle identity fixture','一个圆，半径1米，圆心(0,0)',
         {'shape':'circle','quantity':1}, {}, [])
@@ -47,7 +49,7 @@ def test_copy_then_recent_reference_changes_only_copy_via_agent(tmp_path):
             {'project_id':project['id'],'variant_id':second['id'],'scope':'entity','geometry_ids':[before['id']]})
         assert not conflict['ok'] and conflict['edit_outcome']=='target_resolution_failed'
         store=CreativeProjectStore(tmp_path/'projects.json')
-        resized=run_edit(store,project['id'],second['id'],'把刚才复制的圆半径改为0.5米')
+        resized=run_edit(store,project['id'],second['id'],f'把{reference}半径改为0.5米')
         assert resized['ok'],resized
         third=resized['variant'];byid={g['id']:g for g in third['geometries']}
         assert third['id']!=second['id'] and third['parent_variant_id']==second['id']

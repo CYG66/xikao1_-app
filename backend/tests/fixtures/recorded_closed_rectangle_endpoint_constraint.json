@@ -1,0 +1,93 @@
+{
+  "source": "画两个独立图形。边框：矩形，左下角(-960,270)，宽1370毫米，高830毫米，坐标单位毫米；接线：线段，起点(-960,1100)，终点(-1740,1460)，坐标单位毫米。边框与接线端点相接。不要增加其他图形或标注。只生成预览，不执行小车。",
+  "payload": {
+    "schema_version": "cad.construction-interpretation.v1",
+    "is_construction_request": true,
+    "plan": {
+      "schema_version": "cad.construction-plan.v1",
+      "units": "mm",
+      "steps": [
+        {
+          "step_id": "frame-rect",
+          "output_ref": "frame_rect",
+          "semantic": {
+            "assembly_id": "border_frame",
+            "assembly_label": "边框",
+            "object_id": "frame_rect_body",
+            "object_type": "drawing_part",
+            "label": "边框",
+            "role": "outline"
+          },
+          "op": "add_rectangle",
+          "origin": {
+            "x": -960,
+            "y": 270
+          },
+          "width": 1370,
+          "height": 830
+        },
+        {
+          "step_id": "lead-line",
+          "output_ref": "lead_line",
+          "semantic": {
+            "assembly_id": "lead_wire",
+            "assembly_label": "接线",
+            "object_id": "lead_line_body",
+            "object_type": "drawing_part",
+            "label": "接线",
+            "role": "connector"
+          },
+          "op": "add_line",
+          "start": {
+            "x": -960,
+            "y": 1100
+          },
+          "end": {
+            "x": -1740,
+            "y": 1460
+          }
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_id": "lead-to-frame",
+          "target_ref": "lead_line",
+          "reference_ref": "frame_rect",
+          "kind": "endpoint_coincident",
+          "target_endpoint": "start",
+          "reference_endpoint": "end",
+          "tolerance": 0.001
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "bounds_size",
+          "assertion_id": "frame-size",
+          "target_ref": "frame_rect",
+          "width": 1370,
+          "height": 830,
+          "tolerance": 0.001
+        },
+        {
+          "kind": "closed",
+          "assertion_id": "frame-closed",
+          "target_ref": "frame_rect"
+        },
+        {
+          "kind": "entity_count",
+          "assertion_id": "total-entities",
+          "equals": 2
+        }
+      ]
+    },
+    "evidence_text": [
+      "画两个独立图形。边框：矩形，左下角(-960,270)，宽1370毫米，高830毫米，坐标单位毫米；接线：线段，起点(-960,1100)，终点(-1740,1460)，坐标单位毫米。边框与接线端点相接。不要增加其他图形或标注。只生成预览，不执行小车。"
+    ],
+    "assumptions": [
+      "边框与接线为两个独立整体，各自使用不同的assembly_id。",
+      "接线起点(-960,1100)与边框右侧边上的点相接，通过endpoint_coincident约束保持端点重合，仅平移接线。",
+      "坐标单位统一使用毫米，与用户原文一致。"
+    ],
+    "confidence": 0.93
+  }
+}

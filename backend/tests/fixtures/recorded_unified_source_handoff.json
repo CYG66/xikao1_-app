@@ -1,0 +1,164 @@
+[
+  {
+    "id": "composition",
+    "source": "坐标单位为米，画一个矩形，左下角(-1,-2)，宽3米、高1.5米；再画一个独立的圆，圆心(4,1)，半径0.4米。",
+    "payload": {
+      "schema_version": "cad.construction-interpretation.v1",
+      "is_construction_request": true,
+      "plan": {
+        "schema_version": "cad.construction-plan.v1",
+        "units": "m",
+        "steps": [
+          {
+            "step_id": "step-rect-1",
+            "output_ref": "rect_1",
+            "semantic": {
+              "label": "矩形"
+            },
+            "op": "add_rectangle",
+            "origin": {
+              "x": -1,
+              "y": -2
+            },
+            "width": 3,
+            "height": 1.5
+          },
+          {
+            "step_id": "step-circle-1",
+            "output_ref": "circle_1",
+            "semantic": {
+              "label": "圆"
+            },
+            "op": "add_circle",
+            "center": {
+              "x": 4,
+              "y": 1
+            },
+            "radius": 0.4
+          }
+        ]
+      },
+      "evidence_text": [
+        "坐标单位为米",
+        "画一个矩形，左下角(-1,-2)，宽3米、高1.5米",
+        "再画一个独立的圆，圆心(4,1)，半径0.4米"
+      ],
+      "assumptions": [
+        "坐标系按图纸坐标处理，单位为米；矩形原点按左下角解释。",
+        "“独立的圆”按一个独立图元创建，不添加与其他图元的关系约束。"
+      ],
+      "confidence": 0.99
+    },
+    "origin": ".local-dev\\unified-review-20261203\\v2\\planner\\composition-0.json"
+  },
+  {
+    "id": "concentric",
+    "source": "画两个同心圆，圆心都在(1,-0.5)米，半径分别为0.4米和0.9米。",
+    "payload": {
+      "schema_version": "cad.construction-interpretation.v1",
+      "is_construction_request": true,
+      "plan": {
+        "schema_version": "cad.construction-plan.v1",
+        "units": "m",
+        "shared_points": {
+          "center": {
+            "x": 1,
+            "y": -0.5
+          }
+        },
+        "steps": [
+          {
+            "step_id": "inner_circle_step",
+            "output_ref": "inner_circle",
+            "layer_id": 1,
+            "semantic": {
+              "label": "内圆",
+              "object_id": "inner_circle",
+              "object_type": "drawing_part",
+              "assembly_id": "concentric_circles",
+              "assembly_label": "同心圆组",
+              "role": "inner"
+            },
+            "op": "add_circle",
+            "center": {
+              "x": "@center.x",
+              "y": "@center.y"
+            },
+            "radius": 0.4
+          },
+          {
+            "step_id": "outer_circle_step",
+            "output_ref": "outer_circle",
+            "layer_id": 1,
+            "semantic": {
+              "label": "外圆",
+              "object_id": "outer_circle",
+              "object_type": "drawing_part",
+              "assembly_id": "concentric_circles",
+              "assembly_label": "同心圆组",
+              "role": "outer"
+            },
+            "op": "add_circle",
+            "center": {
+              "x": "@center.x",
+              "y": "@center.y"
+            },
+            "radius": 0.9
+          }
+        ],
+        "constraints": [
+          {
+            "constraint_id": "concentric_circles",
+            "target_ref": "inner_circle",
+            "reference_ref": "outer_circle",
+            "kind": "concentric",
+            "tolerance": 0.001
+          }
+        ]
+      },
+      "evidence_text": [
+        "画两个同心圆",
+        "圆心都在(1,-0.5)米",
+        "半径分别为0.4米和0.9米"
+      ],
+      "assumptions": [],
+      "confidence": 0.99,
+      "clarification": null
+    },
+    "origin": ".local-dev\\unified-review-20261203\\v2\\planner\\concentric-0.json"
+  },
+  {
+    "id": "continuous",
+    "source": "画一个圆，圆心(-2,1)米，半径0.45米。",
+    "payload": {
+      "schema_version": "cad.construction-interpretation.v1",
+      "is_construction_request": true,
+      "plan": {
+        "schema_version": "cad.construction-plan.v1",
+        "units": "m",
+        "steps": [
+          {
+            "step_id": "step-1",
+            "output_ref": "circle-1",
+            "semantic": {
+              "label": "圆"
+            },
+            "op": "add_circle",
+            "center": {
+              "x": -2,
+              "y": 1
+            },
+            "radius": 0.45
+          }
+        ]
+      },
+      "evidence_text": [
+        "画一个圆，圆心(-2,1)米，半径0.45米。"
+      ],
+      "assumptions": [],
+      "confidence": 0.99,
+      "clarification": null
+    },
+    "origin": ".local-dev\\unified-review-20261203\\v2\\planner\\continuous-0.json"
+  }
+]

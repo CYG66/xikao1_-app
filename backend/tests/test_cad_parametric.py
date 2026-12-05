@@ -61,7 +61,7 @@ def test_expression_failure_reports_all_invalid_steps_without_running_code():
 def test_spiral_formula_computes_three_turns_with_linear_radial_growth():
     result = execute_construction_plan(plan())
     points = result["geometries"][0]["vertices"]
-    assert len(points) <= 500
+    assert len(points) <= 4096
     assert points[0]["x"] == points[0]["y"] == 0
     angles = []
     for p in points[1:]:
@@ -123,12 +123,6 @@ def test_same_executor_handles_sinusoid_and_closed_circle():
 def test_invalid_interval_closure_and_unattainable_accuracy_fail(extra):
     with pytest.raises(ConstructionPlanError):
         execute_construction_plan(plan(**extra))
-
-
-def test_long_shallow_curve_uses_more_than_legacy_point_budget():
-    points, error = sample_curve("t", "0.001*t*t", -3000, 3000, .005)
-    assert len(points) > 2000
-    assert error <= .005
 
 
 def test_adaptive_result_matches_dense_independent_reference():

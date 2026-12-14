@@ -69,7 +69,10 @@ def validate_declared_edit_effect(
             "reason": "legacy_contract",
             "message": "历史修改协议不执行参数重放校验。",
         }
-    if contract.get('operation')=='resize':
+    grounding=contract.get('intent_grounding') or {}
+    reviewed=(grounding.get('authority')=='unified_model_semantic_review'
+              and grounding.get('verified') is True)
+    if contract.get('operation')=='resize' and not reviewed:
         from .cad_edit_intent import resize_anchor_from_text
         source_anchor=resize_anchor_from_text(str(contract.get('source_text') or ''))
         if source_anchor and source_anchor!=(contract.get('parameters') or {}).get('resize_anchor'):
@@ -603,18 +606,26 @@ def build_cad_edit_preflight(
             warning_reasons.extend(f"第 {index} 步：{reason}" for reason in step_warnings)
     target_info = contract.get("target") if isinstance(contract.get("target"), dict) else {}
     if target_info:
+        first = (contract.get("chain_steps") or [{}])[0] if operation == "chain" else {}
+        copy_chain = first.get("operation") == "duplicate"
+        steps=contract['chain_steps'] if copy_chain else []
+        edits_original=any(s.get('operation')!='duplicate' and
+            (s.get('intent_grounding',{}).get('reference_binding') or {}).get('original_selection') is True
+            for s in steps)
+        added=([gid for s in steps if s.get('operation')=='duplicate'
+                for gid in s['parameters']['created_geometry_ids']] if copy_chain else parameters.get('created_geometry_ids'))
         scope_validation = validate_target_change_scope(
             source,
             target,
             target_info,
-            operation=operation,
+            operation="duplicate" if copy_chain and not edits_original else operation,
             created_instance_id=_positive_id(contract.get("created_instance_id")),
             preserve_source=parameters.get('keep_source', True) is not False,
             allowed_added_ids={
-                value for raw in parameters.get("created_geometry_ids") or []
+                value for raw in added or []
                 if (value := _positive_id(raw)) is not None
             } if (
-                parameters.get("boundary_policy") == "split_shared"
+                copy_chain or parameters.get("boundary_policy") == "split_shared"
                 or operation in {"add_constrained", "add_template", "add_geometry", "rearrange_layout"}
                 or (operation in {"duplicate","mirror","offset","array"} and bool(parameters.get('created_geometry_ids')))
             ) else None,

@@ -278,6 +278,8 @@ def build_cad_edit_intent(
         *_auto_decisions(parsed_edit),
     ])
     missing = _missing_parameters(operation, target, parameters)
+    if operation=='align' and parsed_edit.get('reference_logical_object_id'):
+        missing=[field for field in missing if field!='reference_instance']
     if parsed_edit.get("constraint_conflict"):
         missing.insert(0, "constraint_conflict")
     result = {

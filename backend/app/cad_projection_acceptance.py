@@ -6,6 +6,7 @@ import re
 
 from .cad_structure_contract import StructureContractError
 from .cad_creation_intent import local_creation_objects
+from .cad_geometry_measurements import measured
 
 
 def projection_requirements(source):
@@ -28,9 +29,9 @@ def projection_requirements(source):
             'instruction':'先建立共同基点和三条等长投影轴向量，再用向量和定义共享顶点与棱线连接。逐对核对轴向量的点积绝对值为各自长度乘积的一半；无向直线夹角为60度，有向轴可取120度。每条边只绘制一次，不以删除重复线代替补齐缺边。毫米是约束单位，输出坐标仍遵守plan.units。'}
 
 
-def projection_clarification_is_redundant(source, question):
+def projection_clarification_is_redundant(source, question, *, evidence_context=None):
     """Reject only questions fully consumed by already confirmed projection facts."""
-    facts=projection_requirements(source)
+    facts=measured(projection_requirements,source,evidence_context=evidence_context)
     if not facts or facts['projected_edge_length_mm'] is None or not re.search(r'投影|等轴|等距',question):return False
     rest=question
     sizes=list(re.finditer(r'(\d+(?:\.\d+)?)\s*(毫米|厘米|米|mm|cm|m)(?![a-zA-Z])',rest,re.I))
@@ -44,13 +45,17 @@ def projection_clarification_is_redundant(source, question):
     return not rest.strip(' \t\r\n，,、。；;：:？?（）()')
 
 
-def verify_projection_requirements(source, geometries):
-    requirements=projection_requirements(source)
+def verify_projection_requirements(source, geometries, *, evidence_context=None):
+    requirements=measured(projection_requirements,source,evidence_context=evidence_context)
     if requirements is None:
         return {'status':'not_checked','checks':[]}
+    return measured(measure_isometric_edges,geometries,requirements['projected_edge_length_mm'],evidence_context=evidence_context)
+
+
+def measure_isometric_edges(geometries,target):
     lines=[g for g in geometries if g.get('role') not in {'annotation','reference','ignored'}
            and g.get('selected') is not False]
-    families=[];measured_edges=[];target=requirements['projected_edge_length_mm'];topology_verified=False
+    families=[];measured_edges=[];topology_verified=False
     best_incidence=None
     def fail(reason):
         raise StructureContractError('等轴投影棱线验收失败：'+reason,
@@ -116,7 +121,7 @@ def verify_projection_requirements(source, geometries):
                     'missing_edge_count':12-len(matched),'diagnostic_only':True,'candidate_accepted':False}
             if not unmatched:
                 topology_verified=True
-                if target is not None and any(abs(length-target)>.5 for length in lengths):fail('投影棱长不符合原文尺寸')
+                if target is not None and any(abs(edge['length_mm']-target)>.5 for edge in measured_edges):fail('投影棱长不符合原文尺寸')
                 return {'status':'passed','coverage':'isometric_edge_incidence_and_projected_lengths',
                     'projected_edge_length_mm':lengths[0],
                     'checks':[{'name':'projected_box_edges','status':'passed','authority':'backend_measured_geometry',

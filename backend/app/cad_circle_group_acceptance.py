@@ -8,7 +8,7 @@ import math
 import re
 
 from .cad_source_acceptance import N, P, source_texts, nested_circle_roles
-from .cad_structure_contract import StructureContractError
+from .cad_structure_contract import StructureContractError, circle_intersection_requested
 from .cad_precision import ACCEPTANCE_MM
 
 
@@ -165,16 +165,30 @@ def _circle_layout_scope(rest,text,specs,relations,aliases,number):
     return rest,permissions
 
 
+def _circle_candidates(spec, candidates, radius, center):
+    """A fixed source centre may distinguish equal radii. Never use list order."""
+    matches=[item for item in candidates if abs(radius(item)-spec['radius'])<=ACCEPTANCE_MM]
+    if len(matches)>1 and spec['center'] is not None:
+        matches=[item for item in matches if (point:=center(item)) is not None
+                 and math.dist(point,spec['center'])<=ACCEPTANCE_MM]
+    return matches
+
+
 def bind_circle_relation_plan(payload, source):
     """Compile source relations into existing constraints, without coordinates."""
     from copy import deepcopy
     contract=circle_relation_source(source);plan=payload.get('plan')
     if not contract or not isinstance(plan,dict):return payload,[]
     scale=1000 if plan.get('units','m')=='m' else 1
+    def plan_center(step):
+        point=step.get('center')
+        if isinstance(point,dict) and all(isinstance(point.get(k),(int,float)) for k in ('x','y')):
+            return [point[k]*scale for k in ('x','y')]
+    circles=[s for s in plan.get('steps',[]) if s.get('op')=='add_circle'
+             and isinstance(s.get('radius'),(int,float))]
     bindings={};used=set()
     for spec in contract['specs']:
-        options=[s for s in plan.get('steps',[]) if s.get('op')=='add_circle'
-                 and isinstance(s.get('radius'),(int,float)) and abs(s['radius']*scale-spec['radius'])<=ACCEPTANCE_MM]
+        options=_circle_candidates(spec,circles,lambda s:s['radius']*scale,plan_center)
         if len(options)!=1 or options[0]['output_ref'] in used:return payload,[]
         bindings[spec['subject']]=options[0]['output_ref'];used.add(options[0]['output_ref'])
     fixed={s['subject'] for s in contract['specs'] if s['center'] is not None}
@@ -224,7 +238,8 @@ def verify_named_circle_group(source, geometries):
     gs=[g for g in geometries if g.get('selected') is not False and g.get('role') not in {'reference','annotation','ignored'}]
     bindings={};checks=[];used=set()
     for spec in contract['specs']:
-        matches=[g for g in gs if g.get('type')=='circle' and abs(circle_facts(g)['radius_mm']-spec['radius'])<=ACCEPTANCE_MM]
+        matches=_circle_candidates(spec,(g for g in gs if g.get('type')=='circle'),
+            lambda g:circle_facts(g)['radius_mm'],lambda g:circle_facts(g)['center_mm'])
         if len(matches)!=1 or matches[0]['id'] in used:
             return {'status':'not_checked','coverage':'partial','checks':[],'reason':'circle_binding_not_unique'}
         g=matches[0];used.add(g['id']);bindings[spec['subject']]=g
@@ -250,8 +265,9 @@ def verify_named_circle_group(source, geometries):
             'authority':'backend_measured_geometry'}
 
 
-def verify_circle_group_source(source, geometries):
-    named=verify_named_circle_group(source,geometries)
+def verify_circle_group_source(source, geometries, *, evidence_context=None):
+    from .cad_geometry_measurements import measured
+    named=measured(verify_named_circle_group,source,geometries,evidence_context=evidence_context)
     if named is not None:return named
     partial={'status':'not_checked','coverage':'partial','checks':[]}
     from .cad_source_intent import partition_preview_intent, partition_outline_scope, verify_output_restrictions
@@ -323,6 +339,13 @@ def verify_circle_group_source(source, geometries):
         consume('两个同心圆',lambda m:(len(gs),2,len(gs)==2))
         rest=re.sub(r'只保留内外两个圆|不加其他线条',' ',rest)
     else:
+        # This verifier only proves one common radius. Multiple values need
+        # individual bindings or a source revision, not first-match semantics.
+        from .cad_source_acceptance import source_requirement_contract
+        contract=measured(source_requirement_contract,source,evidence_context=evidence_context)
+        radius_values={f['value_mm'] for f in contract['facts']
+                       if f['field']=='radius' and f['operator']=='eq' and f['status']!='invalid'}
+        if len(radius_values)>1:return partial
         if not consume(r'(?:两个圆|两圆)(?:的)?半径(?:均|都)?(?:为|是)?\s*('+N+r')\s*'+unit,radii):return partial
     a,b=gs;distance=math.dist([a['center']['x'],a['center']['y']],[b['center']['x'],b['center']['y']])
     if '同心圆' not in text and not consume(r'(?:两个圆的|两圆心|两个圆心|圆心)(?:之间的)?(?:相距|距离|距)\s*('+N+r')\s*'+unit,
@@ -331,7 +354,7 @@ def verify_circle_group_source(source, geometries):
     if re.search('水平排列',rest):
         consume('水平排列',lambda m:(abs(a['center']['y']-b['center']['y']),0,
                                     abs(a['center']['y']-b['center']['y'])<=.5))
-    if re.search('相交',rest):
+    if circle_intersection_requested(text):
         consume('相交',lambda m:(distance,'two distinct intersections',
                                 abs(a['radius']-b['radius'])+.5<distance<a['radius']+b['radius']-.5))
     # The object name is covered only when the source explicitly defines its

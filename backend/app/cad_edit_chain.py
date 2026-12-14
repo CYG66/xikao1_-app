@@ -65,6 +65,27 @@ def parse_incremental_edit_chain(message: str, *, selection_bound: bool=False) -
     return edits
 
 
+def compile_chain_references(edits, source, objects, text):
+    """Resolve role-based steps against preceding edits, with no candidate writes."""
+    from .cad_object_constraints import compile_object_constraint
+    from .cad_edit_contract import build_cad_edit_contract
+    roles=[i for i,edit in enumerate(edits) if edit.get('reference_logical_object_id')]
+    if not roles:return edits
+    working=deepcopy(source)
+    compiled=list(edits)
+    for i in range(roles[-1]+1):
+        if i in roles:
+            step,error=compile_object_constraint(edits[i],objects,working,text)
+            if error or step.get('operation') not in {'translate','resize'}:
+                raise ValueError(error or '无法绑定该步骤的固定参考对象')
+            compiled[i]=step
+        if i<roles[-1]:
+            contract=build_cad_edit_contract(compiled[i],source_text=text)
+            working,error=edit_candidate_geometries(working,cad_edit_contract_to_edit(contract))
+            if working is None:raise ValueError(f'第 {i+1} 步失败：{error}')
+    return compiled
+
+
 def replay_cad_edit_chain(
     source: list[dict[str, Any]], contract: dict[str, Any]
 ) -> tuple[list[dict[str, Any]] | None, str | None, list[dict[str, Any]]]:
@@ -115,6 +136,11 @@ def replay_cad_edit_chain(
                 ],
             },
         }
+        if edit['operation']=='duplicate':
+            created={member['geometry_id'] for member in edit['execution_identity']['members']}
+            if created!=set(step_contract['parameters']['created_geometry_ids']):
+                return None, '副本身份与复制计划不一致。', evidence
+            step_evidence['execution_identity']=deepcopy(edit['execution_identity'])
         evidence.append(step_evidence)
         if preflight.get("ready") is not True:
             details = "；".join(

@@ -121,7 +121,7 @@ def verify_primitive_layout(source,geometries, *, evidence_context=None):
             'checks':checks,'source_evidence':source_texts(source),'authority':'backend_measured_geometry'})
     if not ring:
         bindings=[{'subject':'圆','geometry_ids':[circle['id']]},{'subject':'矩形','geometry_ids':[rectangle['id']]}]
-        relational=verify_named_relations(text,gs,bindings,evidence_context=evidence_context)
+        relational=verify_named_relations(text,gs,bindings,evidence_context=evidence_context,relations=relations)
         if relational['review_required']:return partial
         checks+=relational['checks']
     return {'status':'passed','coverage':'complete','checks':checks,'geometry_ids':[g['id'] for g in gs],

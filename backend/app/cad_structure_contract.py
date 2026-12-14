@@ -17,7 +17,7 @@ class StructureContractError(ValueError):
         self.details = details or {}
 
 
-def validate_plan_structure(contract, plan):
+def validate_plan_structure(contract, plan, *, defer_inventory=False):
     """Check the model's component inventory before coordinates are executed."""
     if hasattr(plan,'model_dump'):
         plan=plan.model_dump(mode='json')
@@ -30,13 +30,13 @@ def validate_plan_structure(contract, plan):
                 'reason':'expanded_operations_require_execution_inventory','review_required':True}
     if not steps:
         raise StructureContractError('结构计划没有组成步骤', {'phase':'preflight_structure'})
-    if contract.get('kind') == 'named_components':
+    if not defer_inventory and contract.get('kind') == 'named_components':
         expected=len(contract.get('names') or [])
         if len(steps)!=expected:
             raise StructureContractError('结构计划组成数量与需求不一致',
                 {'phase':'preflight_structure','expected_components':contract.get('names'),
                  'observed_steps':len(steps)})
-    elif contract.get('counts'):
+    elif not defer_inventory and contract.get('counts'):
         expected=sum(contract['counts'].values())
         if len(steps)!=expected:
             raise StructureContractError('结构计划组成数量与需求不一致',
@@ -91,7 +91,9 @@ def validate_plan_structure(contract, plan):
                 'reason':'unsupported_relation_kinds_require_execution_acceptance',
                 'unsupported_relation_kinds':sorted(set(unsupported)),
                 'review_required':True}
-    return {'status':'passed','phase':'preflight_structure','step_count':len(steps),'refs':refs}
+    return {'status':'unverified' if defer_inventory else 'passed','phase':'preflight_structure',
+            'step_count':len(steps),'refs':refs,
+            **({'reason':'inventory_deferred_to_executed_geometry','review_required':True} if defer_inventory else {})}
 
 
 def reference_contract(text):
@@ -182,6 +184,16 @@ def explicit_dimensions(text):
     return width,height
 
 
+def circle_intersection_requested(text):
+    """Only a pair declaration or a standalone affirmative clause owns this check."""
+    for clause in re.split(r'[，,。；;\n]',text):
+        if re.search(r'不要|不应|禁止|不能|不许|不允许',clause):continue
+        if (re.search(r'(?:两|二|[2-9]|[三四五六七八九十])\s*个\s*相交的?圆(?!弧)',clause)
+                or re.fullmatch(r'\s*(?:两(?:个)?圆)?(?:必须|应)?相交\s*',clause)):
+            return True
+    return False
+
+
 def explicit_composition(text):
     """Bind explicit primitive counts/placements independently of a plan.
 
@@ -259,8 +271,36 @@ def explicit_composition(text):
             counts["rectangle"]=count(rectangle[1])
         if re.search(r"三角形|线段|刻度线|五角星",source):
             return None
-        return {"kind":"component_count","counts":counts,"evidence":circles.group(0),
-                "dimensions":dimensions,"intersecting":"相交" in source}
+        contract={"kind":"component_count","counts":counts,"evidence":circles.group(0),
+                  "dimensions":dimensions,"intersecting":circle_intersection_requested(source)}
+        # Multiple unassigned values cannot define one shared type dimension.
+        # Keep the source facts for object-level verification, never assign by order.
+        for kind,field,key in (('circle','radius','radius_m'),('rectangle','width','width_m'),
+                               ('rectangle','height','height_m')):
+            if counts.get(kind,0)<2 or key not in dimensions:continue
+            type_names={'circle':{'圆','圆形'},'rectangle':{'矩形','长方形'}}[kind]
+            facts=[f for f in scalar_contract['facts'] if f['field']==field and f['operator']=='eq'
+                   and (f['binding']=='unresolved' or f['subject'] in type_names)
+                   and f['status']!='invalid']
+            # A single noun in a counted inventory is a type, not one object.
+            # Do not combine earlier turns with a subsequent revision.
+            if len({f['value_mm'] for f in facts})<2:continue
+            if len({f['source_id'] for f in facts})>1:
+                effective=[f for f in facts if f['status']!='superseded']
+                if len(effective)==1 and effective[0]['status']=='effective':
+                    dimensions[key]=effective[0]['value_mm']/1000
+                    continue
+            dimensions.pop(key)
+            if (len(facts)==counts[kind] and len({f['source_id'] for f in facts})==1
+                    and len({f['subject'] for f in facts})==1):
+                contract.setdefault('unbound_dimensions',[]).extend(facts)
+            else:
+                contract.setdefault('ambiguous_dimensions',[]).extend(facts)
+        if contract.get('unbound_dimensions') and len(counts)==1:
+            from .cad_source_acceptance import P
+            if len(re.findall(P,source))==counts['circle']:
+                contract['position_evidence_required']='circle'
+        return contract
     # A plainly enumerated line inventory is independently measurable.  Keep
     # this grammar narrow: a line count in a mixed drawing is only a subset,
     # not authority to reject the other required primitives.

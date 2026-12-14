@@ -19,6 +19,27 @@ def data():
         'obligations':[{'requirement_id':str(i),'source_id':'user-1','quote':source,'tool':tool,'expected_mm':v} for i,(tool,v) in enumerate(values)]}
     return project_requirement_ledger(source),gs,payload
 
+@pytest.mark.parametrize('extra,verdict',[
+    ({'type':'json_object'},'complete'),
+    ({'type':'json_object','missing_requirements':['遗漏位置'],'verdict':'incomplete'},'incomplete'),
+    ({'type':'json_object','authorized':True},'unavailable'),
+    ({'type':'object'},'unavailable'),
+    ({'type':'json_object','required_relations':None},'unavailable')])
+def test_coverage_transport_preserves_decision_and_rejects_unknown_fields(extra,verdict):
+    from app.cad_independent_acceptance import audit_coverage
+    ledger,gs,plan=data()
+    report=run(ledger,gs,lambda _:plan)
+    response={'verdict':'complete','missing_requirements':[],'unsupported_claims':[],
+              'required_relations':[],**extra}
+    original=deepcopy(response)
+    checked=audit_coverage(report,ledger,lambda _:response,geometries=gs)
+    assert response==original
+    assert checked['coverage_audit']['verdict']==verdict
+    assert (checked['status']=='compiled_checks_satisfied')==(verdict=='complete')
+    if extra['type']=='json_object':
+        assert checked['coverage_transport_metadata']=={'type':'json_object'}
+
+
 def test_planner_sees_original_requirements_and_catalog_but_no_candidate_or_generation_plan():
     ledger,gs,payload=data();before=deepcopy(gs);seen=[]
     def model(messages):seen.extend(messages);return payload
@@ -81,6 +102,35 @@ def nested():
 
 
 FIELDS_FOR_RECT=['min_x','min_y','width','height']
+
+
+@pytest.mark.parametrize('reverse',[False,True])
+@pytest.mark.parametrize('supplement',[False,True])
+def test_equal_circles_bound_by_frame_and_direction(reverse,supplement):
+    from app.cad_independent_acceptance import audit_coverage,adjudicate
+    source='矩形宽高各1米，左下角(0,0)，两个半径100毫米的圆，甲在框内，乙在甲右侧。'
+    ledger=project_requirement_ledger(source)
+    gs=[dict(type='circle',id=i,center=dict(x=x,y=500),radius=100) for i,x in [(7,500),(9,1500)]]
+    gs.append(dict(id=5,type='polyline',closed=True,vertices=[
+        dict(x=x,y=y) for x,y in [(0,0),(1000,0),(1000,1000),(0,1000)]]))
+    if reverse:gs.reverse()
+    relations=[dict(kind=kind,subjects=pair,full_source_id='user-1') for kind,pair in
+               [('inside',['a','frame']),('right_of',['b','a']),('independent_closed',['b','frame'])]]
+    payload=dict(schema_version='cad.independent-verification.v1',semantic_coverage='complete',
+        unsupported_requirements=[],relations=[] if supplement else relations,
+        obligations=[dict(requirement_id=k,tool=t,expected_mm=v,full_source_id='user-1') for k,t,v in [
+            ('a','circle',dict(radius=100)),('b','circle',dict(radius=100)),
+            ('frame','rectangle',dict(width=1000,height=1000,min_x=0,min_y=0))]])
+    def verify():
+        return audit_coverage(run(ledger,gs,lambda _:payload),ledger,
+                              lambda _:complete_audit(relations),geometries=gs)
+    r=verify()
+    assert adjudicate(ready_trial(gs),r)
+    assert {c['requirement_id']:c['geometry_ids'] for c in r['checks'] if 'requirement_id' in c}=={
+        'a':[7],'b':[9],'frame':[5]}
+    assert r['checks'][-1]['measurements']['closed_primitive_count']==2
+    next(g for g in gs if g['id']==9)['center']['x']=-500
+    assert not adjudicate(ready_trial(gs),verify())
 
 
 def test_nested_regions_and_separate_closed_use_existing_geometry_tools():
@@ -176,9 +226,110 @@ def test_experimental_gate_survives_commit_and_checks_geometry_and_source_identi
     bad=deepcopy(v);bad['requirement_ledger']['sources'][0]['text']+='额外条件';assert not candidate_is_accepted(bad)
 
 
+@pytest.mark.parametrize('mode,fault,selectable',[
+    ('experimental','disagreement',False),('experimental','omission',False),
+    ('experimental','provider',True),('experimental','audit_format',True),
+    ('shadow','disagreement',True),('experimental','none',True)])
+def test_legacy_pass_and_agent_decision_survive_save_reload_selection(setup,monkeypatch,mode,fault,selectable):
+    from app.creative_projects import CreativeProjectStore
+    from app.cad_candidate_state import candidate_is_accepted,candidate_is_reviewable_draft
+    service,store=setup
+    monkeypatch.setenv('XLINE_CAD_INDEPENDENT_ACCEPTANCE',mode)
+    plan={'schema_version':'cad.independent-verification.v1','semantic_coverage':'complete','unsupported_requirements':[],
+          'obligations':[dict(tool='circle',requirement_id='circle',full_source_id='user-1',
+              expected_mm=dict(radius=1250 if fault=='disagreement' else 1000,center_x=0,center_y=0))]}
+    audit=complete_audit()
+    if fault=='omission':audit.update(verdict='incomplete',missing_requirements=['圆心'])
+    replies=[json.dumps(creation()),RuntimeError('offline provider') if fault=='provider' else json.dumps(plan),
+             '{}' if fault=='audit_format' else json.dumps(audit)]
+    with patch.object(service,'_structured_review_text',side_effect=replies):
+        result=service.chat(SOURCE,[],mode='advanced')
+    restored=CreativeProjectStore(store.path)
+    variant=restored.get(result['project_id'])['variants'][-1]
+    record=variant['construction_record']
+    if mode=='experimental':assert record['legacy_acceptance_summary']['status']=='passed'
+    assert record['independent_verification']['formal_delivery_authorized']==(fault=='none')
+    assert candidate_is_accepted(variant)==selectable
+    assert candidate_is_reviewable_draft(variant)!=selectable
+    assert bool(restored.select_variant(result['project_id'],variant['id']))==selectable
+    if not selectable:assert result['next_action']=='review_cad_draft'
+
+
+@pytest.mark.parametrize('reason',['uncovered','failed_check','failed_report','local_repair'])
+def test_independent_pass_only_resolves_missing_legacy_proof(reason):
+    from app.cad_independent_acceptance import adjudicate,audit_coverage
+    ledger,gs,plan=data()
+    r=audit_coverage(run(ledger,gs,lambda _:plan),ledger,lambda _:complete_audit(),geometries=gs)
+    interpretation=ready_trial(gs)
+    interpretation['acceptance_summary']={'status':'review_required','review_required':True}
+    if reason=='failed_check':interpretation['acceptance_summary']['failed_checks']=[{'status':'failed'}]
+    if reason=='failed_report':interpretation['source_acceptance']={'structure_acceptance':{'status':'failed'}}
+    if reason=='local_repair':interpretation['local_repair_validation']={'verified':False}
+    assert adjudicate(interpretation,r)==(reason=='uncovered')
+    assert interpretation['acceptance_summary']['review_required']==(reason!='uncovered')
+
+
 def complete_audit(relations=(),**extra):
     return {'verdict':'complete','missing_requirements':[],'unsupported_claims':[],
             'required_relations':list(relations),**extra}
+
+
+def test_native_sweep_distinguishes_equal_radii_and_wraparound_without_claiming_traversal():
+    from app.cad_independent_acceptance import audit_coverage
+    ledger=project_requirement_ledger('Two arcs, radii 500 mm, spanning 20 and 340 degrees.')
+    gs=[dict(id=i,type='arc',radius=500,start_angle=a,end_angle=b,center=dict(x=0,y=0))
+        for i,a,b in [(1,10,350),(2,350,10)]]
+    plan=dict(schema_version='cad.independent-verification.v1',semantic_coverage='complete',unsupported_requirements=[],
+              obligations=[dict(requirement_id=str(v),tool='arc',expected_mm={'radius':500},
+                                sweep_degrees=v,full_source_id='user-1') for v in (20,340)])
+    report=run(ledger,gs,lambda _:plan)
+    result=audit_coverage(report,ledger,lambda _:complete_audit(),geometries=gs)
+    assert result['status']=='compiled_checks_satisfied',result
+    assert [c['geometry_ids'] for c in result['checks']]==[[2],[1]]
+    assert [c['actual_sweep_degrees'] for c in result['checks']]==[20,340]
+    for fact in result['coverage_evidence'][:2]:
+        assert set(fact['verified_properties'])=={'native_arc','radius','sweep_degrees'}
+    gs[1]['end_angle']+=.002
+    assert run(ledger,gs,lambda _:plan)['status']=='not_satisfied_or_incomplete'
+
+
+@pytest.mark.parametrize('tool,value',[('circle',90),('arc',0),('arc',360),('arc',-90),('arc',True)])
+def test_invalid_sweep_cannot_enter_measurement(tool,value):
+    ledger=project_requirement_ledger('Arc, 500 mm radius')
+    plan=dict(schema_version='cad.independent-verification.v1',semantic_coverage='complete',unsupported_requirements=[],
+              obligations=[dict(requirement_id='a',tool=tool,expected_mm={'radius':500},
+                                sweep_degrees=value,full_source_id='user-1')])
+    with pytest.raises(ValueError):parse_plan(plan,ledger)
+
+
+@pytest.mark.parametrize('tool',['arc','astroid','cardioid'])
+def test_curve_queries_prove_only_measured_identity_and_explicit_dimensions(tool):
+    import math
+    from app.cad_independent_acceptance import audit_coverage
+    if tool=='arc':
+        source='Arc of radius 500 mm from (500,0) to (0,500)'
+        geometry=dict(id=1,type='arc',radius=500,start_angle=0,end_angle=90,center=dict(x=0,y=0))
+        expected=dict(radius=500,start_x=500,start_y=0,end_x=0,end_y=500)
+    else:
+        source='An astroid with 500 mm radius' if tool=='astroid' else 'A mathematical cardioid'
+        expected=dict(radius=500) if tool=='astroid' else {}
+        points=[]
+        for i in range(512):
+            a=math.tau*i/512;c,s=math.cos(a),math.sin(a)
+            x,y=(500*c**3,500*s**3) if tool=='astroid' else (500*(1+c)*c,500*(1+c)*s)
+            points.append(dict(x=x,y=y))
+        geometry=dict(id=1,type='polyline',vertices=points,closed=True)
+    ledger=project_requirement_ledger(source)
+    payload=dict(schema_version='cad.independent-verification.v1',semantic_coverage='complete',unsupported_requirements=[],
+                 obligations=[dict(requirement_id='curve',tool=tool,expected_mm=expected,full_source_id='user-1')])
+    report=run(ledger,[geometry],lambda _:payload)
+    result=audit_coverage(report,ledger,lambda _:complete_audit(),geometries=[geometry])
+    assert result['status']=='compiled_checks_satisfied',result
+    properties=result['coverage_evidence'][0]['verified_properties']
+    assert 'orientation_degrees' not in properties and 'sweep_degrees' not in properties
+    if tool=='arc':geometry['end_angle']=120
+    else:geometry['vertices'][45]['y']+=100
+    assert run(ledger,[geometry],lambda _:payload)['status']=='not_satisfied_or_incomplete'
 
 
 def ready_trial(gs):
@@ -196,7 +347,11 @@ def test_generator_verifier_and_auditor_read_the_same_tool_capability_declaratio
     report=run(ledger,gs,lambda _:payload)
     audit_coverage(report,ledger,lambda messages:(seen.append(json.loads(messages[-1]['content'])) or complete_audit()))
     assert generator['read_only_verification_tools']==verifier['measurement_tools']==seen[0]['measurement_tools']==tool_capabilities()
-    assert set(verifier['measurement_tools']['relations'])=={'inside','concentric','independent_closed','separate_closed','interiors_disjoint','creation_before'}
+    expected={'inside','concentric','independent_closed','separate_closed','interiors_disjoint','creation_before',
+              'externally_tangent','endpoint_connected','above','below','left_of','right_of',
+              'direct_above','direct_below','direct_left_of','direct_right_of'}
+    assert set(verifier['measurement_tools']['relations'])==expected
+    assert set(verifier['output_schema']['$defs']['Relation']['properties']['kind']['enum'])==expected
     catalog=tool_capabilities();catalog['primitives']['circle']['fields'].clear()
     assert tool_capabilities()['primitives']['circle']['fields']
 
@@ -299,6 +454,57 @@ def test_unknown_source_review_cannot_silently_clear_or_override_failed_checks(f
     result=audit_coverage(report,ledger,lambda _:audit,geometries=gs)
     assert result['status']!='compiled_checks_satisfied'
     assert not adjudicate(ready_trial(gs),result)
+
+
+@pytest.mark.parametrize('fault',['no_response','empty','failed_correction','wrong_id','change_verdict','correct'])
+def test_coverage_failure_never_erases_known_unknown(fault):
+    from app.cad_independent_acceptance import audit_coverage,adjudicate
+    ledger,gs,plan=data()
+    unknown='圆的颜色必须为红色'
+    ledger=project_requirement_ledger(ledger['sources'][0]['text']+unknown)
+    plan.update(semantic_coverage='partial',unsupported_requirements=[unknown])
+    report=run(ledger,gs,lambda _:plan)
+    audit=complete_audit(unknown_reviews=[dict(requirement=unknown,classification='requested_unverified',
+        rationale='颜色没有测量证据')])
+    audit.update(verdict='incomplete',missing_requirements=[unknown])
+    ref={'full_source_id':'invented' if fault=='wrong_id' else 'user-1'}
+    if fault=='change_verdict':ref['classification']='not_requested'
+    correction=RuntimeError('timeout') if fault=='failed_correction' else {'unknown_reviews.0':ref}
+    first={'no_response':RuntimeError('timeout'),'empty':{}}.get(fault,audit)
+    model=Mock(side_effect=[first,correction])
+    result=audit_coverage(report,ledger,model,geometries=gs)
+    trial=ready_trial(gs);trial['acceptance_summary']={'status':'passed','review_required':False}
+    assert not adjudicate(trial,result)
+    assert trial['acceptance_summary']['status']=='review_required'
+    assert result['plan']['unsupported_requirements']==[unknown]
+    assert model.call_count==(1 if fault in ('no_response','empty') else 2)
+    if fault=='correct':
+        review=result['coverage_audit']['unknown_reviews'][0]
+        assert review['classification']=='requested_unverified' and review['source_evidence']
+        assert result['coverage_audit']['verdict']=='incomplete'
+    else:assert result['coverage_audit']['verdict']=='unavailable'
+
+
+def test_invalid_plan_with_declared_unknown_cannot_retain_legacy_pass():
+    from app.cad_independent_acceptance import adjudicate
+    ledger,gs,plan=data()
+    plan.update(semantic_coverage='partial',unsupported_requirements=['颜色未核验'])
+    plan['obligations'][0].pop('quote')
+    report=run(ledger,gs,lambda _:plan)
+    trial=ready_trial(gs);trial['acceptance_summary']={'status':'passed'}
+    assert not adjudicate(trial,report)
+    assert trial['acceptance_summary']['status']=='review_required'
+    assert report['unresolved_plan']['unsupported_requirements']==['颜色未核验']
+
+
+def test_malformed_negative_audit_blocks_even_when_first_plan_claims_complete():
+    from app.cad_independent_acceptance import audit_coverage,adjudicate
+    ledger,gs,plan=data()
+    result=audit_coverage(run(ledger,gs,lambda _:plan),ledger,
+        lambda _:{'verdict':'incomplete','missing_requirements':['遗漏附加条件']},geometries=gs)
+    trial=ready_trial(gs);trial['acceptance_summary']={'status':'passed'}
+    assert not adjudicate(trial,result)
+    assert trial['acceptance_summary']['status']=='review_required'
 
 
 def test_resolution_cannot_cite_unexecuted_guarantees_and_audit_cannot_skip_relation_inventory():
@@ -553,11 +759,12 @@ def test_reference_correction_does_not_mask_actual_geometry_failure():
     assert not report['formal_delivery_authorized']
 
 
-def test_bad_source_is_not_retried_as_a_reference_problem():
+def test_bad_source_uses_separate_literal_correction_not_reference_alias_repair():
     ledger,gs,valid=nested();valid['relations'][0]['quote']='不存在的原文'
     model=Mock(return_value=valid);report=run(ledger,gs,model)
-    assert model.call_count==1 and report['status']=='unavailable'
+    assert model.call_count==2 and report['status']=='unavailable'
     assert 'reference_correction' not in report
+    assert report['source_correction']['status']=='failed'
 
 
 def test_inventory_scope_and_raw_counts_are_actual_snapshot_facts():

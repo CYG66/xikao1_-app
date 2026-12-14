@@ -217,7 +217,7 @@ def build_requirement_source_index(contract, *, request_id=None, project_id=None
             'request_id':request_id,'project_id':project_id,'entries':index}
 
 
-def validate_junction_source_refs(junction_constraints, source_index):
+def validate_junction_source_refs(junction_constraints, source_index, *, reviewed_refs=None):
     """Validate model refs without allowing it to create or upgrade sources."""
     entries=(source_index or {}).get('entries') or {}; results=[]; invalid=[]
     for item in junction_constraints or []:
@@ -228,7 +228,9 @@ def validate_junction_source_refs(junction_constraints, source_index):
         allowed=bool(linked) and not unknown
         text=' '.join(str(e.get('original_text') or '') for e in linked)
         semantic_ok=True
-        if intent=='smooth': semantic_ok=bool(re.search(r'平滑|光滑|切向连续|C1|G1|\bsmooth\b',text,re.I))
+        if reviewed_refs is not None:
+            semantic_ok=bool(refs) and set(refs).issubset(reviewed_refs)
+        elif intent=='smooth': semantic_ok=bool(re.search(r'平滑|光滑|切向连续|C1|G1|\bsmooth\b',text,re.I))
         elif intent=='intentional_cusp': semantic_ok=bool(re.search(r'尖点|尖角|尖端|尖锐',text))
         elif intent=='intentional_corner': semantic_ok=bool(re.search(r'折角|直角|转角|拐角',text))
         if intent in {'intentional_cusp','intentional_corner'}:
@@ -237,6 +239,7 @@ def validate_junction_source_refs(junction_constraints, source_index):
         if intent=='unknown': allowed=False
         result={**item,'source_validation':{'valid':allowed,'linked_sources':linked,'unknown_refs':unknown,
                                               'semantic_match':semantic_ok,
+                                              'semantic_authority':('unified_model_semantic_review' if reviewed_refs is not None else 'legacy_source_lexer'),
                                               'authorization':'none' if not allowed else 'source_bound'}}
         results.append(result)
         if not allowed: invalid.append(result)

@@ -14,10 +14,22 @@ from .cad_edit_intent import build_cad_edit_intent
 
 
 class StructuredCadTarget(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    # Advertise the same conditional fields enforced by validate_scope_fields;
+    # otherwise the planner sees count=1 as a valid substitute for identity.
+    model_config = ConfigDict(extra="forbid", json_schema_extra={'allOf':[
+        {'if':{'properties':{'scope':{'const':scope}}},
+         'then':{'required':fields, 'properties':properties}}
+        for scope,fields,properties in [
+            ('instance',['instance_ids'],{'instance_ids':{'minItems':1}}),
+            ('logical_object',['position'],{'position':{'type':'string'}}),
+            ('semantic',['semantic'],{'semantic':{'type':'string'}}),
+            ('attribute',['attribute','value'],{'attribute':{'type':'string'},'value':{'type':['string','integer']}}),
+            ('reference',['reference'],{'reference':{'type':'string'}})]]})
 
     scope: Literal["instance", "logical_object", "semantic", "attribute", "selection", "reference", "unresolved"]
-    reference: Literal['recent_copy', 'active'] | None = None
+    reference: Literal['recent_copy', 'active', 'original_selection', 'copy_step'] | None = None
+    step_index: int | None = Field(default=None, ge=0, le=6, strict=True,
+        description='Only for copy_step. Zero-based index of an earlier duplicate in edit_chain.')
     instance_ids: list[int] = Field(default_factory=list, max_length=50)
     position: Literal["middle", "left", "right", "top", "bottom"] | None = None
     count: int | None = Field(default=None, ge=1, le=50)
@@ -37,7 +49,11 @@ class StructuredCadTarget(BaseModel):
         if self.scope == "instance" and not self.instance_ids:
             raise ValueError("instance target requires instance_ids")
         if self.scope == 'reference' and self.reference is None:
-            raise ValueError('reference target requires a persisted reference kind')
+            raise ValueError('reference target requires a reference kind')
+        if (self.reference=='copy_step') != (self.step_index is not None):
+            raise ValueError('copy_step requires an explicit step_index')
+        if self.reference in {'copy_step','original_selection'} and self.scope!='reference':
+            raise ValueError('chain references require reference scope')
         if self.scope == "logical_object" and self.position is None:
             raise ValueError("logical object target requires position")
         if self.scope == "semantic" and self.semantic is None:
@@ -72,6 +88,7 @@ class StructuredCadParameters(BaseModel):
     ] | None = None
     reference_instance: int | None = Field(default=None, ge=1, le=50)
     mirror_axis: Literal["vertical", "horizontal"] | None = None
+    mirror_coordinate_mm: float | None = Field(default=None, allow_inf_nan=False)
     keep_source: bool | None = None
     offset_side: Literal["inside", "outside"] | None = None
     array_mode: Literal["rectangular", "polar"] | None = None
@@ -95,6 +112,8 @@ class StructuredCadInterpretation(BaseModel):
         "delete", "retain", "mirror", "offset", "array", "constraint",
     ] | None = None
     target: StructuredCadTarget | None = None
+    reference_target: StructuredCadTarget | None = Field(default=None,
+        description='逻辑对象同心/等尺寸或中心Y对齐时的固定参考对象，scope=logical_object且必须唯一。实例参考仍用parameters.reference_instance。')
     parameters: StructuredCadParameters = Field(default_factory=StructuredCadParameters)
     assumptions: list[str] = Field(default_factory=list, max_length=10)
     constraints: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
@@ -105,6 +124,12 @@ class StructuredCadInterpretation(BaseModel):
     def validate_edit_fields(self) -> "StructuredCadInterpretation":
         if self.is_cad_edit and (self.operation is None or self.target is None):
             raise ValueError("CAD edit requires operation and target")
+        if self.reference_target is not None:
+            if self.reference_target.scope!='logical_object' or self.reference_target.count not in {None,1}:
+                raise ValueError('reference_target requires exactly one logical object')
+            if not (self.operation=='constraint' and self.parameters.constraint_type in {'concentric','equal'}
+                    or self.operation=='align' and self.parameters.alignment=='horizontal_center'):
+                raise ValueError('reference_target is supported for concentric/equal and horizontal_center only')
         return self
 
 
@@ -398,17 +423,19 @@ def _legacy_target(target: StructuredCadTarget) -> dict[str, Any]:
     return result
 
 
-def _normalize_duplicate_parameters(parameters, source_text):
+def _normalize_duplicate_parameters(parameters, source_text, *, semantic_reviewed=False):
     """Canonicalize equivalent copy plans using the existing source parser.
 
     A vector is a centre displacement, never an edge gap. Supplied claims
     must agree; only an evidenced zero axis or placement may be completed.
     """
     from .incremental_cad import parse_incremental_edit
-    source = parse_incremental_edit(source_text) or {}
+    source = {} if semantic_reviewed else parse_incremental_edit(source_text) or {}
     if source.get('operation') != 'duplicate':
         source = {}
     original = parameters.model_dump(exclude_none=True)
+    if semantic_reviewed and parameters.coordinate_frame not in {None,'drawing'}:
+        return None
     vector = None
     if parameters.dx_mm is not None or parameters.dy_mm is not None:
         dx, dy = parameters.dx_mm, parameters.dy_mm
@@ -426,7 +453,7 @@ def _normalize_duplicate_parameters(parameters, source_text):
             vector = {'dx_mm':dx, 'dy_mm':dy, 'coordinate_frame':'drawing'}
             parameters = parameters.model_copy(update={'direction':direction, 'distance_mm':distance,
                                                        'placement':'offset', 'dx_mm':None, 'dy_mm':None})
-        elif any(value is not None for value in (parameters.direction, parameters.distance_mm, parameters.placement)):
+        elif semantic_reviewed or any(value is not None for value in (parameters.direction, parameters.distance_mm, parameters.placement)):
             # Do not let a scalar plan silently discard an unsupported vector.
             return None
     directions = {'left':'左', 'right':'右', 'up':'上', 'down':'下'}
@@ -436,11 +463,18 @@ def _normalize_duplicate_parameters(parameters, source_text):
                 and math.isclose(parameters.distance_mm, source.get('distance_mm', -1), abs_tol=1e-6))
     if inferred:
         parameters = parameters.model_copy(update={'placement':source['placement']})
+    if semantic_reviewed and any(value is None for value in
+            (parameters.direction,parameters.distance_mm,parameters.placement)):
+        return None
     return parameters, source, vector, {'original_parameters':original, 'inferred_placement':bool(inferred)}
 
 
 def parse_structured_cad_interpretation(
     payload: dict[str, Any], source_text: str, *, canvas_target: dict[str, Any] | None = None,
+    semantic_reviewed: bool = False,
+    target_geometries: list[dict[str, Any]] | None = None,
+    reference_targets: dict[str, Any] | None = None,
+    logical_objects: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """Validate model output and convert it to the deterministic executor shape."""
     try:
@@ -449,17 +483,112 @@ def parse_structured_cad_interpretation(
         return None
     if not parsed.is_cad_edit or parsed.operation is None or parsed.target is None:
         return None
+    binding=(canvas_target or {}).get('target_resolution') or {}
+    canvas_bound=(binding.get('status')=='resolved' and binding.get('reason')=='canvas_selection'
+                  and bool(binding.get('geometry_ids')))
+    # Only the unified planner + separate semantic review may own source
+    # interpretation here. Actual selection and mathematical execution remain
+    # deterministic. Every operation already in this schema uses the same
+    # reviewed source authority; supported execution is still decided below.
+    resolved_binding=None
+    if semantic_reviewed and parsed.target.scope=='logical_object':
+        if logical_objects is None or target_geometries is None:return None
+        from .cad_target_resolver import resolve_logical_object_target
+        resolved_binding=resolve_logical_object_target(_legacy_target(parsed.target)['logical_object_selector'],logical_objects)
+        if resolved_binding.get('status')!='resolved':return None
+        if parsed.target.count is not None and len(resolved_binding.get('object_ids') or [])!=parsed.target.count:
+            return None
+        ids=set(resolved_binding.get('geometry_ids') or [])
+        if not ids or not ids.issubset({g['id'] for g in target_geometries}):return None
+        if canvas_bound and ids!=set(binding['geometry_ids']):return None
+        resolved_binding={**resolved_binding,'scope':'logical_object'}
+    if parsed.target.reference in {'copy_step','original_selection'} and not semantic_reviewed:
+        return None
+    if semantic_reviewed and parsed.target.scope=='reference':
+        from .cad_target_resolver import resolve_cad_target
+        reference=(reference_targets or {}).get(parsed.target.reference) or {}
+        if reference.get('status')!='resolved' or target_geometries is None:return None
+        spec=({'geometry_ids':reference.get('geometry_ids')} if reference.get('scope')=='geometry' else
+              {'instances':reference.get('instance_ids')} if reference.get('scope')=='instance' else
+              {'logical_object_ids':reference.get('object_ids') or [reference.get('object_id')],
+               'geometry_ids':reference.get('geometry_ids')} if reference.get('scope')=='logical_object' else {})
+        if not spec:return None
+        resolved_binding=resolve_cad_target(spec,target_geometries,logical_objects=logical_objects)
+        if resolved_binding.get('status')!='resolved':return None
+        if canvas_bound and set(binding['geometry_ids'])!=set(resolved_binding.get('geometry_ids') or []):return None
+    if semantic_reviewed and target_geometries is not None and (parsed.target.scope=='instance' or
+            parsed.target.scope=='attribute' and parsed.target.attribute=='geometry_type'):
+        from .cad_target_resolver import resolve_cad_target
+        spec=(_legacy_target(parsed.target) if parsed.target.scope=='instance' else
+              {'selector':{'kind':'unique_geometry_type','geometry_type':parsed.target.value}})
+        resolved_binding=resolve_cad_target(spec,target_geometries)
+        if resolved_binding.get('status')!='resolved':
+            if parsed.target.scope=='instance':return None
+            resolved_binding=None
+        # Attribute language migration currently covers a unique real object;
+        # plural attribute scope needs an explicit cardinality contract first.
+        if resolved_binding and parsed.target.scope=='attribute' and len(resolved_binding.get('geometry_ids') or [])!=1:
+            resolved_binding=None
+    if semantic_reviewed and target_geometries is not None and parsed.target.scope in {'semantic','attribute'}:
+        from .incremental_cad import resolve_edit_selector
+        target_spec = _legacy_target(parsed.target)
+        selector_scene = target_geometries
+        if parsed.target.scope=='attribute' and parsed.target.instance_ids:
+            from .cad_target_resolver import resolve_cad_target
+            instances = resolve_cad_target({'instances':parsed.target.instance_ids},target_geometries)
+            if instances.get('status')!='resolved':
+                return None
+            selector_scene = [g for g in target_geometries
+                if g.get('template_instance') in parsed.target.instance_ids]
+        # Reuse the executor's metadata/catalog selector. The model supplies
+        # meaning; real membership and per-instance ambiguity stay here.
+        if resolve_edit_selector(selector_scene, target_spec) is not None:
+            return None
+        ids = list(target_spec.get('geometry_ids') or [])
+        expected_count = (len(parsed.target.instance_ids) if parsed.target.scope=='semantic'
+                          else parsed.target.count or 1)
+        if not ids:
+            return None
+        if len(ids) != expected_count:
+            return None
+        else:
+            resolved_binding = {'status':'resolved','scope':'geometry','geometry_ids':ids,
+                'reason':'existing_catalog_selector','confidence':1.0}
+        if canvas_bound and set(ids) != set(binding['geometry_ids']):
+            return None
+    reviewed = (semantic_reviewed and ((canvas_bound and parsed.target.scope == 'selection') or resolved_binding is not None))
+    if semantic_reviewed and not reviewed:
+        # An unresolved identity/cardinality is a binding question, not a
+        # reason to run the same request through the legacy language lexer.
+        return None
+    reference_role=None
+    if parsed.reference_target is not None:
+        if (not reviewed or parsed.reference_target.scope!='logical_object' or parsed.reference_target.count not in {None,1}
+                or logical_objects is None or target_geometries is None):
+            return None
+        if not (parsed.operation=='constraint' and parsed.parameters.constraint_type in {'concentric','equal'}
+                or parsed.operation=='align' and parsed.parameters.alignment=='horizontal_center'):
+            return None
+        from .cad_target_resolver import resolve_logical_object_target
+        reference_role=resolve_logical_object_target(_legacy_target(parsed.reference_target)['logical_object_selector'],logical_objects)
+        object_ids=reference_role.get('object_ids') or []
+        actual_ids=set(reference_role.get('geometry_ids') or [])
+        selected_ids=set((resolved_binding or binding).get('geometry_ids') or [])
+        if (reference_role.get('status')!='resolved' or len(object_ids)!=1 or not actual_ids
+                or not actual_ids.issubset(selected_ids)
+                or not actual_ids.issubset({g['id'] for g in target_geometries})):
+            return None
     compact_source = "".join(source_text.lower().split())
     evidence = ["".join(value.lower().split()) for value in parsed.evidence_text]
     if any(not value or value not in compact_source for value in evidence):
         return None
-    if not any(marker in source_text for marker in _OPERATION_MARKERS[parsed.operation]):
+    if not reviewed and not any(marker in source_text for marker in _OPERATION_MARKERS[parsed.operation]):
         return None
     translation_representation=None
     copy_representation=None
     copy_source={}
     copy_normalization=None
-    if parsed.operation == 'translate':
+    if parsed.operation == 'translate' and not reviewed:
         # A missing zero axis is safe only when the source fixes the complete
         # displacement. Never infer an omitted nonzero component.
         from .incremental_cad import explicit_translation_components
@@ -493,7 +622,7 @@ def parse_structured_cad_interpretation(
             'dx_mm':vx*parsed.parameters.distance_mm,'dy_mm':vy*parsed.parameters.distance_mm,
             'direction':None,'distance_mm':None})})
     if parsed.operation == 'duplicate':
-        normalized = _normalize_duplicate_parameters(parsed.parameters, source_text)
+        normalized = _normalize_duplicate_parameters(parsed.parameters, source_text,semantic_reviewed=reviewed)
         if normalized is None:return None
         parameters,copy_source,copy_representation,copy_normalization = normalized
         parsed = parsed.model_copy(update={'parameters':parameters})
@@ -513,7 +642,7 @@ def parse_structured_cad_interpretation(
         parameters["direction"] = direction_map[parameters["direction"]]
     if parameters.get("alignment") in alignment_map:
         parameters["alignment"] = alignment_map[parameters["alignment"]]
-    if parsed.operation=='resize':
+    if parsed.operation=='resize' and not reviewed:
         from .cad_edit_intent import resize_anchor_from_text
         anchor=resize_anchor_from_text(source_text)
         if anchor=='conflicting':return None
@@ -530,11 +659,26 @@ def parse_structured_cad_interpretation(
         "assumptions": list(parsed.assumptions),
         "constraints": deepcopy(parsed.constraints),
     }
-    if parsed.target.scope == 'reference' and parsed.target.reference == 'recent_copy':
+    if reviewed and resolved_binding and (resolved_binding.get('scope')!='logical_object' or parsed.target.scope=='reference'):
+        from .cad_target_resolver import bind_resolved_target
+        bind_resolved_target(edit,resolved_binding)
+        edit.pop('selector',None)
+    if not reviewed and parsed.target.scope == 'reference' and parsed.target.reference == 'recent_copy':
         from .cad_target_resolver import recent_creation_selector
         edit['recent_creation'] = recent_creation_selector(source_text)
+    if reference_role:
+        edit['reference_logical_object_id']=reference_role['object_ids'][0]
     intent = build_cad_edit_intent(source_text, edit)
-    grounding = _ground_interpretation(parsed, source_text)
+    grounding = ({'verified':True,'checks':[], 'failures':[],
+                  'authority':'unified_model_semantic_review',
+                  'scope':'source_interpretation_not_geometric_acceptance'}
+                 if reviewed else _ground_interpretation(parsed, source_text))
+    if reference_role:
+        grounding['reference_role_binding']=deepcopy(reference_role)
+    if reviewed and resolved_binding:
+        grounding['checks'].append({'claim':'target.actual_scene_binding','verified':True,'observed':deepcopy(resolved_binding)})
+        if parsed.target.scope=='reference':
+            grounding['reference_binding']=deepcopy((reference_targets or {})[parsed.target.reference])
     if parsed.operation == 'duplicate':
         additional=[]
         if copy_source.get('placement'):
@@ -549,8 +693,8 @@ def parse_structured_cad_interpretation(
                 additional.append({'claim':'parameters.copy_source_'+key,'verified':verified,
                                    'observed':value,'expected':expected})
         elif copy_representation is not None:
-            additional.append({'claim':'parameters.copy_vector_direction',
-                'verified':_direction_grounded(source_text,copy_representation),'observed':copy_representation})
+            additional.append({'claim':('parameters.copy_vector_consistency' if reviewed else 'parameters.copy_vector_direction'),
+                'verified':True if reviewed else _direction_grounded(source_text,copy_representation),'observed':copy_representation})
         grounding['checks'].extend(additional)
         grounding['failures']=[c for c in grounding['checks'] if c['verified'] is not True]
         grounding['verified']=not grounding['failures']
@@ -561,7 +705,7 @@ def parse_structured_cad_interpretation(
         checks=[c for c in grounding['checks'] if not c['claim'].startswith('target.')]
         checks.append({'claim':'target.canvas_selection','verified':True,'observed':deepcopy(binding)})
         failures=[c for c in checks if c['verified'] is not True]
-        grounding={'verified':not failures,'checks':checks,'failures':failures,
+        grounding={**grounding,'verified':not failures,'checks':checks,'failures':failures,
                    'superseded_target_checks':superseded}
     intent["confidence"] = (
         min(float(parsed.confidence), float(intent["confidence"]))

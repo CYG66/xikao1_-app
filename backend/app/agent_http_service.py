@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import json
 import re
 import uuid
@@ -169,7 +170,11 @@ def _verified_history_delivery(run, result, project_id, variant):
     if not isinstance(navigation, dict) or result.get('ok') is not True:
         return None
     action = navigation.get('action')
-    if action not in {'undo', 'redo'} or _cad_navigation_action(str(run.get('user_message') or '')) != action:
+    planning=result.get('unified_planning') or {}
+    reviewed_action=(planning.get('task')=='state_action' and planning.get('state_action')==action
+        and planning.get('original_request')==str(run.get('user_message') or '')
+        and (planning.get('semantic_review') or {}).get('status') in {'accept','revise'})
+    if action not in {'undo', 'redo'} or not (reviewed_action or _cad_navigation_action(str(run.get('user_message') or '')) == action):
         return None
     if str(run.get('project_id') or '') != project_id:
         return None
@@ -509,8 +514,10 @@ def _navigate_cad_candidate(
     memory: dict[str, object],
     conversation_id: str | None,
     *, request_project_id: str | None = None, request_variant_id: str | None = None,
+    resolved_action: str | None = None,
 ) -> dict[str, object] | None:
-    action = _cad_navigation_action(message)
+    action = resolved_action or _cad_navigation_action(message)
+    if action not in {None,'undo','redo'}:raise ValueError('unsupported CAD history action')
     if action is None:
         return None
     last_edit = memory.get("last_cad_edit") if isinstance(memory, dict) else None
@@ -1249,7 +1256,10 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
         re.search(r"(确认|确定|提交|生成候选|继续执行)", command.message or "")
     )
     conversation_memory.observe(command.conversation_id, command.message)
-    navigation_result = _navigate_cad_candidate(
+    unified_state_semantics = (os.getenv('XLINE_CAD_SEMANTIC_ENTRY','current') == 'unified'
+        and robot_agent.normalize_agent_mode(command.mode) == 'advanced'
+        and not robot_agent._unified_cad_device_request(command.message,{}))
+    navigation_result = None if unified_state_semantics else _navigate_cad_candidate(
         command.message, memory_before, command.conversation_id,
         request_project_id=command.project_id, request_variant_id=command.variant_id,
     )
@@ -1332,7 +1342,11 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
                 'preview_paths': [], 'variant': None, 'variants': []},
         }
     supplied_selection=selection if command.drawing_selection is not None else None
-    edit_session=continuation(command.message,memory_before,command.project_id,supplied_selection,project_store.get)
+    unified_semantics = (os.getenv('XLINE_CAD_SEMANTIC_ENTRY','current') == 'unified'
+        and robot_agent.normalize_agent_mode(command.mode) == 'advanced'
+        and not robot_agent._unified_cad_device_request(command.message,{}))
+    edit_session=continuation(command.message,memory_before,command.project_id,supplied_selection,project_store.get,
+        source_only=unified_semantics)
     contextual_message = edit_session['message'] if edit_session else _resolve_cad_followup(command.message, memory_before)
     resolution = conversation_memory.resolve(
         command.conversation_id, contextual_message, history
@@ -1345,6 +1359,10 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
         else robot_agent.resolve_intent(resolved_message, command.mode, routing_history)
     )
     route["user_message"] = command.message
+    if unified_state_semantics:
+        route['_unified_state_context'] = {
+            'conversation_id':command.conversation_id,
+            'memory':{k:deepcopy(memory_before[k]) for k in ('last_cad_edit','candidate_navigation','pending_cad_edit') if k in memory_before}}
     bound_project_id = str(command.project_id or selection.get('project_id') or '')
     bound_variant_id = str(command.variant_id or selection.get('variant_id') or '')
     if bound_project_id:
@@ -1413,7 +1431,7 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
             'pending_command_binding': pending_binding(pending_edit),
         }
         confirmation_message=bool(re.search(r"(确认|确定|提交|生成候选|继续执行)", command.message or ""))
-        if (confirmation_message and isinstance(pending_edit, dict) and edit_session
+        if (not unified_semantics and confirmation_message and isinstance(pending_edit, dict) and edit_session
                 and pending_edit.get('project_id') == route.get('selected_project_id')
                 and pending_edit.get('variant_id') == route['drawing_selection'].get('variant_id')
                 and binding_key(pending_edit.get('binding') or selection_binding(pending_edit.get('drawing_selection')))

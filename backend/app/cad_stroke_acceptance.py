@@ -28,11 +28,8 @@ def stroke_requirements(text):
         if re.match(r'[、\s]*[（(]',source[chain.end():]):continue
         scale=FACTORS[units[-1].lower()]
         points=[[float(x)*scale,float(y)*scale] for x,y in re.findall(rf'[（(]\s*({N})\s*[,，]\s*({N})\s*[）)]',chain[1])]
-        y=float(height[1])*FACTORS[height[2].lower()];intersections=[]
-        for a,b in zip(points,points[1:]):
-            if a[1]==b[1] or not min(a[1],b[1])<y<max(a[1],b[1]):break
-            intersections.append([a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]),y])
-        if len(intersections)!=2 or abs(intersections[0][0]-intersections[1][0])<=.5:continue
+        intersections=crossbar_intersections(points,float(height[1])*FACTORS[height[2].lower()])
+        if not intersections:continue
         contract={'kind':'explicit_two_stroke_chain_and_crossbar','origin':'user_coordinate_constraints',
             'chain_points_mm':points,'crossbar_endpoints_mm':intersections,
             'source_evidence':[chain[0].strip(),height[0]],
@@ -40,11 +37,24 @@ def stroke_requirements(text):
     return contract
 
 
+def crossbar_intersections(points,y):
+    intersections=[]
+    for a,b in zip(points,points[1:]):
+        if not min(a[1],b[1])<y<max(a[1],b[1]):return None
+        intersections.append([a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]),y])
+    if len(intersections)==2 and abs(intersections[0][0]-intersections[1][0])>.5:
+        return intersections
+
+
 def verify_stroke_requirements(text,geometries):
-    from shapely.geometry import LineString
-    from shapely.ops import unary_union
     contract=stroke_requirements(text)
     if not contract:return {'status':'not_checked','coverage':'partial','checks':[]}
+    return measure_stroke_contract(contract,geometries)
+
+
+def measure_stroke_contract(contract,geometries):
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
     gs=[g for g in geometries if g.get('selected') is not False and g.get('role') not in {'annotation','reference','ignored'}]
     paths=[]
     for g in gs:

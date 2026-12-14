@@ -73,6 +73,23 @@ def test_unknown_prose_and_ambiguous_binding_do_not_become_full_coverage(native)
     assert bound==payload and not changes
 
 
+def test_equal_radii_use_fixed_centres_for_binding_without_order_or_label_guesses():
+    source,payload=example()
+    source=source.replace('0.9米','0.7米')
+    payload['plan']['steps'][1]['radius']=.7
+    payload['plan']['steps'].reverse()
+    bound,changes=bind_circle_relation_plan(payload,source)
+    assert changes and len(bound['plan']['constraints'])==2
+    x=(2600**2-3100**2+4200**2)/8400
+    gs=[dict(type='circle',id=i,center=dict(x=u,y=v),radius=r)
+        for i,u,v,r in [(2,4200,0,700),(3,x,math.sqrt(2600**2-x**2),300),(1,0,0,700)]]
+    result=verify_named_circle_group(source,gs)
+    assert result['coverage']=='complete'
+    assert {c['subject']:c['geometry_ids'] for c in result['checks']}=={'甲圆':[1],'乙圆':[2],'丙圆':[3]}
+    gs[0]['center']['x']=0
+    assert verify_named_circle_group(source,gs)['coverage']=='partial'
+
+
 def test_fixed_centres_and_all_distances_are_independently_measured(native):
     source,payload=example()
     result=interpret_construction_request(source,lambda *_:deepcopy(payload),force_structured_model=True)

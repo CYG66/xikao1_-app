@@ -77,10 +77,11 @@ def binding_matches(pending, selection):
     return binding_key(pending_binding(pending)) == binding_key(selection_binding(selection))
 
 
-def continuation(text,memory,project_id,selection,get_project):
+def continuation(text,memory,project_id,selection,get_project, *, source_only=False):
     pending=memory.get('pending_cad_edit') if isinstance(memory,dict) else None
-    if not isinstance(pending,dict) or fresh_creation(text):return None
-    if re.search(r'取消|不用了|停止修改|换个任务',text):return None
+    if not isinstance(pending,dict):return None
+    if not source_only and fresh_creation(text):return None
+    if not source_only and re.search(r'取消|不用了|停止修改|换个任务',text):return None
     if project_id and project_id!=pending['project_id']:return None
     if not project_id:
         projects=(memory.get('objects') or {}).get('project') or []
@@ -89,6 +90,16 @@ def continuation(text,memory,project_id,selection,get_project):
     pending_binding=pending.get('binding') or selection_binding(old)
     if pending_binding is None:return None
     if selection and binding_key(selection_binding(selection)) != binding_key(pending_binding):return None
+    if source_only:
+        # Transport facts, not a second interpretation of the user's answer.
+        project=get_project(pending['project_id'])
+        if not project:return None
+        variants=project.get('variants') or []
+        active=project.get('design_base_variant_id') or project.get('selected_variant_id') or (variants[-1].get('id') if variants else None)
+        if active!=pending['variant_id'] or not any(v.get('id')==active for v in variants):return None
+        turns=list(pending.get('source_turns') or [])+[text]
+        return {**deepcopy(pending),'binding':pending_binding,'source_turns':turns,
+                'message':'\n'.join(turns),'source_only':True}
     # A new standalone edit replaces the pending operation. Parameter answers
     # may repeat the same operation, but must not inherit an unrelated command.
     if re.search(r'把(?:另|其他)|改为.*(?:删除|复制|平移)|改做',text):return None
@@ -131,6 +142,13 @@ def continuation(text,memory,project_id,selection,get_project):
 
 def remember_edit(previous,message,result,route):
     if not isinstance(route,dict):return previous
+    planning=result.get('unified_planning') or {}
+    if planning.get('task')=='state_action':
+        return None if planning.get('state_action')=='cancel_clarification' else previous
+    if planning.get('task')=='not_cad' and result.get('semantic_entry')=='unified':return previous
+    if planning.get('pending_resolution')=='replace':
+        previous=None
+        route={**route,'cad_edit_session':{'source_turns':[message]}}
     if route.get('operation')=='create' or re.search(r'取消|不用了|停止修改|换个任务',message):return None
     if result.get('ok') is True and result.get('cad_edit_outcome')=='already_satisfied':return None
     selected_project=route.get('selected_project_id')

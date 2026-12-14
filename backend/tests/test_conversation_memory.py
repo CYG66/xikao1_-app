@@ -878,7 +878,7 @@ class ConversationMemoryStoreTest(unittest.TestCase):
     def test_summary_redacts_secrets(self) -> None:
         self.store.observe(
             "conversation-1",
-            "设计篮球场，api_key=sk-audit-fixture-000000000000",
+            "设计篮球场，api_key=sk-REDACTED_TEST",
         )
         summary = self.store.context("conversation-1")["summary"]
         self.assertNotIn("sk-", str(summary))

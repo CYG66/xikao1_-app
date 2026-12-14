@@ -173,6 +173,36 @@ class CadEditCommand(BaseModel):
         if self.operation == "chain":
             if not 2 <= len(self.chain_steps) <= 8:
                 raise ValueError("chain requires 2 to 8 steps")
+            if self.chain_steps[0].get("operation") == "duplicate":
+                first = CadEditCommand.model_validate(self.chain_steps[0])
+                created = set(first.parameters.created_geometry_ids)
+                if not created or first.target != self.target or self.target.scope not in {"geometry","logical_object"}:
+                    raise ValueError("copy chain must declare the original selection")
+                batches={0:created}
+                all_created=set(created)
+                for index,raw in enumerate(self.chain_steps[1:],1):
+                    step = CadEditCommand.model_validate(raw)
+                    if step.operation=='duplicate':
+                        new=set(step.parameters.created_geometry_ids)
+                        if step.target!=self.target or not new or new & all_created:
+                            raise ValueError("each copy must use the original selection and fresh IDs")
+                        batches[index]=new
+                        all_created.update(new)
+                        continue
+                    binding=step.intent_grounding.get('reference_binding') or {}
+                    # Older single-copy contracts have no producing step index.
+                    if binding.get('original_selection') is True:
+                        expected=set(self.target.geometry_ids)
+                    else:
+                        producer=binding.get('step_index',0 if len(batches)==1 else None)
+                        expected=batches.get(producer) if type(producer) is int else None
+                    if (step.operation not in {"translate","rotate","scale","resize"}
+                            or step.target.scope != "geometry" or set(step.target.geometry_ids) != expected
+                            or (binding and set(binding.get('geometry_ids') or [])!=expected)):
+                        raise ValueError("copy chain must transform exactly the referenced batch or explicit original")
+                if len(all_created)>100:
+                    raise ValueError("新增图元超过单次修改预算100")
+                return self
             allowed = {"translate", "rotate", "scale", "resize", "align"}
             for raw in self.chain_steps:
                 step = CadEditCommand.model_validate(raw)
@@ -420,6 +450,10 @@ def build_cad_edit_contract(
         parent_variant_id=edit.get("parent_variant_id"),
         execution_identity=dict(edit.get('execution_identity') or {}),
     )
+    return _serialize_edit_command(command)
+
+
+def _serialize_edit_command(command: CadEditCommand) -> dict[str, Any]:
     payload = command.model_dump(mode="json", by_alias=True, exclude_none=True)
     target_payload = payload.get("target")
     if isinstance(target_payload, dict) and target_payload.get("scope") != "logical_object":
@@ -440,11 +474,14 @@ def build_cad_edit_chain_contract(
     if not 2 <= len(edits) <= 8:
         raise ValueError("CAD edit chain requires 2 to 8 steps")
     steps = [build_cad_edit_contract(edit, source_text=source_text) for edit in edits]
-    scopes = {str(step["target"]["scope"]) for step in steps}
+    copy_first = steps[0]["operation"] == "duplicate"
+    scopes = {str(step["target"]["scope"]) for step in (steps[:1] if copy_first else steps)}
     if len(scopes) != 1:
         raise ValueError("CAD edit chain steps must share one target scope")
     scope = scopes.pop()
-    if scope == "instance":
+    if copy_first:
+        target = CadEditTarget.model_validate(steps[0]["target"])
+    elif scope == "instance":
         target = CadEditTarget(
             scope="instance",
             instance_ids=sorted({
@@ -488,13 +525,13 @@ def build_cad_edit_chain_contract(
         assumptions=[
             "复合修改按用户给出的先后顺序执行",
             "任一步失败时整批回滚",
-            "每一步只能修改复合目标并集中的已声明对象",
+            "按步骤绑定原件和各批副本" if copy_first else "每一步只能修改复合目标并集中的已声明对象",
         ],
         chain_steps=steps,
         project_id=edits[0].get("project_id"),
         parent_variant_id=edits[0].get("parent_variant_id"),
     )
-    return command.model_dump(mode="json", by_alias=True, exclude_none=True)
+    return _serialize_edit_command(command)
 
 
 def cad_edit_contract_to_edit(contract: dict[str, Any]) -> dict[str, Any]:

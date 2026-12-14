@@ -139,7 +139,7 @@ def verify_polygonal_outline_source(source, geometries, *, evidence_context=None
     from .cad_geometry_measurements import measured,polygon_circumcircle,closed_polyline_points,straight_polyline_corners
     from .cad_construction import RadialPatternAssertion,_run_assertions
     from .cad_structure_contract import StructureContractError
-    text='\n'.join(source_texts(source));contract=outline_requirements(text)
+    text='\n'.join(source_texts(source));contract=measured(outline_requirements,text,evidence_context=evidence_context)
     partial={'status':'not_checked','coverage':'partial','checks':[]}
     if not contract or contract['profile']!='polygonal' or len(geometries)!=1:return partial
     g=geometries[0];circle=measured(polygon_circumcircle,g,evidence_context=evidence_context)
@@ -185,7 +185,7 @@ def verify_polygonal_outline_source(source, geometries, *, evidence_context=None
             'source_evidence':source_texts(source),'checks':checks}
 
 
-def verify_periodic_outline_source(source, geometries, *, evidence_context=None):
+def verify_periodic_outline_source(source, geometries, *, evidence_context=None,logical_objects=None):
     """Bind source-derived repetition checks to the existing radial verifier.
 
     Never trust assertion IDs or a plan's success flag as source evidence.
@@ -196,7 +196,7 @@ def verify_periodic_outline_source(source, geometries, *, evidence_context=None)
     from .cad_source_acceptance import verify_final_source_contract
     from .cad_geometry_measurements import measured
     text = '\n'.join(source_texts(source))
-    contract = outline_requirements(text)
+    contract = measured(outline_requirements,text,evidence_context=evidence_context)
     partial = {'status': 'not_checked', 'coverage': 'partial', 'checks': []}
     # Radius, orientation and star ratios need additional geometric proofs.
     # This adapter covers sized smooth periodic boundaries only.
@@ -209,7 +209,7 @@ def verify_periodic_outline_source(source, geometries, *, evidence_context=None)
     rest = re.sub(r'生成|创建|绘制|画出|画|请|一朵|一个|花瓣|花|轮廓|闭合|封闭|曲线|的', ' ', rest)
     if rest.strip(' \t\r\n，,、。；;：:'):
         return {**partial, 'unconsumed_text': rest.strip()}
-    scalar = measured(verify_final_source_contract, source, geometries, evidence_context=evidence_context)
+    scalar=verify_final_source_contract(source,geometries,logical_objects,evidence_context=evidence_context)
     if scalar.get('unknown_requirements') or not {'width', 'height'} <= {c['field'] for c in scalar['checks']}:
         return partial
     assertions = [EntityCountAssertion(kind='entity_count', assertion_id='source-count', equals=1),
@@ -224,7 +224,7 @@ def verify_periodic_outline_source(source, geometries, *, evidence_context=None)
                  'geometry_ids': [g['id'] for g in geometries]}]}
 
 
-def verify_measured_semantic_coverage(source, measured, geometries=None, *, evidence_context=None):
+def verify_measured_semantic_coverage(source, measured, geometries=None, *, evidence_context=None,logical_objects=None):
     partial = {'status': 'not_checked', 'coverage': 'partial', 'checks': []}
     scopes = {'explicit_nested_square_frames', 'explicit_regular_polygon_and_concentric_hole',
               'cardioid_shape_and_declared_direction', 'heart_outline_features_measured_features',
@@ -298,8 +298,7 @@ def verify_measured_semantic_coverage(source, measured, geometries=None, *, evid
         rest=re.sub(pattern,' ',rest,flags=re.I)
         if heart and geometries is not None:
             from .cad_source_acceptance import verify_final_source_contract
-            from .cad_geometry_measurements import measured as measure
-            final=measure(verify_final_source_contract,source,geometries,evidence_context=evidence_context)
+            final=verify_final_source_contract(source,geometries,logical_objects,evidence_context=evidence_context)
             centers=list(re.finditer(r'中心(?:位于|在|为|是)?\s*'+P,rest))
             if centers:
                 if not any(c['field']=='center' and c['status']=='passed' for c in final['checks']):return partial

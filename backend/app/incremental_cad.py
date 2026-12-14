@@ -1570,7 +1570,7 @@ def _resize_selected_geometry(
     return geometries, None
 
 
-def _resolve_edit_selector(
+def resolve_edit_selector(
     geometries: list[dict[str, Any]], edit: dict[str, Any]
 ) -> str | None:
     selector = edit.get("selector")
@@ -1932,7 +1932,7 @@ def _edit_candidate_geometries(
             return None, str(resolution.get("question") or "不能确定本次修改目标。")
         edit["target_resolution"] = deepcopy(resolution)
         bind_resolved_target(edit, resolution)
-    selector_error = _resolve_edit_selector(geometries, edit)
+    selector_error = resolve_edit_selector(geometries, edit)
     if selector_error is not None:
         return None, selector_error
     geometry_ids = edit.get("geometry_ids")

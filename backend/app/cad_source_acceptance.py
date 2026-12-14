@@ -8,6 +8,7 @@ import math
 import re
 
 from .cad_structure_contract import StructureContractError
+from .cad_precision import ARC_ANGLE_TOLERANCE_DEG
 
 N=r"[-+]?\d+(?:\.\d+)?"
 
@@ -146,8 +147,8 @@ def verify_single_round_primitive(text, geometries):
             def sweep(start, end):
                 delta=end-start
                 return delta if delta>0 else delta+360*max(1,math.ceil(-delta/360))
-            angles_ok = all(abs((g[k]-fields[k]+180)%360-180)<=.001 for k in ('start_angle','end_angle'))
-            angles_ok = angles_ok and abs(sweep(g['start_angle'],g['end_angle'])-sweep(fields['start_angle'],fields['end_angle']))<=.001
+            angles_ok = all(abs((g[k]-fields[k]+180)%360-180)<=ARC_ANGLE_TOLERANCE_DEG for k in ('start_angle','end_angle'))
+            angles_ok = angles_ok and abs(sweep(g['start_angle'],g['end_angle'])-sweep(fields['start_angle'],fields['end_angle']))<=ARC_ANGLE_TOLERANCE_DEG
             checks.append({'field':'arc_angles_and_sweep','status':'passed' if angles_ok else 'failed'})
     ids = [g['id'] for g in gs]
     if any(c['status']=='failed' for c in checks):
@@ -173,13 +174,17 @@ def nested_circle_roles(geometries):
 
 
 def verify_final_source_contract(text,geometries,logical_objects=None,*,evidence_context=None):
-    from .cad_circle_group_acceptance import verify_circle_group_source
-    circle_group=verify_circle_group_source(text,geometries)
-    if circle_group.get('coverage')=='complete':return circle_group
     """Read-only final measurement of unambiguously scoped user facts."""
     from .cad_validation_evidence import ConstructionEvidence, current_construction_evidence
     if evidence_context is None:
         evidence_context=current_construction_evidence() or ConstructionEvidence()
+    return evidence_context.measure(_final_source_measurement,text,geometries,logical_objects,evidence_context=evidence_context)
+
+
+def _final_source_measurement(text,geometries,logical_objects,*,evidence_context):
+    from .cad_circle_group_acceptance import verify_circle_group_source
+    circle_group=evidence_context.measure(verify_circle_group_source,text,geometries,evidence_context=evidence_context)
+    if circle_group.get('coverage')=='complete':return circle_group
     from .cad_composition_coverage import _verify_coordinate_components
     coordinate_components=evidence_context.measure(_verify_coordinate_components,text,geometries,evidence_context=evidence_context)
     if coordinate_components.get('coverage')=='complete':return coordinate_components
@@ -192,7 +197,7 @@ def verify_final_source_contract(text,geometries,logical_objects=None,*,evidence
     from .cad_geometry_measurements import measured
     from .cad_construction import construction_geometry_bounds
     sources=source_texts(text)
-    contract=source_requirement_contract(text)
+    contract=evidence_context.measure(source_requirement_contract,text)
     gs=[g for g in geometries if g.get('selected') is not False and g.get('role') not in {'annotation','reference','ignored'}]
     checks=[];unknown=[];failures=[]
     if not gs:return {'status':'not_checked','coverage':'partial','checks':[]}
@@ -206,6 +211,12 @@ def verify_final_source_contract(text,geometries,logical_objects=None,*,evidence
         checks.append(check)
         if not passed:failures.append(check)
     scoped=None
+    def repetition_measurement(family,selected):
+        from .cad_repetition_acceptance import source_repetition_contracts,measure_source_repetitions
+        contracts=evidence_context.measure(source_repetition_contracts,text)
+        if not contracts or not contracts.get(family):return None
+        report=evidence_context.measure(measure_source_repetitions,contracts,selected)
+        return report.get('measured_contracts',{}).get(family)
     for fact in contract['facts']:
         if fact['status']!='effective':continue
         if fact['field'] in {'width','height'} and has_local_axis_dimensions(text):
@@ -311,27 +322,23 @@ def verify_final_source_contract(text,geometries,logical_objects=None,*,evidence
         elif len(selected)==1 and selected[0].get('type') in {'circle','arc'} and field in {'radius','diameter'}:
             from .cad_geometry_measurements import measured,circle_facts
             actual=measured(circle_facts,selected[0],evidence_context=evidence_context)['radius_mm']*(2 if field=='diameter' else 1)
-        elif field=='side_length' and len(selected)>1 and '六边形' in text and re.search('无缝|共边',text):
-            from .cad_repetition_acceptance import verify_repetition_requirements
-            tiling=evidence_context.measure(verify_repetition_requirements,text,selected).get('measured_contracts',{}).get('hexagonal_tiling')
-            if tiling:actual=tiling['side_length_mm']
-        elif field=='side_length' and len(selected)==12 and all(g.get('type')=='line' for g in selected) and '投影棱长' in text:
-            from .cad_projection_acceptance import verify_projection_requirements
-            projection=evidence_context.measure(verify_projection_requirements,text,selected)
-            if projection['status']=='passed':actual=projection['projected_edge_length_mm']
+        elif field=='side_length' and len(selected)>1 and (tiling:=repetition_measurement('hexagonal_tiling',selected)):
+            actual=tiling['side_length_mm']
+        elif field=='side_length' and len(selected)==12 and all(g.get('type')=='line' for g in selected):
+            from .cad_projection_acceptance import projection_requirements,verify_projection_requirements
+            requested=evidence_context.measure(projection_requirements,text)
+            if requested and requested['projected_edge_length_mm'] is not None:
+                projection=verify_projection_requirements(text,selected,evidence_context=evidence_context)
+                if projection['status']=='passed':actual=projection['projected_edge_length_mm']
         elif field=='radius' and len(selected)>1 and '最大半径' in fact['evidence']['text']:
             # A group's radial extent is not a native circle radius. Bind
             # this scalar to the independently recovered rotational centre
             # and endpoint distances, preserving its original fact/evidence.
-            from .cad_repetition_acceptance import branch_structure_requirements, verify_repetition_requirements
-            if branch_structure_requirements(text):
-                radial=evidence_context.measure(verify_repetition_requirements,text,selected).get('measured_contracts',{}).get('radial_branches')
-                if radial:actual=radial['maximum_radius_mm']
+            radial=repetition_measurement('radial_branches',selected)
+            if radial:actual=radial['maximum_radius_mm']
         elif field=='diameter' and '外径' in fact['evidence']['text']:
-            from .cad_repetition_acceptance import tooth_boundary_requirements,verify_repetition_requirements
-            if tooth_boundary_requirements(text):
-                gear=evidence_context.measure(verify_repetition_requirements,text,selected).get('measured_contracts',{}).get('tooth_boundary')
-                if gear:actual=gear['outer_diameter_mm']
+            gear=repetition_measurement('tooth_boundary',selected)
+            if gear:actual=gear['outer_diameter_mm']
         elif len(selected)==1 and selected[0].get('type')=='polyline' and field=='radius':
             from .cad_parametric import polar_requirements
             if re.search(r'圆角半径',text):
@@ -398,7 +405,7 @@ def verify_final_source_contract(text,geometries,logical_objects=None,*,evidence
             'unknown_requirements':unknown,'review_required':bool(unknown)}
 
 
-def extract_scoped_primitives(text):
+def extract_scoped_primitives(text, *, evidence_context=None):
     specs={}
     for source in source_texts(text):
         source=re.sub(INVENTORY_MARKER,"\n",source)
@@ -483,7 +490,8 @@ def extract_scoped_primitives(text):
                     "origin":origin,"width":width,"height":height}
     # Reuse the source contract for partial later revisions. Keep the original
     # type and coordinates; a scalar correction never creates a new part.
-    contract=source_requirement_contract(text)
+    from .cad_geometry_measurements import measured
+    contract=measured(source_requirement_contract,text,evidence_context=evidence_context)
     for fact in contract['facts']:
         spec=specs.get(fact['subject'])
         if (spec is not None and fact['status']=='effective' and fact['operator']=='eq'
@@ -495,16 +503,16 @@ def extract_scoped_primitives(text):
 
 
 def verify_scoped_primitives(text, geometries, logical_objects=None, *, evidence_context=None):
+    from .cad_validation_evidence import ConstructionEvidence
+    if evidence_context is None:evidence_context=ConstructionEvidence()
     from .cad_circle_group_acceptance import verify_named_circle_group
-    named_circles=verify_named_circle_group(text,geometries)
+    named_circles=evidence_context.measure(verify_named_circle_group,text,geometries)
     if named_circles is not None:
         _bind_scoped_object_owners(named_circles['checks'],logical_objects)
         return named_circles
     from .cad_structure_contract import _frame
     from .cad_geometry_measurements import measured,circle_facts
-    from .cad_validation_evidence import ConstructionEvidence
-    if evidence_context is None:evidence_context=ConstructionEvidence()
-    specs=extract_scoped_primitives(text)
+    specs=evidence_context.measure(extract_scoped_primitives,text,evidence_context=evidence_context)
     if not specs:return {"status":"not_checked","checks":[],"coverage":"partial"}
     has_annotations=any(g.get('selected') is not False and g.get('role')=='annotation' for g in geometries)
     geometries=[g for g in geometries if g.get("selected") is not False and g.get("role") not in {"reference","annotation","ignored"}]
@@ -521,8 +529,8 @@ def verify_scoped_primitives(text, geometries, logical_objects=None, *, evidence
                     if abs(delta)<1e-9:return 360.0
                     if delta<0:delta+=360*math.ceil(-delta/360)
                     return delta
-                return (all(abs((g[k]-s[k]+180)%360-180)<.001 for k in ("start_angle","end_angle"))
-                    and abs(sweep(g["start_angle"],g["end_angle"])-sweep(s["start_angle"],s["end_angle"]))<.001)
+                return (all(abs((g[k]-s[k]+180)%360-180)<ARC_ANGLE_TOLERANCE_DEG for k in ("start_angle","end_angle"))
+                    and abs(sweep(g["start_angle"],g["end_angle"])-sweep(s["start_angle"],s["end_angle"]))<ARC_ANGLE_TOLERANCE_DEG)
             return True
         if s["kind"]=="矩形":
             frame=_frame(g,evidence_context=evidence_context)
@@ -549,7 +557,8 @@ def verify_scoped_primitives(text, geometries, logical_objects=None, *, evidence
                  if re.search(INVENTORY_MARKER,s)]
     evidence={s['evidence'] for s in specs}
     from .cad_relation_acceptance import extract_named_relations
-    evidence.update(r['evidence']['text'] for r in extract_named_relations(text,[s['subject'] for s in specs]))
+    relations=extract_named_relations(text,[s['subject'] for s in specs])
+    evidence.update(r['evidence']['text'] for r in relations)
     complete_inventory=bool(inventories) and all(
         all(c.strip() in evidence for c in re.split(r"[；;。\n]",body) if c.strip())
         for body in inventories)
@@ -561,7 +570,7 @@ def verify_scoped_primitives(text, geometries, logical_objects=None, *, evidence
     from .cad_relation_acceptance import verify_named_relations
     relation_acceptance=verify_named_relations(text,geometries,[
         {'subject':s['subject'],'geometry_ids':[ids[i]]} for i,s in enumerate(specs)],
-        evidence_context=evidence_context)
+        evidence_context=evidence_context,relations=relations)
     for check in relation_acceptance['checks']:
         if check['status']=='passed':
             rest=rest.replace(check['evidence']['text'],' ',1)

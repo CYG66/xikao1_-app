@@ -18,6 +18,27 @@ def contract(fixture):
         for i,s in enumerate([fixture['original'],fixture['followup']])])
 
 
+@pytest.mark.parametrize('separator',['，',''])
+def test_counted_circle_list_is_not_a_revision_of_one_shared_radius(separator):
+    from app.cad_structure_contract import explicit_composition
+    from app.cad_circle_group_acceptance import verify_circle_group_source
+    source=f'画两个圆{separator}半径1米、半径2米，相距6米'
+    contract=explicit_composition(source)
+    assert 'radius_m' not in contract['dimensions']
+    assert [f['value_mm'] for f in contract['unbound_dimensions']]==[1000,2000]
+    gs=[dict(type='circle',id=i,radius=1000*i,center=dict(x=6000*i,y=0)) for i in (1,2)]
+    assert verify_circle_group_source(source,gs)['coverage']=='partial'
+
+
+def test_new_shared_radius_turn_does_not_turn_into_two_object_values():
+    from app.cad_structure_contract import explicit_composition
+    source=('画两个圆，半径1米\n最新已确认要求（修订）'
+            '\n用户逐轮补充的原文约束（按时间排序，后文覆盖同名约束；必须保留全部组成）：\n半径2米')
+    contract=explicit_composition(source)
+    assert contract['dimensions']['radius_m']==2
+    assert 'unbound_dimensions' not in contract
+
+
 def test_component_dimensions_are_separate_from_root_and_have_exact_evidence():
     f=FIXTURES[1];c=contract(f)
     active={(v['subject'],v['field']):v['value_mm'] for v in c['facts'] if v['status']=='effective'}

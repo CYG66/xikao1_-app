@@ -14,22 +14,55 @@ class SourceEvidenceError(ValueError):
 def bind_source_fragments(ledger, references):
     """Bind literal fragments separately; never synthesize a contiguous quote."""
     sources={s['source_id']:s['text'] for s in ledger['sources']}
-    evidence=[]
+    evidence=[];errors=[]
     for index,reference in enumerate(references):
         source_id=reference['source_id'];quote=reference['quote']
         if source_id not in sources:
-            raise SourceEvidenceError('unknown_source_id',source_id,index)
+            errors.append({'reason':'unknown_source_id','source_id':source_id,'fragment_index':index,'quote':quote})
+            continue
         start=sources[source_id].find(quote) if quote.strip() else -1
         if start<0:
-            raise SourceEvidenceError('nonliteral_source_fragment',source_id,index)
+            errors.append({'reason':'nonliteral_source_fragment','source_id':source_id,'fragment_index':index,'quote':quote})
+            continue
         evidence.append({'source_id':source_id,'start':start,'end':start+len(quote),'text':quote})
+    if errors:
+        first=errors[0];error=SourceEvidenceError(first['reason'],first['source_id'],first['fragment_index'])
+        error.diagnostic['invalid_fragments']=errors
+        raise error
     return evidence
+
+
+def source_turns(original, followups=(), latest=None):
+    """Keep revision order. Only the current turn may already be in the snapshot."""
+    turns=[original,*followups]
+    if latest and latest.strip() and latest.strip()!=turns[-1].strip():
+        turns.append(latest.strip())
+    return turns
+
+
+def project_source_ledger(project, fallback=''):
+    """Use the persisted user turns for planning, verification and commit."""
+    project=project or {}
+    req=project.get('requirements') or {}
+    saved=req.get('requirement_ledger') or {}
+    original=str(project.get('original_prompt') or fallback)
+    turns=source_turns(original,req.get('source_followups') or [])
+    missing=project.get('missing_parameters') or []
+    if (saved.get('requirement_contract') and saved.get('revision_sha256')==_revision(saved)
+            and [s['text'] for s in saved.get('sources',[])]==turns
+            and [p.get('field') for p in saved.get('pending_clarifications',[])]==list(missing)):
+        return deepcopy(saved)
+    return project_requirement_ledger(original,turns[1:],missing=missing,previous=saved)
 
 
 def project_requirement_ledger(original, followups=(), *, missing=(), previous=None):
     """Retain source-local evidence; never infer global parameter ownership."""
+    return finalize_project_ledger(parse_project_turns([original,*followups]),missing,previous)
+
+
+def parse_project_turns(turns):
     sources,items=[],[]
-    for index,text in enumerate([original,*followups]):
+    for index,text in enumerate(turns):
         source_id=f"user-{index+1}"
         sources.append({"source_id":source_id,"origin":"user","sequence":index+1,
                         "text":text,"sha256":hashlib.sha256(text.encode("utf-8")).hexdigest()})
@@ -38,11 +71,16 @@ def project_requirement_ledger(original, followups=(), *, missing=(), previous=N
             item["requirement_id"]=f"{source_id}:{item['requirement_id']}"
             items.append(item)
     payload={"schema":"cad.requirement-ledger.v1","sources":sources,"evidence_items":items,
-             "model_assumptions":deepcopy((previous or {}).get("model_assumptions",[])),
-             "pending_clarifications":[{"field":field,"status":"pending"} for field in missing],
              "coverage":{"status":"partial","note":"逐轮原文完整保存；参数归属未解析时不自动覆盖或宣称已验收"}}
     from .cad_requirement_contract import requirement_contract
     payload['requirement_contract']=requirement_contract(sources)
+    return payload
+
+
+def finalize_project_ledger(payload,missing,previous):
+    """Finish the same parsed turns once readiness has been determined."""
+    payload={**payload,'model_assumptions':deepcopy((previous or {}).get('model_assumptions',[]))}
+    payload['pending_clarifications']=[{'field':field,'status':'pending'} for field in missing]
     payload["revision_sha256"]=_revision(payload)
     # Keep ancestry out of the content hash so identical reconstruction is
     # stable after restart and does not create spurious revisions.
@@ -60,8 +98,9 @@ def _revision(payload):
 
 def candidate_requirement_snapshot(project_ledger, construction_ledger):
     result=deepcopy(project_ledger)
-    from .cad_requirement_contract import requirement_contract
-    result['requirement_contract']=requirement_contract([s for s in result.get('sources',[]) if s.get('origin')=='user'])
+    if not result.get('requirement_contract') or result.get('revision_sha256')!=_revision(result):
+        from .cad_requirement_contract import requirement_contract
+        result['requirement_contract']=requirement_contract([s for s in result.get('sources',[]) if s.get('origin')=='user'])
     result["model_assumptions"]=deepcopy((construction_ledger or {}).get("model_assumptions",[]))
     for key in ("geometry_acceptance","derived_requirements","source_geometry_acceptance","independent_verification"):
         if key in (construction_ledger or {}):result[key]=deepcopy(construction_ledger[key])
@@ -112,6 +151,26 @@ def attach_independent_verification(ledger, report):
     result=deepcopy(ledger)
     result['independent_verification']=deepcopy(report)
     result['revision_sha256']=_revision(result)
+    return result
+
+
+def attach_source_interpretation(ledger, planning):
+    """Preserve model claims and literal provenance; never grant acceptance."""
+    result = deepcopy(ledger)
+    obligations = planning.get('source_obligations')
+    if not obligations:
+        return result
+    source = planning['original_request']
+    context = {'sources':[{'source_id':'planning-request','text':source}]}
+    claims = deepcopy(obligations)
+    for item in [*claims['objects'], *claims['obligations']]:
+        item['source_evidence'] = bind_source_fragments(context, [
+            {'source_id':'planning-request','quote':item['source_text']}])[0]
+    result['source_interpretation'] = {
+        'schema':'cad.source-interpretation.v1', 'authority':'model_interpretation_only',
+        'verification_status':'not_checked', 'source_text':source,
+        'source_sha256':hashlib.sha256(source.encode('utf-8')).hexdigest(), **claims}
+    result['revision_sha256'] = _revision(result)
     return result
 
 

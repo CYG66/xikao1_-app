@@ -124,8 +124,35 @@ def test_production_repair_feedback_and_formal_save_require_full_reverification(
     if final_valid:
         assert saved[0]['acceptance_summary']['status']=='passed'
         final=records[-1]['requirement_preservation']
+        assert recovery['final_reverification']==final
         assert not final['regressed_requirements'] and not final['unverified_requirements']
         assert all(v=='passed' for v in final['measured_current'].values())
+
+
+@pytest.mark.parametrize('prior',['passed','failed'])
+@pytest.mark.parametrize('alternative',[False,True])
+def test_missing_remeasurement_blocks_delivery_even_with_complete_independent_audit(prior,alternative):
+    from app.cad_generation_recovery import finalize_recovery
+    from app.cad_independent_acceptance import run,audit_coverage,adjudicate
+    from tests.test_independent_acceptance_agent import data,ready_trial,complete_audit
+    ledger,gs,plan=data()
+    check={'check_id':'layout.fixed_origin','status':prior,'authority':'backend_measured_geometry'}
+    before={'status':'invalid','construction_error':{'details':{'requirement_checks':[check]}}}
+    for restored in (False,True):
+        result=ready_trial(gs)
+        result['acceptance_summary']={'status':'passed','review_required':False}
+        if restored:
+            result['source_acceptance']={'semantic_acceptance':{'checks':[
+                {'requirement_checks':[dict(check,status='passed')]}]}}
+        if alternative:result['alternative_selection']={'candidate_id':'other'}
+        attempts=[before] if alternative else [before,deepcopy(result)]
+        finalize_recovery(ledger['sources'][0]['text'],attempts,result)
+        assert result['recovery']['repair_count']==int(not alternative)
+        assert result['acceptance_summary']['review_required'] is not restored
+        report=audit_coverage(run(ledger,gs,lambda _:plan),ledger,lambda _:complete_audit(),geometries=gs)
+        assert adjudicate(result,report) is restored
+        if not restored:
+            assert result['acceptance_summary']['unresolved_repair_checks']==['layout.fixed_origin']
 
 
 def test_preservation_protocol_is_not_tied_to_shape_names_or_model_assertions():

@@ -9,6 +9,15 @@ from copy import deepcopy
 from typing import Any
 
 
+def geometry_memberships(objects):
+    """Project the executor's logical graph onto assembly or standalone object IDs."""
+    groups={}
+    for obj in objects:
+        key='assembly:'+obj['assembly_id'] if obj.get('assembly_id') else 'object:'+obj['object_id']
+        groups.setdefault(key,[]).extend(obj['geometry_refs'])
+    return groups
+
+
 def logical_graph_fingerprint(
     logical_objects: list[dict[str, Any]] | None,
     topology: dict[str, Any] | None,

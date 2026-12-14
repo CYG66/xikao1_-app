@@ -31,8 +31,11 @@ def repair_preservation_state(attempts):
     Every proposed plan still goes through the existing full source verifier.
     """
     previously_passed=set()
+    previously_measured=set()
     for attempt in attempts[:-1]:
-        previously_passed.update(k for k,v in measured_repair_checks(attempt).items() if v=='passed')
+        observations=measured_repair_checks(attempt)
+        previously_measured.update(observations)
+        previously_passed.update(k for k,v in observations.items() if v=='passed')
     current=measured_repair_checks(attempts[-1]) if attempts else {}
     passed={k for k,v in current.items() if v=='passed'}
     failed={k for k,v in current.items() if v=='failed'}
@@ -40,11 +43,29 @@ def repair_preservation_state(attempts):
         'measured_current':current,
         'preserve_requirements':sorted(previously_passed|passed),
         'regressed_requirements':sorted(previously_passed&failed),
-        'unverified_requirements':sorted(previously_passed-set(current)),
+        'unverified_requirements':sorted(previously_measured-set(current)),
         'newly_satisfied_requirements':sorted(passed-previously_passed),
         'failed_requirements':sorted(failed),
         'geometry_coordinates_locked':False,
         'full_source_reverification_required':True}
+
+
+def finalize_recovery(source,attempts,result,max_repairs=2):
+    """Compare the actual selected result against all measured source checks."""
+    record=recovery_record(source,attempts,max_repairs=max_repairs)
+    result['recovery']=record
+    if result.get('status')!='ready':return
+    # Alternative trials are not counted as additional repair requests.
+    history=attempts if result.get('alternative_selection') else attempts[:-1]
+    if not history:return
+    final=repair_preservation_state([*history,result])
+    if not (final['measured_current'] or final['unverified_requirements']):return
+    record['final_reverification']=final
+    unresolved=final['failed_requirements']+final['unverified_requirements']
+    if not unresolved:return
+    summary=result.setdefault('acceptance_summary',{})
+    summary.update(status='review_required',review_required=True,requirement_coverage='unknown',
+                   unresolved_repair_checks=unresolved)
 
 
 def recovery_category(result):

@@ -24,7 +24,7 @@ from .cad_constraint_solver import (
     ConstraintSolveError,
     solve_geometric_constraints,
 )
-from .logical_topology import validate_logical_object_graph
+from .logical_topology import geometry_memberships, validate_logical_object_graph
 from .tooling import CadGeometry
 from .cad_parametric import ParametricError, expression, sample_curve
 from .cad_plan_references import REFERENCE_DESCRIPTION, bind_plan_references
@@ -839,6 +839,18 @@ def execute_construction_plan(
             next_id = max(created_ids) + 1
         completed_steps.append({'ordinal':len(completed_steps),'step_id':step.step_id,
             'output_ref':step.output_ref,'op':step.op,'created_geometry_ids':created_ids})
+        if isinstance(step, AddCompositePathStep):
+            completed_steps[-1]['construction_facts'] = {
+                'segment_count':len(step.segments),
+                'segment_kinds':[segment.kind for segment in step.segments],
+                'closed':step.closed}
+            if all(isinstance(segment,CompositeLineSegment) for segment in step.segments):
+                completed_steps[-1]['construction_facts']['nonzero_segments'] = all(
+                    math.hypot(*_segment_derivative(segment,at_end=False))>0.0 for segment in step.segments)
+                if step.closed:
+                    from .cad_geometry_measurements import straight_polyline_corners
+                    points=[(segment.start.x,segment.start.y) for segment in step.segments]
+                    completed_steps[-1]['construction_facts']['collinear_junction_count'] = len(points)-len(straight_polyline_corners(points))
 
     refs = bind_plan_references(validated.steps, refs)
     _apply_free_outline_layout(validated.free_outline_layout, geometries, refs, scale, curve_quality)
@@ -932,6 +944,7 @@ def execute_construction_plan(
         # not extra objects for downstream enumeration or area normalization.
         "symbol_table": {step.output_ref: deepcopy(refs[step.output_ref]) for step in validated.steps},
         "execution_evidence": {
+            "geometry_memberships":geometry_memberships(objects),
             "schema":"cad.construction-execution.v1","authority":"deterministic_construction_executor",
             "scope":"backend_creation_order_not_device_drawing",
             "geometry_hash":geometry_evidence_hash(geometries),"completed_steps":completed_steps},

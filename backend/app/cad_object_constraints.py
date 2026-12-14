@@ -7,15 +7,22 @@ from .incremental_cad import _bounds
 
 
 def compile_object_constraint(edit, objects, geometries, text):
+    grounding=edit.get('intent_grounding') or {}
+    reviewed=(grounding.get('authority')=='unified_model_semantic_review' and grounding.get('verified') is True)
+    role=grounding.get('reference_role_binding') or {}
+    fixed_id=edit.get('reference_logical_object_id')
+    bound_role=(reviewed and role.get('status')=='resolved' and role.get('object_ids')==[fixed_id])
     if edit.get('operation') == 'align' and edit.get('alignment') == '水平居中':
         selected = set(edit.get('geometry_ids') or [])
         candidates = [o for o in objects if set(o.get('geometry_refs') or []).issubset(selected)
                       and o.get('geometry_refs')]
         by_id = {g['id']: g for g in geometries}
-        if len(candidates) == 2 and re.search(r'以左侧.{0,12}为(?:固定)?基准', text):
-            groups = sorted(candidates, key=lambda o: _bounds([by_id[i] for i in o['geometry_refs']])[0])
+        if len(candidates) == 2 and ((bound_role and fixed_id in {o['object_id'] for o in candidates})
+                or not reviewed and re.search(r'以左侧.{0,12}为(?:固定)?基准', text)):
+            groups = (sorted(candidates,key=lambda o:o['object_id']!=fixed_id) if bound_role else
+                      sorted(candidates, key=lambda o: _bounds([by_id[i] for i in o['geometry_refs']])[0]))
             a, b = [_bounds([by_id[i] for i in o['geometry_refs']]) for o in groups]
-            if a[0] < b[0]:
+            if bound_role or a[0] < b[0]:
                 dy = (a[1]+a[3]-b[1]-b[3])/2
                 result = deepcopy(edit)
                 for key in ('alignment', 'reference_instance', 'logical_object_ids', 'instance', 'instances'):
@@ -47,32 +54,37 @@ def compile_object_constraint(edit, objects, geometries, text):
         return None, "约束对象的图元归属已变化，请重新选择。"
     if set(groups[0]) & set(groups[1]) or set(edit.get("geometry_ids") or []) != set(groups[0] + groups[1]):
         return None, "约束修改需要两个不共享图元的完整对象。"
-    references = []
-    exact_references = []
-    # Durable edit sessions join raw turns with newlines. A later explicit
-    # reference replaces an earlier one; conflicts within one turn still clarify.
-    reference_text = next((line for line in reversed(text.splitlines())
-                           if re.search(r"以.{1,60}为(?:(?:固定)?基准|参考)|固定|保持", line)), text)
-    if re.search(r"(?:不要|不用|别|不)(?:以|固定|保持)", reference_text):
-        return None, "请正面明确约束时固定哪个对象，不会从否定指令推断基准。"
-    for i, object_id in enumerate(ids):
-        label = str(by_object[object_id].get("label") or "").strip()
-        def names_reference(name):
-            return re.search(r"(?:以\s*" + re.escape(name) + r"\s*为(?:(?:固定)?基准|参考)|(?:固定|保持)\s*" + re.escape(name) + r"\s*(?:不动|位置不变|(?=[，。；\s]|$)))", reference_text)
-        if label and names_reference(label):
-            exact_references.append(i)
-        labels = {label} if label else set()
-        # Basic geometric names are grounded in the measured primitive, not
-        # model-authored labels such as 'circle body' versus 'circle outline'.
-        from .cad_edit_relation_acceptance import _primitive
-        try:
-            measured = _primitive([by_id[v] for v in groups[i]])
-            labels.update({"圆形", "圆"} if "半径" in measured else {"矩形", "长方形"})
-        except (KeyError, TypeError, ValueError, OverflowError):
-            pass
-        if any(names_reference(name) for name in labels):
-            references.append(i)
-    references = exact_references or references
+    if reviewed:
+        if not bound_role or fixed_id not in ids:
+            return None, "请明确这两个对象中的固定参考对象。"
+        references=[ids.index(fixed_id)]
+    else:
+        references = []
+        exact_references = []
+        # Durable edit sessions join raw turns with newlines. A later explicit
+        # reference replaces an earlier one; conflicts within one turn still clarify.
+        reference_text = next((line for line in reversed(text.splitlines())
+                               if re.search(r"以.{1,60}为(?:(?:固定)?基准|参考)|固定|保持", line)), text)
+        if re.search(r"(?:不要|不用|别|不)(?:以|固定|保持)", reference_text):
+            return None, "请正面明确约束时固定哪个对象，不会从否定指令推断基准。"
+        for i, object_id in enumerate(ids):
+            label = str(by_object[object_id].get("label") or "").strip()
+            def names_reference(name):
+                return re.search(r"(?:以\s*" + re.escape(name) + r"\s*为(?:(?:固定)?基准|参考)|(?:固定|保持)\s*" + re.escape(name) + r"\s*(?:不动|位置不变|(?=[，。；\s]|$)))", reference_text)
+            if label and names_reference(label):
+                exact_references.append(i)
+            labels = {label} if label else set()
+            # Basic geometric names are grounded in the measured primitive, not
+            # model-authored labels such as 'circle body' versus 'circle outline'.
+            from .cad_edit_relation_acceptance import _primitive
+            try:
+                measured = _primitive([by_id[v] for v in groups[i]])
+                labels.update({"圆形", "圆"} if "半径" in measured else {"矩形", "长方形"})
+            except (KeyError, TypeError, ValueError, OverflowError):
+                pass
+            if any(names_reference(name) for name in labels):
+                references.append(i)
+        references = exact_references or references
     if len(references) != 1:
         return None, "请说明固定哪个对象，例如“以圆形为基准，修改矩形”。"
     reference = references[0]

@@ -68,21 +68,34 @@ def test_source_binding_does_not_approve_incorrect_or_uncovered_results(row,muta
     assert result.get('acceptance_summary',{}).get('status')!='passed'
 
 
-def test_recorded_copy_vector_uses_existing_whole_selection_and_persistence(tmp_path,monkeypatch):
+@pytest.mark.parametrize('reviewed',[False,True])
+def test_recorded_copy_vector_uses_existing_whole_selection_and_persistence(tmp_path,monkeypatch,reviewed):
     from app.agent_service import RobotAgentService
     from app.creative_projects import CreativeProjectStore
-    monkeypatch.setenv('XLINE_CAD_SEMANTIC_ENTRY','unified');monkeypatch.setenv('XLINE_CAD_UNIFIED_REVIEW','0')
+    monkeypatch.setenv('XLINE_CAD_SEMANTIC_ENTRY','unified')
+    monkeypatch.setenv('XLINE_CAD_UNIFIED_REVIEW',str(int(reviewed)))
+    monkeypatch.setenv('XLINE_CAD_SOURCE_OBLIGATIONS',str(int(reviewed)))
+    def replies(record):
+        envelope=deepcopy(record['envelope'])
+        if not reviewed:return [json.dumps(envelope)]
+        # The historical recording predates the obligation schema. Keep its
+        # original executable fields and explicit source paths in both arms.
+        envelope['source_obligations']={'objects':[],'obligations':[
+            dict(link,requirement_id=f'req{i}',kind='operation' if envelope['task']=='modify' else 'parameter',
+                 interpretation=link['source_text'],disposition='represented')
+            for i,link in enumerate(envelope['requirements'])]}
+        return [json.dumps(envelope),json.dumps(dict(schema_version='cad.unified-review.v1',verdict='accept',findings=[]))]
     service=RobotAgentService(restore_pending_actions=False);store=CreativeProjectStore(tmp_path/'p.json')
     before,edit=ROWS[2]['steps']
     with patch('app.agent_service.get_creative_project_store',return_value=store):
-        with patch.object(service,'_structured_review_text',return_value=json.dumps(before['envelope'])):
+        with patch.object(service,'_structured_review_text',side_effect=replies(before)):
             created=service.chat(before['source'],[],mode='advanced')
         assert created['ok'],created
         project=store.get(created['project_id']);parent=deepcopy(project['variants'][-1])
         route={'name':'drawing_design','operation':'modify','selected_project_id':project['id'],
             'selected_variant_id':parent['id'],'drawing_selection':{'scope':'group','project_id':project['id'],
                 'variant_id':parent['id'],'geometry_ids':[g['id'] for g in parent['geometries']]}}
-        with patch.object(service,'_structured_review_text',return_value=json.dumps(edit['envelope'])):
+        with patch.object(service,'_structured_review_text',side_effect=replies(edit)):
             result=service.chat(edit['source'],[],mode='advanced',route=route)
     assert result['ok'],result
     reloaded=CreativeProjectStore(store.path).get(project['id'])

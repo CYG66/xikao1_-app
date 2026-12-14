@@ -12,7 +12,7 @@ from .cad_candidate_state import geometry_evidence_hash
 from .cad_project_candidates import normalize_model_geometry_units
 from .creative_projects import CreativeProjectStore
 from .drawing_store import preview_paths
-from .cad_requirement_ledger import project_requirement_ledger, candidate_requirement_snapshot
+from .cad_requirement_ledger import project_requirement_ledger, project_source_ledger, candidate_requirement_snapshot
 from .cad_construction import execute_construction_plan
 
 
@@ -89,13 +89,14 @@ def commit_construction_interpretation(
             owner_conversation_id=owner_conversation_id,
         )
     interpretation = deepcopy(interpretation)
-    req = project.get("requirements") or {}
-    source_ledger = req.get("requirement_ledger") or project_requirement_ledger(
-        str(project.get("original_prompt") or source_text), req.get("source_followups") or [],
-        missing=project.get("missing_parameters") or [])
+    source_ledger=project_source_ledger(project,source_text)
     interpretation["requirement_ledger"] = candidate_requirement_snapshot(
         source_ledger, {**(interpretation.get("requirement_ledger") or {}),
                        "source_geometry_acceptance":interpretation.get("source_acceptance") or {}})
+    if interpretation.get('unified_planning'):
+        from .cad_requirement_ledger import attach_source_interpretation
+        interpretation['requirement_ledger'] = attach_source_interpretation(
+            interpretation['requirement_ledger'], interpretation['unified_planning'])
     persisted: list[dict[str, Any]] = []
     by_candidate_id: dict[str, dict[str, Any]] = {}
     try:

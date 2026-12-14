@@ -10,6 +10,58 @@ from app.cad_candidate_state import candidate_is_accepted
 
 ROWS=json.loads((Path(__file__).parent/'fixtures/recorded_unified_context_resize_breaks.json').read_text(encoding='utf8'))
 
+
+@pytest.mark.parametrize('stream',[False,True])
+def test_return_to_prior_dimension_reaches_planning_audit_and_saved_candidate(setup,monkeypatch,stream):
+    from tests.test_unified_source_obligations import interpreted
+    from app.creative_projects import CreativeProjectStore
+    from app.cad_requirement_ledger import project_requirement_ledger
+    service,store=setup
+    monkeypatch.setenv('XLINE_CAD_INDEPENDENT_ACCEPTANCE','experimental')
+    monkeypatch.setenv('XLINE_CAD_SOURCE_OBLIGATIONS','1')
+    monkeypatch.setenv('XLINE_CAD_UNIFIED_REVIEW','1')
+    original='画一个圆，圆心(0,0)，坐标单位米'
+    first,second='半径1米','半径2米'
+    turns=[original,first,second,first]
+    full='\n'.join(turns)
+    plan=interpreted()
+    plan['requirements'][0]['source_text']=full
+    plan['construction']['evidence_text']=[full]
+    plan['source_obligations']['obligations'][0]['source_text']=full
+    review={'schema_version':'cad.unified-review.v1','verdict':'accept','findings':[]}
+    project=store.create('圆',original,requirements={'shape':'circle','dimensions':{'radius_m':2},
+        'source_followups':[first,second],'requirement_ledger':project_requirement_ledger(original,[first,second])},
+        missing_parameters=[])
+    route={'name':'drawing_design','operation':'create','selected_project_id':project['id'],'user_message':first}
+    payload={'schema_version':'cad.independent-verification.v1','semantic_coverage':'complete','unsupported_requirements':[],
+        'obligations':[{'requirement_id':'circle','source_refs':[{'source_id':'user-1','quote':original},
+            {'source_id':'user-4','quote':first}],'tool':'circle','expected_mm':{'center_x':0,'center_y':0,'radius':1000}}]}
+    audit={'verdict':'complete','missing_requirements':[],'unsupported_claims':[],'required_relations':[]}
+    seen=[]
+    def model(messages,**kwargs):
+        seen.append(json.loads(messages[-1]['content']))
+        return json.dumps([plan,review,payload,audit][len(seen)-1])
+    with patch.object(service,'_structured_review_text',side_effect=model), patch.object(
+            service,'_persist_clarification_requirements',wraps=service._persist_clarification_requirements) as persist:
+        result=(list(service.chat_stream(first,[],mode='advanced',route=route))[-1] if stream
+                else service.chat(first,[],mode='advanced',route=route))
+    persist.assert_not_called()
+    assert seen[0]['original_request']=='\n'.join(turns)
+    assert result['ok'] and result['project_id']==project['id'],result
+    assert len(seen)==4 and seen[1]['original_request']==full
+    for request in seen[2:]:assert [s['text'] for s in request['sources']]==turns
+    saved=CreativeProjectStore(store.path).get(project['id'])
+    assert saved['requirements']['source_followups']==turns[1:]
+    assert saved['requirements']['shape']=='circle'
+    assert saved['requirements']['dimensions']['radius_m']==1
+    v=saved['variants'][-1];ledger=v['requirement_ledger']
+    assert candidate_is_accepted(v) and v['geometries'][0]['radius']==1000
+    assert [s['text'] for s in ledger['sources']]==turns
+    assert ledger['source_interpretation']['source_text']==full
+    assert ledger['independent_verification']['source_revision']==saved['requirements']['requirement_ledger']['revision_sha256']
+    assert [(f['source_id'],f['value_mm']) for f in ledger['requirement_contract']['facts']
+            if f['status']=='effective' and f['field']=='radius']==[('user-4',1000)]
+
 def creation(source,plan):
     return {'schema_version':'cad.unified-planning.v1','task':'create',
         'requirements':[{'source_text':source,'contract_paths':['construction.plan']}],

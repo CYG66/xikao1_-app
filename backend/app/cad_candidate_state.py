@@ -86,12 +86,12 @@ def bind_creation_history(parent,variant,project_id,edit_contract=None):
             and {m.get('geometry_id') for m in members}==present-old_ids
             and all(m.get('operation')=='duplicate' and m.get('source_geometry_id') in old_ids for m in members)):
             proven={m['geometry_id']:m for m in members}
-    for geometry in variant.get('geometries',[]):
-        if geometry['id'] in old_ids:continue
-        proof=proven.get(geometry['id']) or {}
-        if not proof.get('operation_id') or proof.get('geometry_id')!=geometry['id']:continue
-        source_id=proof.get('source_geometry_id')
-        if source_id is not None and source_id not in old_ids:continue
+    # The executor records creation order. Geometry storage order is not chronology.
+    by_id={g['id']:g for g in variant.get('geometries',[])}
+    for geometry_id,proof in proven.items():
+        geometry=by_id[geometry_id]
+        if not proof.get('operation_id'):continue
+        source_id=proof['source_geometry_id']
         operation_id=proof['operation_id']
         event=grouped.setdefault(operation_id,{'operation_id':operation_id,'operation':proof['operation'],'members':[]})
         objects=[obj.get('object_id') for obj in variant.get('logical_objects',[])
@@ -143,7 +143,8 @@ def authoritative_acceptance_summary(variant):
                 or proof.get('source_sha256')!=hashlib.sha256(json.dumps(sources,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
                 or (proof.get('coverage_audit') or {}).get('verdict')!='complete'):
             return None
-        if any(c.get('tool')=='creation_before' for c in proof.get('checks',[])):
+        if (any(c.get('tool') in {'creation_before','construction_step'} for c in proof.get('checks',[]))
+                or any(e.get('tool')=='construction_step' for e in proof.get('coverage_evidence') or [])):
             trace=(record or {}).get('execution_evidence')
             if (not trace or trace!=proof.get('execution_evidence')
                     or trace.get('geometry_hash')!=geometry_evidence_hash(variant.get('geometries') or [])):

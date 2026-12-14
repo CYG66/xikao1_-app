@@ -81,13 +81,20 @@ def branch_source_ready(source):
             and bool(re.search(r'对称侧枝|侧枝镜面对称',source)))
 
 
-def validate_repetition_plan(source, plan):
+def validate_repetition_plan(source, plan, *, defer_inventory=False,evidence_context=None):
     """Preflight branch inventory before executing coordinates."""
     if hasattr(plan,'model_dump'):
         plan=plan.model_dump(mode='json')
-    requirement=branch_structure_requirements(source)
-    if not requirement:
+    from .cad_geometry_measurements import measured
+    contracts=measured(source_repetition_contracts,source,evidence_context=evidence_context) or {}
+    branch=contracts.get('radial_branches')
+    if not branch:
         return None
+    requirement={k:branch[k] for k in ('main_count','sides_per_main','entity_count')}
+    if defer_inventory:
+        return {'status':'unverified','phase':'preflight_structure',
+                'reason':'inventory_deferred_to_executed_geometry','review_required':True,
+                'source_requirement':requirement}
     from .cad_structure_contract import StructureContractError
     steps=plan.get('steps') or []
     if any(step.get('op')!='add_line' for step in steps):
@@ -98,9 +105,6 @@ def validate_repetition_plan(source, plan):
             'phase':'preflight_structure','expected_count':requirement['entity_count'],
             'observed_steps':len(steps),'main_count':requirement['main_count'],
             'sides_per_main':requirement['sides_per_main']})
-    if any(step.get('op')!='add_line' for step in steps):
-        raise StructureContractError('分支计划必须保留主枝和侧枝的独立线段',
-            {'phase':'preflight_structure','expected_op':'add_line'})
     return {'status':'passed','phase':'preflight_structure',**requirement}
 
 
@@ -134,11 +138,70 @@ def _staggered_grid_matches(centers,neighbor_vectors,columns,rows,tolerance=.5):
 
 
 def verify_repetition_requirements(source,geometries):
+    """Compatibility adapter for callers that only have source text."""
+    return measure_source_repetitions(source_repetition_contracts(source),geometries)
+
+
+def measure_source_repetitions(contracts,geometries,*,memberships=None):
+    if contracts is None:
+        return {'status':'not_checked','coverage':'unscoped_multiple_objects','checks':[]}
+    try:
+        return measure_repetition_contracts(contracts,geometries)
+    except StructureContractError as whole_error:
+        # A single extracted pattern can describe each of several assemblies.
+        # Retain every numeric check. Only independent source review can
+        # establish that this partition, rather than the entire drawing, was requested.
+        if not memberships or len(memberships)<2 or sum(bool(v) for v in contracts.values())!=1:
+            raise
+        by_id={g['id']:g for g in geometries}
+        if sorted(i for ids in memberships.values() for i in ids)!=sorted(by_id):
+            raise
+        groups={}
+        standalone=[]
+        try:
+            for name,ids in memberships.items():
+                # A complete strip assembly has multiple members. Singleton
+                # objects still require separate proof in independent review.
+                if len(ids)==1 and (contracts.get('parallel_strips') or {}).get('count',0)>1:
+                    standalone.extend(ids)
+                    continue
+                proof=measure_repetition_contracts(contracts,[by_id[i] for i in ids])
+                if not proof['checks'] or proof['geometry_ids']!=ids:
+                    raise whole_error
+                groups[name]=proof
+        except StructureContractError:
+            raise whole_error
+        if not groups:raise
+        return {'status':'unverified','coverage':'requires_independent_group_binding',
+                'standalone_geometry_ids':standalone,
+                'whole_drawing_diagnostic':str(whole_error),'group_measurements':groups,'checks':[]}
+
+
+def source_repetition_contracts(source):
     source=source.split('\n后端试算反馈：',1)[0]
+    if len(local_creation_objects(source))>1:
+        return None
+    contracts={'tooth_boundary':tooth_boundary_requirements(source),
+               'parallel_strips':parallel_strip_requirements(source),
+               'hexagonal_tiling':tiling_structure_requirements(source)}
+    grid=contracts['hexagonal_tiling']
+    if grid:
+        grid['side_length_mm']=grid['cell_side_mm']
+    stair=re.search(rf'(\d+)\s*级.*?每级\s*宽\s*({NUMBER})\s*({UNIT})\s*高\s*({NUMBER})\s*({UNIT})',source,re.I)
+    if stair:
+        contracts['stairs']=dict(count=int(stair[1]),step_width_mm=mm(stair[2],stair[3]),step_height_mm=mm(stair[4],stair[5]))
+    network=branch_structure_requirements(source)
+    if network:
+        radius=re.search(rf'最大半径\s*({NUMBER})\s*({UNIT})',source,re.I)
+        contracts['radial_branches']={**network,**branch_attachment_dimensions(source),
+            'maximum_radius_mm':mm(radius[1],radius[2]) if radius else None}
+    return contracts
+
+
+def measure_repetition_contracts(contracts,geometries):
+    """Measure parsed expectations without inferring them from the drawing or prose."""
     checks=[]
     measured_contracts={}
-    if len(local_creation_objects(source))>1:
-        return {'status':'not_checked','coverage':'unscoped_multiple_objects','checks':[]}
     gs=[g for g in geometries if g.get('selected') is not False
         and g.get('role') not in {'reference','annotation','ignored'}]
     def require(ok,name,measurements=None):
@@ -149,7 +212,7 @@ def verify_repetition_requirements(source,geometries):
                 if isinstance(measurements,dict) and 'cells' in measurements else {})})
         checks.append({'name':name,'status':'passed','authority':'backend_measured_geometry',
                        **({'measurements':measurements} if measurements is not None else {})})
-    teeth=tooth_boundary_requirements(source)
+    teeth=contracts.get('tooth_boundary')
     if teeth:
         from shapely.affinity import rotate
         from .cad_path_relation_acceptance import assemble_closed_boundary
@@ -183,7 +246,7 @@ def verify_repetition_requirements(source,geometries):
         measured_contracts['tooth_boundary']={'count':len(starts),'outer_diameter_mm':2*max(radii),
             'root_diameter_mm':2*min(radii),'tip_angles_degrees':widths,'center_mm':[cx,cy],
             'geometry_ids':[g['id'] for g in gs]}
-    strips=parallel_strip_requirements(source)
+    strips=contracts.get('parallel_strips')
     if strips:
         from .cad_semantic_acceptance import _corners
         from shapely.geometry import Polygon
@@ -211,10 +274,9 @@ def verify_repetition_requirements(source,geometries):
                 'cells':[a[4],b[4]],'actual_mm':actual,'expected_mm':strips['spacing_mm'],
                 'spacing_reference':strips['spacing_reference']})
         measured_contracts['parallel_strips']={**strips,'frames_mm':[list(box[:4]) for box in boxes]}
-    # Width/height scoped by “每级” cannot be interpreted as whole bounds.
-    stair=re.search(rf'(\d+)\s*级.*?每级\s*宽\s*({NUMBER})\s*({UNIT})\s*高\s*({NUMBER})\s*({UNIT})',source,re.I)
+    stair=contracts.get('stairs')
     if stair:
-        count=int(stair[1]);width=mm(stair[2],stair[3]);height=mm(stair[4],stair[5])
+        count=stair['count'];width=stair['step_width_mm'];height=stair['step_height_mm']
         require(count>0 and width>0 and height>0,'台阶数量和局部尺寸必须为正')
         require(len(gs)==1 and gs[0].get('type')=='polyline','单一台阶轮廓')
         from shapely.geometry import LineString, Polygon
@@ -249,16 +311,17 @@ def verify_repetition_requirements(source,geometries):
             '每级尺寸及交替数量',{'segments_mm':segments,'step_width_mm':width,'step_height_mm':height})
         measured_contracts['stairs']={'count':count,'step_width_mm':width,'step_height_mm':height,
                                      'traversals':candidates,'geometry_id':gs[0]['id']}
-    grid=re.search(r'(\d+)\s*列\s*(\d+)\s*行',source)
-    side=re.search(rf'边长\s*({NUMBER})\s*({UNIT})',source,re.I)
-    if grid and side and re.search(r'六边形',source) and re.search(r'无缝|共边',source):
+    grid=contracts.get('hexagonal_tiling')
+    if grid:
         from shapely.geometry import Polygon
-        count=int(grid[1])*int(grid[2]);length=mm(side[1],side[2]);polygons=[]
+        columns,rows=grid['columns'],grid['rows']
+        count=columns*rows;length=grid['side_length_mm'];polygons=[]
         require(count>0 and len(gs)==count,'阵列单元数量',{'expected':count,'actual':len(gs)})
         for cell_index,g in enumerate(gs):
             points=g.get('vertices') or []
             if len(points)>1 and points[0]==points[-1]:points=points[:-1]
-            require(g.get('type')=='polyline' and g.get('closed') and len(points)==6,'闭合六边形单元')
+            require(g.get('type')=='polyline' and g.get('closed') and len(points)==6
+                and not any(p.get('bulge',0) for p in g['vertices']),'闭合六边形单元')
             xy=[(p['x'],p['y']) for p in points];polygon=Polygon(xy)
             cx=sum(x for x,y in xy)/6;cy=sum(y for x,y in xy)/6
             require(polygon.is_valid and all(abs(math.dist(a,b)-length)<=.5 for a,b in zip(xy,xy[1:]+xy[:1]))
@@ -300,14 +363,14 @@ def verify_repetition_requirements(source,geometries):
             'validated_cell_neighbor_displacements_mm':neighbor_vectors,
             'required_neighbor_center_distance_mm':math.sqrt(3)*length,
             'instruction':'单元形状和边长已正确；按实际单元的公共边法向邻接位移统一修正排列，不能用外接圆直径作中心距。位移是毫米测量，按plan.units换算，不是替换点集。'})
-        grid_ok=_staggered_grid_matches(centers,neighbor_vectors,int(grid[1]),int(grid[2]))
+        grid_ok=_staggered_grid_matches(centers,neighbor_vectors,columns,rows)
         require(grid_ok,'来源行列数与蜂窝错列布局',{'cells':list(range(count)),
-            'columns':int(grid[1]),'rows':int(grid[2]),'centers_mm':centers,
+            'columns':columns,'rows':rows,'centers_mm':centers,
             'validated_cell_neighbor_displacements_mm':neighbor_vectors})
-        measured_contracts['hexagonal_tiling']={'columns':int(grid[1]),'rows':int(grid[2]),
+        measured_contracts['hexagonal_tiling']={'columns':columns,'rows':rows,
             'count':count,'side_length_mm':length,'center_grid_verified':True,'centers_mm':centers,
             'geometry_ids':[g['id'] for g in gs]}
-    network=branch_structure_requirements(source)
+    network=contracts.get('radial_branches')
     if network:
         count=network['main_count'];per=network['sides_per_main']
         require(count>=2 and len(gs)==count*(per+1) and all(g.get('type')=='line' for g in gs),'主枝及侧枝总数量')
@@ -321,8 +384,7 @@ def verify_repetition_requirements(source,geometries):
             elif math.dist(b,center)<=.5:main.append((b,a))
             else:sides.append((a,b))
         require(len(main)==count and len(sides)==count*per,'主枝必须连接共同中心')
-        dimensions=branch_attachment_dimensions(source)
-        side_length=dimensions['side_length_mm'];anchor_radius=dimensions['anchor_radius_mm'];branch_angle=dimensions['branch_angle_degrees']
+        side_length=network.get('side_length_mm');anchor_radius=network.get('anchor_radius_mm');branch_angle=network.get('branch_angle_degrees')
         assigned=set()
         for _,end in main:
             length=math.dist(end,center)
@@ -350,9 +412,9 @@ def verify_repetition_requirements(source,geometries):
                 require(abs(a[0]-b[0])<=.5 and abs(a[1]+b[1])<=.5
                     and abs(a[2]-b[2])<=.5 and abs(a[1])>.5,'同一主枝两侧枝镜面对称')
         require(len(assigned)==len(sides),'不得存在游离侧枝')
-        radius=re.search(rf'最大半径\s*({NUMBER})\s*({UNIT})',source,re.I)
-        if radius:
-            target=mm(radius[1],radius[2]);actual=max(math.dist(center,p) for edge in edges for p in edge)
+        target=network.get('maximum_radius_mm')
+        if target is not None:
+            actual=max(math.dist(center,p) for edge in edges for p in edge)
             require(abs(actual-target)<=.5,'整体最大半径',{'expected_mm':target,'actual_mm':actual})
         angle=math.tau/count;c,s=math.cos(angle),math.sin(angle)
         remaining=list(edges)

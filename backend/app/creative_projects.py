@@ -492,6 +492,10 @@ class CreativeProjectStore:
                         variant["requirement_ledger"]["geometry_acceptance"]={"status":"not_checked","checks":[]}
                         variant["requirement_ledger"].pop("revision_sha256",None)
                         variant["requirement_ledger"]["revision_sha256"]=_revision(variant["requirement_ledger"])
+            if unified_planning and unified_planning.get('source_obligations'):
+                from .cad_requirement_ledger import attach_source_interpretation
+                variant['requirement_ledger'] = attach_source_interpretation(
+                    variant.get('requirement_ledger') or {}, unified_planning)
             logical_validation = validate_logical_object_graph(
                 geometries, variant["logical_objects"], variant["topology"]
             )

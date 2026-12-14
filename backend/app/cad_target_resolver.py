@@ -514,6 +514,7 @@ def resolve_cad_target(
     geometries: list[dict[str, Any]],
     previous_contract: dict[str, Any] | None = None,
     drawing_selection: dict[str, Any] | None = None,
+    logical_objects: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Resolve a target without guessing between equally valid candidates.
 
@@ -568,6 +569,21 @@ def resolve_cad_target(
                 evidence_kind="canvas_selection",
             ),
         }
+
+    object_ids = list(dict.fromkeys(str(value) for value in [
+        target_spec.get('logical_object_id'), *(target_spec.get('logical_object_ids') or [])] if value))
+    if object_ids and logical_objects is not None:
+        by_id = {str(item.get('object_id')): item for item in logical_objects or []}
+        if any(value not in by_id for value in object_ids):
+            return _clarification('unknown_logical_object', groups, '逻辑对象已不存在，请重新选择当前图纸对象。')
+        selected = sorted({int(ref) for value in object_ids
+            for ref in by_id[value].get('geometry_refs') or [] if str(ref).isdigit()})
+        if not selected or not set(selected).issubset(geometry_ids):
+            return _clarification('stale_logical_membership', groups, '逻辑对象的图元引用与当前图纸不一致，请重新选择对象。')
+        if target_spec.get('geometry_ids') is not None and set(target_spec['geometry_ids']) != set(selected):
+            return _clarification('logical_membership_mismatch', groups, '逻辑对象成员与引用记录不一致，请重新选择对象。')
+        return {'status':'resolved','scope':'logical_object','object_ids':object_ids,
+            'geometry_ids':selected,'confidence':1.0,'reason':'explicit_logical_object_ids'}
 
     explicit_geometry_ids = target_spec.get("geometry_ids")
     if isinstance(explicit_geometry_ids, list) and explicit_geometry_ids:
@@ -747,6 +763,9 @@ def resolve_cad_target(
                 "指定的图形数量超出当前候选，请重新说明数量。",
             )
         ordered = sorted(groups, key=lambda group: mid_centers[group])
+        if requested==1 and len(ordered)%2==0:
+            return _clarification('even_middle_objects',groups,
+                '当前有两个居中的对象，请在画布选择其中一个。')
         start = (len(groups) - requested) // 2
         selected = ordered[start: start + requested]
         return {
@@ -852,6 +871,18 @@ def bind_resolved_target(target_spec: dict[str, Any], resolution: dict[str, Any]
     if resolution.get("status") != "resolved":
         return
     target_spec.pop("position", None)
+    if resolution.get("scope") == "logical_object":
+        object_ids = list(resolution.get("object_ids") or [])
+        if not object_ids and resolution.get("object_id"):
+            object_ids = [str(resolution["object_id"])]
+        for key in ("instance", "instances", "logical_object_selector", "logical_object_id", "logical_object_ids"):
+            target_spec.pop(key, None)
+        target_spec["geometry_ids"] = list(resolution.get("geometry_ids") or [])
+        if len(object_ids) == 1:
+            target_spec["logical_object_id"] = object_ids[0]
+        else:
+            target_spec["logical_object_ids"] = object_ids
+        return
     if isinstance(target_spec.get("selector"), dict) and target_spec["selector"].get("kind") in {"extreme", "unique_geometry_type"}:
         target_spec.pop("selector", None)
     if resolution.get("scope") == "geometry":

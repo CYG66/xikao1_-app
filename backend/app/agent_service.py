@@ -136,10 +136,10 @@ from .cad_construction_interpreter import (
 )
 from .cad_structure_contract import reference_contract, explicit_composition
 from .cad_generation_recovery import (
-    should_repair, recovery_record, confidence_only_repair,
+    should_repair, finalize_recovery, confidence_only_repair,
     bounded_repair_available, repair_preservation_state,
 )
-from .cad_requirement_ledger import project_requirement_ledger
+from .cad_requirement_ledger import project_requirement_ledger, project_source_ledger, source_turns as cad_source_turns
 from .cad_creation_intent import has_compound_primitives
 from .cad_creation_intent import local_creation_objects
 from .cad_construction_commit import (
@@ -1137,11 +1137,11 @@ class RobotAgentService:
         if any(candidate_is_accepted(v) for v in variants):
             return None
         current = dict(project.get("requirements") or {})
-        source_turns=list(current.get('source_followups') or [])
-        from .cad_requirement_contract import requirement_contract
-        scalar=requirement_contract([{'source_id':f'turn-{i}', 'text':text}
-            for i,text in enumerate([str(project.get('original_prompt') or ''),*source_turns,message])])
-        latest_id=f'turn-{len(source_turns)+1}'
+        turns=cad_source_turns(str(project.get('original_prompt') or ''),current.get('source_followups') or [],message)
+        from .cad_requirement_ledger import parse_project_turns,finalize_project_ledger
+        ledger=parse_project_turns(turns)
+        scalar=ledger['requirement_contract']
+        latest_id=ledger['sources'][-1]['source_id']
         corrections=[f for f in scalar['facts'] if f['source_id']==latest_id and f['status']=='effective']
         structural_answer = (bool(re.search(
             r'投影|夹角|控制点|顶点|闭合|平滑|对称|[CG][01]|棱线|分支|侧枝',message,re.I))
@@ -1153,9 +1153,7 @@ class RobotAgentService:
         # Numeric extraction is only an index. Preserve the user's complete
         # constraints (coordinates, per-component sizes, orientation, etc.)
         # for the construction model and subsequent independent validation.
-        followups = list(current.get("source_followups") or [])
-        if message.strip() and message.strip() not in followups:
-            followups.append(message.strip())
+        followups=turns[1:]
         merged["source_followups"] = followups
         if units is not None:
             merged["units"] = units
@@ -1196,7 +1194,8 @@ class RobotAgentService:
                         and fact['subject']==scalar['subjects'][0]):
                     merged.setdefault('dimensions',{})[fields[fact['field']]]=fact['value_mm']/1000
         from .cad_coordinate_requirements import coordinate_scale
-        coordinate_sized=coordinate_scale(str(project.get('original_prompt') or '')+'\n'+'\n'.join(followups))['has_scale']
+        source_constraints=scalar['raw_requirement_text']
+        coordinate_sized=coordinate_scale(source_constraints)['has_scale']
         missing = [
             key for key in ("shape", "dimensions")
             if not merged.get(key) or (
@@ -1211,14 +1210,12 @@ class RobotAgentService:
             # numeric index cannot represent every component radius, formula
             # or coordinate system; an empty index is not missing evidence.
             from .cad_construction_interpreter import clarify_construction_request
-            source_readiness = clarify_construction_request(
-                str(project.get('original_prompt') or '')+'\n'+'\n'.join(followups))
+            source_readiness = clarify_construction_request(source_constraints)
             if source_readiness.get('recognized_size'):
                 missing=[key for key in missing if key!='dimensions']
                 merged['scale_source']='explicit_source_constraints'
         missing.extend(key for key in project.get('missing_parameters') or []
             if key not in {'shape','dimensions','printer'} and key not in missing)
-        source_constraints=str(project.get('original_prompt') or '')+'\n'+'\n'.join(followups)
         from .cad_primitive_layout_acceptance import cylinder_view_requirements
         if ('curve_constraints' in missing
                 and cylinder_view_requirements(source_constraints) is not None):
@@ -1245,9 +1242,7 @@ class RobotAgentService:
                 and re.search(r'半圆|圆弧', message)):
             missing.remove('curve_constraints')
             merged['curve_constraints'] = {'status': 'specified', 'source': message}
-        merged["requirement_ledger"] = project_requirement_ledger(
-            str(project.get("original_prompt") or ""), followups, missing=missing,
-            previous=current.get("requirement_ledger"))
+        merged["requirement_ledger"]=finalize_project_ledger(ledger,missing,current.get('requirement_ledger'))
         updated = get_creative_project_store().update(
             str(project["id"]),
             requirements=merged,
@@ -3213,9 +3208,9 @@ class RobotAgentService:
         if local_creation_objects(message):sources=[message]
         else:
             start=next((i for i in range(len(users)-1,-1,-1) if local_creation_objects(users[i])),len(users))
-            sources=users[start:]+[message]
+            sources=cad_source_turns(users[start],users[start+1:],message) if start<len(users) else [message]
         bound=dict(route)
-        bound['_backend_cad_source']='\n'.join(dict.fromkeys(s for s in sources if s))
+        bound['_backend_cad_source']='\n'.join(s for s in sources if s)
         return bound
 
     @staticmethod
@@ -5760,32 +5755,46 @@ class RobotAgentService:
         geometries = variant.get('geometries') or []
         chosen = set(selection.get('geometry_ids') or [])
         visible = [g for g in geometries if not chosen or g.get('id') in chosen]
+        catalog = build_geometry_catalog(geometries)
         memory = route.get('object_memory') or {}
         active = memory.get('active_cad_context') or {}
         reference_scene = {}
         if active.get('project_id') == project['id'] and active.get('variant_id') == variant_id:
             reference_scene['active_target'] = active.get('active_target')
-        from .cad_target_resolver import recent_creation_selector, resolve_created_target
-        recent = recent_creation_selector(str(route.get('user_message') or ''))
-        if recent:
-            resolved = resolve_created_target(variant, project['id'], recent)
-            if resolved['status'] == 'resolved':
-                reference_scene['recent_copy'] = resolved
+            target=active.get('active_target') or {}
+            spec=({'geometry_ids':target.get('ids')} if target.get('scope')=='geometry' else
+                  {'instances':target.get('ids')} if target.get('scope')=='instance' else
+                  {'logical_object_ids':target.get('ids')} if target.get('scope')=='logical_object' else {})
+            if spec:
+                resolved=resolve_cad_target(spec,geometries,logical_objects=variant.get('logical_objects') or [])
+                if resolved.get('status')=='resolved':reference_scene['active_reference']=resolved
+        from .cad_target_resolver import resolve_created_target
+        # Publish creation facts independently of how the user phrases a
+        # reference. The planner interprets language; this resolver verifies
+        # the persisted copy event, project/version/hash and uniqueness.
+        resolved = resolve_created_target(variant, project['id'], {'operation':'duplicate','type':'circle'})
+        if resolved['status'] == 'resolved':
+            reference_scene['recent_copy'] = {**resolved,'scope':'geometry'}
         return {**context, 'editable_version':True, 'variant_id':variant_id,
             **reference_scene,
             'geometry_hash':geometry_evidence_hash(geometries),
             'logical_objects':variant.get('logical_objects') or [],
             'instance_contract':variant.get('instance_contract'),
+            'semantic_catalog':{'elements':list(catalog.get('elements') or [])[:50],
+                'total_count':catalog.get('element_count',0),
+                'truncated':bool(catalog.get('truncated')) or len(catalog.get('elements') or [])>50},
             'geometry_summaries':[{'id':g['id'], 'type':g.get('type'),
                 'bounds_mm':construction_geometry_bounds([g]),
-                **{k:g[k] for k in ('center','radius','template_instance') if k in g}}
+                **{k:g[k] for k in ('center','radius','template_instance','layer_id','role','path_semantic') if k in g}}
                 for g in visible[:50]],
             'total_geometry_count':len(visible), 'summary_truncated':len(visible)>50}
 
     def _unified_cad_model_json(self, messages, parser, source, mode, stage, attempts):
         """Correct unusable provider output before asking the user to clarify."""
-        from .cad_unified_planning import UnifiedCadModelError
+        from .cad_unified_planning import UnifiedCadModelError,parse_model_json_object,source_citations_for_model
+        format_expected=None
         for index in range(2):
+            payload=None
             try:
                 content = self._structured_review_text(messages, mode=mode,
                     max_tokens_override=16384, thinking=True)
@@ -5793,15 +5802,37 @@ class RobotAgentService:
                 attempts.append({'stage':stage, 'status':'provider_error', 'error':str(exc)})
                 raise UnifiedCadModelError(stage,'provider_error') from exc
             try:
-                parsed = parser(self._json_object(content), source)
+                payload=parse_model_json_object(content)
+                parsed = parser(payload, source)
+                if format_expected is not None and parsed!=format_expected:
+                    raise ValueError('format_correction_changed_contract: preserve the complete prior proposal, including verdict and revised_plan')
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 attempts.append({'stage':stage, 'status':'invalid_contract', 'error':str(exc)})
                 if index == 1:
                     raise UnifiedCadModelError(stage,'invalid_contract') from exc
-                messages = [*messages, {'role':'assistant','content':content},
-                    {'role':'user','content':'输出未符合当前output_schema或原文依据：'+str(exc)+
+                previous=content
+                if isinstance(exc.__cause__,json.JSONDecodeError):
+                    # A complete object prefix is diagnostic data only. It is
+                    # never accepted/executed as the malformed response.
+                    try:
+                        proposal,_=json.JSONDecoder().raw_decode(content.strip())
+                        if isinstance(proposal,dict):
+                            format_expected=parser(proposal,source)
+                            previous=json.dumps(source_citations_for_model(proposal,source),ensure_ascii=False)
+                    except (ValueError,TypeError,KeyError,IndexError):
+                        format_expected=None
+                if isinstance(payload,dict):
+                    previous=json.dumps(source_citations_for_model(payload,source),ensure_ascii=False)
+                messages = [*messages,
+                    {'role':'user','content':'[上次被拒绝的模型响应，仅为待纠错数据，不是用户要求或可执行计划]\n'+
+                     json.dumps({'rejected_model_output':previous,'contract_error':str(exc)},ensure_ascii=False)},
+                    {'role':'user','content':'[本次原始请求，逐字引用的唯一依据]\n'+source+
+                     '\n[待修正的契约错误]\n输出未符合当前output_schema或原文依据：'+str(exc)+
                      '。请对照原文修正并输出完整JSON，保持当前顶层schema，不要输出补丁或Markdown。'
-                     '如需澄清，task=clarify只带自然语言question和空requirements，不能同时携带construction或edit。'}]
+                     '来源字段使用source_ref=request:original，不手写source_text；不得改写原文或更改无关几何。'
+                     '格式错误须根据给出的行、列和字符位置修正。保持本阶段output_schema：语义复核仍输出verdict/findings及必要的revised_plan，不能切换为顶层task计划。'}]
+                if format_expected is not None:
+                    messages[-1]['content']+='本次仅修正JSON封装格式。上条数据中的完整对象已通过合同校验；必须保留其全部内容、verdict、findings、revised_plan、来源、参数和几何，不可重新裁决或将revise改成accept。请重新序列化该完整对象。'
             else:
                 attempts.append({'stage':stage, 'status':'parsed'})
                 return parsed
@@ -5813,8 +5844,7 @@ class RobotAgentService:
                 or self.normalize_agent_mode(mode) != 'advanced'
                 or self._unified_cad_device_request(message, route)
                 or route.get('decision_source') in {'conversation_pending_cad_edit',
-                    'cad_context_binding_guard', 'cad_history_navigation'}
-                or self._is_design_generation_confirmation(message)):
+                    'cad_context_binding_guard', 'cad_history_navigation'}):
             return None
         route['_unified_entry_attempted'] = True
         from .cad_unified_planning import (planning_messages, parse_unified_planning,
@@ -5827,17 +5857,40 @@ class RobotAgentService:
             if pending and pending.get('status') in {'draft','clarifying','ready_for_design','designing'}:
                 route['selected_project_id'] = pending_id
         scene = self._cad_planning_scene(route)
+        state_context=route.get('_unified_state_context') or {}
+        state_memory=state_context.get('memory') or {}
+        if state_context:
+            scene['history_navigation_available']=bool(state_memory.get('last_cad_edit') or state_memory.get('candidate_navigation'))
+            scene['pending_clarification_available']=bool(state_memory.get('pending_cad_edit'))
+        source_session=route.get('cad_edit_session') or {}
+        if source_session.get('source_only'):
+            source='\n'.join(source_session['source_turns'])
+            scene['pending_edit']={'source_turns':deepcopy(source_session['source_turns']),
+                'latest_request':str(route.get('user_message') or message)}
         if deferred_reference:
             scene['unresolved_reference']=deepcopy(deferred_reference)
         # Clarification answers belong to the persisted, unfinished request.
         # Editing and a fresh creation retain their own current-turn scope.
         if (not deferred_reference and scene.get('project_id') and not scene.get('editable_version')
                 and not local_creation_objects(source)):
-            source = '\n'.join(dict.fromkeys(s for s in [
-                str(scene.get('original_prompt') or ''),
-                *((scene.get('requirements') or {}).get('source_followups') or []), source] if s))
+            turns=cad_source_turns(str(scene.get('original_prompt') or ''),
+                (scene.get('requirements') or {}).get('source_followups') or [],source)
+            source='\n'.join(s for s in turns if s)
         envelope = None
         attempts = []
+        require_obligations = os.getenv('XLINE_CAD_SOURCE_OBLIGATIONS','1').strip().lower() not in {'0','false','off'}
+        def parse_plan(payload, text):
+            if source_session.get('source_only') and payload.get('task') in {'create','modify','clarify'}:
+                if payload.get('pending_resolution') not in {'continue','replace'}:
+                    raise ValueError('pending edit requires explicit continue or replace resolution')
+                if payload['pending_resolution']=='replace':
+                    text=str(route.get('user_message') or message)
+            return parse_unified_planning(payload, text, require_obligations=require_obligations)
+        def parse_review(payload, text):
+            parsed=parse_unified_review(payload, text, require_obligations=require_obligations)
+            if parsed.get('verdict')=='revise':
+                parsed['revised_plan']=parse_plan(payload['revised_plan'],text)
+            return parsed
         def request_clarification(question, *, failed=False):
             project = None
             if not failed and envelope and envelope['task'] == 'clarify' and not scene.get('editable_version'):
@@ -5848,6 +5901,13 @@ class RobotAgentService:
                 project = self._persist_clarification_requirements(
                     str(route.get('user_message') or message),
                     {**readiness,'question_key':'construction_scope'}, {**route,'operation':'create'})
+                if project and envelope.get('source_obligations'):
+                    from .cad_requirement_ledger import attach_source_interpretation
+                    req = project.get('requirements') or {}
+                    ledger = attach_source_interpretation(req.get('requirement_ledger') or {},
+                        {**envelope,'original_request':source})
+                    project = get_creative_project_store().update(project['id'],
+                        requirements={**req,'requirement_ledger':ledger}) or project
             return {**self._result(question, self._empty_usage()),
                 'ok':False, 'clarification_required':True, 'api_attempted':True,
                 **({'project_id':project['id'],'project':project} if project else {}),
@@ -5855,22 +5915,41 @@ class RobotAgentService:
                 'unified_planning':envelope}
         try:
             envelope = self._unified_cad_model_json(planning_messages(source, scene, history),
-                parse_unified_planning, source, mode, 'planning', attempts)
+                parse_plan, source, mode, 'planning', attempts)
             review = {'status':'disabled'}
-            if os.getenv('XLINE_CAD_UNIFIED_REVIEW', '1').strip().lower() not in {'0','false','off'}:
+            if (source_session.get('source_only') or envelope.get('edit_chain') or envelope['task']=='state_action' or
+                    os.getenv('XLINE_CAD_UNIFIED_REVIEW', '1').strip().lower() not in {'0','false','off'}):
                 reviewed = self._unified_cad_model_json(review_messages(source, scene, history, envelope),
-                    parse_unified_review, source, mode, 'semantic_review', attempts)
+                    parse_review, source, mode, 'semantic_review', attempts)
                 review = {'status':reviewed['verdict'], 'findings':reviewed['findings'],
                     'initial_task':envelope['task'], 'authority':'model_semantic_review'}
                 if reviewed['verdict'] == 'revise':
                     envelope = reviewed['revised_plan']
+            if source_session.get('source_only') and envelope.get('pending_resolution')=='replace':
+                source=str(route.get('user_message') or message)
             envelope['semantic_review'] = review
             envelope['model_attempts'] = deepcopy(attempts)
             envelope['original_request'] = source
             envelope['scene_binding'] = {k:scene[k] for k in ('project_id','variant_id','geometry_hash') if k in scene}
+            if envelope['task']=='state_action':
+                if not state_context:
+                    return request_clarification('请在当前会话选择图纸后再进行历史或澄清操作。',failed=True)
+                from . import agent_http_service as http
+                action=envelope['state_action']
+                if action=='cancel_clarification':
+                    http.conversation_memory.clear_pending_cad_edit(state_context['conversation_id'],reason='unified_user_cancelled_clarification')
+                    result={**self._result('已取消本轮待补充的图纸修改。',self._empty_usage()),'ok':True}
+                else:
+                    result=http._navigate_cad_candidate(source,state_memory,state_context['conversation_id'],
+                        request_project_id=route.get('selected_project_id'),request_variant_id=route.get('selected_variant_id'),
+                        resolved_action=action)
+                return {**result,'semantic_entry':'unified','unified_planning':envelope,'api_attempted':True}
             if envelope['task'] == 'not_cad':
                 if deferred_reference:
                     return request_clarification(deferred_reference['question'])
+                if state_context or source_session.get('source_only') or self._is_design_generation_confirmation(message):
+                    return {**self._result('本次未生成或修改图纸。',self._empty_usage()),
+                        'ok':True,'semantic_entry':'unified','unified_planning':envelope}
                 return None
             if envelope['task'] == 'clarify':
                 return request_clarification(envelope['question'])
@@ -5880,9 +5959,12 @@ class RobotAgentService:
             planned.update(name='drawing_design', tool_family='cad', operation=envelope['task'],
                 clarification_required=False, review_required=False)
             planned['_unified_planning'] = envelope
+            if envelope.get('pending_resolution')=='replace':
+                planned.pop('cad_edit_session',None)
+                planned.pop('edit_intent',None)
             if envelope['task'] == 'create':
                 planned['_unified_construction_payload'] = envelope['construction']
-                result = self._formal_cad_construction(message, planned, mode=mode)
+                result = self._formal_cad_construction(source, planned, mode=mode)
             else:
                 if deferred_reference:
                     # Classifying an edit cannot supply a missing/ambiguous
@@ -5890,26 +5972,54 @@ class RobotAgentService:
                     return request_clarification(deferred_reference['question'],failed=True)
                 if not scene.get('editable_version'):
                     return request_clarification('请先选择已有的合格图纸方案，再进行修改。',failed=True)
-                if any(c.get('kind') != 'preserve_non_target' for c in envelope['edit'].get('constraints', [])):
-                    return request_clarification('暂时无法同时完成这些编辑条件，请拆分操作或说明优先级。',failed=True)
-                canvas_target=None
-                if isinstance(planned.get('drawing_selection'),dict):
-                    project=get_creative_project_store().get(scene['project_id']) or {}
-                    parent=next((v for v in project.get('variants') or [] if v.get('id')==scene['variant_id']),{})
-                    canvas_target={'operation':envelope['edit']['operation']}
-                    binding_error=self._bind_incremental_selection(canvas_target,planned,parent)
-                    if binding_error:return request_clarification(binding_error,failed=True)
-                interpreted = parse_structured_cad_interpretation(envelope['edit'], source,canvas_target=canvas_target)
-                if interpreted is None or interpreted[1].get('confidence',0) < .75:
-                    return request_clarification('未能确定要修改的图形或具体参数，请确认目标、尺寸和操作顺序。',failed=True)
-                edit, intent = interpreted
-                planned.update(decision_source='incremental_cad_edit', resolved_edit=edit,
-                    edit_intent=intent, selected_variant_id=scene['variant_id'])
-                result = self._apply_cad_edit_commands(message, planned)
+                parsed_steps = []
+                bound_project=get_creative_project_store().get(scene['project_id']) or {}
+                bound_parent=next((v for v in bound_project.get('variants') or [] if v.get('id')==scene['variant_id']),{})
+                planning_geometry=bound_parent.get('geometries') or []
+                references={'recent_copy':scene.get('recent_copy'),'active':scene.get('active_reference')}
+                copy_steps={}
+                for index,step in enumerate(envelope.get('edit_chain') or [envelope['edit']]):
+                    canvas_target=None
+                    if step['target'].get('reference')=='copy_step':
+                        references['copy_step']=copy_steps.get(step['target']['step_index'])
+                    if (not copy_steps or step['operation']=='duplicate') and isinstance(planned.get('drawing_selection'),dict):
+                        project=get_creative_project_store().get(scene['project_id']) or {}
+                        parent=next((v for v in project.get('variants') or [] if v.get('id')==scene['variant_id']),{})
+                        canvas_target={'operation':step['operation']}
+                        binding_error=self._bind_incremental_selection(canvas_target,planned,parent)
+                        if binding_error:return request_clarification(binding_error,failed=True)
+                    interpreted = parse_structured_cad_interpretation(step, source,canvas_target=canvas_target,
+                        target_geometries=planning_geometry,
+                        reference_targets=references,
+                        logical_objects=bound_parent.get('logical_objects') or [],
+                        semantic_reviewed=bool(envelope.get('source_obligations')) and
+                            review['status'] in {'accept','revise'})
+                    if interpreted is None or interpreted[1].get('confidence',0) < .75:
+                        return request_clarification('未能确定要修改的图形或具体参数，请确认目标、尺寸和操作顺序。',failed=True)
+                    edit, intent = interpreted
+                    if envelope.get('edit_chain') and edit['operation']=='duplicate':
+                        preview=deepcopy(edit)
+                        planning_geometry,error=edit_candidate_geometries(planning_geometry,preview)
+                        if planning_geometry is None or not preview.get('created_geometry_ids'):
+                            return request_clarification(error or '请选择要复制的图元或逻辑对象。',failed=True)
+                        references.setdefault('original_selection',{'status':'resolved','scope':'geometry',
+                            'geometry_ids':list(edit['geometry_ids']),'original_selection':True})
+                        copy_steps[index]={'status':'resolved','scope':'geometry',
+                            'geometry_ids':preview['created_geometry_ids'],'step_index':index}
+                        references['recent_copy']=copy_steps[index]
+                    parsed_steps.append((edit,intent))
+                planned['selected_variant_id'] = scene['variant_id']
+                if envelope.get('edit_chain'):
+                    planned.update(decision_source='incremental_cad_edit_chain',
+                        edit_chain=[apply_intent_metadata(edit,intent) for edit,intent in parsed_steps])
+                else:
+                    edit,intent=parsed_steps[0]
+                    planned.update(decision_source='incremental_cad_edit', resolved_edit=edit,edit_intent=intent)
+                result = self._apply_cad_edit_commands(source, planned)
             if result is None:
                 return request_clarification('暂时无法完成这项绘图操作，请拆分步骤或进一步说明要求。',failed=True)
             return {**result, 'api_attempted':True, 'semantic_entry':'unified',
-                    'unified_planning':envelope}
+                    'unified_planning':result.get('unified_planning') or envelope}
         except (RuntimeError, ValueError, TypeError, KeyError, IndexError) as exc:
             # A rejected unified plan cannot silently degrade to partial rules.
             model_error=isinstance(exc,UnifiedCadModelError)
@@ -6324,6 +6434,7 @@ class RobotAgentService:
         mode: str = "advanced",
         repair_context: dict[str, Any] | None = None,
         component_repair_context: dict[str, Any] | None = None,
+        unified_planning: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Produce one verified CadConstructionPlan without persistence.
 
@@ -6331,6 +6442,46 @@ class RobotAgentService:
         rules run first; on a rule miss, the configured structured model gets
         one bounded attempt (plus one JSON-format repair retry).
         """
+        if unified_planning:
+            # Repair inside the same semantic entry; never silently re-enter
+            # the legacy source lexer after a reviewed construction fails.
+            from .cad_unified_planning import (planning_messages,review_messages,
+                parse_unified_planning,parse_unified_review)
+            source=unified_planning['original_request']
+            original_obligations=unified_planning.get('original_source_obligations',unified_planning.get('source_obligations'))
+            scene={'construction_repair':{'feedback':message.partition('\n后端试算反馈：')[2],
+                'original_source_obligations':deepcopy(original_obligations),
+                'previous_construction':deepcopy(unified_planning['construction']),
+                'local_scope':deepcopy(repair_context),'component_scope':deepcopy(component_repair_context)}}
+            attempts=[]
+            def parse_repair(payload,text):
+                candidate=parse_unified_planning(payload,text,require_obligations=True)
+                if candidate['task']!='create':
+                    raise ValueError('construction repair must return a complete create plan for the unchanged request')
+                if component_repair_context:
+                    from .cad_unified_planning import merge_reviewed_component
+                    candidate=merge_reviewed_component(component_repair_context,candidate,text)
+                return candidate
+            candidate=self._unified_cad_model_json(planning_messages(source,scene,[]),
+                parse_repair,source,mode,'construction_repair',attempts)
+            def parse_repair_review(payload,text):
+                review=parse_unified_review(payload,text,require_obligations=True)
+                if review['verdict']=='revise':review['revised_plan']=parse_repair(payload['revised_plan'],text)
+                return review
+            review=self._unified_cad_model_json(review_messages(source,scene,[],candidate),
+                parse_repair_review,source,mode,'construction_repair_review',attempts)
+            if review['verdict']=='revise':candidate=review['revised_plan']
+            candidate.update(original_request=source,
+                original_source_obligations=deepcopy(original_obligations),
+                scene_binding=deepcopy(unified_planning.get('scene_binding') or {}),
+                semantic_review={'status':review['verdict'],'findings':review['findings'],
+                                 'authority':'model_semantic_review'},
+                model_attempts=[*deepcopy(unified_planning.get('model_attempts') or []),*attempts])
+            result=interpret_construction_request(message,lambda *_:deepcopy(candidate['construction']),
+                force_structured_model=True,unified_planning=candidate)
+            result.update(provider=self.mode,provider_attempted=True,request_attempts=len(attempts),
+                persisted=False,production_interpreter=True,unified_planning=candidate)
+            return result
         callback, state = self._cad_construction_model_callback(mode=mode,**({'repair_context':repair_context} if repair_context is not None else {}))
         if callback is not None and component_repair_context is not None:
             from .cad_plan_component_repair import normalize_component_repair_context
@@ -6370,7 +6521,7 @@ class RobotAgentService:
         """Include confirmed follow-ups when compiling a project's CAD plan."""
         original = str(project.get("original_prompt") or project.get("name") or "").strip()
         requirements = deepcopy(project.get("requirements") or {})
-        ledger=project_requirement_ledger(original,requirements.get('source_followups') or [])
+        ledger=project_source_ledger(project,original)
         contract=ledger['requirement_contract']
         requirements['user_dimension_contract']={
             'schema':contract['schema'],
@@ -6397,7 +6548,7 @@ class RobotAgentService:
             for fact in contract['facts']:
                 if fact['status']=='effective' and fact['operator']=='eq' and fact['field'] in fields:
                     requirements.setdefault('dimensions',{})[fields[fact['field']]]=fact['value_mm']/1000
-        scoped = explicit_composition(original+'\n'+'\n'.join(requirements.get('source_followups') or []))
+        scoped = explicit_composition(source_text)
         if scoped and scoped.get('kind')=='named_components' and scoped.get('component_dimensions'):
             # The numeric index may contain a local part's size. It must not
             # be promoted into a latest whole-drawing instruction.
@@ -6492,11 +6643,12 @@ class RobotAgentService:
             and raw_followup and not local_creation_objects(raw_followup)
             and not self._is_design_generation_confirmation(raw_followup)
         )
+        merged_followup=None
         if clarification_followup:
             # A parameter answer belongs to the selected unfinished creation.
             # Merge it into the persisted requirement contract first; the model
             # must never receive a separately concatenated chat turn.
-            self._apply_design_requirement_followup(
+            merged_followup=self._apply_design_requirement_followup(
                 raw_followup,
                 {**route, "selected_project_id": str(project.get("id") or project_id or "")},
             )
@@ -6557,7 +6709,8 @@ class RobotAgentService:
         if route.get('_unified_construction_payload'):
             from .cad_construction_interpreter import interpret_construction_request
             interpretation = interpret_construction_request(model_input,
-                lambda *_:deepcopy(route['_unified_construction_payload']), force_structured_model=True)
+                lambda *_:deepcopy(route['_unified_construction_payload']), force_structured_model=True,
+                unified_planning=route.get('_unified_planning'))
             interpretation.update(provider=self.mode, provider_attempted=True, request_attempts=1,
                 persisted=False, production_interpreter=True, unified_planning=route['_unified_planning'])
         else:
@@ -6577,6 +6730,7 @@ class RobotAgentService:
                 "请根据已确认尺寸、部件数量和关系，使用通用构造原语提出可验证计划，"
                 "必要的内部曲线比例写入assumptions。不得省略已有部件。",
                 mode=mode,
+                **({'unified_planning':route['_unified_planning']} if route.get('_unified_planning') else {}),
             )
             if isinstance(retry, dict):
                 interpretation = retry
@@ -6584,7 +6738,7 @@ class RobotAgentService:
         # is explicit. If an earlier clarification route supplied a stale
         # scope response, re-evaluate the persisted command snapshot once
         # before surfacing that stale question.
-        if (interpretation.get("status") == "clarification_required"
+        if (not route.get('_unified_planning') and interpretation.get("status") == "clarification_required"
                 and len(re.findall(r"[（(]\\s*[-+]?\\d", message)) >= 2
                 and re.search(r"坐标单位(?:为|是)?\\s*(?:米|厘米|毫米|m|cm|mm)", message, re.I)):
             from .cad_construction_interpreter import interpret_construction_request
@@ -6596,7 +6750,11 @@ class RobotAgentService:
                 and not route.get("construction_retry")):
             # A single bounded retry belongs inside the production formal
             # path because App confirmations do not call generate_project_candidate.
-            retry = self._interpret_cad_construction_plan(model_input, mode=mode)
+            retry_input=model_input
+            if route.get('_unified_planning'):
+                retry_input+='\n后端试算反馈：'+str((interpretation.get('error') or {}).get('message') or '请修正未通过试算的计划')
+            retry = self._interpret_cad_construction_plan(retry_input, mode=mode,
+                **({'unified_planning':route['_unified_planning']} if route.get('_unified_planning') else {}))
             if isinstance(retry, dict):
                 interpretation = retry
         construction_attempts = [deepcopy(interpretation)]
@@ -6642,6 +6800,8 @@ class RobotAgentService:
                 + "若确有缺少的必要参数，请返回具体缺参澄清。"
                 + previous_plan,
                 mode=mode,
+                **({'unified_planning':interpretation.get('unified_planning') or route['_unified_planning']}
+                   if route.get('_unified_planning') else {}),
                 **({} if structural_replan else {'repair_context':deepcopy(failed_attempt)}
                    if ((failed_attempt.get('construction_error') or {}).get('details') or {}).get('local_repair_scope')
                    else {'component_repair_context':deepcopy(failed_attempt)}
@@ -6666,7 +6826,7 @@ class RobotAgentService:
                     'error':{'code':'confidence_only_repair','message':'模型仅提高置信度，未修正原计划或获得新的用户约束，本次不保存候选。'}}
             interpretation["construction_retry_used"] = True
             construction_attempts.append(deepcopy(interpretation))
-        if (interpretation.get("status") != "ready"
+        if (not route.get('_unified_planning') and interpretation.get("status") != "ready"
                 and interpretation.get("provider_attempted")
                 and not (project or {}).get("missing_parameters")
                 and should_repair(interpretation)):
@@ -6721,10 +6881,9 @@ class RobotAgentService:
                         "trials": alternative_trials,
                         "request_attempts": alternative_state.get("request_attempts", 0),
                     }
-        interpretation["recovery"] = recovery_record(
-            message,construction_attempts,max_repairs=2)
+        finalize_recovery(message,construction_attempts,interpretation,max_repairs=2)
         if route.get('_unified_planning'):
-            interpretation['unified_planning'] = deepcopy(route['_unified_planning'])
+            interpretation['unified_planning'] = deepcopy(interpretation.get('unified_planning') or route['_unified_planning'])
         if interpretation.get("status") != "ready":
             error = interpretation.get("error")
             error_message = (
@@ -6930,7 +7089,9 @@ class RobotAgentService:
                 result["clarification_persisted"] = True
             return result
 
-        if clarification_followup:
+        # Do not replace the merged dimension map with a second interpretation
+        # of just the last turn. Keep the legacy completion path for pending fields.
+        if clarification_followup and (not merged_followup or project.get('missing_parameters')):
             self._persist_clarification_requirements(raw_followup, {
                 "question_key": "construction_scope", "recognized_size": True,
                 "recognized_shape": str((project.get("requirements") or {}).get("shape") or "generic_2d_cad"),
@@ -6940,12 +7101,10 @@ class RobotAgentService:
             from .cad_independent_acceptance import run as verify_independently, audit_coverage, adjudicate
             from .cad_requirement_ledger import attach_independent_verification
             current_project = get_creative_project_store().get(project['id']) if project else None
-            requirements = (current_project or {}).get('requirements') or {}
-            ledger = project_requirement_ledger(
-                str((current_project or {}).get('original_prompt') or message),
-                requirements.get('source_followups') or [])
+            ledger=project_source_ledger(current_project,message)
             def verification_model(messages, *, max_tokens=8192):
-                return self._json_object(self._structured_review_text(
+                from .cad_unified_planning import parse_model_json_object
+                return parse_model_json_object(self._structured_review_text(
                     messages,mode=mode,max_tokens_override=max_tokens,thinking=True))
             report = verify_independently(ledger,
                 (interpretation.get('trial_result') or {}).get('geometries') or [],verification_model,
@@ -7013,6 +7172,11 @@ class RobotAgentService:
             + acceptance_text
             + "请选择满意方案后再进行路径规划，本次不会启动小车。"
         )
+        needs_review=acceptance.get('source')=='independent_review_required'
+        if needs_review:
+            message_text='图纸已保存为草稿，尚未通过需求验收，暂不能选择或用于路径规划。'
+        elif (interpretation.get('independent_verification') or {}).get('mode')=='legacy_retained_independent_unavailable' and candidate_is_accepted(variant):
+            message_text='图纸已通过原有后端验收并保存。独立验收未完成，请查看候选方案。'
         composition = interpretation.get("composition_contract") or {}
         if composition.get("kind") == "named_components" and composition.get("gap_m") is not None:
             reference = "中心间距" if composition.get("gap_reference") == "center" else "边缘净距"
@@ -7050,7 +7214,9 @@ class RobotAgentService:
                 ),
                 "persisted_candidate_count": count,
             },
-            "next_action": "select_design_variant",
+            **({'unified_planning':deepcopy(interpretation['unified_planning'])}
+               if interpretation.get('unified_planning') else {}),
+            "next_action": "review_cad_draft" if needs_review else "select_design_variant",
         }
 
     def _persist_clarification_requirements(
@@ -7148,8 +7314,8 @@ class RobotAgentService:
                 requirements['units'] = old_requirements.get('units') or requirements['units']
             saved_followups = list(old_requirements.get("source_followups") or [])
             original = str(project.get("original_prompt") or message)
-            if message != original and "\n最新已确认要求（" not in message and message not in saved_followups:
-                saved_followups.append(message)
+            if message != original and "\n最新已确认要求（" not in message:
+                saved_followups=cad_source_turns(original,saved_followups,message)[1:]
             requirements["source_followups"] = saved_followups
             requirements["requirement_ledger"] = project_requirement_ledger(
                 original, saved_followups, missing=missing,
@@ -8269,21 +8435,20 @@ class RobotAgentService:
                 reason="canvas_entity",
             )
         logical_selector = edit.get("logical_object_selector")
-        canvas_objects = [str(v) for v in [edit.get('logical_object_id'), *(edit.get('logical_object_ids') or [])] if v] if isinstance(route.get('drawing_selection'), dict) else []
+        bound_objects = [str(v) for v in [edit.get('logical_object_id'), *(edit.get('logical_object_ids') or [])] if v]
         # 标准整场地模板（篮球场/羽毛球场）默认按实例（template_instance）解析，
         # 与旧链路一致；只有明确拆分共享边界时才走逻辑对象解析。
         _WHOLE_TEMPLATE_TYPES = {"basketball", "badminton"}
         if (
-            (isinstance(logical_selector, dict) or canvas_objects)
+            (isinstance(logical_selector, dict) or bound_objects)
             and not (
-                not canvas_objects and logical_selector.get("object_type") in _WHOLE_TEMPLATE_TYPES
+                not bound_objects and logical_selector.get("object_type") in _WHOLE_TEMPLATE_TYPES
                 and edit.get("boundary_policy") != "split_shared"
             )
         ):
-            resolution = ({**deepcopy(edit.get('target_resolution') or {}),
-                'status': 'resolved', 'object_ids': canvas_objects,
-                'geometry_ids': list(edit.get('geometry_ids') or []), 'confidence': 1.0}
-                if canvas_objects else resolve_logical_object_target(
+            resolution = (resolve_cad_target(edit, parent.get('geometries') or [],
+                logical_objects=parent.get('logical_objects') or [])
+                if bound_objects else resolve_logical_object_target(
                     logical_selector, list(parent.get("logical_objects") or [])))
             if resolution.get("status") != "resolved":
                 question = str(
@@ -8394,6 +8559,8 @@ class RobotAgentService:
             edit.pop("instances", None)
             edit.pop("logical_object_selector", None)
         from .cad_object_constraints import compile_object_constraint
+        if isinstance(parsed_intent.get('grounding'),dict):
+            edit['intent_grounding']=deepcopy(parsed_intent['grounding'])
         edit, constraint_error = compile_object_constraint(
             edit, parent.get("logical_objects") or [], parent.get("geometries") or [], parse_message
         )
@@ -8543,6 +8710,8 @@ class RobotAgentService:
         )
         edit = apply_intent_metadata(edit, resolved_intent)
         contract = build_cad_edit_contract(edit, source_text=message)
+        if route.get('_unified_planning'):
+            contract.setdefault('intent_grounding', {})['unified_planning'] = deepcopy(route['_unified_planning'])
         previous_contract = (
             object_memory.get("last_cad_edit")
             if isinstance(object_memory, dict) else None
@@ -8736,20 +8905,31 @@ class RobotAgentService:
             return result
         prepared: list[dict[str, Any]] = []
         target_resolutions: list[dict[str, Any]] = []
+        binding_geometry=source
+        last_copy=max((i for i,s in enumerate(edits) if isinstance(s,dict) and s.get('operation')=='duplicate'),default=-1)
         for raw in edits:
             if not isinstance(raw, dict):
                 return None
             edit = deepcopy(raw)
-            if route.get('drawing_selection'):
+            copy_tail=bool(prepared) and prepared[0]['operation']=='duplicate'
+            if (not copy_tail or edit['operation']=='duplicate') and route.get('drawing_selection'):
                 selection_error=self._bind_incremental_selection(edit,route,parent)
                 if selection_error:
                     return {**self._result(selection_error,self._empty_usage()),'ok':False}
+            logical_resolution = None
+            if isinstance(edit.get('logical_object_selector'), dict):
+                logical_resolution = resolve_logical_object_target(
+                    edit['logical_object_selector'], list(parent.get('logical_objects') or []))
+                logical_resolution = {**logical_resolution, 'scope': 'logical_object'}
+                if logical_resolution.get('status') == 'resolved':
+                    bind_resolved_target(edit, logical_resolution)
             step_intent=build_cad_edit_intent(message,edit)
             question=cad_edit_intent_clarification(step_intent)
             if question and question!='请在右侧图纸中点选要修改的对象，或说明是第几个图形。':
                 return {**self._result(question,self._empty_usage()),'ok':True,
                     'clarification_required':True,'clarification_question':question,'edit_intent':step_intent}
-            resolution = resolve_cad_target(edit, source)
+            resolution = logical_resolution or resolve_cad_target(
+                edit, binding_geometry, logical_objects=parent.get('logical_objects') or [])
             if resolution.get("status") != "resolved":
                 question = str(resolution.get("question") or "不能唯一确定复合修改目标。")
                 result = self._result(question, self._empty_usage())
@@ -8773,43 +8953,47 @@ class RobotAgentService:
                     }
                     result["project_id"] = str(project.get("id") or "")
                 return result
+            if resolution.get('scope') == 'logical_object':
+                conflict = logical_object_topology_conflict(
+                    list(resolution.get('object_ids') or []), dict(parent.get('topology') or {}))
+                if conflict is not None:
+                    return {**self._result(conflict['question'], self._empty_usage()),
+                        'ok': True, 'clarification_required': True,
+                        'clarification_question': conflict['question'], 'topology_conflict': conflict}
             bind_resolved_target(edit, resolution)
-            self._remember_active_cad_target(
-                route,
-                project_id=str(project["id"]),
-                variant_id=str(parent["id"]),
-                scope=str(resolution.get("scope") or "instance"),
-                ids=(
-                    list(resolution.get("instance_ids") or [])
-                    if resolution.get("scope") == "instance"
-                    else list(resolution.get("geometry_ids") or [])
-                    if resolution.get("scope") == "geometry"
-                    else [value for value in [resolution.get("object_id"), *(resolution.get("object_ids") or [])] if value]
-                ),
-                label=resolution.get("label"),
-                confidence=float(resolution.get("confidence") or 1.0),
-                reason=str(resolution.get("reason") or "resolved_chain_target"),
-            )
+            if len(prepared)<=last_copy:
+                # Later copies inherit the original's position and size at this step.
+                binding_geometry,error=edit_candidate_geometries(binding_geometry,edit)
+                if binding_geometry is None or (edit['operation']=='duplicate' and not edit.get('created_geometry_ids')):
+                    return {**self._result(error or '无法确定本次复制的图元。',self._empty_usage()),'ok':False}
+            # Newly created IDs do not exist in the active parent session.
+            if not copy_tail:
+                scope=resolution.get("scope") or "instance"
+                ids=(resolution.get("instance_ids") if scope=="instance" else
+                     resolution.get("geometry_ids") if scope=="geometry" else
+                     [value for value in [resolution.get("object_id"), *(resolution.get("object_ids") or [])] if value])
+                self._remember_active_cad_target(
+                    route, project_id=str(project["id"]), variant_id=str(parent["id"]),
+                    scope=scope, ids=list(ids or []), label=resolution.get("label"),
+                    confidence=float(resolution.get("confidence") or 1.0),
+                    reason=str(resolution.get("reason") or "resolved_chain_target"),
+                )
             target_resolutions.append(deepcopy(resolution))
             edit["project_id"] = str(project["id"])
             edit["parent_variant_id"] = str(parent["id"])
             prepared.append(edit)
         try:
+            from .cad_edit_chain import compile_chain_references
+            prepared=compile_chain_references(prepared,source,parent.get('logical_objects') or [],message)
             contract = build_cad_edit_chain_contract(prepared, source_text=message)
         except (TypeError, ValueError) as error:
             result = self._result(f"复合修改协议无效：{error}", self._empty_usage())
             result["ok"] = False
             return result
-        chain_guard = validate_counterfactual_followup(
-            None,
-            contract,
-            str(route.get("user_message") or message),
-        )
-        chain_grounding = dict(contract.get("intent_grounding") or {})
-        chain_grounding["counterfactual_guard"] = chain_guard
+        if route.get('_unified_planning'):
+            contract.setdefault('intent_grounding', {})['unified_planning'] = deepcopy(route['_unified_planning'])
         if isinstance(route.get('cad_edit_session'),dict):
-            chain_grounding['source_turns']=list(route['cad_edit_session'].get('source_turns') or [])
-        contract["intent_grounding"] = chain_grounding
+            contract.setdefault('intent_grounding',{})['source_turns']=list(route['cad_edit_session'].get('source_turns') or [])
         geometries, error, replay = replay_cad_edit_chain(source, contract)
         if geometries is None:
             reason = error or "复合修改无法执行。"
@@ -8820,6 +9004,15 @@ class RobotAgentService:
                 "chain_replay": replay,
             })
             return result
+        if replay[0].get('operation')=='duplicate':
+            from .cad_candidate_state import geometry_evidence_hash
+            contract['execution_identity']={'source_hash':geometry_evidence_hash(source),
+                'members':[member for step in replay if step['operation']=='duplicate'
+                           for member in step['execution_identity']['members']],
+                'result_hash':geometry_evidence_hash(geometries)}
+        # Confirmation must fingerprint the complete contract, including copy lineage.
+        contract.setdefault('intent_grounding',{})['counterfactual_guard']=validate_counterfactual_followup(
+            None,contract,str(route.get("user_message") or message))
         preflight = build_cad_edit_preflight(source, geometries, contract)
         if not preflight["ready"]:
             details = "；".join(
@@ -8894,7 +9087,7 @@ class RobotAgentService:
         description = "按顺序完成 " + "、".join(
             {
                 "translate": "平移", "rotate": "旋转", "scale": "缩放",
-                "resize": "尺寸调整", "align": "对齐",
+                "resize": "尺寸调整", "align": "对齐", "duplicate": "复制",
             }.get(str(item.get("operation") or ""), "修改")
             for item in prepared
         )
@@ -8902,6 +9095,7 @@ class RobotAgentService:
             project, parent, geometries, description,
             cad_edit_contract=contract,
             edit_preview=edit_preview,
+            unified_planning=route.get('_unified_planning'),
         )
         if result.get("ok") is not False:
             result.update({
@@ -11138,6 +11332,7 @@ class RobotAgentService:
                 instance_edit_operation=operation if changes_quantity else None,
                 cad_edit_contract=contract,
                 edit_preview=edit_preview,
+                unified_planning=(contract.get('intent_grounding') or {}).get('unified_planning'),
             )
             if result.get("ok") is True:
                 result.update({

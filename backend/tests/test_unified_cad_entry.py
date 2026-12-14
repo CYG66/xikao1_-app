@@ -25,6 +25,9 @@ def setup(tmp_path,monkeypatch):
     # This file also exercises the single-planner ablation. Reviewed entry
     # integration is covered explicitly below.
     monkeypatch.setenv('XLINE_CAD_UNIFIED_REVIEW','0')
+    # Legacy envelope ablation. The source-obligation contract has its own
+    # strict production-entry and persistence tests.
+    monkeypatch.setenv('XLINE_CAD_SOURCE_OBLIGATIONS','0')
     service=RobotAgentService(restore_pending_actions=False)
     store=CreativeProjectStore(tmp_path/'projects.json')
     with patch('app.agent_service.get_creative_project_store',return_value=store):

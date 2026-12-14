@@ -114,6 +114,18 @@ def test_unknown_or_conflicting_source_is_not_erased(extra):
     assert verify_circle_group_source(source()+extra,pair())['coverage']=='partial'
 
 
+@pytest.mark.parametrize('extra',['两圆不相交','不允许相交','圆与矩形相交','不要自相交'])
+def test_unscoped_intersection_is_not_a_positive_pair_constraint(extra):
+    from app.cad_structure_contract import explicit_composition,validate_explicit_composition
+    source='画两个圆，两圆半径均为1米，圆心距离3米，'+extra
+    gs=[dict(type='circle',id=i,center=dict(x=i*3000,y=0),radius=1000) for i in (1,2)]
+    contract=explicit_composition(source)
+    if contract:
+        assert not contract['intersecting']
+        validate_explicit_composition(contract,gs)
+    assert verify_circle_group_source(source,gs)['coverage']=='partial'
+
+
 def test_conflicting_duplicate_radius_is_rejected():
     with pytest.raises(StructureContractError):
         verify_circle_group_source(source()+'内圆半径0.45米。',pair())

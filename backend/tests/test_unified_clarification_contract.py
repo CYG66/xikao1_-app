@@ -11,7 +11,7 @@ def test_public_and_nested_schema_advertise_the_actual_task_boundary():
     for schema in (UnifiedCadPlanning.model_json_schema(),
                    UnifiedCadReview.model_json_schema()['$defs']['UnifiedCadPlanning']):
         cases={c['properties']['task']['const']:c for c in schema['oneOf']}
-        assert set(cases)=={'create','modify','clarify','not_cad'}
+        assert set(cases)=={'create','modify','clarify','not_cad','state_action'}
         clarify=cases['clarify']
         assert clarify['properties']['edit']=={'type':'null'}
         assert clarify['properties']['construction']=={'type':'null'}

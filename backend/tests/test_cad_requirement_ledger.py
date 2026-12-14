@@ -6,6 +6,25 @@ import pytest
 from app.cad_requirement_ledger import project_requirement_ledger, candidate_requirement_snapshot
 
 
+def test_live_project_ledger_reuses_consistent_sources_and_refreshes_changed_followups():
+    from app.cad_requirement_ledger import project_source_ledger,source_turns
+    from unittest.mock import patch
+    original='画一个圆'
+    first,second='半径1米','半径2米'
+    assert source_turns(original,[first,second],second)==[original,first,second]
+    saved=project_requirement_ledger(original,[first,second])
+    project={'original_prompt':original,'requirements':{'source_followups':[first,second],'requirement_ledger':saved}}
+    with patch('app.cad_requirement_contract.requirement_contract',side_effect=AssertionError):
+        ledger=project_source_ledger(project)
+        assert ledger==saved and ledger is not saved
+        assert candidate_requirement_snapshot(ledger,{})['requirement_contract']==saved['requirement_contract']
+    project['requirements']['source_followups'].append(first)
+    updated=project_source_ledger(project)
+    assert updated['previous_revision_sha256']==saved['revision_sha256']
+    assert updated['sources'][-1]['source_id']=='user-4'
+    assert updated['sources'][-1]['text']==first
+
+
 def test_content_hash_is_recomputable_without_self_or_parent_dependency():
     from app.cad_requirement_ledger import _revision
     first=project_requirement_ledger("画一个圆")

@@ -286,13 +286,11 @@ def verify_path_source_coverage(text, measured, geometries=None):
         if rest.strip(' \t\r\n，,、。；;：:'):return {**partial,'unconsumed_text':rest.strip()}
         return {**measured,'status':'passed','coverage':'complete','source_evidence':source_texts(text)}
     if measured.get('status')!='passed' or measured.get('coverage')!='explicit_perpendicular_arm_extents_and_width':return partial
-    source='\n'.join(source_texts(text));rest=source
-    requirement=perpendicular_arm_requirements(source)
-    if not requirement:return partial
-    number=r'\d+(?:\.\d+)?\s*(?:毫米|厘米|米|mm|cm|m)(?![a-zA-Z])'
-    rest=re.sub(r'(?:两|2)条臂分别长\s*'+number+r'\s*(?:和|与|、)\s*'+number,' ',rest,flags=re.I)
-    rest=re.sub(r'宽\s*'+number,' ',rest,flags=re.I)
-    rest=re.sub(r'L形走廊|直角连接|生成|创建|绘制|画出|画|请|一个',' ',rest,flags=re.I)
+    from .cad_candidate_state import geometry_evidence_hash
+    if measured.get('source_evidence')!=source_texts(text):return partial
+    if geometries is not None and measured.get('geometry_hash')!=geometry_evidence_hash(geometries):return partial
+    rest=measured.get('unconsumed_text')
+    if rest is None or not measured.get('checks'):return partial
     if rest.strip(' \t\r\n，,、。；;：:'):return {**partial,'unconsumed_text':rest.strip()}
     return {**measured,'coverage':'complete','source_evidence':source_texts(text)}
 
@@ -318,7 +316,13 @@ def perpendicular_arm_requirements(text):
     w = float(width[1])*factors[width[2].lower()]
     if min(a,b) <= w:
         return None
-    return {'arm_extents_m':[a,b],'width_m':w,
+    # Remove only the two exact spans used in this measurement. Repeated or
+    # conflicting dimensions must remain visible to coverage review.
+    rest=source
+    for match in sorted((arms,width),key=lambda m:m.start(),reverse=True):
+        rest=rest[:match.start()]+' '+rest[match.end():]
+    rest=re.sub(r'L形走廊|直角连接|生成|创建|绘制|画出|画|请|一个',' ',rest,flags=re.I)
+    return {'arm_extents_m':[a,b],'width_m':w,'source_evidence':source_texts(text),'unconsumed_text':rest.strip(' \t\r\n，,、。；;：:'),
         'boundary_lengths_m':sorted([a,b,a-w,b-w,w,w]),
         'instruction':'两臂外侧总长分别使用所给长度，通道宽度是横截面宽度，不能作为整图宽度。直角连接后表达一条连续边界，内凹转角也是该边界的一部分，不是另一个闭合内框。只使用通用构造原语，坐标由模型规划；后端独立测量长度、直角和重复边界。'}
 
@@ -340,7 +344,7 @@ def verify_perpendicular_arm_dimensions(text, geometries):
         if len(points)>1:
             lines.append(LineString(points))
     polygons=list(polygonize(unary_union(lines))) if lines else []
-    expected=sorted([a,b,a-w,b-w,w,w])
+    expected=requirement['boundary_lengths_m']
     actual=[];orthogonal=False
     if len(polygons)==1 and not polygons[0].interiors:
         corners=_corners(list(polygons[0].exterior.coords),tolerance=.0005)
@@ -361,5 +365,8 @@ def verify_perpendicular_arm_dimensions(text, geometries):
         raise StructureContractError('两臂直角连接的长度、通道宽度或边界数量不符合原始要求。',{
             **evidence,'requires_structural_replan':True,
             'repair_instruction':'以原始需求的两条臂外侧长度和通道宽度约束边界；保留一个连续无自交的边界，不得再叠加相同轮廓，不得将通道宽度当成整图宽度。错误部件可合并或删除，其错误断言须一并重新编译，不能把旧模型假设当成用户要求。'})
+    from .cad_candidate_state import geometry_evidence_hash
     return {'status':'passed','coverage':'explicit_perpendicular_arm_extents_and_width',
+        'source_evidence':requirement['source_evidence'],'unconsumed_text':requirement['unconsumed_text'],
+        'geometry_hash':geometry_evidence_hash(geometries),
         'checks':[{'name':'perpendicular_arm_dimensions','status':'passed',**evidence}]}

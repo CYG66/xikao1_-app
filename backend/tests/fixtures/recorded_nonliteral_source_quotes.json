@@ -1,0 +1,248 @@
+{
+  "source": "Create one closed rectangular composite path made from exactly four straight segments. Its width is 2.8 m and height 1.3 m. Location is free; leave it axis-aligned.",
+  "payload": {
+    "schema_version": "cad.unified-planning.v1",
+    "task": "create",
+    "requirements": [
+      {
+        "source_text": "Create one closed rectangular composite path made from exactly four straight segments.",
+        "contract_paths": [
+          "construction.plan.steps[0].op",
+          "construction.plan.steps[0].closed",
+          "construction.plan.steps[0].segments"
+        ]
+      },
+      {
+        "source_text": "Its width is 2.8 m and height is 1.3 m.",
+        "contract_paths": [
+          "construction.plan.assertions[1].width",
+          "construction.plan.assertions[1].height",
+          "construction.plan.steps[0].segments[0].end.x",
+          "construction.plan.steps[0].segments[1].end.y"
+        ]
+      },
+      {
+        "source_text": "Location is free; leave it axis-aligned.",
+        "contract_paths": [
+          "construction.plan.steps[0].segments[0].start",
+          "construction.plan.steps[0].segments[1].start",
+          "construction.plan.steps[0].segments[2].start",
+          "construction.plan.steps[0].segments[3].start"
+        ]
+      }
+    ],
+    "source_obligations": {
+      "objects": [
+        {
+          "object_ref": "composite_path_1",
+          "source_text": "Create one closed rectangular composite path made from exactly four straight segments.",
+          "description": "单个闭合矩形复合路径，由四条首尾相接的直线段组成"
+        }
+      ],
+      "obligations": [
+        {
+          "requirement_id": "req_1",
+          "source_text": "Create one closed rectangular composite path",
+          "kind": "object",
+          "interpretation": "创建一个闭合的矩形复合路径，作为单个逻辑对象（add_composite_path），且 closed=true；矩形为轴对齐形状。",
+          "object_refs": [
+            "composite_path_1"
+          ],
+          "depends_on": [],
+          "disposition": "represented",
+          "contract_paths": [
+            "construction.plan.steps[0].op",
+            "construction.plan.steps[0].closed",
+            "construction.plan.steps[0].semantic.label"
+          ]
+        },
+        {
+          "requirement_id": "req_2",
+          "source_text": "made from exactly four straight segments",
+          "kind": "parameter",
+          "interpretation": "恰好四条直线段（kind=line），不能多不能少；依次首尾相连形成单一闭合边界：(0,0)→(2.8,0)→(2.8,1.3)→(0,1.3)→(0,0)，单位为米。",
+          "object_refs": [
+            "composite_path_1"
+          ],
+          "depends_on": [
+            "req_1"
+          ],
+          "disposition": "represented",
+          "contract_paths": [
+            "construction.plan.steps[0].segments[0]",
+            "construction.plan.steps[0].segments[1]",
+            "construction.plan.steps[0].segments[2]",
+            "construction.plan.steps[0].segments[3]"
+          ]
+        },
+        {
+          "requirement_id": "req_3",
+          "source_text": "Its width is 2.8 m",
+          "kind": "parameter",
+          "interpretation": "宽度为2.8米，即2800毫米，为沿x轴的水平外包尺寸；由x坐标从0到2.8实现。",
+          "object_refs": [
+            "composite_path_1"
+          ],
+          "depends_on": [
+            "req_1"
+          ],
+          "disposition": "represented",
+          "contract_paths": [
+            "construction.plan.steps[0].segments[0].end.x",
+            "construction.plan.steps[0].segments[2].start.x",
+            "construction.plan.assertions[1].width"
+          ]
+        },
+        {
+          "requirement_id": "req_4",
+          "source_text": "height is 1.3 m",
+          "kind": "parameter",
+          "interpretation": "高度为1.3米，即1300毫米，为沿y轴的垂直外包尺寸；由y坐标从0到1.3实现。",
+          "object_refs": [
+            "composite_path_1"
+          ],
+          "depends_on": [
+            "req_1"
+          ],
+          "disposition": "represented",
+          "contract_paths": [
+            "construction.plan.steps[0].segments[1].end.y",
+            "construction.plan.steps[0].segments[3].start.y",
+            "construction.plan.assertions[1].height"
+          ]
+        },
+        {
+          "requirement_id": "req_5",
+          "source_text": "Location is free",
+          "kind": "parameter",
+          "interpretation": "不限定具体位置，允许自行选择；实现时令左下角位于(0,0)，宽度沿x轴、高度沿y轴延伸。",
+          "object_refs": [
+            "composite_path_1"
+          ],
+          "depends_on": [
+            "req_1"
+          ],
+          "disposition": "represented",
+          "contract_paths": [
+            "construction.plan.steps[0].segments[0].start"
+          ]
+        },
+        {
+          "requirement_id": "req_6",
+          "source_text": "leave it axis-aligned",
+          "kind": "parameter",
+          "interpretation": "保持轴对齐：四条边分别平行于x轴或y轴，无旋转倾斜，相当于旋转角为0°。",
+          "object_refs": [
+            "composite_path_1"
+          ],
+          "depends_on": [
+            "req_1"
+          ],
+          "disposition": "represented",
+          "contract_paths": [
+            "construction.plan.steps[0].segments[0].start",
+            "construction.plan.steps[0].segments[1].start",
+            "construction.plan.steps[0].segments[2].start",
+            "construction.plan.steps[0].segments[3].start"
+          ]
+        }
+      ]
+    },
+    "construction": {
+      "schema_version": "cad.construction-interpretation.v1",
+      "is_construction_request": true,
+      "plan": {
+        "schema_version": "cad.construction-plan.v1",
+        "units": "m",
+        "steps": [
+          {
+            "step_id": "step1",
+            "output_ref": "composite_path_1",
+            "semantic": {
+              "label": "closed rectangular composite path",
+              "object_type": "drawing_part"
+            },
+            "op": "add_composite_path",
+            "segments": [
+              {
+                "kind": "line",
+                "start": {
+                  "x": 0,
+                  "y": 0
+                },
+                "end": {
+                  "x": 2.8,
+                  "y": 0
+                }
+              },
+              {
+                "kind": "line",
+                "start": {
+                  "x": 2.8,
+                  "y": 0
+                },
+                "end": {
+                  "x": 2.8,
+                  "y": 1.3
+                }
+              },
+              {
+                "kind": "line",
+                "start": {
+                  "x": 2.8,
+                  "y": 1.3
+                },
+                "end": {
+                  "x": 0,
+                  "y": 1.3
+                }
+              },
+              {
+                "kind": "line",
+                "start": {
+                  "x": 0,
+                  "y": 1.3
+                },
+                "end": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ],
+            "closed": true,
+            "continuity": "C0",
+            "allow_self_intersection": false,
+            "allow_duplicate_segments": false
+          }
+        ],
+        "assertions": [
+          {
+            "kind": "closed",
+            "assertion_id": "closed_1",
+            "target_ref": "composite_path_1"
+          },
+          {
+            "kind": "bounds_size",
+            "assertion_id": "size_1",
+            "target_ref": "composite_path_1",
+            "width": 2.8,
+            "height": 1.3,
+            "tolerance": 0.001
+          }
+        ]
+      },
+      "evidence_text": [
+        "Create one closed rectangular composite path made from exactly four straight segments.",
+        "Its width is 2.8 m and height is 1.3 m.",
+        "Location is free; leave it axis-aligned."
+      ],
+      "assumptions": [
+        "位置自由，将左下角放在原点(0,0)，宽度沿x轴、高度沿y轴展开。",
+        "四条直线段按顺时针/逆时针顺序首尾相接，闭合为单一矩形边界。"
+      ],
+      "confidence": 0.97,
+      "clarification": null
+    },
+    "edit": null
+  }
+}

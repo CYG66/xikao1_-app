@@ -146,6 +146,23 @@ def test_identity_conflict_does_not_hide_independent_projection_failure(damaged)
         assert 'source_structure_diagnostic' not in details
 
 
+def test_projection_trial_reuses_source_and_remeasures_changed_edges(monkeypatch):
+    from app import cad_projection_acceptance as projection
+    from app.cad_validation_evidence import ConstructionEvidence
+    from unittest.mock import Mock
+    context=ConstructionEvidence()
+    for name in ('projection_requirements','measure_isometric_edges'):
+        monkeypatch.setattr(projection,name,Mock(wraps=getattr(projection,name)))
+    gs=edges()
+    for _ in range(2):
+        assert verify_projection_requirements(SOURCE,gs,evidence_context=context)['status']=='passed'
+    assert projection.measure_isometric_edges.call_count==1
+    gs.pop()
+    with pytest.raises(StructureContractError):verify_projection_requirements(SOURCE,gs,evidence_context=context)
+    assert projection.projection_requirements.call_count==1
+    assert projection.measure_isometric_edges.call_count==2
+
+
 def test_backend_enforces_same_explicit_inventory_as_model_schema():
     from app.cad_construction_interpreter import interpret_construction_request
     source='画一个立方体的二维等轴投影，各投影棱长2米，只画12条棱线'

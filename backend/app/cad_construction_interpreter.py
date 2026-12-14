@@ -11,6 +11,7 @@ from .cad_validation_evidence import construction_evidence_scope, current_constr
 from copy import deepcopy
 import json
 import math
+import os
 import re
 
 # Source intent must agree across validation, assumption removal and handle
@@ -355,6 +356,8 @@ def interpret_construction_request(
     model_callback: ConstructionModelCallback | None = None,
     *,
     force_structured_model: bool = False,
+    unified_planning: dict | None = None,
+    _backend_repair_plan: dict | None = None,
     _semantic_verifier=None,
     _allow_measured_rotation: bool = True,
     _allow_radial_bounds_repair: bool = True,
@@ -435,6 +438,11 @@ def interpret_construction_request(
                 'clarification':{'status':'clarification_required','question_key':'size',
                     'question':'请确认椭圆长轴、短轴的实际全长或半轴长度。'}}
     from .cad_source_acceptance import source_texts
+    reviewed_creation=bool(unified_planning and unified_planning.get('task')=='create'
+        and (unified_planning.get('semantic_review') or {}).get('status') in {'accept','revise'}
+        and unified_planning.get('source_obligations')
+        and source_texts(str(unified_planning.get('original_request') or ''))==source_texts(original_requirement))
+    force_structured_model = force_structured_model or reviewed_creation
     scalar_contract=requirement_contract([{'source_id':f'request-{i+1}','text':s}
         for i,s in enumerate(source_texts(original_requirement))])
     if not scalar_contract['consistent']:
@@ -449,21 +457,23 @@ def interpret_construction_request(
         return {**_failure('conflicting_user_dimensions',question,'requirement_contract',clarification_required=True),
             'clarification':clarification,'requirement_contract':scalar_contract,'provider_attempted':False}
     from .cad_coordinate_requirements import coordinate_scale
-    coordinates=coordinate_scale(original_requirement)
-    coordinate_clarification=clarify_construction_request(original_requirement)
-    if coordinates['defined'] and not coordinates['has_scale'] and not coordinate_clarification['recognized_size']:
-        return {**_failure('missing_coordinate_units',coordinate_clarification['question'],'rules',clarification_required=True),
-                'clarification':coordinate_clarification}
+    if not reviewed_creation:
+        coordinates=coordinate_scale(original_requirement)
+        if coordinates['defined'] and not coordinates['has_scale']:
+            coordinate_clarification=clarify_construction_request(original_requirement)
+            if not coordinate_clarification['recognized_size']:
+                return {**_failure('missing_coordinate_units',coordinate_clarification['question'],'rules',clarification_required=True),
+                        'clarification':coordinate_clarification}
     from .cad_semantic_acceptance import semantic_requirements
     user_text='\n'.join(source_texts(original_requirement))
-    if ('圆柱体' in user_text and re.search(r'俯视|顶圆',user_text)
+    if (not reviewed_creation and '圆柱体' in user_text and re.search(r'俯视|顶圆',user_text)
             and not re.search(r'正投影|多视图|透视|等轴|等距|俯视图.{0,8}侧视图|侧视图.{0,8}俯视图',user_text)):
         question='请明确圆柱体的投影方式：俯视圆与侧视轮廓两个独立视图，还是能看到顶面的三维效果投影？三维效果还需指定视角或投影约定。'
         return {**_failure('missing_projection_convention',question,'source_requirements',clarification_required=True),
                 'clarification':{'status':'clarification_required','question_key':'curve_constraints','question':question,'suggested_prompt':question},
                 'provider_attempted':False}
-    semantics=semantic_requirements(original_requirement)
-    if (semantics and not coordinate_scale(user_text)['has_scale']
+    semantics=None if reviewed_creation else semantic_requirements(original_requirement)
+    if (not reviewed_creation and semantics and not coordinate_scale(user_text)['has_scale']
             and not re.search(rf'{_NUMBER}\s*{_UNIT}',user_text,re.I)
             and _requested_area_square_metres(user_text) is None
             and not re.search(r'(?:尺寸|大小)(?:随意|由你决定)|自行决定尺寸',user_text)):
@@ -475,7 +485,7 @@ def interpret_construction_request(
     structure_contract = reference_contract(original_requirement)
     composition_contract = explicit_composition(original_requirement)
     width_m, height_m = explicit_dimensions(original_requirement)
-    if composition_contract and composition_contract.get("kind") == "named_components":
+    if not reviewed_creation and composition_contract and composition_contract.get("kind") == "named_components":
         shared = composition_contract.get("dimensions") or {}
         scoped = composition_contract.get("component_dimensions") or {}
         size_keys = {"radius_m", "circumradius_m", "diameter_m", "side_length_m"}
@@ -536,7 +546,7 @@ def interpret_construction_request(
                 },
                 "provider_attempted": False,
             }
-    if structure_contract and (width_m is None or height_m is None):
+    if not reviewed_creation and structure_contract and (width_m is None or height_m is None):
         name = structure_contract["matched_object"]
         question = f"已识别为{name}，将按已核验的制图依据保留全部组成和布局。请提供实际宽度和高度；标准比例不是唯一的实际尺寸。"
         return {**_failure("missing_dimensions", question, "reference_requirements", clarification_required=True),
@@ -544,8 +554,8 @@ def interpret_construction_request(
                 "clarification": {"status":"clarification_required", "question_key":"size",
                                   "question":question, "recognized_shape":name, "recognized_size":False,
                                   "suggested_prompt":"实际宽度3米、高度2米。"}}
-    compound_model_request = bool(model_callback is not None and has_compound_primitives(text))
-    if outline_requirements(text) and not compound_model_request and not re.search(
+    compound_model_request = bool(not reviewed_creation and model_callback is not None and has_compound_primitives(text))
+    if not reviewed_creation and outline_requirements(text) and not compound_model_request and not re.search(
         rf"{_NUMBER}\s*{_UNIT}", original_requirement, re.I
     ) and _requested_area_square_metres(original_requirement) is None:
         return _failure(
@@ -563,7 +573,8 @@ def interpret_construction_request(
         return _failure("invalid_template_parameters", str(exc), "parameterized_template")
     # A partially covered template request must never fall back to a primitive
     # parser that would silently construct just the remaining circle/rectangle.
-    partial_template = template_plan is None and bool(recognize_drawing_template(original_requirement) or recognize_drawing_template_set(original_requirement))
+    partial_template = not force_structured_model and template_plan is None and bool(
+        recognize_drawing_template(original_requirement) or recognize_drawing_template_set(original_requirement))
     plan = template_plan or (None if force_structured_model or partial_template or structure_contract or composition_contract or compound_model_request else parse_rule_construction_plan(original_requirement))
     parser = "parameterized_template" if template_plan else "deterministic_rules"
     junction_source_failure = None
@@ -583,89 +594,28 @@ def interpret_construction_request(
             ), 'model_required': True}
         parser = "structured_model"
         payload: dict[str, Any] = {}
-        model_text, normalization_facts = normalize_construction_request(text)
-        from .cad_length_units import planning_unit_contract
-        unit_contract=planning_unit_contract(original_requirement)
-        model_text+='\n[统一来源单位契约：plan_values按plan.units直接使用一次，不再按原文单位二次换算；仅为原文参数，不是生成坐标。缺失坐标单位不可猜测，其他来源与模型假设不能覆盖此表]\n'+json.dumps(unit_contract,ensure_ascii=False)
-        from .cad_circle_group_acceptance import circle_relation_source
-        circle_source=circle_relation_source(original_requirement)
-        complete_circle_source=bool(circle_source and circle_source['inventory_complete'] and not circle_source['unconsumed_text'])
-        if circle_source:
-            model_text+='\n[圆工具来源契约：这是已识别的局部来源事实，unconsumed_text中的要求仍须实现，不能据此宣称完整覆盖。尺寸及坐标单位mm，按plan.units转换一次。center为null表示自由圆心，只须提供有限数值初值，不可把数学公式字符串写入数值字段。后端将绑定固定坐标、编译并求解关系，再独立验收；不必手算交点。用户允许的方向或镜像不再追问，confidence评估需求理解，不以手算坐标为依据。必须生成每个原文对象，semantic.label使用原名称，部件明确所属assembly_id及assembly_label。]\n'+json.dumps(circle_source,ensure_ascii=False)
-        from .cad_primitive_layout_acceptance import cylinder_view_requirements
-        cylinder_views=cylinder_view_requirements(original_requirement)
-        if cylinder_views:
-            model_text+='\n[原文两个独立正投影视图的角色与尺寸关系；不提供生成坐标]\n'+json.dumps(cylinder_views,ensure_ascii=False)
-        from .cad_projection_acceptance import projection_requirements
-        projection=projection_requirements(original_requirement)
-        if projection:
-            model_text+='\n[原文投影棱线约束，与独立测量使用同一来源；不提供生成坐标]\n'+json.dumps(projection,ensure_ascii=False)
-        from .cad_path_relation_acceptance import perpendicular_arm_requirements
-        from .cad_path_relation_acceptance import line_arc_source_requirements
-        endpoint_relations=line_arc_source_requirements(original_requirement)
-        if endpoint_relations['coverage']=='complete':
-            model_text+='\n[原文线弧端点关系；长度单位mm，按plan.units转换一次。圆心偏移相对于直线末点，不是图元包围框中心距；仅来源事实，不提供候选计划]\n'+json.dumps(endpoint_relations,ensure_ascii=False)
-        arm_relations=perpendicular_arm_requirements(original_requirement)
-        if arm_relations:
-            model_text+='\n[用户尺寸作用域和直角连接关系，非候选坐标或模板]\n'+json.dumps(arm_relations,ensure_ascii=False)
-        from .cad_semantic_source_coverage import source_dimension_relation_guidance
-        dimension_relations=source_dimension_relation_guidance(original_requirement)
-        if dimension_relations:
-            model_text+='\n[由现有来源契约确定性求得的尺寸关系；单位mm，非生成器或候选计划；输出须按plan.units转换，后端仍独立实测]\n'+json.dumps(dimension_relations,ensure_ascii=False)
-        from .cad_repetition_acceptance import tiling_structure_requirements
-        tiling=tiling_structure_requirements(original_requirement)
-        if tiling:
-            model_text+='\n[原文重复数量、局部尺寸与共边约束；不提供生成坐标]\n'+json.dumps(tiling,ensure_ascii=False)
-        from .cad_repetition_acceptance import parallel_strip_requirements
-        strips=parallel_strip_requirements(original_requirement)
-        if strips:
-            model_text+='\n[原文逐条尺寸、数量和间距作用域]\n'+json.dumps(strips,ensure_ascii=False)
-        from .cad_repetition_acceptance import tooth_boundary_requirements
-        teeth=tooth_boundary_requirements(original_requirement)
-        if teeth:
-            model_teeth={key[:-3] if key.endswith('_mm') else key:
-                value/1000 if key.endswith('_mm') and value is not None else value
-                for key,value in teeth.items()}
-            model_teeth['units']='m'
-            model_text+='\n[原文齿数和径向尺寸，以下长度已统一为米；plan.units=m时直接使用，选择mm时才乘1000。非生成坐标]\n'+json.dumps(model_teeth,ensure_ascii=False)
-        from .cad_path_relation_acceptance import path_relation_requirements
-        if path_relation_requirements(original_requirement):
-            model_text+='\n[用户开放分割路径的连接关系，非候选坐标]\n'+json.dumps({
-                'closed':False,'continuous':True,'branch_count':0,
-                'curvature_direction_reversals':1,
-                'instruction':'先确定整条开放分割线的两个外端点和内部连接点，再规划各曲线段。每个前段终点必须等于下一段起点；圆弧端点按center+radius*(cos(angle),sin(angle))计算，angle字段使用度。分割线不是另一个封闭区域，不能重复描绘外边界。每个步骤object_id独立；同一整体共享assembly_id。两个独立小圆不能用分割线的弧段或其整圆替代。'},ensure_ascii=False)
-        if semantics:
-            model_text+='\n[原文图形的基本结构关系；不指定字体或建筑细节]\n'+json.dumps(semantics,ensure_ascii=False)
-        from .cad_stroke_acceptance import stroke_requirements
-        strokes=stroke_requirements(original_requirement)
-        if strokes:
-            model_text+='\n[原文已明确的笔画端点与连接位置，优先于自行选择字体描边；毫米仅用于验收，输出仍遵守plan.units]\n'+json.dumps(strokes,ensure_ascii=False)
-        scoped_requirements=extract_scoped_primitives(original_requirement)
-        if scoped_requirements:
-            model_text += "\n[后端从用户原文提取的部件约束，尺寸已换算为毫米；输出计划仍遵守plan.units，不能再次把毫米当米]\n"+json.dumps(scoped_requirements,ensure_ascii=False)
-            model_text += "\n每个指定部件都必须生成；semantic.label使用部件原名称，所有部件必须明确所属整体assembly_id和assembly_label。"
-            from .cad_relation_acceptance import extract_named_relations
-            relations=extract_named_relations(original_requirement,[s['subject'] for s in scoped_requirements])
-            if relations:
-                model_text+='\n[用户明确的部件关系；由后端独立验收，不能只写断言代替实际几何]\n'+json.dumps(relations,ensure_ascii=False)
-        if structure_contract:
-            model_text += "\n[独立结构契约：来自已核验来源，不得删减组成或改写规则]\n" + json.dumps(structure_contract, ensure_ascii=False)
-            model_text += "\n根据最新确认宽高将归一化关系转换为构造计划。基准框可平移，坐标y向上。每个组成是独立闭合路径。已有来源已明确星位、星径和朝向，不得再次索要这些信息，不得用仅外框代替完整对象。"
-        if composition_contract:
-            model_text += "\n[原文明确组成契约，不得省略或替换组成]\n"+json.dumps(composition_contract,ensure_ascii=False)
-        from .cad_requirement_contract import build_requirement_source_index, requirement_contract
-        from .cad_source_acceptance import source_texts
-        planning_sources = build_requirement_source_index(
-            requirement_contract([{'source_id':f'user:{i}','text':s} for i,s in enumerate(source_texts(original_requirement))])
-        )
-        model_text += "\n[后端只读需求来源索引；source_requirement_refs只能引用这些条目，模型不得创建或修改来源]\n" + json.dumps(planning_sources, ensure_ascii=False)
-        from .cad_requirement_contract import junction_intent_guidance
-        model_text += '\n[连接意图来源权限；由现有来源校验器计算，不是模型假设]\n' + json.dumps(junction_intent_guidance(planning_sources), ensure_ascii=False)
+        if reviewed_creation:
+            # The callback supplies the already reviewed payload. Do not
+            # rebuild a keyword-restricted planning request for replay.
+            model_text,request_schema,complete_circle_source=text,{},False
+        else:
+            model_text,request_schema,normalization_facts,complete_circle_source=_legacy_planning_request(
+                text,original_requirement,semantics,structure_contract,composition_contract)
         try:
-            payload = model_callback(
-                model_text, _request_construction_schema(text, source_index=planning_sources),
-            )
+            payload = model_callback(model_text,request_schema)
             payload = _coerce_model_payload(deepcopy(payload))
+            if reviewed_creation:
+                # Consume the exact reviewed contract. Changed repair plans
+                # need a new review; provenance from an old plan cannot grant
+                # them source interpretation authority.
+                expected=StructuredConstructionInterpretation.model_validate(unified_planning['construction'])
+                actual=StructuredConstructionInterpretation.model_validate(payload)
+                if actual.model_dump(mode='json') != expected.model_dump(mode='json'):
+                    raise ValueError('reviewed construction payload does not match its semantic review')
+                if _backend_repair_plan is not None:
+                    # Replay the executor's own correction, keeping the original
+                    # review intact for exact step/source comparisons below.
+                    payload['plan']=deepcopy(_backend_repair_plan)
             deterministic_repairs = []
             model_plan=payload.get('plan') if isinstance(payload,dict) else None
             if isinstance(model_plan,dict):
@@ -684,48 +634,52 @@ def interpret_construction_request(
             # when the referenced logical object is unambiguous.
             payload, reference_repairs = repair_construction_references_once(payload)
             deterministic_repairs.extend(reference_repairs)
-            from .cad_circle_group_acceptance import bind_circle_relation_plan
-            payload, relation_repairs=bind_circle_relation_plan(payload,original_requirement)
-            deterministic_repairs.extend(relation_repairs)
-            payload, winding_repairs = bind_sector_winding(payload, original_requirement)
-            deterministic_repairs.extend(winding_repairs)
-            payload, layout_repairs = compile_composition_plan(
-                payload, composition_contract, original_requirement
-            )
-            payload, chain_repairs = normalize_composite_path_connections_once(
-                payload, original_requirement
-            )
-            profile_repairs = []
-            from .cad_connection_direction import bind_native_arc_storage
-            payload, native_arc_repairs = bind_native_arc_storage(payload, original_requirement)
-            chain_repairs.extend(native_arc_repairs)
-            # The reference explicitly requires sharp radial polygons. Keep
-            # peak-count assertions, but do not misapply smooth-curve checks.
-            if (structure_contract and isinstance(payload.get("plan"), dict)
-                and all(c.get("frame") or c["kind"] == "radial_polygon" for c in structure_contract["components"])):
-                for assertion in payload["plan"].get("assertions", []):
-                    if assertion.get("kind") == "radial_pattern" and assertion.get("profile") != "polygonal":
-                        assertion["profile"] = "polygonal"
-                        profile_repairs.append({"kind":"source_bound_polygonal_profile",
-                                                "assertion_id":assertion.get("assertion_id"),
-                                                "reference_id":structure_contract["id"]})
-            payload, late_reference_repairs = repair_construction_references_once(payload)
-            deterministic_repairs.extend(late_reference_repairs)
-            deterministic_repairs.extend(chain_repairs)
-            deterministic_repairs.extend(profile_repairs)
-            deterministic_repairs.extend(layout_repairs)
-            payload, area_repairs = normalize_explicit_area_once(payload, text)
-            deterministic_repairs.extend(area_repairs)
-            payload, size_repairs = normalize_explicit_outline_size_once(payload, original_requirement)
-            deterministic_repairs.extend(size_repairs)
-            payload, center_repairs = bind_explicit_outline_center(payload, original_requirement)
-            deterministic_repairs.extend(center_repairs)
-            from .cad_assertion_authority import reconcile_model_assertions,reconcile_model_endpoint_constraints
-            payload, endpoint_authority_repairs=reconcile_model_endpoint_constraints(payload,original_requirement)
-            deterministic_repairs.extend(endpoint_authority_repairs)
-            payload, authority_repairs = reconcile_model_assertions(payload, original_requirement)
-            deterministic_repairs.extend(authority_repairs)
-            payload = bind_outline_requirements(payload, text)
+            # Source-driven rewrites belong to the legacy interpreter. A
+            # reviewed unified plan is executed as declared; mathematical
+            # schema validation, solving, measurement and acceptance remain.
+            if not reviewed_creation:
+                from .cad_circle_group_acceptance import bind_circle_relation_plan
+                payload, relation_repairs=bind_circle_relation_plan(payload,original_requirement)
+                deterministic_repairs.extend(relation_repairs)
+                payload, winding_repairs = bind_sector_winding(payload, original_requirement)
+                deterministic_repairs.extend(winding_repairs)
+                payload, layout_repairs = compile_composition_plan(
+                    payload, composition_contract, original_requirement
+                )
+                payload, chain_repairs = normalize_composite_path_connections_once(
+                    payload, original_requirement
+                )
+                profile_repairs = []
+                from .cad_connection_direction import bind_native_arc_storage
+                payload, native_arc_repairs = bind_native_arc_storage(payload, original_requirement)
+                chain_repairs.extend(native_arc_repairs)
+                # The reference explicitly requires sharp radial polygons. Keep
+                # peak-count assertions, but do not misapply smooth-curve checks.
+                if (structure_contract and isinstance(payload.get("plan"), dict)
+                    and all(c.get("frame") or c["kind"] == "radial_polygon" for c in structure_contract["components"])):
+                    for assertion in payload["plan"].get("assertions", []):
+                        if assertion.get("kind") == "radial_pattern" and assertion.get("profile") != "polygonal":
+                            assertion["profile"] = "polygonal"
+                            profile_repairs.append({"kind":"source_bound_polygonal_profile",
+                                                    "assertion_id":assertion.get("assertion_id"),
+                                                    "reference_id":structure_contract["id"]})
+                payload, late_reference_repairs = repair_construction_references_once(payload)
+                deterministic_repairs.extend(late_reference_repairs)
+                deterministic_repairs.extend(chain_repairs)
+                deterministic_repairs.extend(profile_repairs)
+                deterministic_repairs.extend(layout_repairs)
+                payload, area_repairs = normalize_explicit_area_once(payload, text)
+                deterministic_repairs.extend(area_repairs)
+                payload, size_repairs = normalize_explicit_outline_size_once(payload, original_requirement)
+                deterministic_repairs.extend(size_repairs)
+                payload, center_repairs = bind_explicit_outline_center(payload, original_requirement)
+                deterministic_repairs.extend(center_repairs)
+                from .cad_assertion_authority import reconcile_model_assertions,reconcile_model_endpoint_constraints
+                payload, endpoint_authority_repairs=reconcile_model_endpoint_constraints(payload,original_requirement)
+                deterministic_repairs.extend(endpoint_authority_repairs)
+                payload, authority_repairs = reconcile_model_assertions(payload, original_requirement)
+                deterministic_repairs.extend(authority_repairs)
+                payload = bind_outline_requirements(payload, text)
             interpreted = StructuredConstructionInterpretation.model_validate(payload)
         except Exception as exc:
             rejected_plan = payload.get("plan") if isinstance(payload, dict) else None
@@ -796,11 +750,12 @@ def interpret_construction_request(
                     'requirements_complete':True,'model_required':True,
                     'rejected_clarification':clarification.model_dump()}
             from .cad_projection_acceptance import projection_clarification_is_redundant, projection_requirements
-            if projection_clarification_is_redundant(original_requirement,clarification.question):
+            context=current_construction_evidence()
+            if projection_clarification_is_redundant(original_requirement,clarification.question,evidence_context=context):
                 return {**_failure('confirmed_projection_reasked',
                     '投影约定和尺寸已由原文确认；请使用已确认约束输出构造计划，不得再次询问相同参数。',parser),
                     'requirements_complete':True,'rejected_clarification':clarification.model_dump(),
-                    'confirmed_projection_requirements':projection_requirements(original_requirement)}
+                    'confirmed_projection_requirements':context.measure(projection_requirements,original_requirement)}
             confirmed_fields = {f['field'] for f in scalar_contract['facts']
                                 if f['status']=='effective' and f['operator']=='eq'}
             if (clarification.question_key == 'curve_constraints'
@@ -855,16 +810,24 @@ def interpret_construction_request(
         assumptions = list(interpreted.assumptions)
         # H3.4: model output may only reference the backend-owned, current
         # requirement source index. It cannot create or upgrade source refs.
-        from .cad_requirement_contract import build_requirement_source_index, validate_junction_source_refs, requirement_contract
+        from .cad_requirement_contract import build_requirement_source_index, validate_junction_source_refs, requirement_contract, junction_intent_guidance
         from .cad_source_acceptance import source_texts
         source_index = build_requirement_source_index(
             requirement_contract([{'source_id':f'user:{i}','text':s} for i,s in enumerate(source_texts(original_requirement))]),
         )
-        local_constraints=[]
-        for step in plan.steps:
-            local_constraints.extend([item.model_dump(mode='python') for item in getattr(step,'junction_constraints',[])])
+        local_constraints=[]; validations=[]
+        from .cad_unified_planning import reviewed_junction_refs
+        for step_index,step in enumerate(plan.steps):
+            for junction_index,item in enumerate(getattr(step,'junction_constraints',[])):
+                constraint=item.model_dump(mode='python')
+                local_constraints.append(constraint)
+                validations.append(validate_junction_source_refs([constraint],source_index,
+                    reviewed_refs=reviewed_junction_refs(unified_planning,source_index,step,step_index,junction_index)))
         if local_constraints:
-            source_validation=validate_junction_source_refs(local_constraints, source_index)
+            source_validation={'schema':'cad.junction-source-validation.v1',
+                'constraints':[c for v in validations for c in v['constraints']],
+                'valid':all(v['valid'] for v in validations),
+                'invalid_count':sum(v['invalid_count'] for v in validations)}
             if not source_validation['valid']:
                 junction_source_failure = {
                     'source_validation': source_validation, 'allowed_source_index': source_index,
@@ -872,6 +835,17 @@ def interpret_construction_request(
                     'affected_output_refs': [s.output_ref for s in plan.steps if getattr(s, 'junction_constraints', [])],
                     'repair_instruction': '从只读来源索引中选择语义匹配的source_requirement_refs；不能省略或虚构来源，不能用模型假设授权尖角。保留用户要求和已有几何；修正引用后仍须通过完整验收。',
                 }
+
+    evidence_context=current_construction_evidence()
+    from .cad_repetition_acceptance import source_repetition_contracts,measure_source_repetitions
+    from .cad_projection_acceptance import verify_projection_requirements
+    def repetition_proof(geometries,*,memberships=None):
+        contracts=evidence_context.measure(source_repetition_contracts,original_requirement)
+        if memberships and len(memberships)>1:
+            return evidence_context.measure(measure_source_repetitions,contracts,geometries,memberships=memberships)
+        return evidence_context.measure(measure_source_repetitions,contracts,geometries)
+    def projection_proof(geometries):
+        return verify_projection_requirements(original_requirement,geometries,evidence_context=evidence_context)
 
     try:
         if junction_source_failure is not None:
@@ -881,21 +855,27 @@ def interpret_construction_request(
         # Reject missing/duplicated components before any coordinate execution.
         # Geometry validation below remains authoritative for dimensions and
         # topology; this phase only validates the model's declared inventory.
-        preflight_structure = validate_plan_structure(structure_contract, plan)
+        preflight_structure = validate_plan_structure(structure_contract, plan,defer_inventory=reviewed_creation)
         if composition_contract:
-            preflight_structure = validate_plan_structure(composition_contract, plan) or preflight_structure
+            preflight_structure = validate_plan_structure(composition_contract, plan,defer_inventory=reviewed_creation) or preflight_structure
         from .cad_repetition_acceptance import validate_repetition_plan
-        repetition_preflight = validate_repetition_plan(original_requirement, plan)
+        repetition_preflight = validate_repetition_plan(original_requirement, plan,defer_inventory=reviewed_creation,evidence_context=evidence_context)
         if repetition_preflight:
             preflight_structure = repetition_preflight
         inventory_count=_explicit_line_inventory(original_requirement)
-        if inventory_count is not None and (len(plan.steps)!=inventory_count or any(s.op!='add_line' for s in plan.steps)):
+        if not reviewed_creation and inventory_count is not None and (len(plan.steps)!=inventory_count or any(s.op!='add_line' for s in plan.steps)):
             raise ConstructionPlanError('source_inventory_mismatch','来源清单要求独立直线图元，不能用一条多段线或模型数量断言替代。',
                 details={'requires_structural_replan':True,'affected_output_refs':[s.output_ref for s in plan.steps],
                     'required_line_steps':inventory_count,'observed_steps':len(plan.steps),'observed_operations':[s.op for s in plan.steps],
                     'repair_instruction':'按用户完整直线清单重新编译独立add_line步骤；数量断言须作用于整图，不能绑定单条棱线并要求等于整图数量。保留用户长度、投影及连接要求，不得添加重复或退化边来凑数。'})
         result = execute_construction_plan(plan)
-        evidence_context=current_construction_evidence()
+        if reviewed_creation and inventory_count is not None:
+            records=result['geometries']
+            if len(records)!=inventory_count or any(g['type']!='line' for g in records):
+                raise ConstructionPlanError('source_inventory_mismatch','实际图元不符合独立直线清单。',
+                    details={'requires_structural_replan':True,'required_line_count':inventory_count,
+                             'observed_types':[g['type'] for g in records],
+                             'affected_output_refs':[s.output_ref for s in plan.steps]})
         if re.search(SMOOTH_BOUNDARY_SOURCE_PATTERN, original_requirement, re.I):
             for quality in result.get('curve_quality', []):
                 if quality.get('schema') == 'cad.curve-quality.v1' and quality.get('c1') is not True:
@@ -1004,20 +984,20 @@ def interpret_construction_request(
             radial_attachment_acceptance=evidence_context.measure(verify_radial_attachment_source,original_requirement,result['geometries'])
             record_complete_source_proof(source_acceptance, 'radial_attachment_acceptance', radial_attachment_acceptance)
             from .cad_circle_group_acceptance import verify_circle_group_source
-            circle_group_acceptance=verify_circle_group_source(original_requirement,result['geometries'])
+            circle_group_acceptance=evidence_context.measure(verify_circle_group_source,original_requirement,result['geometries'],evidence_context=evidence_context)
             record_complete_source_proof(source_acceptance, 'circle_group_acceptance', circle_group_acceptance)
             semantic_acceptance=evidence_context.measure(_semantic_verifier or verify_semantic_requirements,original_requirement,result['geometries'])
             if semantic_acceptance['status']!='not_checked':
                 source_acceptance['semantic_acceptance']=semantic_acceptance
             from .cad_semantic_source_coverage import verify_measured_semantic_coverage
-            semantic_source_acceptance = verify_measured_semantic_coverage(original_requirement, semantic_acceptance,result['geometries'],evidence_context=evidence_context)
+            semantic_source_acceptance = verify_measured_semantic_coverage(original_requirement, semantic_acceptance,result['geometries'],evidence_context=evidence_context,logical_objects=result['logical_objects'])
             record_complete_source_proof(source_acceptance, 'semantic_source_acceptance', semantic_source_acceptance, retain_unconsumed=True)
             from .cad_semantic_source_coverage import verify_periodic_outline_source, verify_semicircular_outline_source
             arch_source = evidence_context.measure(verify_semicircular_outline_source, original_requirement,
                                                    result['geometries'], evidence_context=evidence_context)
             record_complete_source_proof(source_acceptance, 'arch_source_acceptance', arch_source, retain_unconsumed=True)
             periodic_source = evidence_context.measure(verify_periodic_outline_source, original_requirement,
-                                                       result['geometries'], evidence_context=evidence_context)
+                                                       result['geometries'], evidence_context=evidence_context,logical_objects=result['logical_objects'])
             record_complete_source_proof(source_acceptance, 'periodic_source_acceptance', periodic_source, retain_unconsumed=True)
             from .cad_semantic_source_coverage import verify_polygonal_outline_source
             polygonal_source=evidence_context.measure(verify_polygonal_outline_source,original_requirement,result['geometries'],evidence_context=evidence_context)
@@ -1025,15 +1005,15 @@ def interpret_construction_request(
             from .cad_stroke_acceptance import verify_stroke_source_coverage
             stroke_source_acceptance=verify_stroke_source_coverage(original_requirement,stroke_acceptance,semantic_acceptance)
             record_complete_source_proof(source_acceptance, 'stroke_source_acceptance', stroke_source_acceptance, retain_unconsumed=True)
-            from .cad_projection_acceptance import verify_projection_requirements
-            projection_acceptance = evidence_context.measure(verify_projection_requirements,original_requirement,result['geometries'])
+            projection_acceptance = projection_proof(result['geometries'])
             if projection_acceptance['status']!='not_checked':
                 source_acceptance['projection_acceptance']=projection_acceptance
             from .cad_projection_acceptance import verify_projection_source_coverage
             projection_source_acceptance=verify_projection_source_coverage(original_requirement,projection_acceptance)
             record_complete_source_proof(source_acceptance, 'projection_source_acceptance', projection_source_acceptance)
-            from .cad_repetition_acceptance import verify_repetition_requirements
-            repetition_acceptance=evidence_context.measure(verify_repetition_requirements,original_requirement,result['geometries'])
+            memberships=((result.get('execution_evidence') or {}).get('geometry_memberships')
+                if unified_planning and os.getenv('XLINE_CAD_INDEPENDENT_ACCEPTANCE')=='experimental' else None)
+            repetition_acceptance=repetition_proof(result['geometries'],memberships=memberships)
             if repetition_acceptance['status']!='not_checked':
                 source_acceptance['repetition_acceptance']=repetition_acceptance
             from .cad_repetition_source_coverage import verify_repetition_source_coverage
@@ -1068,6 +1048,18 @@ def interpret_construction_request(
             raise ConstructionPlanError("structure_requirement_failed", str(exc), details=exc.details) from exc
     except ConstructionPlanError as exc:
         details = exc.details or {}
+        def replay_correction(corrected,*,arc=False,bounds=False,rotation=False):
+            original=(unified_planning['construction'] if reviewed_creation else {
+                'schema_version':'cad.construction-interpretation.v1','is_construction_request':True,
+                'plan':corrected,'confidence':confidence,'evidence_text':evidence,'assumptions':assumptions})
+            return interpret_construction_request(source_text,lambda *_:deepcopy(original),
+                force_structured_model=True,unified_planning=unified_planning,
+                _backend_repair_plan=corrected if reviewed_creation else None,
+                _semantic_verifier=_semantic_verifier,
+                _allow_arc_direction_repair=_allow_arc_direction_repair and not arc,
+                _allow_radial_bounds_repair=_allow_radial_bounds_repair and not bounds,
+                _allow_measured_rotation=_allow_measured_rotation and not rotation)
+
         if exc.code=='assertion_failed':
             # A model assertion must not hide the independently measured
             # source failure until the repair budget is exhausted. This
@@ -1079,10 +1071,8 @@ def interpret_construction_request(
                 from .cad_semantic_acceptance import verify_semantic_requirements
                 try:
                     (_semantic_verifier or verify_semantic_requirements)(original_requirement,diagnostic_trial['geometries'])
-                    from .cad_repetition_acceptance import verify_repetition_requirements
-                    verify_repetition_requirements(original_requirement,diagnostic_trial['geometries'])
-                    from .cad_projection_acceptance import verify_projection_requirements
-                    verify_projection_requirements(original_requirement,diagnostic_trial['geometries'])
+                    repetition_proof(diagnostic_trial['geometries'])
+                    projection_proof(diagnostic_trial['geometries'])
                     from .cad_source_acceptance import verify_final_source_contract
                     verify_final_source_contract(original_requirement,diagnostic_trial['geometries'],
                                                  diagnostic_trial.get('logical_objects'))
@@ -1117,10 +1107,7 @@ def interpret_construction_request(
                 arc=target['segments'][index]
                 if arc.get('kind')=='arc':
                     old=arc.get('clockwise',False);arc['clockwise']=not old
-                    verified=interpret_construction_request(source_text,lambda *_:{
-                        'schema_version':'cad.construction-interpretation.v1','is_construction_request':True,
-                        'plan':corrected,'confidence':confidence,'evidence_text':evidence,'assumptions':assumptions,
-                    },force_structured_model=True,_allow_arc_direction_repair=False,_semantic_verifier=_semantic_verifier)
+                    verified=replay_correction(corrected,arc=True)
                     if verified.get('status')=='ready':
                         verified.setdefault('deterministic_repairs',[]).append({
                             'kind':'resolve_constrained_arc_branch','output_ref':target['output_ref'],
@@ -1140,10 +1127,7 @@ def interpret_construction_request(
                     from .cad_semantic_acceptance import verify_semantic_requirements
                     proof=(_semantic_verifier or verify_semantic_requirements)(original_requirement,trial['geometries'])
                     if proof.get('coverage')=='astroid_identity_radius_and_four_cusps':
-                        verified=interpret_construction_request(source_text,lambda *_:{
-                            'schema_version':'cad.construction-interpretation.v1','is_construction_request':True,
-                            'plan':corrected,'confidence':confidence,'evidence_text':evidence,'assumptions':assumptions,
-                        },force_structured_model=True,_allow_radial_bounds_repair=False,_semantic_verifier=_semantic_verifier)
+                        verified=replay_correction(corrected,bounds=True)
                         if (verified.get('status')=='ready'
                                 and verified['trial_result']['geometries']==trial['geometries']):
                             verified.setdefault('deterministic_repairs',[]).append({
@@ -1158,15 +1142,15 @@ def interpret_construction_request(
                 and not any(f['field'] in {'width','height'} for f in scalar_contract['facts'])):
             failed=next((a for a in plan.assertions if a.assertion_id==exc.assertion_id
                 and a.kind=='bounds_size'),None)
-            from .cad_repetition_acceptance import tooth_boundary_requirements,verify_repetition_requirements,branch_structure_requirements
+            from .cad_projection_acceptance import projection_requirements
             from .cad_semantic_acceptance import regular_polygon_requirement
             from .cad_wave_requirements import wave_requirements,verify_wave_requirements
             wave_source=wave_requirements(original_requirement)
-            projection_source=bool(re.search(r'等轴|等距投影',original_requirement)
-                                   and re.search(r'投影棱长',original_requirement))
+            projection_source=evidence_context.measure(projection_requirements,original_requirement)
             polar_source=polar_requirements(original_requirement)
-            branch_source=branch_structure_requirements(original_requirement)
-            radial_source=(tooth_boundary_requirements(original_requirement)
+            repetitions=evidence_context.measure(source_repetition_contracts,original_requirement) or {}
+            branch_source=repetitions.get('radial_branches')
+            radial_source=(repetitions.get('tooth_boundary')
                            or regular_polygon_requirement(original_requirement) or wave_source or projection_source or polar_source or branch_source)
             if failed is not None and radial_source:
                 corrected=plan.model_dump(mode='json')
@@ -1175,18 +1159,18 @@ def interpret_construction_request(
                     trial=execute_construction_plan(corrected)
                     if branch_source:
                         from .cad_repetition_source_coverage import verify_repetition_source_coverage
-                        proof=verify_repetition_requirements(original_requirement,trial['geometries'])
+                        proof=repetition_proof(trial['geometries'])
                         radial_ok=verify_repetition_source_coverage(original_requirement,proof)['status']=='passed'
                     elif polar_source:
                         from .cad_polar_source_coverage import verify_polar_source_coverage
                         proof=verify_polar_requirements(polar_source,trial['geometries'])
                         radial_ok=verify_polar_source_coverage(original_requirement,proof)['status']=='passed'
                     elif projection_source:
-                        from .cad_projection_acceptance import verify_projection_requirements,verify_projection_source_coverage
-                        proof=verify_projection_requirements(original_requirement,trial['geometries'])
+                        from .cad_projection_acceptance import verify_projection_source_coverage
+                        proof=projection_proof(trial['geometries'])
                         radial_ok=verify_projection_source_coverage(original_requirement,proof)['status']=='passed'
-                    elif tooth_boundary_requirements(original_requirement):
-                        proof=verify_repetition_requirements(original_requirement,trial['geometries'])
+                    elif repetitions.get('tooth_boundary'):
+                        proof=repetition_proof(trial['geometries'])
                         radial_ok=any(c['name']=='齿形旋转重复关系' for c in proof.get('checks',[]))
                     elif wave_source:
                         proof=verify_wave_requirements(original_requirement,trial['geometries'])
@@ -1196,10 +1180,7 @@ def interpret_construction_request(
                         proof=(_semantic_verifier or verify_semantic_requirements)(original_requirement,trial['geometries'])
                         radial_ok=proof['status']=='passed'
                     if radial_ok:
-                        verified=interpret_construction_request(source_text,lambda *_:{
-                            'schema_version':'cad.construction-interpretation.v1','is_construction_request':True,
-                            'plan':corrected,'confidence':confidence,'evidence_text':evidence,'assumptions':assumptions,
-                        },force_structured_model=True,_allow_radial_bounds_repair=False,_semantic_verifier=_semantic_verifier)
+                        verified=replay_correction(corrected,bounds=True)
                         if (verified.get('status')=='ready'
                                 and verified['trial_result']['geometries']==trial['geometries']):
                             verified.setdefault('deterministic_repairs',[]).append({
@@ -1227,10 +1208,7 @@ def interpret_construction_request(
                     step['x_expression'] = f'({cosine:.15g})*({x})-({sine:.15g})*({y})'
                     step['y_expression'] = f'({sine:.15g})*({x})+({cosine:.15g})*({y})'
                 rotated['free_outline_layout'] = [v for v in rotated.get('free_outline_layout', []) if v['target_ref'] not in refs]
-                verified = interpret_construction_request(source_text, lambda *_: {
-                    'schema_version':'cad.construction-interpretation.v1','is_construction_request':True,
-                    'plan':rotated,'confidence':confidence,'evidence_text':evidence,'assumptions':assumptions,
-                }, force_structured_model=True, _allow_measured_rotation=False,_semantic_verifier=_semantic_verifier)
+                verified=replay_correction(rotated,rotation=True)
                 if verified.get('status') == 'ready':
                     verified.setdefault('deterministic_repairs', []).append({
                         'kind':'measured_curve_rotation','angle_degrees':angle,
@@ -1245,10 +1223,9 @@ def interpret_construction_request(
         # never suppress the original error or persist diagnostic geometry.
         if (exc.code in {'drawing_infeasible','logical_graph_invalid'} and details.get('measured_geometries')
                 and not details.get('geometry_evidence_truncated')):
-            from .cad_projection_acceptance import verify_projection_requirements
             measured_geometry=details['measured_geometries']
             try:
-                verify_projection_requirements(original_requirement,measured_geometry)
+                projection_proof(measured_geometry)
             except StructureContractError as structural:
                 diagnostic=structural.details or {}
                 details['source_structure_diagnostic']={'message':str(structural),**diagnostic}
@@ -1368,6 +1345,11 @@ def construction_acceptance_summary(
         (composition_contract and (composition_validation or {}).get("status") == "passed")
         or (structure_contract and (structure_validation or {}).get("status") == "passed")
     )
+    repetition_proof=(source_acceptance or {}).get('repetition_source_acceptance') or {}
+    post_structure_passed = post_structure_passed or bool(
+        (preflight_structure or {}).get('reason')=='inventory_deferred_to_executed_geometry'
+        and (trial_result or {}).get('geometries')
+        and repetition_proof.get('status')=='passed' and repetition_proof.get('coverage')=='complete')
     preflight_review_required = bool(
         not post_structure_passed
         and (
@@ -1410,6 +1392,12 @@ def construction_acceptance_summary(
     # missing coverage remains reviewable even when every known check passes.
     coverage_complete = source_acceptance.get('coverage') in {'complete', 'full'}
     unknown_requirements = source_acceptance.get('unknown_requirements', [])
+    deferred=[f for k in ('unbound_dimensions','ambiguous_dimensions')
+              for f in (composition_contract or {}).get(k,[])]
+    if deferred:
+        unknown_requirements=[*(unknown_requirements or []),
+            {'source':'composition_contract','reason':'多个尺寸需要按对象分别验证',
+             'facts':deferred}]
     coverage_complete = coverage_complete and not unknown_requirements
     review_required = review_required or not coverage_complete
     return {
@@ -1806,6 +1794,88 @@ def bind_outline_requirements(payload: dict[str, Any], text: str) -> dict[str, A
         assertions.append(assertion)
         identifiers.add(assertion['assertion_id'])
     return payload
+
+
+def _legacy_planning_request(text,original_requirement,semantics,structure_contract,composition_contract):
+    model_text, normalization_facts = normalize_construction_request(text)
+    from .cad_length_units import planning_unit_contract
+    unit_contract=planning_unit_contract(original_requirement)
+    model_text+='\n[统一来源单位契约：plan_values按plan.units直接使用一次，不再按原文单位二次换算；仅为原文参数，不是生成坐标。缺失坐标单位不可猜测，其他来源与模型假设不能覆盖此表]\n'+json.dumps(unit_contract,ensure_ascii=False)
+    from .cad_circle_group_acceptance import circle_relation_source
+    circle_source=circle_relation_source(original_requirement)
+    complete_circle_source=bool(circle_source and circle_source['inventory_complete'] and not circle_source['unconsumed_text'])
+    if circle_source:
+        model_text+='\n[圆工具来源契约：这是已识别的局部来源事实，unconsumed_text中的要求仍须实现，不能据此宣称完整覆盖。尺寸及坐标单位mm，按plan.units转换一次。center为null表示自由圆心，只须提供有限数值初值，不可把数学公式字符串写入数值字段。后端将绑定固定坐标、编译并求解关系，再独立验收；不必手算交点。用户允许的方向或镜像不再追问，confidence评估需求理解，不以手算坐标为依据。必须生成每个原文对象，semantic.label使用原名称，部件明确所属assembly_id及assembly_label。]\n'+json.dumps(circle_source,ensure_ascii=False)
+    from .cad_primitive_layout_acceptance import cylinder_view_requirements
+    cylinder_views=cylinder_view_requirements(original_requirement)
+    if cylinder_views:
+        model_text+='\n[原文两个独立正投影视图的角色与尺寸关系；不提供生成坐标]\n'+json.dumps(cylinder_views,ensure_ascii=False)
+    from .cad_projection_acceptance import projection_requirements
+    projection=projection_requirements(original_requirement)
+    if projection:
+        model_text+='\n[原文投影棱线约束，与独立测量使用同一来源；不提供生成坐标]\n'+json.dumps(projection,ensure_ascii=False)
+    from .cad_path_relation_acceptance import perpendicular_arm_requirements
+    from .cad_path_relation_acceptance import line_arc_source_requirements
+    endpoint_relations=line_arc_source_requirements(original_requirement)
+    if endpoint_relations['coverage']=='complete':
+        model_text+='\n[原文线弧端点关系；长度单位mm，按plan.units转换一次。圆心偏移相对于直线末点，不是图元包围框中心距；仅来源事实，不提供候选计划]\n'+json.dumps(endpoint_relations,ensure_ascii=False)
+    arm_relations=perpendicular_arm_requirements(original_requirement)
+    if arm_relations:
+        model_text+='\n[用户尺寸作用域和直角连接关系，非候选坐标或模板]\n'+json.dumps(arm_relations,ensure_ascii=False)
+    from .cad_semantic_source_coverage import source_dimension_relation_guidance
+    dimension_relations=source_dimension_relation_guidance(original_requirement)
+    if dimension_relations:
+        model_text+='\n[由现有来源契约确定性求得的尺寸关系；单位mm，非生成器或候选计划；输出须按plan.units转换，后端仍独立实测]\n'+json.dumps(dimension_relations,ensure_ascii=False)
+    from .cad_repetition_acceptance import tiling_structure_requirements
+    tiling=tiling_structure_requirements(original_requirement)
+    if tiling:
+        model_text+='\n[原文重复数量、局部尺寸与共边约束；不提供生成坐标]\n'+json.dumps(tiling,ensure_ascii=False)
+    from .cad_repetition_acceptance import parallel_strip_requirements
+    strips=parallel_strip_requirements(original_requirement)
+    if strips:
+        model_text+='\n[原文逐条尺寸、数量和间距作用域]\n'+json.dumps(strips,ensure_ascii=False)
+    from .cad_repetition_acceptance import tooth_boundary_requirements
+    teeth=tooth_boundary_requirements(original_requirement)
+    if teeth:
+        model_teeth={key[:-3] if key.endswith('_mm') else key:
+            value/1000 if key.endswith('_mm') and value is not None else value
+            for key,value in teeth.items()}
+        model_teeth['units']='m'
+        model_text+='\n[原文齿数和径向尺寸，以下长度已统一为米；plan.units=m时直接使用，选择mm时才乘1000。非生成坐标]\n'+json.dumps(model_teeth,ensure_ascii=False)
+    from .cad_path_relation_acceptance import path_relation_requirements
+    if path_relation_requirements(original_requirement):
+        model_text+='\n[用户开放分割路径的连接关系，非候选坐标]\n'+json.dumps({
+            'closed':False,'continuous':True,'branch_count':0,
+            'curvature_direction_reversals':1,
+            'instruction':'先确定整条开放分割线的两个外端点和内部连接点，再规划各曲线段。每个前段终点必须等于下一段起点；圆弧端点按center+radius*(cos(angle),sin(angle))计算，angle字段使用度。分割线不是另一个封闭区域，不能重复描绘外边界。每个步骤object_id独立；同一整体共享assembly_id。两个独立小圆不能用分割线的弧段或其整圆替代。'},ensure_ascii=False)
+    if semantics:
+        model_text+='\n[原文图形的基本结构关系；不指定字体或建筑细节]\n'+json.dumps(semantics,ensure_ascii=False)
+    from .cad_stroke_acceptance import stroke_requirements
+    strokes=stroke_requirements(original_requirement)
+    if strokes:
+        model_text+='\n[原文已明确的笔画端点与连接位置，优先于自行选择字体描边；毫米仅用于验收，输出仍遵守plan.units]\n'+json.dumps(strokes,ensure_ascii=False)
+    scoped_requirements=extract_scoped_primitives(original_requirement)
+    if scoped_requirements:
+        model_text += "\n[后端从用户原文提取的部件约束，尺寸已换算为毫米；输出计划仍遵守plan.units，不能再次把毫米当米]\n"+json.dumps(scoped_requirements,ensure_ascii=False)
+        model_text += "\n每个指定部件都必须生成；semantic.label使用部件原名称，所有部件必须明确所属整体assembly_id和assembly_label。"
+        from .cad_relation_acceptance import extract_named_relations
+        relations=extract_named_relations(original_requirement,[s['subject'] for s in scoped_requirements])
+        if relations:
+            model_text+='\n[用户明确的部件关系；由后端独立验收，不能只写断言代替实际几何]\n'+json.dumps(relations,ensure_ascii=False)
+    if structure_contract:
+        model_text += "\n[独立结构契约：来自已核验来源，不得删减组成或改写规则]\n" + json.dumps(structure_contract, ensure_ascii=False)
+        model_text += "\n根据最新确认宽高将归一化关系转换为构造计划。基准框可平移，坐标y向上。每个组成是独立闭合路径。已有来源已明确星位、星径和朝向，不得再次索要这些信息，不得用仅外框代替完整对象。"
+    if composition_contract:
+        model_text += "\n[原文明确组成契约，不得省略或替换组成]\n"+json.dumps(composition_contract,ensure_ascii=False)
+    from .cad_requirement_contract import build_requirement_source_index, requirement_contract
+    from .cad_source_acceptance import source_texts
+    planning_sources = build_requirement_source_index(
+        requirement_contract([{'source_id':f'user:{i}','text':s} for i,s in enumerate(source_texts(original_requirement))])
+    )
+    model_text += "\n[后端只读需求来源索引；source_requirement_refs只能引用这些条目，模型不得创建或修改来源]\n" + json.dumps(planning_sources, ensure_ascii=False)
+    from .cad_requirement_contract import junction_intent_guidance
+    model_text += '\n[连接意图来源权限；由现有来源校验器计算，不是模型假设]\n' + json.dumps(junction_intent_guidance(planning_sources), ensure_ascii=False)
+    return model_text,_request_construction_schema(text,source_index=planning_sources),normalization_facts,complete_circle_source
 
 
 def normalize_construction_request(source_text: str) -> tuple[str, list[str]]:

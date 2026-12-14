@@ -293,8 +293,7 @@ def _verify_named_coverage(source,geometries,contract,*,evidence_context=None):
     if validation.get('status')!='passed':return partial
     # Shapes are measured in positional order, not inferred from model labels.
     bindings=[{'label':name,'geometry_refs':[g['id']]} for name,(g,_) in zip(names,ordered)]
-    scalar=(verify_final_source_contract(source,geometries,bindings) if evidence_context is None else
-            evidence_context.measure(verify_final_source_contract,source,geometries,bindings,evidence_context=evidence_context))
+    scalar=verify_final_source_contract(source,geometries,bindings,evidence_context=evidence_context)
     if scalar.get('unknown_requirements'):return partial
     return {'status':'passed','coverage':'complete','authority':'backend_measured_geometry',
             'source_evidence':source_texts(source),'checks':[*scalar['checks'],*extra_checks,

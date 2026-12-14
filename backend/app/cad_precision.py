@@ -1,5 +1,6 @@
 """Internal millimetre precision budget shared by construction and measurement."""
 ACCEPTANCE_MM = 0.5
+ARC_ANGLE_TOLERANCE_DEG = 0.001
 SAMPLING_MM = 0.2  # leaves room for two independently sampled representations
 # Existing sampled-boundary sharp-turn screen; not an analytic C1 tolerance.
 SAMPLED_SHARP_TURN_LIMIT_DEG = 60

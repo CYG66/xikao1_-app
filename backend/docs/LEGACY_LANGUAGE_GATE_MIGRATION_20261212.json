@@ -1,0 +1,563 @@
+{
+  "schema": "cad.language-gate-migration.v1",
+  "date": "2026-12-13",
+  "group_member_relations": {
+    "scope": "统一创建和独立验收。支持平行矩形条带组在单个矩形或圆内、条带组和圆外切、条带组与条带组或独立圆和矩形内部不交。",
+    "changes": [
+      "复用已测成员和圆到矩形最近距离，外切按最小净距判定，包含逐成员核对，内部不交逐对实测。方向关系继续按整体边界核验。",
+      "多个同尺寸独立图元先按完整结构和已要求的关系筛选角色，重新一对一绑定后复验。支持覆盖审查补入遗漏关系后的重新测量。",
+      "实验裁决下，单一条带规格整图计数冲突时，完整装配仍须通过原有条带测量。单独图元另交独立验收，凭完整清单、身份和逐组实测一致性裁决。"
+    ],
+    "remaining": "组与圆外切不证明每条都相切。没有放开任意曲线组、嵌套组或指定组内成员关系。未穷举任意组合的角色分配。",
+    "before": "../.local-dev/role-chain-4z0pl91y/pytest.log",
+    "evidence": "../.local-dev/group-binding-puexndbs/result.json",
+    "offline": "28 files, 794 passed, 7 warnings",
+    "matrix": "../.local-dev/group-matrix-crtguqy2/matrix.log",
+    "matrix_scope": "同一用例四步构造的24个排列。0及正负0.5毫米共72次授权且身份正确，正负0.51毫米共48次拒绝。只测独立裁决，未计入pytest。",
+    "live_calls": 0, "holdout_expanded": false
+  },
+  "group_direction_binding": {
+    "scope": "统一入口与独立验收的创建链。用整组包围盒验证上下左右及正向对齐，共八种关系。",
+    "changes": [
+      "在组间一一匹配前复用方向实测缩小候选，绑定后复验整组。关系证据记录分组图元ID和各自边界。",
+      "多组成员依据执行快照及完整装配划分。单组和一个待区分独立对象可按原文关系、剩余成员完整实测消歧。覆盖审查补充缺失关系时需同源同图重测，不能凭完整声明消除歧义。",
+      "统一入口实验裁决中，单一重复规格整图验收冲突时，只有完整分组逐组通过原有测量才交独立验收再次核对组归属。未完成独立核验不授权正式交付。"
+    ],
+    "remaining": "条带组关系及部分同规格独立图元绑定见 group_member_relations。旧入口和影子模式保留原有整图验收。",
+    "before": "../.local-dev/role-chain-b2s8qano/pytest.log",
+    "evidence": "../.local-dev/group-binding-fxevzn4t/result.json",
+    "direction_matrix": "../.local-dev/group-matrix-adr8e8bh/matrix.log",
+    "offline": "28 files, 771 passed, 7 warnings. Separately, 8 positive and 8 reversed directional checks and 1 mixed inventory check.",
+    "live_calls": 0, "holdout_expanded": false
+  },
+  "mixed_relation_binding": {
+    "closed": [
+      "组成计数和圆组验收共享肯定相交的作用域判断。否定、其他对象和自交不触发两圆必须相交，未证明要求不计完整覆盖。",
+      "在尺寸候选成员确定时，用已有成对测量缩小角色候选，再做一一分配并复测。覆盖审查补入关系时同样执行。修正独立闭合的实测数量。",
+      "保留旧复制录制数据，分开验证兼容配置与补齐来源义务、语义复核的当前配置。"
+    ],
+    "retained": "实测尺寸、几何关系、闭合、拓扑、原始重复组成员歧义拒绝和保存回读。",
+    "remaining": "跨结构方向和部分重复成员归属已由 group_direction_binding 更新。关系筛选不穷举所有排列，任意混合编辑仍未核销。",
+    "before": "../.local-dev/relation-scope-mgkwpq9q/pytest.log",
+    "evidence": "../.local-dev/relation-scope-kflskes1/result.json",
+    "offline": "25 files, 693 passed, 7 warnings, Python sources unchanged",
+    "live_calls": 0, "holdout_expanded": false
+  },
+  "component_repair_reverification": {
+    "scope": "同类多对象尺寸归属、同半径圆组约束、实际选中修复结果的来源复验",
+    "change": "同轮多个尺寸不沿用首个共享值，跨轮单一有效更正沿用新值。同半径命名圆可按固定圆心唯一绑定。纯圆组存在逐圆不同尺寸及等量坐标对时要求独立检查同时提供位置。修复和替代试算都核对历史实测检查，缺测或失败时不能用完整审查声明升级。",
+    "before": "../.local-dev/component-bind-mg3plb7t/pytest.log",
+    "offline": "19 files, 535 passed, 7 warnings",
+    "evidence": "../.local-dev/repair-scope-_lbuhb7d/pytest.log",
+    "boundary": "修复复验按现有后端 requirement_checks 标识追踪。位置字段完整不证明模型语义一定正确。混合对象和没有唯一固定中心的等径圆仍可能需要复核。",
+    "live_calls": 0, "holdout_expanded": false
+  },
+  "component_source_binding": {
+    "observed": "统一部件修复恢复原步骤顺序后，来源路径仍按提案序号引用。双圆复现两例错绑。纠正后旧验收又将第一处半径用于全部圆。",
+    "change": "按原输出引用、约束ID、断言ID及布局目标重建来源路径，复核改写同样处理。数量与未绑定尺寸条数相符、值不同时，保留原始事实并要求独立逐对象实测及覆盖审查，不以首值或末值作为共享尺寸。",
+    "offline": "15 个文件，433 passed, 7 warnings。注入规划与复核，实际执行双圆、测量、候选保存及重载。拒绝实测半径对调、遗漏不同半径、丢失断言身份和违反明确共享半径。",
+    "evidence": "../.local-dev/component-bind-vn9pyql1/pytest.log",
+    "before": "../.local-dev/component-bind-wxhxfi8s/pytest.log",
+    "live_calls": 0,
+    "scope": "尺寸集合核对不单独证明归属，逐对象定位仍依赖独立计划准确提取位置等约束。未扩大留出。"
+  },
+  "coverage_fallback_revision": {
+    "supersedes": "decision_repair_handoff 中关于异常沿用旧结论的范围",
+    "decision": "已有未覆盖声明、测量冲突或非空审查对象校验失败时，不能沿用旧通过。缺失的审查引用可单次补齐，原判断不变，仍需验证来源。",
+    "replay": "历史两份缺引用响应在补引失败时均由旧通过转待复核。",
+    "offline": "233 passed, 7 warnings, ../.local-dev/coverage-fallback-4k27ttu2/pytest.log",
+    "live": "最终源码 DeepSeek Flash 15 次请求，正常生成并选中 2/2，受控颜色缺证据与圆心错误各拒绝 2/2。反例仅测试验收与裁决。",
+    "evidence": "../.local-dev/flash-handoff-7et9cjan/summary.json"
+  },
+  "decision_repair_handoff": {
+    "decision": "实验交付保留旧验收摘要。独立实测冲突、明确遗漏或证据失效时仅保留待复核草稿。独立验证与覆盖审查完整且既有硬检查无失败时可补齐原有未知。验收计划或审查响应不可用时可沿用已通过的旧结论，单独标记独立验收未完成。影子模式不参与裁决。",
+    "repair": "统一规划重试沿用首轮来源要求与场景绑定，另传最近计划和失败反馈。后端局部修正沿用原始统一规划并重新执行和验收。",
+    "offline": {
+      "files": 19, "passed": 554, "failed": 0, "warnings": 7, "unchanged": true,
+      "evidence": "../.local-dev/decision-repair-handoff-_wdm3o82/result.json"
+    },
+    "live_calls": 0, "holdout_expanded": false
+  },
+  "source_turn_handoff": {
+    "scope": "统一创建与补参、独立验收、候选保存和重载",
+    "change": "保留非连续重复补参的先后顺序。已合并且无待补参数时不再按最后一句重写需求。项目构造快照、独立验收及保存复用与实际用户轮次相符的需求账本。",
+    "evidence": "普通和流式入口均以注入模型响应验证半径1米、2米、改回1米。生成与复核获得完整原文，验收及审查保留四轮来源，保存后有效尺寸来自第四轮，实测半径1000毫米。",
+    "offline": {"files":17,"passed":396,"warnings":7,"failed":0,"unchanged":true,"evidence":"../.local-dev/source-turn-handoff-9kss7k3y/result.json"},
+    "live_calls": 0,
+    "holdout_expanded": false
+  },
+  "shared_measurement_contract": {
+    "date": "2026-12-13",
+    "migrated": [
+      "已复核且来源一致的统一创建回放跳过旧规划提示、按词限制的schema、模板识别及重复的补参判断。仍核对同一份复核计划和实测结果。",
+      "独立验收通过已绑定的结构化期望调用重复结构、投影、笔画及成对关系测量，无需再次匹配中文句式。旧文本入口调用同一测量函数。",
+      "生成、复核、验收规划、覆盖审查共用 cad_independent_acceptance.tool_capabilities。实测通过才发布属性。",
+      "命名关系提取后直接用于测量。重复结构的原文合同与实测拆开，在同次构造内按原文和几何快照复用。保留旧文本调用入口。",
+      "独立验收支持一个结构与独立图元混合。显式指定 remaining_geometry 后，先一对一绑定独立图元，再对剩余全部成员测量。成员归属不唯一不放行。",
+      "覆盖补查先统一完整原文编号与引文，再核对对象、去重、实测和关联检查编号。组合同不作为单个关系对象。",
+      "复核创建路径的显式直线清单改查执行后图元数量和原生类型，允许阵列展开。未复核的兼容入口保留原计划预检。",
+      "投影与重复结构的诊断、来源测量、断言修复使用同次试算的要求与几何证据。几何变化后重新实测，修复仍需复验。",
+      "原生圆弧可单列 sweep_degrees。以 arc_facts 的逆时针跨度和 0.001 度容差参与对象绑定。只有声明且实测通过的扫角才进入覆盖证据。",
+      "最终尺寸、命名圆组、局部图元及周期轮廓在同次构造内复用已解析要求。心形和周期轮廓的复核沿用同一逻辑对象图。原文、几何或对象图变化时重新执行最终来源测量。",
+      "直角走廊的来源覆盖只使用实测时已绑定的尺寸和原文剩余部分。保留重复宽度等未测文字，核对来源与几何快照。",
+      "多个结构以 logical_group 分别声明，按执行器的装配或独立逻辑对象划分成员。复用现有测量器建立要求与组的可行对应，只有唯一完整匹配才发布组证据。交付前核对执行证据与当前对象归属。"
+    ],
+    "catalog": {
+      "primitives_and_curves": 6,
+      "relations": 16,
+      "whole_drawing": ["radial_branches","parallel_strips","stairs","hexagonal_tiling","tooth_boundary","isometric_cube_edges","stroke_chain_crossbar"]
+    },
+    "retained": "原文绑定、尺寸冲突、错误几何拒绝、快照一致性、默认入口兼容和旧来源实测反证均保留。",
+    "remaining": [
+      "cad_construction_interpreter 和 cad_source_acceptance 的部分执行后来源检查仍从原文识别范围，尚未全部由结构化证据替代。",
+      "多结构沿用独立对象义务的容量上限，最多12组。缺失分组、共享图元、组内外拆分或多解均不授权。未支持跨组成员关系。星形线和数学心形线拟合限单条闭合折线。独立圆弧的几何跨度不能证明实际遍历方向。",
+      "未验证真实模型工具选取率或任意复杂曲线与多步编辑的交付能力。"
+    ],
+    "offline": {"files":37,"passed":840,"warnings":7,"failed":0,"unchanged":true,"evidence":"../.local-dev/logical-groups-source-44gx3w5l/result.json"},
+    "arc_offline": {"files":28,"passed":633,"warnings":7,"failed":0,"unchanged":true,"evidence":"../.local-dev/arc-projection-handoff-7m99lh3b/result.json"},
+    "mixed_offline": {"files":25,"passed":613,"warnings":7,"failed":0,"unchanged":true,"evidence":"../.local-dev/mixed-measurement-contract-5zqh3m_9/result.json"},
+    "prior_offline": {"files":23,"passed":533,"warnings":7,"failed":0,"unchanged":true,"evidence":"../.local-dev/shared-measurement-contract-aaoyieag/result.json"},
+    "mixed_reproduction": "完整原文编号展开后补查关系无法索引，导致保存为草稿。修复前见 ../.local-dev/mixed-measurement-contract-7tq0pm7r/pytest.log。修复后以模拟模型响应验证正式候选保存和重载。",
+    "intermediate_failure": "旧拼接解析的cell_side_mm已映射至测量接口side_length_mm，初次失败保留于../.local-dev/shared-measurement-contract-n7iwoq8m/pytest.log",
+    "live_calls": 0,
+    "holdout_expanded": false
+  },
+  "design_freedom_followup": {
+    "scope": "统一入口实验配置，原句重复两次，历史0/2及补参成绩独立保留",
+    "change": "规划和复核共享设计自由度说明及工具目录。独立验收复用严格JSON解析，覆盖审查单独记录顶层type=json_object，其他字段仍须通过原合同。",
+    "original_formal_and_reloaded": "2/2",
+    "required_clarification_without_candidate": "2/2",
+    "controlled_rejections": "4/4",
+    "flash_responses": 18,
+    "live": "../.local-dev/design-freedom-live-knp5utjk/summary.json",
+    "offline": "../.local-dev/design-freedom-check-1dunb2xy/result.json",
+    "historical_replay": "../.local-dev/design-freedom-check-1dunb2xy/replay.json",
+    "limits": "历史回放保留incomplete。真实复测未重现额外type字段。其他格式异常、未见任务与默认网页入口尚未验证。"
+  },
+  "scope": "统一入口、来源义务、独立语义复核启用时，生成与已有编辑操作中的重复语言解释；不是全库所有来源分支已迁移声明",
+  "audit_basis": [
+    {
+      "archive": "../../shenji/source_gate_capability_consolidation_20261207.zip",
+      "member": "02_reuse_and_overlap.json",
+      "groups": [
+        "M01",
+        "M06",
+        "M08",
+        "M09"
+      ]
+    },
+    {
+      "record": "../../开发路线与研究目标.md",
+      "items": [
+        "E1",
+        "E2",
+        "生成侧连接来源契约",
+        "构造过程期望与执行事实比较"
+      ]
+    }
+  ],
+  "migration_items": [
+    {
+      "id": "L01",
+      "status": "已迁移（前批，本轮回归）",
+      "responsibility": "历史指代、待补参和生命周期先后关系",
+      "implementation": [
+        "agent_service._dispatch_unified_cad",
+        "agent_http_service._prepare_agent_chat_context"
+      ],
+      "verification": [
+        "test_unified_pending_authority.py",
+        "test_unified_state_authority.py",
+        "test_unified_reference_handoff.py"
+      ],
+      "boundary": "真实项目、父版本、历史目标不存在时仍不能执行；未切换默认网页入口"
+    },
+    {
+      "id": "L02",
+      "status": "已迁移",
+      "responsibility": "已有12种单步编辑操作的关键词及数值词法再解释",
+      "implementation": [
+        "cad_edit_interpreter.parse_structured_cad_interpretation"
+      ],
+      "verification": [
+        "test_unified_edit_authority.py",
+        "test_unified_remaining_language_gates.py"
+      ],
+      "boundary": "只取得原文解释权，不扩大执行器支持范围；目标未绑定时返回未决，不退回旧词表猜测"
+    },
+    {
+      "id": "L03",
+      "status": "已迁移（前批，本轮补齐数量一致性）",
+      "responsibility": "实例、逻辑对象、语义部件、属性、活跃对象及副本引用",
+      "implementation": [
+        "cad_edit_interpreter.parse_structured_cad_interpretation",
+        "cad_target_resolver"
+      ],
+      "verification": [
+        "test_unified_catalog_target_authority.py",
+        "test_unified_bound_reference_authority.py",
+        "test_unified_logical_target_authority.py",
+        "test_unified_scene_target_authority.py"
+      ],
+      "boundary": "复用真实成员解析；显式数量必须与实际绑定一致，未指定数量的非唯一属性目标不获得旧语言兜底授权"
+    },
+    {
+      "id": "L04",
+      "status": "已迁移（前批，本轮回归）",
+      "responsibility": "复制的中心位移与边缘净距",
+      "implementation": [
+        "cad_edit_interpreter._normalize_duplicate_parameters"
+      ],
+      "verification": [
+        "test_unified_copy_authority.py",
+        "test_copy_parameter_normalization.py"
+      ],
+      "boundary": "保留向量、方向、距离和基准的数学一致性；复制未加入安全编辑链"
+    },
+    {
+      "id": "L05",
+      "status": "已迁移",
+      "responsibility": "尺寸重放阶段再次按原文固定句式判断固定点",
+      "implementation": [
+        "cad_edit_gate.validate_declared_edit_effect"
+      ],
+      "verification": [
+        "test_unified_remaining_language_gates.py",
+        "test_cad_edit_gate.py"
+      ],
+      "boundary": "经复核的尺寸合同直接按参数重放；实际圆心漂移仍被拒绝，旧入口仍保留原文固定点检查"
+    },
+    {
+      "id": "L06",
+      "status": "已迁移",
+      "responsibility": "连接意图的旧中文词表授权与请求schema限制",
+      "implementation": [
+        "cad_unified_planning.planning_messages",
+        "cad_unified_planning.reviewed_junction_refs",
+        "cad_requirement_contract.validate_junction_source_refs"
+      ],
+      "verification": [
+        "test_unified_junction_source_contract.py",
+        "test_unified_remaining_language_gates.py"
+      ],
+      "boundary": "每个连接必须有精确intent字段的relation来源义务，复核绑定同一原文和未变步骤；未知引用、错步骤及数学连续性仍拒绝"
+    },
+    {
+      "id": "L07",
+      "status": "已迁移",
+      "responsibility": "已复核创建计划仍被旧缺尺寸、坐标单位或投影句式提前拦截",
+      "implementation": [
+        "cad_construction_interpreter.interpret_construction_request"
+      ],
+      "verification": [
+        "test_unified_cad_entry.py",
+        "test_unified_clarification_contract.py",
+        "test_unified_remaining_language_gates.py"
+      ],
+      "boundary": "仅同源、带义务、经复核的完整create合同获得解释权；真实歧义应由统一规划澄清，有限数值和独立要求验收不删除"
+    },
+    {
+      "id": "L08",
+      "status": "已迁移",
+      "responsibility": "构造执行前的原文驱动参数、布局、连接和断言改写",
+      "implementation": [
+        "cad_construction_interpreter.interpret_construction_request"
+      ],
+      "verification": [
+        "test_unified_remaining_language_gates.py",
+        "test_cad_construction_interpreter.py",
+        "test_cad_final_source_contract.py"
+      ],
+      "boundary": "统一路径执行同一份复核合同；旧圈组、方向、组成、尺寸、中心等改写留在legacy分支；符号引用归一、运行时后端选择、数值执行和测量继续复用"
+    },
+    {
+      "id": "L09",
+      "status": "已迁移",
+      "responsibility": "有限修复重新进入旧语言构造器，以及保存初次而非最终复核计划",
+      "implementation": [
+        "agent_service._interpret_cad_construction_plan",
+        "agent_service._formal_cad_construction"
+      ],
+      "verification": [
+        "test_unified_remaining_language_gates.py",
+        "test_cad_local_repair.py",
+        "test_cad_plan_component_repair.py",
+        "test_confirmed_source_repair.py"
+      ],
+      "boundary": "复用现有最多2次修复槽，修复计划经统一解释及复核；部件合并发生在复核前，局部保护继续复验；不进入未复核的legacy备选搜索；每槽增加复核调用，非等预算比较"
+    },
+    {
+      "id": "L10",
+      "status": "已迁移",
+      "responsibility": "逻辑对象同心、等尺寸及中心Y对齐中按句式猜固定/移动角色",
+      "implementation": [
+        "cad_edit_interpreter.StructuredCadInterpretation.reference_target",
+        "cad_edit_interpreter.parse_structured_cad_interpretation",
+        "cad_object_constraints.compile_object_constraint",
+        "agent_service._apply_incremental_candidate_edit"
+      ],
+      "verification": [
+        "test_unified_relation_role_authority.py",
+        "test_cad_object_constraints.py",
+        "test_constraint_intent_regressions.py"
+      ],
+      "boundary": "复用逻辑对象解析器和原关系编译/测量器；参考对象必须唯一且属于参与对象，缺失、非唯一和越界引用拒绝；不扩展到任意约束或编辑链"
+    },
+    {
+      "id": "L11",
+      "status": "编号输出、复核传递和格式纠错已修复并定向验证；不宣称任意请求输出稳定",
+      "responsibility": "模型重复抄写原文造成的语法性改写",
+      "implementation": [
+        "cad_unified_planning.SourceCitation",
+        "cad_independent_acceptance.SourceReference"
+      ],
+      "verification": [
+        "test_unified_source_reference_citations.py",
+        "test_source_quote_batch_correction.py"
+      ],
+      "boundary": "只允许真实原文编号或精确引文，不能自动更正字符串、猜别名或视作完整覆盖"
+    }
+  ],
+  "retained_checks": [
+    {
+      "status": "必要保留",
+      "responsibility": "真实项目、版本、选区、对象身份和来源成员绑定"
+    },
+    {
+      "status": "必要保留",
+      "responsibility": "有限数值、单位、参数完整性和向量/距离一致性"
+    },
+    {
+      "status": "必要保留",
+      "responsibility": "几何连续性、自交、拓扑、非目标保护与实际关系测量"
+    },
+    {
+      "status": "必要保留",
+      "responsibility": "来源义务完整覆盖、错误反证、未知状态和保存读回资格"
+    },
+    {
+      "status": "必要保留",
+      "responsibility": "默认current入口及未取得统一复核权限的兼容解析"
+    }
+  ],
+  "remaining_outside_this_batch": [
+    {
+      "status": "三处入口已对账并迁移数量预检；内部家族不宣称穷尽",
+      "responsibility": "生成来源家族中的语义识别与数学检查",
+      "anchors": [
+        "validate_plan_structure",
+        "validate_repetition_plan",
+        "verify_final_source_contract"
+      ],
+      "note": "统一复核路径不再将字面步骤数等同最终对象/分支数；最终尺寸、归属和29个验收/覆盖委托保留。来源函数不是一份可整体删除的旧门槛清单。"
+    },
+    {
+      "status": "仍待处理",
+      "responsibility": "独立验收对任意复杂曲线和混合构造过程的能力覆盖",
+      "note": "测量工具仍有明确支持边界，完整原文引用不是完整性证明"
+    },
+    {
+      "status": "仍待处理",
+      "responsibility": "任意混合编辑及副本子集引用",
+      "note": "尚未接入从副本再复制、只修改某批副本中的部分成员。跨轮指定历史批次不在本轮范围内。"
+    },
+    {
+      "status": "已接入并离线验证",
+      "responsibility": "同链多次复制原件、原件与指定批次副本交替编辑",
+      "note": "统一入口以原始完整选区为复制来源，按执行步骤继承原件当时的几何。显式区分原件、最近副本与指定复制步骤，按执行顺序保存创建事件。验证五步编辑、重载、乱序图元、错误批次及前向引用拒绝。未调用真实模型。",
+      "evidence": ["../.local-dev/role-chain-w9ng_yjv/result.json","../.local-dev/role-chain-3cd4206n/result.json"],
+      "offline": "35 files, 254 + 171 passed, 7 warnings per run, 9 subtests passed separately",
+      "live_calls": 0
+    },
+    {
+      "status": "已接入并离线验证",
+      "responsibility": "同一请求先复制完整逻辑选区再变换该副本",
+      "note": "首步复用选区复制，后续仅接受显式 recent_copy 并核对新建 ID 全集。验证改半径再平移、高风险缩放确认、原件不变、末步失败不保存、重载副本引用。复用单步契约序列化，全部来源和身份写入后再计算确认摘要。未验证真实模型规划。",
+      "evidence": "../.local-dev/role-chain-qvm7czm6/result.json",
+      "offline": "20 files, 244 passed, 7 warnings, 9 subtests passed separately",
+      "live_calls": 0
+    },
+    {
+      "status": "已接入并离线验证",
+      "responsibility": "统一编辑链中的固定参考角色与跨轮副本绑定",
+      "note": "初始版本确定对象身份。按此前步骤的几何结果复用单步编译器，将同心、等尺寸和中心Y对齐编译为平移或尺寸调整，再走原有逐步重放、整体预检和保存。验证了已保存副本连续改半径和平移、原图不变与无效参考拒绝。",
+      "before": "../.local-dev/role-chain-2ltziann/pytest.log",
+      "evidence": "../.local-dev/role-chain-w5a9zywg/result.json",
+      "offline": "17 files, 202 passed, 7 warnings, 9 subtests passed separately",
+      "live_calls": 0
+    }
+  ],
+  "remaining_source_phase": {
+    "scope": "上述三处入口及其验收委托对账，不声明任意内部动态分支穷尽",
+    "changes": [
+      {
+        "symbol": "validate_plan_structure",
+        "status": "数量职责已迁移",
+        "retained": "唯一引用、关系引用合法性、实际结构与组成测量"
+      },
+      {
+        "symbol": "validate_repetition_plan",
+        "status": "数量职责已迁移",
+        "retained": "执行后分支数量、长度、对称与完整来源证明"
+      },
+      {
+        "symbol": "verify_final_source_contract",
+        "status": "必要保留",
+        "retained": "实际尺寸、位置、对象归属及未覆盖状态；局部测量通过不等于完整覆盖"
+      }
+    ],
+    "measurement_and_coverage_delegates_retained": 29,
+    "known_unclosed_source_coverage": {
+      "source": "生成一个图案，3条对称分支，每条分支带2个侧枝，最大半径2米",
+      "observation": "离线控制几何的23项检查通过，但repetition_source_acceptance留下未消费的图案文字，coverage仍partial；正式摘要为review_required，没有错误放行",
+      "evidence": "../.local-dev/remaining-source-final-regression-zpwey7rj/branch-convergence-probe-final.json",
+      "status": "已有分支测量器已接入独立验收，补充直线及自由尺寸约定后真实交付2/2；原句真实2次均规划澄清而未交付，不能宣称该原句或所有来源分支已收口"
+    },
+    "unknown_resolution": "只有执行后实际结构/组成证明通过，或同一构造的重复来源证明passed且complete，才解除预检数量未知；没有证明继续待复核",
+    "accounting_evidence": "../.local-dev/remaining-source-final-regression-zpwey7rj/responsibility-accounting.json",
+    "offline_evidence": "../.local-dev/remaining-source-final-regression-zpwey7rj",
+    "offline_files": 60,
+    "offline_passed": 1085,
+    "offline_failed": 0,
+    "subtests_passed_separately": 3,
+    "offline_source_unchanged": true,
+    "live_evidence": "../.local-dev/remaining-source-real-oil3w95p",
+    "live_status": "completed_with_failure",
+    "live_positive_formal_passed": 4,
+    "live_positive_total": 5,
+    "live_valid_negative_rejections": 2,
+    "live_negative_total": 2,
+    "live_wrong_formal_deliveries_observed": 0,
+    "accepted_after_reload": 4,
+    "business_responses": 22,
+    "unique_response_ids": 22,
+    "model": "deepseek-flash",
+    "live_source_unchanged": true,
+    "live_failure": "H2R2：首次语义复核将height 1.3 m改写为height is 1.3 m。纠错原始输出已改用source_ref，但JSON末尾多一个右花括号，json.loads报Extra data（char 7763）；_json_object吞掉解码异常并返回None，后续类型校验呈现NoneType。模型没有直接返回null。此前简报将解析器None误述为模型null，现更正，原始证据与成绩不变。",
+    "verification": "../.local-dev/remaining-source-real-oil3w95p/verification.json",
+    "live_protocol": "5个正例（中英文各重复2次及双圆1次）和2个控制反例；不是独立新留出或等预算比较"
+  },
+  "reference_json_fix": {
+    "producer_contract": "规划及复核的发布schema要求source_ref=request:original；兼容解析旧精确引文不变",
+    "review_transport": "只有已绑定本次完整原文的精确引文才重新编码为编号，不修改子片段或错误引文，不修改持久化候选",
+    "json_diagnostics": "严格解码，保留JSON错误原因及行/列/字符位置；不再将解码失败吞成None",
+    "correction_scope": "坏响应作为错误数据而非assistant历史；仅能解码出完整且合同有效的对象前缀时，将其作为格式纠错提案，不直接接受或执行。模型重新输出后仍须完整解析，且合同必须保持不变。最多2次模型解析槽不增加。",
+    "offline": {
+      "files": 22,
+      "passed": 352,
+      "failed": 0,
+      "frozen_unchanged": true,
+      "evidence": "../.local-dev/reference-json-preservation-regression-8_vj9q5w"
+    },
+    "real_delivery": {
+      "positive_passed": 2,
+      "positive_total": 2,
+      "negative_valid_rejections": 2,
+      "negative_total": 2,
+      "accepted_after_reload": 2,
+      "business_responses": 10,
+      "model": "deepseek-flash",
+      "evidence": "../.local-dev/reference-json-real-vw1mefcu/verification.json"
+    },
+    "controlled_real_correction": {
+      "passed": true,
+      "real_api_calls": 1,
+      "revised_plan_preserved": true,
+      "evidence": "../.local-dev/reference-json-real-correction-ejgza9av/result.json",
+      "scope": "历史损坏首响应回放加一次真实格式纠正，不能合并为生成通过率"
+    },
+    "intermediate_failures_retained": [
+      "../.local-dev/reference-json-real-correction-wxhij297",
+      "../.local-dev/reference-json-real-correction-yxlw2e53"
+    ],
+    "limits": "定向已见案例验证，非全库回归、独立留出、网页或导出验收；泛化和任意格式错误纠正未保证"
+  },
+  "repetition_adapter_fix": {
+    "historical_scope": "此处保留早期单结构适配记录，现行范围见 shared_measurement_contract。",
+    "implementation": "cad_independent_acceptance: 原文驱动的repetitions期望，复用verify_repetition_requirements；整候选图元数组验证，不与单图元义务混用",
+    "verified_scope": "主枝和每主枝侧枝数量、明确要求的最大半径、直线网络、共享中心、旋转对应及步长；每主枝两侧枝时发布已有镜面对称检查的保证",
+    "retained_boundaries": "不增加生成器、数学求解器或模型重试槽；原测量器的来源识别范围仍存在，其他表达不自动通过；不证明固定中心坐标、颜色、面积或设备顺序；未选中或标注角色的额外图元也不能被清单跳过",
+    "tests": "tests/test_independent_repetition_adapter.py",
+    "original_source_live": {
+      "formal_passed": 0,
+      "total": 2,
+      "reason": "两次均在统一规划阶段提出澄清，未进入几何执行",
+      "evidence": "../.local-dev/repetition-adapter-real-ykxgrjyt/failure-attribution.json"
+    },
+    "controlled_correct_graph": {
+      "passed": true,
+      "real_responses": 2,
+      "evidence": "../.local-dev/repetition-adapter-positive-control-tmlq9lt9/summary.json",
+      "scope": "控制正确几何与真实独立验收，不计生成通过率；证据声明补齐前版本"
+    },
+    "supplement_before_guarantee_publication": {
+      "formal_passed": 0,
+      "total": 2,
+      "geometry_passed": 2,
+      "reasons": [
+        "工具未声明已有直线与镜面对称保证",
+        "一次覆盖输出额外type=json_object字段导致合同拒绝"
+      ],
+      "evidence": "../.local-dev/repetition-adapter-supplement-sq2x2hhq"
+    },
+    "supplement_after_guarantee_publication": {
+      "formal_passed": 2,
+      "total": 2,
+      "accepted_after_reload": 2,
+      "real_responses": 8,
+      "source_app_matches_current": true,
+      "evidence": "../.local-dev/repetition-adapter-supplement-nlqdzqfk/verification.json",
+      "scope": "单列补充直线、120度旋转和未指定侧枝尺寸自由选择约定；不替换原句成绩，不是新留出或同预算消融"
+    },
+    "final_negative_evidence": "../.local-dev/repetition-adapter-final-negatives-rjdygjm3",
+    "final_regression_evidence": "../.local-dev/repetition-adapter-final-regression-87oo95sq",
+    "final_verification_status": "已完成：当前生产代码相关回归与真实反例均通过；原句规划澄清及覆盖输出偶发合同问题保留",
+    "remaining": [
+      "统一规划对原句未指定设计自由度仍过度澄清",
+      "独立覆盖审查结构化输出仍有偶发合同错误",
+      "其他复杂曲线与组合的独立测量接口不宣称已齐备"
+    ],
+    "final_negatives": {
+      "valid_rejections": 4,
+      "total": 4,
+      "wrong_formal_deliveries": 0,
+      "real_responses": 6,
+      "source_unchanged": true
+    },
+    "final_regression": {
+      "exit_code": 0,
+      "files": 62,
+      "source_unchanged": true,
+      "junit_testcase_elements": 1111,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "console_summary": "1111 passed, 7 warnings, 3 subtests passed in 263.18s (0:04:23)",
+      "is_full_suite": false,
+      "is_live_business_rate": false
+    },
+    "intermediate_test_failure": {
+      "reason": "新增测试错误地要求原测量器支持每主枝零侧枝；已改为原范围内每主枝一侧枝，检查不发布两侧枝镜面对称保障；原失败未删除",
+      "evidence": "../.local-dev/repetition-adapter-final-focused-adqq_y1x"
+    }
+  },
+  "regression": {
+    "state": "passed",
+    "directory": "../.local-dev/language-gates-final-complete-regression-tm90a2au",
+    "frozen_files": 536,
+    "test_files": 55,
+    "passed": 971,
+    "failed": 0,
+    "skipped": 0,
+    "subtests_passed_separately": 3,
+    "warnings": 7,
+    "exit_code": 0,
+    "frozen_source_unchanged": true,
+    "live_model_calls_this_batch": 0,
+    "is_full_suite": false,
+    "is_live_business_rate": false
+  },
+  "holdout_expansion": "未开展；本批相关离线回归已完成，后续真实验证需单独冻结协议，不以971项推断业务通过率",
+  "default_web_entry": "current",
+  "github_upload": false
+}

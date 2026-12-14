@@ -3,6 +3,27 @@ import pytest
 from app.cad_source_acceptance import extract_scoped_primitives, verify_scoped_primitives
 from app.cad_structure_contract import StructureContractError
 
+
+def test_final_source_reuse_is_scoped_by_geometry_source_and_object_graph(monkeypatch):
+    from unittest.mock import Mock
+    from app import cad_source_acceptance as acceptance
+    from app.cad_validation_evidence import ConstructionEvidence
+    context=ConstructionEvidence()
+    spy=Mock(wraps=acceptance._final_source_measurement)
+    monkeypatch.setattr(acceptance,'_final_source_measurement',spy)
+    gs=[dict(type='circle',id=1,center=dict(x=0,y=0),radius=100)]
+    source='画半径100毫米的圆'
+    def verify(text,objects):
+        return acceptance.verify_final_source_contract(text,gs,objects,evidence_context=context)
+    verify(source,[])['checks'].clear()
+    assert verify(source,[])['checks']
+    assert spy.call_count==1
+    verify(source,[dict(object_id='ring',geometry_refs=[1])])
+    verify(source+'。',[])
+    gs[0]['radius']=101
+    with pytest.raises(StructureContractError):verify(source,[])
+    assert spy.call_count==4
+
 TEXT="外圆：圆，圆心(0,0)，半径1米，坐标单位米；左眼：圆，圆心(-0.35,0.35)，半径0.09米，坐标单位米；右眼：圆，圆心(0.35,0.35)，半径0.09米，坐标单位米"
 
 

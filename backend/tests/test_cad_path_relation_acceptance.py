@@ -95,9 +95,19 @@ def test_arm_dimensions_and_duplicate_boundaries_are_measured():
     points=[(0,0),(3000,0),(3000,1000),(1000,1000),(1000,2000),(0,2000)]
     geometry={'id':1,'type':'polyline','closed':True,'layer_id':1,
         'vertices':[{'x':x,'y':y,'z':0} for x,y in points]}
-    assert verify_path_relations(source,[geometry])['status']=='passed'
+    from app.cad_path_relation_acceptance import verify_path_source_coverage
+    from unittest.mock import patch
+    measured=verify_path_relations(source,[geometry])
+    assert measured['status']=='passed'
+    with patch('app.cad_path_relation_acceptance.perpendicular_arm_requirements',side_effect=AssertionError):
+        assert verify_path_source_coverage(source,measured,[geometry])['coverage']=='complete'
+        assert verify_path_source_coverage(source+'，宽2米',measured,[geometry])['coverage']=='partial'
+    conflict=source+'，宽2米'
+    proof=verify_path_relations(conflict,[geometry])
+    assert verify_path_source_coverage(conflict,proof,[geometry])['coverage']=='partial'
     wrong=deepcopy(geometry)
     wrong['vertices'][-2]['y']=wrong['vertices'][-1]['y']=3000
+    assert verify_path_source_coverage(source,measured,[wrong])['coverage']=='partial'
     with pytest.raises(StructureContractError):
         verify_path_relations(source,[wrong])
     duplicate=deepcopy(geometry);duplicate['id']=2

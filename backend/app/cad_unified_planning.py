@@ -320,6 +320,27 @@ def reviewed_junction_refs(envelope, source_index, step, step_index, junction_in
         and any(q and q in original and q in e.get('original_text','') for q in quotes)}
 
 
+def reviewed_dimension_targets(envelope, fact, trial):
+    """Resolve an inferred one-subject scope against reviewed step paths and real outputs."""
+    field=fact['field']
+    if (field not in ('width','height') or fact['binding']!='single_subject'
+            or fact.get('explicit_overall') or fact['operator']!='eq'):
+        return []
+    steps=trial['plan']['steps']
+    paths={f'construction.plan.steps.{i}.{field}':step['output_ref']
+           for i,step in enumerate(steps) if field in step}
+    refs=set()
+    for item in envelope['source_obligations'].get('obligations',[]):
+        if (item['disposition']=='represented' and item['kind']=='parameter' and item.get('object_refs')
+                and fact['evidence']['text'] in (item.get('source_text') or '')):
+            refs.update(paths[p] for p in item['contract_paths'] if p in paths)
+    if len(refs)<2:return []
+    targets=[trial['symbol_table'].get(ref,[]) for ref in sorted(refs)]
+    if any(len(ids)!=1 for ids in targets):return []
+    ids=[group[0] for group in targets]
+    return ids if len(set(ids))==len(ids) else []
+
+
 def publish_source_reference_schema(schema):
     """New producers use immutable IDs; persisted literal quotes still parse."""
     for name in ('RequirementLink','SourceObject','SourceObligation'):
@@ -400,6 +421,8 @@ def planning_messages(source, scene, history):
          '来源编号对应原文保持不变，数值与单位的归一化只写interpretation和执行参数；'
          '不要把改写后的短语当作原文引用。顺序说明使用kind=order的义务，不新增schema没有的字段。'
          '逐项列出对象、参数、操作、关系、保护条件和顺序；depends_on引用本次义务ID形成无环依赖。'
+         '多个对象共用尺寸时，用parameter义务逐一关联对应对象和实际字段路径，如construction.plan.steps.0.width和construction.plan.steps.1.width。'
+         '整体尺寸与单个对象尺寸分开记录，不能把整图宽高分配给每个对象。'
          'represented必须指向实际执行contract_paths；unsupported/ambiguous/conflicting必须记录reason、空路径并转clarify。'
          '澄清时保留全部来源义务：由于本轮不执行，其他已理解义务也记unsupported并说明等待未决要求，不能丢弃后续操作。'
          '这份清单是模型理解声明，不是实测证据或来源完整性证明；独立复核须重新阅读完整原文检查遗漏与误解。'
@@ -407,11 +430,14 @@ def planning_messages(source, scene, history):
          '澄清不是丢弃需求清单；source_obligations中的每项未执行义务需说明原因。'
          '用户要求先询问时先澄清，不擅自执行；问题只询问待确认的事实，用自然语言，不展示字段名、schema或错误日志，不猜测重叠与可行性。'
          'scene.pending_edit是绑定到当前版本的未完成原文，最新一句可能补参、更正、否定或切换任务；'
-         '存在pending_edit且输出create/modify/clarify时必须给pending_resolution：continue表示继续或更正旧任务，'
+         'scene.pending_creation是尚未交付的建图需求。即使新一句含创建动词，也可能只是补齐尺寸或组成。'
+         '存在pending_edit或pending_creation且输出create/modify/clarify时必须给pending_resolution：continue表示继续或更正旧任务，'
          'replace表示明确改做新的任务；replace的所有source_text和evidence_text只引用latest_request，'
          '旧任务仅作历史，不把旧旋转或缩放条件偷偷加入新操作。没有明确切换时不得猜测replace。'
          '依据完整逐轮原话解释，不按词语出现判断方向，不继承已被用户替代的操作。'
          '修复时对照scene.construction_repair中的首轮来源义务与当前失败计划。以原文为准，保留仍有效的对象、参数、约束及保护条件，按新计划重新绑定字段路径。旧计划和诊断不能新增或取消用户要求。'
+         '若有independent_measurements，按来源、图元ID及输出映射核对实测偏差，保留preserve_checks及失败项中已正确的属性。'
+         'actual_mm为实测毫米值，expected_mm为验收解释，先与原文核对，不得照抄与原文冲突的期望。修正真实偏差，返回完整计划，原有检查将全部重测。'
          '部件修复时保留原output_ref、constraint_id、assertion_id和布局target_ref；contract_paths按本次返回的数组下标填写。'
          '同一对象同一属性的明确更正按用户轮次生效，改回先前数值也算更正。保留其他对象和未改属性的要求。'
          '否定生成、否定历史切换或仅暂缓执行时用not_cad且不带计划；不得因出现“确认生成”而当作批准。'
@@ -441,8 +467,8 @@ def planning_messages(source, scene, history):
          '链中translate/rotate/scale/resize用target.scope=reference。reference=recent_copy指本链最近副本；'
          '引用指定副本用reference=copy_step和step_index（对应之前duplicate在edit_chain中的零基下标，不是副本序号）；'
          '仅在明确要求修改原件时用reference=original_selection。不能从副本再复制。'
-         '跨轮scene.recent_copy已解析时，“刚才复制的圆”用target.scope=reference、reference=recent_copy；'
-         'scene.active_target存在时，“它”等续改用target.scope=reference、reference=active。这些引用由已有来源映射或会话目标绑定，不猜实例编号。'
+         '跨轮修改刚才的副本时，只在scene.recent_copy已解析且图元符合要求时用target.scope=reference、reference=recent_copy；'
+         'scene.active_reference已解析时，“它”等续改用target.scope=reference、reference=active。这些引用由已有来源映射或会话目标绑定，不猜实例编号。'
          'scene为空或没有可用版本时不猜测历史图形。没有原文依据的尺寸不得假装用户要求。'
          'scene.unresolved_reference是历史指代识别的未决诊断，不代表用户一定在编辑历史对象。'
          '先依据完整原文区分本句新建对象及其指代和真正历史引用；新建任务可使用create，不能只因该诊断就拒绝新建。'

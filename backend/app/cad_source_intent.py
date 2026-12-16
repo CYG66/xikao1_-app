@@ -4,10 +4,14 @@ import re
 
 def partition_preview_intent(source):
     evidence=[]
-    # Restrict to a complete sentence, never consume geometric suffixes.
-    pattern=r'(?P<boundary>^|[。；;\n])(?P<intent>\s*只生成预览[，,]不执行小车)(?=[。；;\n]|$)'
+    # Only separate complete delivery clauses. Keep coordinates, geometry
+    # restrictions and any subsequent positive device action in the source.
+    pattern=(r'(?P<boundary>^|[。；;，,、\n])(?P<intent>[^\S\n]*'
+             r'(?:(?:只|仅)(?:生成)?预览[，,、][^\S\n]*)?'
+             r'不(?:要)?(?:执行|启动)小车)(?=[^\S\n]*(?:[。；;，,\n]|$))')
     def consume(match):
-        evidence.append({'kind':'preview_only','start':match.start('intent'),'end':match.end('intent'),
+        kind='preview_only' if '预览' in match['intent'] else 'no_device_execution'
+        evidence.append({'kind':kind,'start':match.start('intent'),'end':match.end('intent'),
                          'text':match['intent'],'scope':'delivery_intent_only'})
         return match['boundary']
     return re.sub(pattern,consume,source),evidence

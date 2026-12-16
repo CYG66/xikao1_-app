@@ -126,6 +126,10 @@ def commit_construction_interpretation(
                 "units_normalized": units_note,
             }
             metadata = candidate_metadata or {}
+            objects=list(metadata.get("logical_objects") or trial.get("logical_objects") or [])
+            from .cad_candidate_state import verified_groups_match
+            if metadata.get('logical_objects') and not verified_groups_match(interpretation,objects):
+                raise ConstructionCommitError('候选部件分组与构造证据不一致。')
             persisted_variant = persist_candidate_variant(
                 project_id=str(project["id"]),
                 name=str(metadata.get("title") or candidate.get("title") or f"结构候选 {index}"),
@@ -135,7 +139,7 @@ def commit_construction_interpretation(
                 add_variant=add_variant,
                 get_project=get_project,
                 stored_preview=preview_paths({"lines": geometries}),
-                logical_objects=list(metadata.get("logical_objects") or trial.get("logical_objects") or []),
+                logical_objects=objects,
                 topology=dict(metadata.get("topology") or trial.get("topology") or {}),
                 **({"instance_contract": metadata["instance_contract"]} if metadata.get("instance_contract") else {}),
                 construction_record=_construction_record(

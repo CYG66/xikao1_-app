@@ -530,6 +530,10 @@ def test_production_entry_saves_and_reloads_independently_verified_network(setup
     proof=saved['construction_record']['independent_verification']
     assert proof['formal_delivery_authorized'] and proof['checks'][len(verification['obligations'])]['tool']=='repetition_measurement'
     assert len(saved['geometries'])==len(recipe['steps'])
+    if any(c.get('scope')=='logical_group' for c in proof['checks']):
+        changed=deepcopy(saved)
+        changed['logical_objects'][0]['assembly_id']='reassigned'
+        assert not candidate_is_accepted(changed)
 
 
 def network_case(family):

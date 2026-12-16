@@ -176,6 +176,8 @@ def requirement_contract(sources):
                         'operator':operator,'value_mm':round(value,9) if valid else None,
                         'evidence':{'start':match.start(),'end':match.end(),'text':text[match.start():match.end()]},
                         'binding':scope,'status':'effective' if target and valid else 'unresolved' if valid else 'invalid'}
+                    if match['qualifier'] in {'整体','总'} or normalized_prefix=='整体':
+                        fact['explicit_overall']=True
                     if target and valid:
                         key=(target,axis,operator)
                         if key in effective:

@@ -500,7 +500,6 @@ def parse_structured_cad_interpretation(
             return None
         ids=set(resolved_binding.get('geometry_ids') or [])
         if not ids or not ids.issubset({g['id'] for g in target_geometries}):return None
-        if canvas_bound and ids!=set(binding['geometry_ids']):return None
         resolved_binding={**resolved_binding,'scope':'logical_object'}
     if parsed.target.reference in {'copy_step','original_selection'} and not semantic_reviewed:
         return None
@@ -515,20 +514,11 @@ def parse_structured_cad_interpretation(
         if not spec:return None
         resolved_binding=resolve_cad_target(spec,target_geometries,logical_objects=logical_objects)
         if resolved_binding.get('status')!='resolved':return None
-        if canvas_bound and set(binding['geometry_ids'])!=set(resolved_binding.get('geometry_ids') or []):return None
-    if semantic_reviewed and target_geometries is not None and (parsed.target.scope=='instance' or
-            parsed.target.scope=='attribute' and parsed.target.attribute=='geometry_type'):
+    if semantic_reviewed and target_geometries is not None and parsed.target.scope=='instance':
         from .cad_target_resolver import resolve_cad_target
-        spec=(_legacy_target(parsed.target) if parsed.target.scope=='instance' else
-              {'selector':{'kind':'unique_geometry_type','geometry_type':parsed.target.value}})
-        resolved_binding=resolve_cad_target(spec,target_geometries)
+        resolved_binding=resolve_cad_target(_legacy_target(parsed.target),target_geometries)
         if resolved_binding.get('status')!='resolved':
-            if parsed.target.scope=='instance':return None
-            resolved_binding=None
-        # Attribute language migration currently covers a unique real object;
-        # plural attribute scope needs an explicit cardinality contract first.
-        if resolved_binding and parsed.target.scope=='attribute' and len(resolved_binding.get('geometry_ids') or [])!=1:
-            resolved_binding=None
+            return None
     if semantic_reviewed and target_geometries is not None and parsed.target.scope in {'semantic','attribute'}:
         from .incremental_cad import resolve_edit_selector
         target_spec = _legacy_target(parsed.target)
@@ -547,14 +537,20 @@ def parse_structured_cad_interpretation(
         ids = list(target_spec.get('geometry_ids') or [])
         expected_count = (len(parsed.target.instance_ids) if parsed.target.scope=='semantic'
                           else parsed.target.count or 1)
-        if not ids:
+        if not ids or len(ids) != expected_count:
             return None
-        if len(ids) != expected_count:
-            return None
-        else:
-            resolved_binding = {'status':'resolved','scope':'geometry','geometry_ids':ids,
-                'reason':'existing_catalog_selector','confidence':1.0}
-        if canvas_bound and set(ids) != set(binding['geometry_ids']):
+        resolved_binding = {'status':'resolved','scope':'geometry','geometry_ids':ids,
+            'reason':'existing_catalog_selector','confidence':1.0}
+    # Instances carry group IDs, while the canvas names individual members.
+    # Compare their real membership without changing the canvas execution scope.
+    if resolved_binding:
+        members = set(resolved_binding.get('geometry_ids') or [])
+        if resolved_binding['scope'] == 'instance':
+            instances = set(resolved_binding['instance_ids'])
+            if parsed.target.count is not None and len(instances) != parsed.target.count:
+                return None
+            members = {g['id'] for g in target_geometries if g.get('template_instance') in instances}
+        if canvas_bound and members != set(binding['geometry_ids']):
             return None
     reviewed = (semantic_reviewed and ((canvas_bound and parsed.target.scope == 'selection') or resolved_binding is not None))
     if semantic_reviewed and not reviewed:
@@ -649,9 +645,6 @@ def parse_structured_cad_interpretation(
         if anchor:
             if parameters.get('resize_anchor') not in {None,anchor}:return None
             parameters['resize_anchor']=anchor
-    binding=(canvas_target or {}).get('target_resolution') or {}
-    canvas_bound=(binding.get('status')=='resolved' and binding.get('reason')=='canvas_selection'
-                  and bool(binding.get('geometry_ids')))
     edit = {
         "operation": parsed.operation,
         **(deepcopy(canvas_target) if canvas_bound else _legacy_target(parsed.target)),
@@ -659,7 +652,7 @@ def parse_structured_cad_interpretation(
         "assumptions": list(parsed.assumptions),
         "constraints": deepcopy(parsed.constraints),
     }
-    if reviewed and resolved_binding and (resolved_binding.get('scope')!='logical_object' or parsed.target.scope=='reference'):
+    if reviewed and resolved_binding and not canvas_bound and (resolved_binding.get('scope')!='logical_object' or parsed.target.scope=='reference'):
         from .cad_target_resolver import bind_resolved_target
         bind_resolved_target(edit,resolved_binding)
         edit.pop('selector',None)

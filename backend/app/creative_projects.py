@@ -331,6 +331,7 @@ class CreativeProjectStore:
             write_key=hashlib.sha256(json.dumps(identity_payload,sort_keys=True,ensure_ascii=False).encode('utf-8')).hexdigest()
             incoming_accepted = candidate_is_accepted({
                 'geometries': geometries,
+                'logical_objects': logical_objects,
                 'acceptance_summary': acceptance_summary,
                 'construction_record': construction_record,
             })

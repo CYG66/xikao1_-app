@@ -40,3 +40,20 @@ def test_multigeometry_copy_records_every_source_and_ambiguity_is_not_guessed():
     variant['reference_mapping']=bind_creation_history(parent,variant,'project',{'execution_identity':edit['execution_identity']})
     resolution=resolve_created_target(variant,'project',recent_creation_selector('把刚才复制的圆半径改为0.5米'))
     assert resolution['status']=='needs_clarification' and resolution['candidate_count']==2
+
+
+def test_untyped_copy_does_not_prefer_a_circle_inside_a_mixed_group():
+    from app.cad_candidate_state import bind_creation_history
+    from app.cad_target_resolver import resolve_created_target
+    source = [circles()[0], dict(id=2, type='line', template_instance=1,
+                                start=dict(x=0, y=0), end=dict(x=1000, y=0))]
+    edit = dict(operation='duplicate', instance=1, direction='上', distance_mm=6000)
+    result, error = edit_candidate_geometries(source, edit)
+    assert error is None
+    parent = dict(id='base', geometries=source)
+    child = dict(id='new', parent_variant_id='base', geometries=result)
+    child['reference_mapping'] = bind_creation_history(parent, child, 'project', edit)
+    ambiguous = resolve_created_target(child, 'project', {'operation':'duplicate'})
+    assert ambiguous['status'] == 'needs_clarification' and ambiguous['candidate_count'] == 2
+    typed = resolve_created_target(child, 'project', {'operation':'duplicate', 'type':'circle'})
+    assert typed['geometry_ids'] == [g['id'] for g in result[2:] if g['type']=='circle']

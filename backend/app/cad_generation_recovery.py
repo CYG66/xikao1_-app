@@ -75,6 +75,7 @@ def recovery_category(result):
     code=str((result.get('construction_error') or {}).get('code') or (result.get('error') or {}).get('code') or '')
     if result.get('clarification') or result.get('status')=='clarification_required':return 'requirements_missing'
     if any(t in code for t in ('budget','too_dense','sampling')):return 'sampling_budget'
+    if code=='constraint_residual_exceeded':return 'constraint_unsatisfied'
     if any(t in code for t in ('constraint','continuity','intersect')):return 'constraint_conflict'
     if any(t in code for t in ('timeout','network','transport','provider','connection')):return 'network_failure'
     if code=='persistence_failed':return 'persistence_failure'
@@ -83,7 +84,7 @@ def recovery_category(result):
 
 def should_repair(result):
     return (result.get('status')=='invalid' and bool(result.get('provider_attempted'))
-            and recovery_category(result) in {'model_plan_invalid','constraint_conflict','sampling_budget'})
+            and recovery_category(result) in {'model_plan_invalid','constraint_conflict','constraint_unsatisfied','sampling_budget'})
 
 
 def bounded_repair_available(attempts, max_repairs=2):

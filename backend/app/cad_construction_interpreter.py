@@ -886,6 +886,7 @@ def interpret_construction_request(
                             'measured_continuity':quality.get('c1'),
                             'maximum_tangent_delta_deg':quality.get('maximum_tangent_delta_deg'),
                             'repair_instruction':'仅修复该复合路径的连接控制点，使相邻段达到几何切向连续（G1）；零导数不能冒充平滑接缝。保留中心、尺寸和闭合性。'})
+        dimension_targets={}
         if len(scalar_contract['subjects']) == 1:
             overall = construction_geometry_bounds(result['geometries'])
             for fact in scalar_contract['facts']:
@@ -894,6 +895,12 @@ def interpret_construction_request(
                         and fact['field'] in {'width', 'height'}
                         and fact['binding'] == 'single_subject'):
                     axis = 'x' if fact['field'] == 'width' else 'y'
+                    if reviewed_creation and os.getenv('XLINE_CAD_INDEPENDENT_ACCEPTANCE')=='experimental':
+                        from .cad_unified_planning import reviewed_dimension_targets
+                        ids=reviewed_dimension_targets(unified_planning,fact,result)
+                        if ids:
+                            dimension_targets[fact['field']]=ids
+                            continue  # Measured individually by the final source check below.
                     actual = overall['max_'+axis] - overall['min_'+axis]
                     if abs(actual-fact['value_mm']) > .5:
                         raise ConstructionPlanError('source_dimension_mismatch',
@@ -924,7 +931,11 @@ def interpret_construction_request(
                 polar_source_acceptance=verify_polar_source_coverage(original_requirement,polar_acceptance)
                 record_complete_source_proof(source_acceptance, 'polar_source_acceptance', polar_source_acceptance, retain_unconsumed=True)
             from .cad_source_acceptance import verify_final_source_contract
-            source_acceptance['final_source_acceptance']=verify_final_source_contract(original_requirement,result['geometries'],result['logical_objects'],evidence_context=evidence_context)
+            source_acceptance['final_source_acceptance']=verify_final_source_contract(original_requirement,result['geometries'],result['logical_objects'],evidence_context=evidence_context,
+                **({'dimension_targets':dimension_targets} if dimension_targets else {}))
+            if dimension_targets:
+                source_acceptance['reviewed_dimension_targets']=dimension_targets
+                source_acceptance['review_required']=True
             if source_acceptance['final_source_acceptance'].get('coverage')=='complete':
                 source_acceptance['coverage']='complete'
             from .cad_primitive_layout_acceptance import verify_primitive_layout

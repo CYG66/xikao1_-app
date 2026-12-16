@@ -7,6 +7,57 @@ from tests.test_unified_edit_authority import base,envelope,step
 from app.cad_edit_interpreter import parse_structured_cad_interpretation
 
 
+def test_rectangle_copy_is_available_for_reviewed_followup_after_reload(setup, monkeypatch):
+    from tests.test_unified_cad_entry import creation
+    from app.cad_candidate_state import candidate_is_accepted
+    from app.creative_projects import CreativeProjectStore
+    service, store = setup
+    text = '画一个矩形，左下角(0,0)，宽5米高3米，坐标单位米'
+    plan = creation(text)
+    plan['construction']['plan']['steps'] = [dict(op='add_rectangle', step_id='rect',
+        output_ref='rect', origin={'x': 0, 'y': 0}, width=5, height=3, semantic={'label':'矩形'})]
+    with patch.object(service, '_structured_review_text', return_value=json.dumps(plan)):
+        created = service.chat(text, [], mode='advanced')
+    assert created['ok'], created
+    project = store.get(created['project_id'])
+    parent = project['variants'][-1]
+    assert candidate_is_accepted(parent), parent['acceptance_summary']
+    route = dict(name='drawing_design', operation='modify', selected_project_id=project['id'],
+                 selected_variant_id=parent['id'], drawing_selection=dict(scope='logical_object',
+                 project_id=project['id'], variant_id=parent['id'],
+                 object_id=parent['logical_objects'][0]['object_id'],
+                 geometry_ids=[g['id'] for g in parent['geometries']]))
+    monkeypatch.setenv('XLINE_CAD_UNIFIED_REVIEW', '1')
+    def run(source, edit):
+        with patch.object(service, '_structured_review_text', side_effect=[
+                json.dumps(envelope(source, [edit])), json.dumps({
+                    'schema_version':'cad.unified-review.v1','verdict':'accept','findings':[]})]):
+            result = service.chat(source, [], mode='advanced', route=dict(route))
+        assert result['ok'] and not result.get('clarification_required'), result
+        child = store.get(project['id'])['variants'][-1]
+        assert candidate_is_accepted(child)
+        return child
+    source = 'Copy the selected rectangle six metres east.'
+    child = run(source, step('duplicate', dict(direction='right', distance_mm=6000, placement='offset'), source))
+    route.pop('drawing_selection')
+    route['selected_variant_id'] = child['id']
+    fresh = CreativeProjectStore(store.path)
+    with patch('app.agent_service.get_creative_project_store', return_value=fresh):
+        store = fresh
+        scene = service._cad_planning_scene(route)
+        assert scene['recent_copy']['geometry_ids'] == [child['geometries'][-1]['id']]
+        source = 'Shift only that duplicate north by a metre.'
+        move = step('translate', dict(dx_mm=0, dy_mm=1000, coordinate_frame='drawing'), source)
+        move['target'] = dict(scope='reference', reference='recent_copy')
+        final = run(source, move)
+    assert len(final['geometries']) == 2
+    assert final['geometries'][0] == parent['geometries'][0]
+    expected = deepcopy(child['geometries'][1])
+    for vertex in expected['vertices']:
+        vertex['y'] += 1000
+    assert final['geometries'][1] == expected
+
+
 def copied_base(setup,monkeypatch):
     service,store,project,parent,route=base(setup)
     route['drawing_selection'].update(scope='logical_object',object_id=parent['logical_objects'][0]['object_id'])

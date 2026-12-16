@@ -124,6 +124,16 @@ def candidate_snapshot_matches(variant, stored):
         return False
 
 
+def verified_groups_match(record, objects):
+    from .logical_topology import geometry_memberships
+    proof=record.get('independent_verification') or {}
+    repetition=(record.get('source_acceptance') or {}).get('repetition_acceptance') or {}
+    if not (any(c.get('scope')=='logical_group' for c in proof.get('checks',[]))
+            or repetition.get('coverage')=='requires_independent_group_binding'):
+        return True
+    return (proof.get('execution_evidence') or {}).get('geometry_memberships')==geometry_memberships(objects)
+
+
 def authoritative_acceptance_summary(variant):
     if not isinstance(variant, dict):
         return None
@@ -137,6 +147,8 @@ def authoritative_acceptance_summary(variant):
     if evidence[0].get('source')=='independent_agent_measured_and_audited':
         import hashlib,json
         proof=(record or {}).get('independent_verification') or {}
+        if not verified_groups_match(record or {},variant.get('logical_objects') or []):
+            return None
         sources=(variant.get('requirement_ledger') or (record or {}).get('requirement_ledger') or {}).get('sources') or []
         if (proof.get('formal_delivery_authorized') is not True
                 or proof.get('geometry_hash')!=geometry_evidence_hash(variant.get('geometries') or [])

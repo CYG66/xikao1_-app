@@ -245,6 +245,27 @@ def test_incompatible_endpoint_constraints_are_rechecked_after_all_moves():
     plan['constraints'].append(conflict)
     with pytest.raises(ConstructionPlanError) as error:execute_construction_plan(plan)
     assert error.value.code == 'constraint_residual_exceeded'
+    details = error.value.as_dict()['details']
+    assert details['category'] == 'constraint_unsatisfied'
+    assert details['backend'] == 'builtin'
+    failed, passed = details['reports']
+    assert failed['unit'] == 'mm' and failed['expected'] == 0
+    assert failed['actual'] == pytest.approx(3000 * 2**.5)
+    assert passed['constraint_id'] == 'conflict' and passed['verified']
+
+
+def test_angular_repair_evidence_is_not_scaled_by_length_units():
+    plan = endpoint_plan('line', 'start', 'start', 'm')
+    plan['constraints'] = [
+        dict(kind=kind, constraint_id=kind, target_ref='target', reference_ref='reference')
+        for kind in ('parallel', 'perpendicular')
+    ]
+    with pytest.raises(ConstructionPlanError) as error:
+        execute_construction_plan(plan)
+    failed, passed = error.value.as_dict()['details']['reports']
+    assert failed['actual'] == pytest.approx(90)
+    assert (failed['unit'], failed['expected'], failed['tolerance']) == ('deg', 0, .01)
+    assert passed['expected'] == 90 and passed['verified']
 
 
 @pytest.mark.parametrize('replacement', [

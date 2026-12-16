@@ -173,15 +173,16 @@ def nested_circle_roles(geometries):
     return result
 
 
-def verify_final_source_contract(text,geometries,logical_objects=None,*,evidence_context=None):
+def verify_final_source_contract(text,geometries,logical_objects=None,*,evidence_context=None,dimension_targets=None):
     """Read-only final measurement of unambiguously scoped user facts."""
     from .cad_validation_evidence import ConstructionEvidence, current_construction_evidence
     if evidence_context is None:
         evidence_context=current_construction_evidence() or ConstructionEvidence()
-    return evidence_context.measure(_final_source_measurement,text,geometries,logical_objects,evidence_context=evidence_context)
+    return evidence_context.measure(_final_source_measurement,text,geometries,logical_objects,evidence_context=evidence_context,
+                                    dimension_targets=dimension_targets)
 
 
-def _final_source_measurement(text,geometries,logical_objects,*,evidence_context):
+def _final_source_measurement(text,geometries,logical_objects,*,evidence_context,dimension_targets=None):
     from .cad_circle_group_acceptance import verify_circle_group_source
     circle_group=evidence_context.measure(verify_circle_group_source,text,geometries,evidence_context=evidence_context)
     if circle_group.get('coverage')=='complete':return circle_group
@@ -219,6 +220,16 @@ def _final_source_measurement(text,geometries,logical_objects,*,evidence_context
         return report.get('measured_contracts',{}).get(family)
     for fact in contract['facts']:
         if fact['status']!='effective':continue
+        targets=(dimension_targets or {}).get(fact['field'])
+        if targets and fact['binding']=='single_subject' and not fact.get('explicit_overall'):
+            axis='x' if fact['field']=='width' else 'y'
+            for gid in targets:
+                member=[g for g in gs if g['id']==gid]
+                if len(member)!=1:raise StructureContractError('尺寸对应的实际图元不唯一')
+                box=measured(construction_geometry_bounds,member,evidence_context=evidence_context)
+                measure(fact['field'],box['max_'+axis]-box['min_'+axis],fact['value_mm'],
+                        fact['operator'],fact['fact_id'],fact['evidence'],[gid])
+            continue
         if fact['field'] in {'width','height'} and has_local_axis_dimensions(text):
             unknown.append({'source_requirement_id':fact['fact_id'],'reason':'局部轴尺寸不能使用世界外包框验证'})
             continue

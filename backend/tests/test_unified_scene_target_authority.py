@@ -45,3 +45,34 @@ def test_reviewed_plural_attribute_requires_count_without_legacy_reinterpretatio
     edit,intent=parse_structured_cad_interpretation(payload,source,semantic_reviewed=True,target_geometries=geometries)
     assert edit['geometry_ids']==[1,2]
     assert intent['grounding']['authority']=='unified_model_semantic_review'
+
+
+@pytest.mark.parametrize('scope', ['instance', 'reference'])
+@pytest.mark.parametrize('picked', [[2, 1], [1], [3]])
+def test_reviewed_instance_and_active_reference_share_canvas_membership(scope, picked):
+    source = 'Move that group east by a metre'
+    payload = step('translate', {'dx_mm': 1000, 'dy_mm': 0}, source)
+    payload['target'] = ({'scope': 'instance', 'instance_ids': [4]} if scope == 'instance'
+                         else {'scope': 'reference', 'reference': 'active'})
+    scene = [{'id': i, 'type': 'circle', 'template_instance': group,
+              'center': {'x': i*500, 'y': 0}, 'radius': 100}
+             for i, group in [(1, 4), (2, 4), (3, 8)]]
+    canvas = {'geometry_ids': picked, 'target_resolution': {
+        'status': 'resolved', 'reason': 'canvas_selection', 'geometry_ids': picked}}
+    parsed = parse_structured_cad_interpretation(payload, source, semantic_reviewed=True,
+        target_geometries=scene, canvas_target=canvas,
+        reference_targets={'active': {'status': 'resolved', 'scope': 'instance', 'instance_ids': [4]}})
+    if set(picked) != {1, 2}:
+        assert parsed is None
+    else:
+        edit, intent = parsed
+        assert edit['geometry_ids'] == picked and not edit.get('instance')
+        assert intent['grounding']['verified']
+
+
+def test_reviewed_instance_count_cannot_disagree_with_bound_instances():
+    source = 'Move both groups east'
+    payload = step('translate', {'dx_mm': 1000, 'dy_mm': 0}, source)
+    payload['target'] = {'scope': 'instance', 'instance_ids': [4], 'count': 2}
+    assert parse_structured_cad_interpretation(payload, source, semantic_reviewed=True,
+        target_geometries=[{'id': 1, 'template_instance': 4}]) is None

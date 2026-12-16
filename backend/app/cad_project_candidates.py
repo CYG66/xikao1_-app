@@ -282,27 +282,14 @@ def normalize_design_requirements(
         req["units"] = "mm"
     missing: list[str] = []
     if template is None:
-        # 拱门是复合结构（半圆弧 + 两侧直立边）：LLM 可能把 shape 简写为
-        # "circle"（"半圆拱门"含"圆"字），但 dimensions 里带拱门结构键
-        # （leg_height_m / arc_radius_m 归一化后）就强制识别为拱门，
-        # 防止确认闸把拱门当整圆生成器处理。
-        shape_raw = str(req.get("shape") or "").strip().lower()
-        arch_markers = ("拱门", "arch", "semicircular")
-        arch_keys = (
-            "leg_height_m",
-            "arc_radius_m",
-            "straight_side_height_m",
-            "total_height_m",
-        )
-        has_arch_keys = any(
-            str(key) in req or key in dimensions for key in arch_keys
-        )
-        if (
-            has_arch_keys
-            and not any(marker in shape_raw for marker in arch_markers)
-        ):
-            req["shape"] = "closed_semicircular_arch"
         normalized_shape = _normalize_shape_value(req.get("shape"), text)
+        # Dimension aliases describe measurements, not a replacement shape.
+        # Legacy payloads without a shape may still describe both arch parts.
+        if not normalized_shape and all(
+            isinstance(dimensions.get(key), (int, float)) and dimensions[key] > 0
+            for key in ("leg_height_m", "radius_m")
+        ):
+            normalized_shape = "closed_semicircular_arch"
         req["shape"] = normalized_shape
         # shape 存在（含描述性值）即视为满足——用户已提供图形描述；
         # 确定性生成器是否支持该 shape 由 design_geometries_for_project

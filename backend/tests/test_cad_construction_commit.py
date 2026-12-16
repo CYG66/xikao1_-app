@@ -18,6 +18,18 @@ def _store(tmp_path: Path) -> CreativeProjectStore:
     return CreativeProjectStore(tmp_path / "projects.json")
 
 
+def test_metadata_cannot_replace_measured_membership(tmp_path):
+    source = "画一条线段从(0,0)到(5,3)，坐标单位米"
+    interpretation = interpret_construction_request(source)
+    interpretation['independent_verification']={
+        'checks':[{'scope':'logical_group'}],
+        'execution_evidence':interpretation['trial_result']['execution_evidence']}
+    store = _store(tmp_path)
+    with pytest.raises(ConstructionCommitError,match='分组'):
+        commit_construction_interpretation(source,interpretation,store=store,
+            candidate_metadata={'logical_objects':[dict(object_id='different',geometry_refs=[1])]})
+
+
 def test_candidate_source_snapshot_survives_project_revision_and_restart(tmp_path):
     from app.cad_requirement_ledger import project_requirement_ledger
     store=_store(tmp_path)

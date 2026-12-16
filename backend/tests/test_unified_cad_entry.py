@@ -52,6 +52,66 @@ def test_public_entry_creates_measures_saves_and_reloads_using_existing_pipeline
     assert saved['construction_record']['source_acceptance']
 
 
+@pytest.mark.parametrize('correct_order',[True,False])
+def test_constraint_measurements_reach_replanning_and_review(setup,monkeypatch,correct_order):
+    service,store=setup
+    monkeypatch.setenv('XLINE_CAD_UNIFIED_REVIEW','1')
+    monkeypatch.setenv('XLINE_CAD_SOURCE_OBLIGATIONS','1')
+    monkeypatch.setenv('XLINE_CAD_INDEPENDENT_ACCEPTANCE','experimental')
+    source='Draw three circles centered at (0,0), (100,0) and (200,0) mm. The last radius is 30 mm. Match the second radius to the third and the first to the second.'
+    names=list('abc')
+    plan=creation(source)
+    plan['construction']['plan']=dict(units='mm',constraint_backend='builtin',
+        steps=[dict(op='add_circle',step_id=k,output_ref=k,semantic={'label':k},
+                    center={'x':i*100,'y':0},radius=(i+1)*10) for i,k in enumerate(names)],
+        constraints=[dict(kind='equal_radius',constraint_id=a+b,target_ref=a,reference_ref=b)
+                     for a,b in ('ab','bc')])
+    plan['source_obligations']=dict(
+        objects=[dict(object_ref=k,description=k,source_text=source) for k in names],
+        obligations=[dict(requirement_id='r',kind='parameter',source_text=source,
+            object_refs=names,interpretation=source,disposition='represented',
+            contract_paths=['construction.plan.steps.2.radius','construction.plan.constraints.0',
+                            'construction.plan.constraints.1'])])
+    review=dict(schema_version='cad.unified-review.v1',verdict='accept',findings=[])
+    repaired=deepcopy(plan)
+    repaired['construction']['plan']['constraints'].reverse()
+    verifier=dict(schema_version='cad.independent-verification.v1',semantic_coverage='complete',
+        unsupported_requirements=[],obligations=[dict(requirement_id=k,full_source_id='user-1',
+            tool='circle',expected_mm=dict(radius=30,center_x=i*100,center_y=0))
+            for i,k in enumerate(names)])
+    audit=dict(verdict='complete',missing_requirements=[],unsupported_claims=[],required_relations=[])
+    responses=[plan,review,repaired if correct_order else plan,review]
+    if correct_order:
+        responses.extend([verifier,audit])
+    with patch.object(service,'_structured_review_text',side_effect=[json.dumps(x) for x in responses]) as model:
+        result=service.chat(source,[],mode='advanced')
+    assert model.call_count==len(responses)
+    for call in model.call_args_list[2:4]:
+        payload=json.loads(call.args[0][-1]['content'])
+        assert payload['original_request']==source
+        feedback=payload['scene']['construction_repair']['feedback']
+        error,_=json.JSONDecoder().raw_decode(feedback.split('结构化验证证据：',1)[1])
+        details=error['details']
+        assert details['failed_constraint_ids']==['ab']
+        failed,passed=details['reports']
+        assert (failed['target_ref'],failed['reference_ref'],failed['unit'])==('a','b','mm')
+        assert (failed['actual'],failed['expected'],failed['residual'],failed['tolerance'])==(20,30,10,.001)
+        assert passed['constraint_id']=='bc' and passed['verified'] and passed['residual']==0
+    project=CreativeProjectStore(store.path).get(result['project_id'])
+    if not correct_order:
+        assert not project['variants']
+        return
+    variant,=project['variants']
+    assert variant['acceptance_summary']['status']=='passed'
+    assert [g['radius'] for g in variant['geometries']]==[30,30,30]
+    record=variant['construction_record']
+    first,last=record['recovery']['attempts']
+    assert first['category']=='constraint_unsatisfied'
+    assert first['error']['details']==details
+    assert last['status']=='ready'
+    assert [c['verified'] for c in record['constraint_solve']['constraints']]==[True,True]
+
+
 @pytest.mark.parametrize('kind',['bad_json','bad_link','invented_source','clarify'])
 def test_failed_or_incomplete_unified_request_never_degrades_to_partial_rules(setup,kind):
     service,store=setup;payload=creation()

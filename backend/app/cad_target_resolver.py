@@ -36,9 +36,14 @@ def resolve_created_target(variant,project_id,selector):
     events=[e for e in mapping.get('creation_events',[]) if e['operation']=='duplicate']
     if not events:return {'status':'needs_clarification','reason':'copy_event_missing'}
     byid={g['id']:g for g in variant.get('geometries',[])}
-    members=[m for m in events[-1]['members'] if m['geometry_id'] in byid and byid[m['geometry_id']].get('type')=='circle']
+    # A typed legacy request selects that type. The unified scene publishes
+    # only a unique copy, never a preferred shape from a mixed operation.
+    kind=selector.get('type')
+    members=[m for m in events[-1]['members'] if m['geometry_id'] in byid
+             and (kind is None or byid[m['geometry_id']].get('type')==kind)]
     if len(members)!=1:
-        return {'status':'needs_clarification','reason':'copied_circle_ambiguous_or_deleted','candidate_count':len(members)}
+        reason='copied_circle_ambiguous_or_deleted' if kind=='circle' else 'copy_ambiguous_or_deleted'
+        return {'status':'needs_clarification','reason':reason,'candidate_count':len(members)}
     return {'status':'resolved','geometry_ids':[members[0]['geometry_id']],
             'operation_id':events[-1]['operation_id']}
 

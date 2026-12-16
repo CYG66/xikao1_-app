@@ -58,6 +58,9 @@ def test_return_to_prior_dimension_reaches_planning_audit_and_saved_candidate(se
     assert candidate_is_accepted(v) and v['geometries'][0]['radius']==1000
     assert [s['text'] for s in ledger['sources']]==turns
     assert ledger['source_interpretation']['source_text']==full
+    assert 'source_checklist' not in seen[2]
+    assert seen[3]['source_checklist']==[{'kind':'operation','quote':full}]
+    assert ledger['independent_verification']['source_checklist']==seen[3]['source_checklist']
     assert ledger['independent_verification']['source_revision']==saved['requirements']['requirement_ledger']['revision_sha256']
     assert [(f['source_id'],f['value_mm']) for f in ledger['requirement_contract']['facts']
             if f['status']=='effective' and f['field']=='radius']==[('user-4',1000)]
@@ -135,6 +138,57 @@ def test_recorded_projection_question_continues_from_persisted_source(setup,stre
     project=store.get(first['project_id']);assert project['original_prompt']==row['source']
     assert project['requirements']['source_followups']==[row['supplement']]
     assert candidate_is_accepted(project['variants'][-1])
+
+
+@pytest.mark.parametrize('resolution', ['continue', 'replace'])
+@pytest.mark.parametrize('stream', [False, True])
+def test_reviewed_pending_creation_owns_the_source_across_delivery(setup, monkeypatch, resolution, stream):
+    from tests.test_unified_source_obligations import interpreted
+    from app.creative_projects import CreativeProjectStore
+    service, store = setup
+    for key in ('XLINE_CAD_SOURCE_OBLIGATIONS', 'XLINE_CAD_UNIFIED_REVIEW'):
+        monkeypatch.setenv(key, '1')
+    monkeypatch.setenv('XLINE_CAD_INDEPENDENT_ACCEPTANCE', 'experimental')
+    first = '画一个圆，圆心在(0,0)，坐标单位米' if resolution == 'continue' else '画一个矩形，宽5米'
+    latest = '那就画一个半径1米的圆' if resolution == 'continue' else '改成圆，圆心(0,0)，半径1米'
+    project = store.create('pending', first, requirements={'shape':'circle' if resolution=='continue' else 'rectangle'},
+                           missing_parameters=['dimensions'])
+    route = dict(name='drawing_design', operation='create', selected_project_id=project['id'], user_message=latest)
+    turns = [first, latest] if resolution == 'continue' else [latest]
+    full = '\n'.join(turns)
+    plan = interpreted()
+    plan['pending_resolution'] = resolution
+    plan['requirements'][0]['source_text'] = full
+    plan['construction']['evidence_text'] = [full]
+    plan['source_obligations']['obligations'][0]['source_text'] = full
+    plan['source_obligations']['obligations'][0]['interpretation'] = 'private-planner-reasoning'
+    verification = dict(schema_version='cad.independent-verification.v1', semantic_coverage='complete',
+        unsupported_requirements=[], obligations=[dict(requirement_id='ring',tool='circle',
+            source_refs=[dict(source_id=f'user-{i}',quote=t) for i,t in enumerate(turns,1)],
+            expected_mm=dict(center_x=0,center_y=0,radius=1000))])
+    replies = iter([plan,dict(schema_version='cad.unified-review.v1',verdict='accept',findings=[]),
+                    verification,dict(verdict='complete',missing_requirements=[],unsupported_claims=[],required_relations=[])])
+    seen = []
+    def model(messages, **kwargs):
+        seen.append(json.loads(messages[-1]['content']))
+        return json.dumps(next(replies))
+    with patch.object(service,'_structured_review_text',side_effect=model):
+        result = (list(service.chat_stream(latest,[],mode='advanced',route=route))[-1] if stream
+                  else service.chat(latest,[],mode='advanced',route=route))
+    assert seen[0]['scene']['pending_creation']['source_turns'] == [first, latest]
+    assert result['ok'], result
+    assert len(seen)==4
+    assert 'private-planner-reasoning' not in json.dumps(seen[2:])
+    for request in seen[2:]:
+        assert [s['text'] for s in request['sources']] == turns
+    saved = CreativeProjectStore(store.path).get(result['project_id'])
+    assert (saved['id']==project['id']) == (resolution=='continue')
+    if resolution=='replace':
+        assert store.get(project['id'])==project
+    variant = saved['variants'][-1]
+    assert candidate_is_accepted(variant)
+    assert variant['construction_record']['independent_verification']['formal_delivery_authorized']
+    assert [s['text'] for s in variant['requirement_ledger']['sources']]==turns
 
 @pytest.mark.parametrize('stream',[False,True])
 def test_recorded_radius_edit_reaches_existing_executor_and_retains_center(setup,stream):

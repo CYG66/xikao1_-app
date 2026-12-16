@@ -1252,14 +1252,16 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
             selection['project_id'] = next(iter(project_ids))
         if variant_ids:
             selection['variant_id'] = next(iter(variant_ids))
-    confirmation_message = bool(
-        re.search(r"(确认|确定|提交|生成候选|继续执行)", command.message or "")
-    )
+    # Only a standalone confirmation is a transport shortcut. A sentence
+    # mentioning confirmation still needs semantic interpretation.
+    confirmation_message = bool(re.fullmatch(
+        r"(?:确认|确定|提交|生成候选|继续执行)(?:执行|生成候选方案)?",
+        (command.message or "").strip(" \n\t。！!")))
     conversation_memory.observe(command.conversation_id, command.message)
-    unified_state_semantics = (os.getenv('XLINE_CAD_SEMANTIC_ENTRY','current') == 'unified'
+    unified_semantics = (os.getenv('XLINE_CAD_SEMANTIC_ENTRY','current') == 'unified'
         and robot_agent.normalize_agent_mode(command.mode) == 'advanced'
-        and not robot_agent._unified_cad_device_request(command.message,{}))
-    navigation_result = None if unified_state_semantics else _navigate_cad_candidate(
+        and not robot_agent._unified_cad_device_request(command.message,{'drawing_selection':selection}))
+    navigation_result = None if unified_semantics else _navigate_cad_candidate(
         command.message, memory_before, command.conversation_id,
         request_project_id=command.project_id, request_variant_id=command.variant_id,
     )
@@ -1342,12 +1344,15 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
                 'preview_paths': [], 'variant': None, 'variants': []},
         }
     supplied_selection=selection if command.drawing_selection is not None else None
-    unified_semantics = (os.getenv('XLINE_CAD_SEMANTIC_ENTRY','current') == 'unified'
-        and robot_agent.normalize_agent_mode(command.mode) == 'advanced'
-        and not robot_agent._unified_cad_device_request(command.message,{}))
     edit_session=continuation(command.message,memory_before,command.project_id,supplied_selection,project_store.get,
         source_only=unified_semantics)
-    contextual_message = edit_session['message'] if edit_session else _resolve_cad_followup(command.message, memory_before)
+    if edit_session:
+        contextual_message = edit_session['message']
+    elif unified_semantics:
+        # Legacy correction may switch the active parent before the planner runs.
+        contextual_message = command.message
+    else:
+        contextual_message = _resolve_cad_followup(command.message, memory_before)
     resolution = conversation_memory.resolve(
         command.conversation_id, contextual_message, history
     )
@@ -1355,11 +1360,11 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
     model_message = _agent_message_with_attachments(command, resolved_message)
     route = (
         robot_agent.route_intent(command.message, command.mode)
-        if resolution.get("ambiguous")
+        if resolution.get("ambiguous") or (unified_semantics and selection and not confirmation_message)
         else robot_agent.resolve_intent(resolved_message, command.mode, routing_history)
     )
     route["user_message"] = command.message
-    if unified_state_semantics:
+    if unified_semantics:
         route['_unified_state_context'] = {
             'conversation_id':command.conversation_id,
             'memory':{k:deepcopy(memory_before[k]) for k in ('last_cad_edit','candidate_navigation','pending_cad_edit') if k in memory_before}}
@@ -1378,14 +1383,17 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
     route["retrieved_memory"] = resolution.get("retrieved", {})
     if command.drawing_selection is not None:
         route["drawing_selection"] = dict(selection)
-    # A request carrying an existing project, an explicit drawing selection,
-    # and at least one saved candidate is a continuation/edit. Do not let
-    # model intent classification downgrade it to a fresh project creation.
+    # In unified mode a selection binds context, not an edit operation.
     bound_project = project_store.get(bound_project_id) if bound_project_id else None
+    reviewed_operation = (route.get('review') or {}).get('cad_operation')
+    legacy_edit = not unified_semantics and not (
+        route.get('decision_source') == 'model_review' and route.get('name') == 'drawing_design'
+        and reviewed_operation in ('create', 'inspect')
+    )
     bound_edit = (parse_incremental_edit(command.message)
-                  if bound_variant_id and not fresh_creation(command.message) else None)
+                  if legacy_edit and bound_variant_id and not fresh_creation(command.message) else None)
     if (
-        bound_project_id
+        legacy_edit and bound_project_id
         and not fresh_creation(command.message)
         and (command.drawing_selection is not None or bound_edit is not None)
         and isinstance(bound_project, dict)
@@ -1430,7 +1438,6 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
             'selection': current_binding,
             'pending_command_binding': pending_binding(pending_edit),
         }
-        confirmation_message=bool(re.search(r"(确认|确定|提交|生成候选|继续执行)", command.message or ""))
         if (not unified_semantics and confirmation_message and isinstance(pending_edit, dict) and edit_session
                 and pending_edit.get('project_id') == route.get('selected_project_id')
                 and pending_edit.get('variant_id') == route['drawing_selection'].get('variant_id')
@@ -1462,6 +1469,7 @@ def _prepare_agent_chat_context(command: AgentChatRequest) -> dict[str, object]:
                     'binding_error': 'cad_pending_command_binding_mismatch',
                     'decision_source': 'cad_context_binding_guard',
                 })
+    if isinstance(route.get('drawing_selection'),dict) and legacy_edit:
         # Parse the user's edit before enriched context (which includes base
         # creation requirements and can mask a precise array operation).
         parse_inputs = ([contextual_message, command.message] if edit_session

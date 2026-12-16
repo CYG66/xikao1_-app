@@ -9,7 +9,7 @@ import hashlib
 import json
 from typing import Annotated, Literal
 from .cad_requirement_ledger import SourceEvidenceError
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from .cad_candidate_state import geometry_evidence_hash
 from .cad_geometry_measurements import circle_facts, rectangle_frame, ordered_straight_path
 from .cad_precision import ACCEPTANCE_MM, ARC_ANGLE_TOLERANCE_DEG
@@ -45,14 +45,25 @@ RELATION_TOOLS={
     'interiors_disjoint':{'subject_order':'symmetric','subject_tools':['circle','rectangle'],'executor':'cad_relation_acceptance._disjoint'}}
 DIRECTIONS={prefix+direction:['circle','rectangle','line','repetition_measurement']
             for prefix in ('','direct_') for direction in ('left_of','right_of','above','below')}
-PAIR_TOOLS={'externally_tangent':['circle','rectangle'],'endpoint_connected':['line','rectangle','arc'],**DIRECTIONS}
+CENTER_DIRECTIONS={'center_'+d:['circle','rectangle'] for d in DIRECTIONS if not d.startswith('direct_')}
+PAIR_TOOLS={'externally_tangent':['circle','rectangle'],'internally_tangent':['circle'],
+            'endpoint_connected':['line','rectangle','arc'],**DIRECTIONS,**CENTER_DIRECTIONS}
+RELATION_GUIDANCE=(
+    '两圆外切externally_tangent检查圆心距等于半径和，内切internally_tangent检查圆心距等于半径差绝对值且不同心。'
+    '要求内外角色时另列inside，先内后外。若原文给出中心连线的方向向量，按单位向量和已知距离推导并核验中心坐标，'
+    '不能只检查象限。方向关系先目标后参照，above/below/left_of/right_of要求整体包围盒分离，direct_还要求垂直方向中心对齐。'
+    'center_前缀仅比较圆或矩形中心在相应轴的先后，如相切解的上方分支可用center_above逐对取证。'
+    '不能用中心偏向代替整体分离、正对或明确距离。relations每项通过subjects引用两个对象，不写requirement_id。')
 for kind,tools in PAIR_TOOLS.items():
-    RELATION_TOOLS[kind]={'subject_order':'symmetric' if kind in ('externally_tangent','endpoint_connected') else 'subject,reference',
+    RELATION_TOOLS[kind]={'subject_order':'symmetric' if kind in ('externally_tangent','internally_tangent','endpoint_connected') else 'subject,reference',
                           'subject_tools':tools,'executor':'cad_relation_acceptance.measure_pair_relation'}
 for kind in ('inside','externally_tangent','interiors_disjoint'):
     RELATION_TOOLS[kind]['subject_tools'].append('parallel_strips')
     RELATION_TOOLS[kind]['executor']='cad_relation_acceptance.measure_pair_relation'
 RELATION_TOOLS['inside']['meaning']='Every member inside one circle or rectangle. Boundary contact allowed.'
+RELATION_TOOLS['internally_tangent']['meaning']='Distinct circle centers at absolute radius difference. Use inside for roles.'
+for kind in CENTER_DIRECTIONS:
+    RELATION_TOOLS[kind]['meaning']='Strict center ordering only, no bounding box separation or alignment.'
 RELATION_TOOLS['externally_tangent']['meaning']='At least one subject must be a circle. Minimum clearance to actual members is zero, no penetration.'
 RELATION_TOOLS['interiors_disjoint']['meaning']='All cross-subject pairs have disjoint interiors. Boundary contact allowed.'
 INVENTORY_PROPERTIES=['one_to_one_binding','no_missing_objects','no_extra_objects']
@@ -285,6 +296,8 @@ def planning_messages(ledger):
     sources=[{'source_id':s['source_id'],'text':s['text']} for s in ledger['sources']]
     return [{'role':'system','content':
         '你是独立CAD验收Agent。仅依据用户原文和有效历史要求规划检查，不查看生成计划或候选数值。'
+        '仅生成预览、不执行设备是交付范围，保留在原文中由覆盖审查核对candidate_scope，不需要为此虚构图元。'
+        '要求实际操作设备、验证设备状态或确认客户端显示结果则不能用候选构造证明。'
         '为每个独立对象建立验收义务，引用真实source_id及原文quote。使用毫米填写expected_mm，坐标单位按用户要求换算。'
         '来源引用二选一：一段连续原文用source_id/quote；多个分散依据用source_refs数组，每段单列source_id和逐字quote。'
         '优先用full_source_id引用sources内一个真实编号的完整原文，省略source_id/quote/source_refs，避免手写原文改写。编号只证明来源绑定，不证明语义覆盖。'
@@ -322,7 +335,7 @@ def planning_messages(ledger):
         'independent_closed表示不同CAD对象各自闭合，允许接触；separate_closed更强，表示闭合轮廓拓扑分离；'
         'interiors_disjoint只要求内部不重叠，可边界接触。不要将独立对象自动解释成互不接触。'
         'externally_tangent核对圆与另一圆、矩形或条带组外切，endpoint_connected核对端点或矩形角点重合。方向关系先目标后参照，'
-        '按整体外包框分离判断，direct_还要求垂直于方向的中心对齐。仅中心偏向一侧不能当成整体分离。'
+        +RELATION_GUIDANCE+
         'creation_before表示后端成功创建图元的先后顺序，前对象在前、后对象在后；来源要求先后时必须检查。'
         '它不证明设备喷绘／走线顺序，设备顺序要求仍须保留未知。内外嵌套、共同中心及对象关系须显式列出。'
         '不能把不支持的要求偷偷省略。其他关系、曲线、非轴平行矩形、多步编辑等本轮工具不能完整检验的要求'
@@ -597,18 +610,35 @@ def _bind_groups(requirements,geometries,used,execution,ledger,relations,bound):
     return [{**matrix[i][j],'logical_group_id':groups[j][0]} for i,j in zip(rows,cols)]
 
 
-def _relation_candidates(relations,domains,geometries):
-    """Remove only candidates with no measured partner. Recheck the final assignment."""
-    from .cad_relation_acceptance import measure_pair_relation
+def _pair_check(kind,pair,execution,geometries):
+    """The candidate search and final evidence must use identical predicates."""
+    from .cad_relation_acceptance import _region,measure_pair_relation
+    if kind=='creation_before':
+        return _creation_order(pair,execution,geometries)
+    if kind=='separate_closed':
+        from .agent_skills import analyze_geometry_topology
+        details=analyze_geometry_topology(pair,tolerance_mm=ACCEPTANCE_MM)
+        return (details.get('ok') is True and details.get('closed_loop_count')==2
+                and details.get('disconnected_component_count')==2),details
+    if kind=='independent_closed':
+        count=sum(_region(g) is not None for g in pair)
+        distinct=pair[0]['id']!=pair[1]['id']
+        return distinct and count==2,{'distinct_geometry_ids':distinct,
+            'closed_primitive_count':count,'contact_allowed':True}
+    return measure_pair_relation(kind,*pair)
+
+
+def _relation_candidates(relations,domains,geometries,*,execution=None,primitive=False):
+    """Keep measured pair compatibility as well as each role's projected domain."""
     pairs=[]
     for relation in relations:
         a,b=relation['subjects']
         kind=relation['kind']
-        if kind not in PAIR_TOOLS and kind not in {'inside','interiors_disjoint','concentric'}:continue
+        if not primitive and kind not in PAIR_TOOLS and kind not in {'inside','interiors_disjoint','concentric'}:continue
         left,right=domains.get(a,set()),domains.get(b,set())
         if not left or not right or len(left)==len(right)==1:continue
-        valid=[(i,j) for i in left for j in right if i!=j and
-               measure_pair_relation(kind,geometries[i],geometries[j])[0] is True]
+        valid={(i,j) for i in left for j in right if i!=j and
+               _pair_check(kind,[geometries[i],geometries[j]],execution,geometries)[0] is True}
         pairs.append((a,b,valid))
     # Propagate across connected requirements without enumerating permutations.
     changed=True
@@ -621,6 +651,58 @@ def _relation_candidates(relations,domains,geometries):
                 if len(remaining)<len(domains[key]):
                     domains[key]=remaining
                     changed=True
+    # A fixed traversal order keeps the work limit independent of relation order.
+    return sorted(pairs,key=lambda p:(len(p[2]),p[0],p[1],sorted(p[2])))
+
+
+# Limit alternative assignments, never the number of checks on a chosen witness.
+MAX_BINDING_NODES=4096
+
+
+def _joint_assignment(domains,pairs,matrices,geometries):
+    """Find an injective witness. Branch only on a violated pair, never on unrelated roles."""
+    import numpy as np
+    from scipy.optimize import linear_sum_assignment
+    roles=sorted(domains)
+    indices=sorted(set().union(*domains.values()),key=lambda i:str(geometries[i]['id']))
+    rows={key:i for i,key in enumerate(roles)}
+    cols={index:j for j,index in enumerate(indices)}
+    costs=np.full((len(roles),len(indices)),np.inf)
+    for _,obligations,actual,cost,_ in matrices:
+        for row,obligation in enumerate(obligations):
+            key=obligation['requirement_id']
+            for col,(index,_) in enumerate(actual):
+                if index in domains[key]:costs[rows[key],cols[index]]=cost[row,col]
+    visited=0
+    def search(matrix):
+        nonlocal visited
+        if visited>=MAX_BINDING_NODES:
+            raise ValueError('joint_binding_budget_exhausted')
+        visited+=1
+        try:
+            rr,cc=linear_sum_assignment(matrix)
+        except ValueError:  # no complete assignment under the current exclusions
+            return None
+        if len(rr)!=len(roles):return None
+        witness={roles[r]:indices[c] for r,c in zip(rr,cc)}
+        for a,b,allowed in pairs:
+            if (witness[a],witness[b]) in allowed:continue
+            if not allowed:return None
+            # Every valid solution must change at least one of these choices.
+            # Partition into a different A, or the same A with a compatible B.
+            row=rows[a];col=cols[witness[a]]
+            branch=matrix.copy()
+            branch[row,col]=np.inf
+            result=search(branch)
+            if result is not None:return result
+            branch=matrix.copy()
+            branch[row,:]=np.inf
+            branch[row,col]=matrix[row,col]
+            for j,index in enumerate(indices):
+                if (witness[a],index) not in allowed:branch[rows[b],j]=np.inf
+            return search(branch)
+        return witness
+    return search(costs),visited
 
 
 def _narrow_mixed_membership(plan,domains,geometries,ledger,execution):
@@ -716,7 +798,7 @@ def measure(plan,geometries,ledger,*,execution_evidence=None):
                          **({'sweep_degrees':f['sweep_degrees']} if tool=='arc' else {})})
     checks=[];unbound=[];used=set();bound={}
     mixed=bool(plan.get('repetitions') and plan['obligations'])
-    if plan.get('repetitions') and len({g['id'] for g in geometries})!=len(geometries):
+    if len({g['id'] for g in geometries})!=len(geometries):
         raise ValueError('duplicate_geometry_identity')
     matrices=[];domains={}
     for tool in FIELDS:
@@ -744,15 +826,33 @@ def measure(plan,geometries,ledger,*,execution_evidence=None):
         matrices.append((tool,obligations,actual,cost,feasible))
         for row,o in enumerate(obligations):
             domains[o['requirement_id']]={actual[c][0] for c in np.flatnonzero(feasible[row])}
+    binding=witness=None
     if mixed:
         _narrow_mixed_membership(plan,domains,geometries,ledger,execution_evidence)
-    elif len(set().union(*domains.values()))==len(plan['obligations']):
-        _relation_candidates(plan.get('relations',[]),domains,geometries)
+    if (len(domains)==len(plan['obligations'])==len(set().union(*domains.values()))
+            and any(len(d)>1 for d in domains.values())):
+        for requirement in plan.get('constructions',[]):
+            key=requirement['subject']
+            if len(domains.get(key,()))>1:
+                matches={i for i in domains[key] if _construction_match(
+                    requirement,geometries[i],execution_evidence,geometries)[0] is True}
+                if matches:domains[key]=matches
+        pairs=_relation_candidates(plan.get('relations',[]),domains,geometries,
+                                   execution=execution_evidence,primitive=True)
+        if pairs:
+            witness,visited=_joint_assignment(domains,pairs,matrices,geometries)
+            binding={'status':'matched' if witness else 'no_verified_assignment','nodes':visited}
     for tool,obligations,actual,cost,feasible in matrices:
         allowed=np.array([[i in domains[o['requirement_id']] for i,_ in actual] for o in obligations])
-        rows,cols=linear_sum_assignment(np.where(allowed,cost,(len(obligations)+1)*ACCEPTANCE_MM))
-        if not allowed[rows,cols].all():
-            rows,cols=linear_sum_assignment(np.where(feasible,cost,(len(obligations)+1)*ACCEPTANCE_MM))
+        if witness:
+            columns={index:c for c,(index,_) in enumerate(actual)}
+            rows=np.arange(len(obligations))
+            cols=np.array([columns[witness[o['requirement_id']]] for o in obligations])
+        else:
+            # Preserve per-tool diagnostic witnesses when no joint match exists.
+            rows,cols=linear_sum_assignment(np.where(allowed,cost,(len(obligations)+1)*ACCEPTANCE_MM))
+            if not allowed[rows,cols].all():
+                rows,cols=linear_sum_assignment(np.where(feasible,cost,(len(obligations)+1)*ACCEPTANCE_MM))
         assigned=set()
         if mixed and len(cols)==len(obligations) and feasible[rows,cols].all():
             # Any feasible unused column could replace its matching row,
@@ -785,25 +885,10 @@ def measure(plan,geometries,ledger,*,execution_evidence=None):
                     used.add(i)
                     if measured[i]['tool']=='unsupported':measured[i]['tool']=check['measurements']['family']
     unexplained=[m['geometry_ids'] for i,m in enumerate(measured) if i not in used]
-    from .cad_relation_acceptance import _region,measure_pair_relation
-    from .agent_skills import analyze_geometry_topology
     for relation in plan.get('relations',[]):
         pair=[bound.get(s) for s in relation['subjects']];valid=False;details={}
         if all(pair):
-            kind=relation['kind']
-            if kind in PAIR_TOOLS or kind in {'inside','interiors_disjoint','concentric'}:
-                valid,details=measure_pair_relation(kind,*pair)
-            elif kind=='separate_closed':
-                details=analyze_geometry_topology(pair,tolerance_mm=ACCEPTANCE_MM)
-                valid=(details.get('ok') is True and details.get('closed_loop_count')==2
-                       and details.get('disconnected_component_count')==2)
-            elif kind=='independent_closed':
-                regions=[_region(g) for g in pair]
-                valid=(pair[0]['id']!=pair[1]['id'] and all(regions))
-                details={'distinct_geometry_ids':pair[0]['id']!=pair[1]['id'],
-                    'closed_primitive_count':sum(r is not None for r in regions),'contact_allowed':True}
-            elif kind=='creation_before':
-                valid,details=_creation_order(pair,execution_evidence,geometries)
+            valid,details=_pair_check(relation['kind'],pair,execution_evidence,geometries)
         checks.append({'tool':relation['kind'],**_source_identity(relation),
             **({'quote':relation['quote']} if relation.get('quote') else {'source_refs':deepcopy(relation['source_refs'])}),
             'source_evidence':_source_evidence(relation,ledger),
@@ -833,7 +918,56 @@ def measure(plan,geometries,ledger,*,execution_evidence=None):
         'source_revision':ledger['revision_sha256'],'source_sha256':hashlib.sha256(json.dumps(ledger['sources'],sort_keys=True,ensure_ascii=False).encode()).hexdigest(),
         'geometry_hash':geometry_hash,'inventory_snapshot':inventory_snapshot,'plan':deepcopy(plan),'object_query':measured,
         'checks':checks,'unbound_requirements':unbound,'unexplained_geometry_ids':unexplained,
+        **({'joint_binding':binding} if binding else {}),
         **({'execution_evidence':deepcopy(execution_evidence)} if execution_evidence is not None else {})}
+
+
+def _review_conflicting_tools(plan,ledger,model):
+    """Disambiguate overlapping relation tools from source alone, before seeing a candidate."""
+    circles={o['requirement_id'] for o in plan['obligations'] if o['tool']=='circle'}
+    pairs={}
+    for r in plan['relations']:
+        pairs.setdefault(frozenset(r['subjects']),set()).add(r['kind'])
+    options={}
+    for i,r in enumerate(plan['relations']):
+        pair=frozenset(r['subjects'])
+        kind=r['kind']
+        if not pair<=circles:continue
+        if kind=='externally_tangent' and 'inside' in pairs[pair]:
+            options[i]=['externally_tangent','internally_tangent']
+        direction=kind.removeprefix('center_')
+        if 'center_'+direction in CENTER_DIRECTIONS and pairs[pair]&{'externally_tangent','internally_tangent'}:
+            options[i]=[direction,'center_'+direction]
+    if not options:return plan,None
+    review={'relation_indices':list(options),'status':'unresolved','original_plan':deepcopy(plan)}
+    try:
+        reply=model([{'role':'system','content':RELATION_GUIDANCE+
+            '独立核对同一对对象的组合关系。区分相切解的方位与轮廓整体分离，区分内部接触与外部接触。'
+            '必须忠实于原文，不得削弱明确的整体分离要求。原文有歧义或矛盾时返回空列表。'
+            '只输出JSON {"decisions":[{"index":整数下标,"kind":"所选工具","reason":"原文依据"}]}，'
+            '按options给定的零起始关系下标顺序逐项回答，每项仅从对应工具中选择。'},
+            {'role':'user','content':json.dumps({'sources':ledger['sources'],'plan':plan,
+                'options':options},ensure_ascii=False)}])
+        review['response']=deepcopy(reply)
+        decisions=reply.get('decisions') if isinstance(reply,dict) else None
+        if not isinstance(decisions,list) or len(decisions)!=len(options):return plan,review
+        revised=deepcopy(plan)
+        for i,d in zip(options,decisions):
+            if (not isinstance(d,dict) or d.get('index')!=i or d.get('kind') not in options[i]
+                    or not isinstance(d.get('reason'),str) or not d['reason'].strip()):return plan,review
+            revised['relations'][i]['kind']=d['kind']
+            if d['kind']=='externally_tangent' and 'inside' in pairs[frozenset(revised['relations'][i]['subjects'])]:
+                return plan,review
+        if revised==plan:
+            review['status']='confirmed'
+            return plan,review
+        for o in revised['obligations']:o.pop('source_evidence',None)
+        revised=parse_plan(revised,ledger)
+        review['status']='revalidated'
+        return revised,review
+    except (ValueError,TypeError,KeyError,RuntimeError) as exc:
+        review['error']=str(exc)
+        return plan,review
 
 
 def run(ledger,geometries,model,*,execution_evidence=None):
@@ -848,6 +982,22 @@ def run(ledger,geometries,model,*,execution_evidence=None):
             stage='incomplete_verification_plan'
         try:
             plan=parse_plan(payload,ledger)
+        except ValidationError as exc:
+            errors=exc.errors(include_input=False,include_url=False)
+            if not all(e['type']=='extra_forbidden' and len(e['loc'])==3
+                       and e['loc'][0]=='relations' and e['loc'][2]=='requirement_id' for e in errors):
+                raise
+            correction_key='schema_correction'
+            correction={'original_plan':deepcopy(payload),'diagnostic':errors,'status':'requested'}
+            repaired=model([*messages,{'role':'assistant','content':json.dumps(payload,ensure_ascii=False)},
+                {'role':'user','content':json.dumps({'errors':errors,
+                    'instruction':'只删除报错关系项中多余的requirement_id字段。保留subjects和其他所有内容，返回完整计划JSON。'},ensure_ascii=False)}])
+            correction['corrected_plan']=deepcopy(repaired)
+            expected=deepcopy(payload)
+            for e in errors:del expected['relations'][e['loc'][1]]['requirement_id']
+            if repaired!=expected:raise ValueError('schema_correction_changed_checks')
+            plan=parse_plan(repaired,ledger)
+            correction['status']='schema_validated'
         except (PlanReferenceError,SourceEvidenceError) as exc:
             source_error=isinstance(exc,SourceEvidenceError)
             diagnostic=exc.diagnostic if source_error else exc.reference_diagnostic
@@ -870,8 +1020,12 @@ def run(ledger,geometries,model,*,execution_evidence=None):
                 raise ValueError(correction_key+'_changed_checks')
             plan=parse_plan(repaired,ledger)
             correction['status']='references_validated'
+        plan,review=_review_conflicting_tools(plan,ledger,model)
         stage='measurement'
         report=measure(plan,geometries,ledger,execution_evidence=execution_evidence)
+        if review:
+            report['tool_review']=review
+            if review['status']=='unresolved':report['status']='tool_review_incomplete'
         if correction:report[correction_key]=correction
         return report
     except (ValueError,TypeError,KeyError,RuntimeError) as exc:
@@ -913,6 +1067,12 @@ def _coverage_evidence(report):
             **({k:v for k,v in check['measurements'].items() if k in ('family','rotation_step_degrees')}
                if tool=='repetition_measurement' else {})})
     if _checks_satisfied(report):
+        execution=report.get('execution_evidence') or {}
+        if (execution.get('completed_steps') and report.get('geometry_hash')
+                and _execution_snapshot_matches(execution,report['geometry_hash'])):
+            evidence.append({'evidence_id':'candidate_scope','tool':'construction_scope',
+                'scope':execution['scope'],'geometry_hash':report['geometry_hash'],
+                'requirement_ids':[],'verified_properties':['cad_candidate_only','no_device_execution_in_construction']})
         evidence.append({'evidence_id':'inventory','tool':'object_inventory',
             **deepcopy(report.get('inventory_snapshot') or {}),
             'requirement_ids':[o['requirement_id'] for o in report['plan']['obligations']+report['plan'].get('repetitions',[])],
@@ -944,7 +1104,7 @@ def _complete_audit_sources(payload,messages,model):
     return payload
 
 
-def audit_coverage(report,ledger,model,*,geometries=None):
+def audit_coverage(report,ledger,model,*,geometries=None,planning=None):
     """Audit source against planned requirements and executed tool guarantees.
 
     No generator rationale or candidate numbers enter this model context.
@@ -957,11 +1117,23 @@ def audit_coverage(report,ledger,model,*,geometries=None):
     # A missing relation can distinguish equal groups. Publish no partial
     # measurements and require a new relation plus complete same-snapshot replay.
     pending=report.get('binding_pending') is True
-    if not pending and not _checks_satisfied(result):return result
+    if report.get('status')=='tool_review_incomplete' or (not pending and not _checks_satisfied(result)):return result
+    from .cad_requirement_ledger import reviewed_source_checklist
+    try:
+        if report.get('source_revision') != ledger['revision_sha256']:
+            raise ValueError('verification_source_revision_mismatch')
+        checklist = reviewed_source_checklist(ledger, planning)
+    except ValueError as exc:
+        result.update(status='coverage_incomplete', coverage_audit={
+            'verdict':'unavailable','stage':'source_binding','error':str(exc)})
+        return result
     evidence=_coverage_evidence(report)
     result['coverage_evidence']=evidence
     messages=[{'role':'system','content':
         '你是验收要求遗漏审查员。独立逐句阅读用户原文，再检查验收计划是否完整、忠实。'
+        '如有source_checklist，它只列首轮及修复后提出的原文核对线索，不是证据或完整清单。'
+        '逐项回到sources确认仍有效的要求，检查遗漏、对象错配和修复丢失。跨轮整段引文须拆回各轮来源。'
+        '仅用sources的真实编号引用；仍以完整原文为准，不能按线索猜测未指定的要求。'
         +SOURCE_REVISION_GUIDANCE+
         '直接输出CoverageAudit对象，顶层只含output_schema声明的字段。不要复制接口响应格式的type或response_format。'
         '检查每个对象、数量、尺寸、单位、位置、角色归属及关系。原文quote覆盖整句话不代表这些语义被检查。'
@@ -976,6 +1148,9 @@ def audit_coverage(report,ledger,model,*,geometries=None):
         '核对verification_plan.constructions是否忠实提取原文的操作、段数、类型与闭合要求；未检查字段不能声称匹配。'
         '缺少该检查时不能用最终矩形的四条直边、原始执行记录或虚构execution引用代替；应判incomplete并要求补齐计划。'
         '该检查只证明后端构造过程，不证明设备绘制顺序；只能关联其requirement_ids中的对象。'
+        'candidate_scope仅证明本次后端构造限于生成预览候选，不执行设备。原文仅要求预览、不启动小车时，'
+        '应依据该证据核对交付范围；若已列为未知，用resolved_unknowns引用candidate_scope。'
+        '缺少该证据不得推定满足。不能据此证明设备状态、设备动作、实际轨迹、网页已显示或任何几何属性。'
         'inventory按声明证明整体绑定或单对象一一绑定、数量恰好且无多余图元。'
         'inventory带scope=candidate.geometries时，raw_geometry_count和raw_type_counts统计该数组全部图元，'
         '包括不支持类型、未选中和annotation角色图元，不按三类测量工具过滤。counts_by_tool只是义务分类，不是遍历范围。'
@@ -996,7 +1171,8 @@ def audit_coverage(report,ledger,model,*,geometries=None):
         '原文要求创建先后时用creation_before，后端将查询实际完成步骤；最终几何、模型计划或图元ID大小都不能证明顺序。'
         '它只证明CAD构造顺序，不证明小车实际绘制顺序，后者不能擅自宣称已满足。'
         'required_relations必须逐条列出原文要求的全部受支持对象间关系，包含计划已有以及你认为隐含满足的关系；'
-        '每条给原文引用、两个已声明requirement_id和目录内kind。方向关系可引用整个重复结构，按全组包围盒比较。'
+        '每条给原文引用、两个已声明requirement_id和目录内kind。整体方向关系可引用整个重复结构，按全组包围盒比较。'
+        +RELATION_GUIDANCE+
         'parallel_strips的包含、内部不交及与圆外切按实际成员测量。组外切只证明至少一处接触且无侵入，不能替代逐条或指定成员相切。'
         '整段可用full_source_id。后端会实际测量，不能因尺寸看来满足就省略。'
         '一段来源用source_id/quote；不相邻或跨轮来源用source_refs逐段列出，不能把分散文字拼成quote。'
@@ -1016,6 +1192,7 @@ def audit_coverage(report,ledger,model,*,geometries=None):
         '漏掉任何要求、错误单位、错误对象、擅自假设或实际工具无法核验的要求均判incomplete。'
         '不判断实际图形是否通过。只输出符合schema的JSON；complete必须两个问题列表为空。'},
         {'role':'user','content':json.dumps({'sources':ledger['sources'],'verification_plan':report['plan'],
+            **({'source_checklist':checklist} if checklist else {}),
             'measurement_tools':tool_capabilities(),'compiled_evidence':evidence,
             **({'binding_pending':'成员归属不唯一，仅补充原文明确要求的关系。无法区分时保留未知。'} if pending else {}),
             'output_schema':CoverageAudit.model_json_schema()},ensure_ascii=False)}]
@@ -1072,7 +1249,7 @@ def audit_coverage(report,ledger,model,*,geometries=None):
             if report.get('source_revision')!=ledger['revision_sha256']:
                 raise ValueError('supplement_requires_same_source_revision')
             result=measure(plan,geometries,ledger,execution_evidence=report.get('execution_evidence'))
-            for correction in ('reference_correction','source_correction'):
+            for correction in ('reference_correction','source_correction','schema_correction','tool_review'):
                 if report.get(correction):result[correction]=deepcopy(report[correction])
             result['coverage_audit']=audit
             result['coverage_evidence']=_coverage_evidence(result)
@@ -1098,7 +1275,40 @@ def audit_coverage(report,ledger,model,*,geometries=None):
             **({'source_diagnostic':exc.diagnostic} if hasattr(exc,'diagnostic') else {})}
         result['status']='coverage_incomplete'
     if transport:result['coverage_transport_metadata']=transport
+    if checklist:result['source_checklist']=checklist
     return result
+
+
+def measured_repair_feedback(interpretation, report, ledger):
+    """Return actionable observations only. Missing proof is not a geometry error."""
+    planning = interpretation.get('unified_planning') or {}
+    plan = report.get('plan') or {}
+    trial = interpretation.get('trial_result') or {}
+    if (planning.get('task') != 'create' or not planning.get('source_obligations')
+            or (planning.get('semantic_review') or {}).get('status') not in {'accept','revise'}
+            or planning.get('original_request') != '\n'.join(s['text'] for s in ledger['sources'])
+            or report.get('source_revision') != ledger['revision_sha256']
+            or report.get('geometry_hash') != geometry_evidence_hash(trial.get('geometries') or [])
+            or report.get('status') != 'not_satisfied_or_incomplete'
+            or (report.get('joint_binding') or {}).get('status')=='no_verified_assignment'
+            or plan.get('semantic_coverage') != 'complete' or plan.get('unsupported_requirements')
+            or report.get('unbound_requirements') or report.get('unexplained_geometry_ids')
+            or not _execution_verified(interpretation)):
+        return None
+    checks = report['checks']
+    if any(c['status'] == 'unverified' for c in checks):
+        return None
+    failed = [c for c in checks if c['status']=='failed']
+    # Some pair tools return only a boolean. Both independently measured
+    # operands must be present before that result can guide a replan.
+    measured = {c['requirement_id'] for c in checks if c['status']=='passed' and 'requirement_id' in c}
+    if not failed or any(not c.get('geometry_ids') or not (
+            c.get('actual_mm') or c.get('measurements')
+            or (len(c.get('subjects',[]))==2 and set(c['subjects']) <= measured)) for c in failed):
+        return None
+    return {'failed_checks':failed, 'preserve_checks':[c for c in checks if c['status']=='passed'],
+            'output_geometry_ids':trial.get('symbol_table') or {},
+            'source_revision':report['source_revision'], 'geometry_hash':report['geometry_hash']}
 
 
 def adjudicate(interpretation,report):
@@ -1122,7 +1332,9 @@ def adjudicate(interpretation,report):
                      and report.get('geometry_hash')==geometry_evidence_hash(
                          (interpretation.get('trial_result') or {}).get('geometries') or [])))
     if (unavailable and old.get('status')=='passed' and not old.get('review_required')
-            and not _legacy_failure(interpretation)):
+            and old.get('requirement_coverage')=='complete' and not old.get('unknown_requirements')
+            and not old.get('unverified_geometry_ids')
+            and _execution_verified(interpretation)):
         report['mode']='legacy_retained_independent_unavailable'
         return False
     interpretation['acceptance_summary']={**old,'status':'review_required','review_required':True,
@@ -1133,21 +1345,60 @@ def adjudicate(interpretation,report):
 def _legacy_failure(interpretation):
     old=interpretation.get('acceptance_summary') or {}
     source=interpretation.get('source_acceptance') or {}
-    return bool(old.get('failed_checks') or old.get('unresolved_repair_checks')
-        or old.get('status')=='failed' or source.get('status')=='failed'
-        or any(k.endswith('_acceptance') and isinstance(v,dict) and v.get('status')=='failed'
-               for k,v in source.items()))
+    if old.get('failed_checks') or old.get('unresolved_repair_checks') or old.get('status')=='failed':
+        return True
+    reports=[source]+[v for k,v in source.items() if k.endswith('_acceptance') and isinstance(v,dict)]
+    return any(r.get('status')=='failed' or any(isinstance(c,dict) and c.get('status')=='failed'
+               for c in r.get('checks') or []) for r in reports)
+
+
+def _confirm_dimension_scope(interpretation,report):
+    """Require both verifiers to measure the same dimension of each actual object."""
+    source=interpretation.get('source_acceptance') or {}
+    targets=source.get('reviewed_dimension_targets') or {}
+    if not targets:return True
+    checks=(source.get('final_source_acceptance') or {}).get('checks') or []
+    proof=[]
+    for field,ids in targets.items():
+        for gid in ids:
+            facts=[c for c in checks if c.get('field')==field and c.get('geometry_ids')==[gid]
+                   and c.get('status')=='passed' and c.get('operator')=='eq']
+            observed=[c for c in report['checks'] if c.get('geometry_ids')==[gid]
+                      and field in c.get('expected_mm',{}) and field in c.get('actual_mm',{})]
+            if (len(facts)!=1 or len(observed)!=1
+                    or abs(facts[0]['expected_mm']-observed[0]['expected_mm'][field])>ACCEPTANCE_MM
+                    or abs(facts[0]['actual_mm']-observed[0]['actual_mm'][field])>ACCEPTANCE_MM):
+                report['binding_error']='unconfirmed_dimension_scope'
+                return False
+            proof.append({'geometry_id':gid,'field':field,'source_requirement_id':facts[0]['source_requirement_id'],
+                          'requirement_id':observed[0]['requirement_id']})
+    report['dimension_scope_evidence']=proof
+    return True
+
+
+def _execution_verified(interpretation):
+    """Both delivery authorities depend on the same execution and repair checks."""
+    trial=interpretation.get('trial_result') or {}
+    if (interpretation.get('status')!='ready' or _legacy_failure(interpretation)
+            or trial.get('feasibility',{}).get('ok') is not True
+            or trial.get('assertions',{}).get('ok') is not True
+            or trial.get('constraint_solve',{}).get('verified') is not True):
+        return False
+    for key in ('structure_validation','composition_validation','local_repair_validation'):
+        value=interpretation.get(key) or {}
+        if value.get('status') in {'failed','unverified','review_required'} or value.get('verified') is False:
+            return False
+    return True
 
 
 def _independent_acceptance_passes(interpretation,report):
     trial=interpretation.get('trial_result') or {}
     audit=report.get('coverage_audit') or {}
-    if (interpretation.get('status')!='ready' or report.get('status')!='compiled_checks_satisfied'
+    if (not _execution_verified(interpretation) or report.get('status')!='compiled_checks_satisfied'
+            or not _checks_satisfied(report)
             or audit.get('verdict')!='complete' or audit.get('missing_requirements') or audit.get('unsupported_claims')
-            or report.get('geometry_hash')!=geometry_evidence_hash(trial.get('geometries') or [])
-            or _legacy_failure(interpretation) or trial.get('feasibility',{}).get('ok') is not True
-            or trial.get('assertions',{}).get('ok') is not True
-            or trial.get('constraint_solve',{}).get('verified') is not True):return False
+            or report.get('geometry_hash')!=geometry_evidence_hash(trial.get('geometries') or [])):return False
+    if not _confirm_dimension_scope(interpretation,report):return False
     # The inventory parser deferred conflicting type-wide dimensions. Require
     # every value in the independently bound measurements, not just a verdict.
     composition=interpretation.get('composition_contract') or {}
@@ -1188,9 +1439,6 @@ def _independent_acceptance_passes(interpretation,report):
         if (report.get('execution_evidence') or {}).get('geometry_memberships')!=geometry_memberships(trial.get('logical_objects') or []):
             return False
     if (grouped or any(c['tool'] in {'creation_before','construction_step'} for c in report['checks'])
-            or any(e['tool']=='construction_step' for e in report.get('coverage_evidence') or [])):
+            or any(e['tool'] in {'construction_step','construction_scope'} for e in report.get('coverage_evidence') or [])):
         if report.get('execution_evidence')!=trial.get('execution_evidence'):return False
-    for key in ['structure_validation','composition_validation','local_repair_validation']:
-        value=interpretation.get(key) or {}
-        if value.get('status') in {'failed','unverified','review_required'} or value.get('verified') is False:return False
     return True

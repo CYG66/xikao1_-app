@@ -174,6 +174,23 @@ def attach_source_interpretation(ledger, planning):
     return result
 
 
+def reviewed_source_checklist(ledger, planning):
+    """Expose literal review anchors only, never the proposed solution."""
+    if not planning or (planning.get('semantic_review') or {}).get('status') not in {'accept','revise'}:
+        return []
+    source = '\n'.join(s['text'] for s in ledger['sources'])
+    if planning.get('original_request') != source:
+        raise ValueError('reviewed_request_does_not_match_verification_sources')
+    checklist = []
+    for key in ('original_source_obligations', 'source_obligations'):
+        claims = planning.get(key) or {}
+        for item in claims.get('obligations', []):
+            anchor = {'kind': item['kind'], 'quote': item['source_text']}
+            if anchor not in checklist:
+                checklist.append(anchor)
+    return checklist
+
+
 def evidence_items(source):
     """Conservative lexical evidence, never an inferred object assignment.
 

@@ -1116,7 +1116,7 @@ class RobotAgentService:
             # Layout has its own source-bound handler. A spacing reference
             # such as one parking space is not a replacement shape/quantity.
             return None
-        if local_creation_objects(message):
+        if not route.get('_unified_construction_payload') and local_creation_objects(message):
             return None
         parsed = parameterize_design(message)
         dimensions = parsed.get("dimensions") if isinstance(parsed, dict) else None
@@ -5459,7 +5459,7 @@ class RobotAgentService:
         )
 
     @staticmethod
-    def _physical_action_signals(message: str) -> set[str]:
+    def _physical_action_signals(message: str, *, cad_context: bool = False) -> set[str]:
         from .cad_source_intent import partition_preview_intent
         text = partition_preview_intent(message)[0].strip().lower()
         readiness = any(phrase in text for phrase in (
@@ -5469,7 +5469,9 @@ class RobotAgentService:
         signals: set[str] = set()
         if RobotAgentService._contains_stop_command(text):
             signals.add("stop")
-        if any(word in text for word in ("前进", "后退", "左转", "右转", "移动", "让它走", "绕圈", "转圈", "圆周运动")):
+        cad_translation = cad_context and not re.search(r'小车|底盘|机器人|设备|车体|车头', text)
+        if (("移动" in text and not cad_translation)
+                or any(word in text for word in ("前进", "后退", "左转", "右转", "让它走", "绕圈", "转圈", "圆周运动"))):
             signals.add("motion_control")
         action_words = ("执行", "启动", "暂停", "恢复", "继续", "取消", "终止", "打开", "关闭", "初始化", "追踪", "调平")
         if not readiness and any(word in text for word in ("任务", "规划", "划线")) and any(
@@ -5729,13 +5731,12 @@ class RobotAgentService:
         return reviewed_route
 
     def _unified_cad_device_request(self, message, route):
-        signals = self._physical_action_signals(message)
-        # The legacy safety classifier calls every "移动" a motion signal.
-        # A bound CAD edit remains CAD; explicit device/mixed commands keep
-        # their original safety route and never enter this planner.
-        cad_translation = (signals == {'motion_control'} and route.get('name') == 'drawing_design'
-            and not re.search(r'小车|底盘|机器人|设备|车体|车头|让它走', message))
-        return bool(signals) and not cad_translation
+        if not route.get('name') and not route.get('drawing_selection') and '移动' in message:
+            # HTTP has not resolved conversation memory yet. Use the same
+            # non-model classifier as resolve_intent, without merging history.
+            route = self.route_intent(message, 'advanced')
+        cad_context = route.get('name')=='drawing_design' or bool(route.get('drawing_selection'))
+        return bool(self._physical_action_signals(message, cad_context=cad_context))
 
     def _cad_planning_scene(self, route):
         from .cad_construction import construction_geometry_bounds
@@ -5744,8 +5745,10 @@ class RobotAgentService:
         if not isinstance(project, dict):
             return {}
         selection = route.get('drawing_selection') or {}
-        variant_id = (selection.get('variant_id') or route.get('selected_variant_id')
-                      or project.get('design_base_variant_id') or project.get('selected_variant_id'))
+        from .request_context import effective_variant_id
+        snapshot=route.get('execution_context') or {}
+        variant_id = (snapshot.get('source_variant_id') if snapshot.get('project_id')==project['id']
+                      and 'implicit_variant' in snapshot else effective_variant_id(route,project))
         variant = next((v for v in project.get('variants') or [] if v.get('id') == variant_id), None)
         context = {'project_id':project['id'], 'original_prompt':project.get('original_prompt'),
                    'requirements':project.get('requirements'), 'constraints':project.get('constraints'),
@@ -5772,7 +5775,7 @@ class RobotAgentService:
         # Publish creation facts independently of how the user phrases a
         # reference. The planner interprets language; this resolver verifies
         # the persisted copy event, project/version/hash and uniqueness.
-        resolved = resolve_created_target(variant, project['id'], {'operation':'duplicate','type':'circle'})
+        resolved = resolve_created_target(variant, project['id'], {'operation':'duplicate'})
         if resolved['status'] == 'resolved':
             reference_scene['recent_copy'] = {**resolved,'scope':'geometry'}
         return {**context, 'editable_version':True, 'variant_id':variant_id,
@@ -5850,8 +5853,11 @@ class RobotAgentService:
         from .cad_unified_planning import (planning_messages, parse_unified_planning,
             review_messages, parse_unified_review, UnifiedCadModelError)
         source = str(route.get('user_message') or message)
+        require_obligations = os.getenv('XLINE_CAD_SOURCE_OBLIGATIONS','1').strip().lower() not in {'0','false','off'}
+        # The planner-only comparison path has no reviewed continuation contract.
+        legacy_new_request = not require_obligations and bool(local_creation_objects(source))
         deferred_reference=route.get('_deferred_object_memory_clarification')
-        if not deferred_reference and not local_creation_objects(source) and not route.get('selected_project_id'):
+        if not deferred_reference and not legacy_new_request and not route.get('selected_project_id'):
             pending_id = project_id_from_route(route, fresh_design_request=False)
             pending = get_creative_project_store().get(pending_id) if pending_id else None
             if pending and pending.get('status') in {'draft','clarifying','ready_for_design','designing'}:
@@ -5871,20 +5877,32 @@ class RobotAgentService:
             scene['unresolved_reference']=deepcopy(deferred_reference)
         # Clarification answers belong to the persisted, unfinished request.
         # Editing and a fresh creation retain their own current-turn scope.
-        if (not deferred_reference and scene.get('project_id') and not scene.get('editable_version')
-                and not local_creation_objects(source)):
+        latest_request = str(route.get('user_message') or message)
+        if (not deferred_reference and not legacy_new_request and not source_session.get('source_only')
+                and scene.get('project_id') and not scene.get('editable_version')):
+            confirming = self._is_design_generation_confirmation(latest_request)
             turns=cad_source_turns(str(scene.get('original_prompt') or ''),
-                (scene.get('requirements') or {}).get('source_followups') or [],source)
+                (scene.get('requirements') or {}).get('source_followups') or [],None if confirming else source)
             source='\n'.join(s for s in turns if s)
+            if confirming:
+                route={**route,'stage':'candidate_generation','user_message':latest_request}
+            elif len(turns)>1:
+                scene['pending_creation']={'source_turns':turns,'latest_request':latest_request}
+        pending_task = bool(source_session.get('source_only') or (scene.get('pending_creation') and require_obligations))
         envelope = None
         attempts = []
-        require_obligations = os.getenv('XLINE_CAD_SOURCE_OBLIGATIONS','1').strip().lower() not in {'0','false','off'}
         def parse_plan(payload, text):
-            if source_session.get('source_only') and payload.get('task') in {'create','modify','clarify'}:
+            if pending_task and payload.get('task') in {'create','modify','clarify'}:
                 if payload.get('pending_resolution') not in {'continue','replace'}:
-                    raise ValueError('pending edit requires explicit continue or replace resolution')
-                if payload['pending_resolution']=='replace':
-                    text=str(route.get('user_message') or message)
+                    # Prior planner contracts may cite the entire turn history
+                    # literally. No single-turn citation can decide this for us.
+                    if (scene.get('pending_creation') and payload.get('pending_resolution') is None
+                            and any(link.get('source_text')==text for link in payload.get('requirements') or [] if isinstance(link,dict))):
+                        payload={**payload,'pending_resolution':'continue'}
+                    else:
+                        raise ValueError('pending task requires explicit continue or replace resolution')
+            if payload.get('pending_resolution')=='replace':
+                text=latest_request
             return parse_unified_planning(payload, text, require_obligations=require_obligations)
         def parse_review(payload, text):
             parsed=parse_unified_review(payload, text, require_obligations=require_obligations)
@@ -5917,7 +5935,7 @@ class RobotAgentService:
             envelope = self._unified_cad_model_json(planning_messages(source, scene, history),
                 parse_plan, source, mode, 'planning', attempts)
             review = {'status':'disabled'}
-            if (source_session.get('source_only') or envelope.get('edit_chain') or envelope['task']=='state_action' or
+            if (pending_task or envelope.get('edit_chain') or envelope['task']=='state_action' or
                     os.getenv('XLINE_CAD_UNIFIED_REVIEW', '1').strip().lower() not in {'0','false','off'}):
                 reviewed = self._unified_cad_model_json(review_messages(source, scene, history, envelope),
                     parse_review, source, mode, 'semantic_review', attempts)
@@ -5925,8 +5943,15 @@ class RobotAgentService:
                     'initial_task':envelope['task'], 'authority':'model_semantic_review'}
                 if reviewed['verdict'] == 'revise':
                     envelope = reviewed['revised_plan']
-            if source_session.get('source_only') and envelope.get('pending_resolution')=='replace':
-                source=str(route.get('user_message') or message)
+            if (envelope.get('pending_resolution')=='replace'
+                    or (envelope['task']=='create' and scene.get('editable_version')
+                        and not self._is_design_generation_confirmation(latest_request))):
+                source=latest_request
+                if envelope['task'] in {'create','clarify'}:
+                    route={**route,'selected_project_id':None,'stage':None,
+                           'decision_source':'unified_new_request','name':'drawing_design','operation':'create'}
+            elif scene.get('pending_creation') and envelope['task'] in {'create','clarify'}:
+                route={**route,'stage':'candidate_generation','user_message':latest_request}
             envelope['semantic_review'] = review
             envelope['model_attempts'] = deepcopy(attempts)
             envelope['original_request'] = source
@@ -5974,6 +5999,11 @@ class RobotAgentService:
                     return request_clarification('请先选择已有的合格图纸方案，再进行修改。',failed=True)
                 parsed_steps = []
                 bound_project=get_creative_project_store().get(scene['project_id']) or {}
+                snapshot=route.get('execution_context')
+                if snapshot and snapshot.get('project_id')==scene['project_id']:
+                    from .request_context import execution_context_stale_reason
+                    if execution_context_stale_reason(snapshot,route,scene['project_id'],bound_project):
+                        return request_clarification('当前图纸已变化，请重新选择要修改的版本。',failed=True)
                 bound_parent=next((v for v in bound_project.get('variants') or [] if v.get('id')==scene['variant_id']),{})
                 planning_geometry=bound_parent.get('geometries') or []
                 references={'recent_copy':scene.get('recent_copy'),'active':scene.get('active_reference')}
@@ -5983,10 +6013,8 @@ class RobotAgentService:
                     if step['target'].get('reference')=='copy_step':
                         references['copy_step']=copy_steps.get(step['target']['step_index'])
                     if (not copy_steps or step['operation']=='duplicate') and isinstance(planned.get('drawing_selection'),dict):
-                        project=get_creative_project_store().get(scene['project_id']) or {}
-                        parent=next((v for v in project.get('variants') or [] if v.get('id')==scene['variant_id']),{})
                         canvas_target={'operation':step['operation']}
-                        binding_error=self._bind_incremental_selection(canvas_target,planned,parent)
+                        binding_error=self._bind_incremental_selection(canvas_target,planned,bound_parent)
                         if binding_error:return request_clarification(binding_error,failed=True)
                     interpreted = parse_structured_cad_interpretation(step, source,canvas_target=canvas_target,
                         target_geometries=planning_geometry,
@@ -6435,6 +6463,7 @@ class RobotAgentService:
         repair_context: dict[str, Any] | None = None,
         component_repair_context: dict[str, Any] | None = None,
         unified_planning: dict[str, Any] | None = None,
+        independent_measurements: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Produce one verified CadConstructionPlan without persistence.
 
@@ -6452,6 +6481,7 @@ class RobotAgentService:
             scene={'construction_repair':{'feedback':message.partition('\n后端试算反馈：')[2],
                 'original_source_obligations':deepcopy(original_obligations),
                 'previous_construction':deepcopy(unified_planning['construction']),
+                **({'independent_measurements':independent_measurements} if independent_measurements else {}),
                 'local_scope':deepcopy(repair_context),'component_scope':deepcopy(component_repair_context)}}
             attempts=[]
             def parse_repair(payload,text):
@@ -6640,7 +6670,8 @@ class RobotAgentService:
         clarification_followup = bool(
             project and not any(candidate_is_accepted(v) for v in project.get('variants') or [])
             and project.get("status") in {"draft", "clarifying", "ready_for_design", "designing"}
-            and raw_followup and not local_creation_objects(raw_followup)
+            and raw_followup and ((route.get('_unified_planning') or {}).get('pending_resolution')=='continue'
+                                  or not local_creation_objects(raw_followup))
             and not self._is_design_generation_confirmation(raw_followup)
         )
         merged_followup=None
@@ -6657,7 +6688,7 @@ class RobotAgentService:
             # request, never against the short parameter-only answer.
             message = str(project.get("original_prompt") or message)
             route = {**route, "stage": "candidate_generation"}
-        explicit_confirmation = self._is_design_generation_confirmation(message)
+        explicit_confirmation = self._is_design_generation_confirmation(raw_followup if route.get('_unified_construction_payload') else message)
         # A complete new drawing command (including explicit coordinate
         # geometry) is already the construction request.  An unfinished
         # project created by the router must not turn that same command into a
@@ -6672,7 +6703,6 @@ class RobotAgentService:
                 re.I,
             )
         )
-        gate_message = message if (explicit_confirmation or not local_creation_objects(message)) else ""
         # A coordinate-defined command is already an executable, complete
         # construction request.  It must not be converted into the generic
         # "confirm a new drawing" gate merely because the router created an
@@ -6680,7 +6710,8 @@ class RobotAgentService:
         gate = ({"should_handle": False}
                 if coordinate_defined_creation and not explicit_confirmation
                 else design_confirmation_gate(
-                    gate_message, project, explicit_confirmation=explicit_confirmation
+                    message if explicit_confirmation or not local_creation_objects(message) else "",
+                    project, explicit_confirmation=explicit_confirmation
                 ))
         if gate.get("should_handle"):
             if gate.get('error'):
@@ -6691,9 +6722,13 @@ class RobotAgentService:
                 return {**self._result(str(preflight['message']),self._empty_usage()),
                     'ok':False,'error_code':'candidate_requirements_incomplete',
                     'project_id':project_id,'project':project,'readiness':preflight.get('readiness')}
-            confirmed = self._confirm_parameterized_project(message, route)
-            if confirmed is not None:
-                return confirmed
+            # A reviewed construction already has its plan. Keep preflight
+            # and imported drawings, but do not select a second template.
+            if (not route.get('_unified_construction_payload')
+                    or ((project or {}).get('source_drawing') or {}).get('geometries')):
+                confirmed = self._confirm_parameterized_project(message, route)
+                if confirmed is not None:
+                    return confirmed
             if project is not None:
                 # The project snapshot is the only source of truth after
                 # confirmation. Do not rebuild a second prompt from history.
@@ -7113,10 +7148,19 @@ class RobotAgentService:
                 # Coverage audits include both reasoning and the complete JSON
                 # relation list. 8k was consumed by reasoning alone in live
                 # failures; give this stage room without adding a retry call.
-                report = audit_coverage(report,ledger,
-                    lambda messages:verification_model(messages,max_tokens=16384),
+                def coverage_model(messages):
+                    return verification_model(messages,max_tokens=16384)
+                report = audit_coverage(report,ledger,coverage_model,
+                    planning=interpretation.get('unified_planning'),
                     geometries=(interpretation.get('trial_result') or {}).get('geometries') or [])
-                adjudicate(interpretation,report)
+                from .cad_independent_acceptance import measured_repair_feedback
+                feedback = measured_repair_feedback(interpretation,report,ledger)
+                if feedback and bounded_repair_available(construction_attempts,max_repairs=2):
+                    interpretation,report = self._repair_measured_construction(
+                        interpretation,report,feedback,ledger,construction_attempts,
+                        model_input,message,mode,coverage_model)
+                else:
+                    adjudicate(interpretation,report)
             interpretation['independent_verification'] = report
             interpretation['requirement_ledger'] = attach_independent_verification(
                 interpretation.get('requirement_ledger') or ledger,report)
@@ -7218,6 +7262,52 @@ class RobotAgentService:
                if interpretation.get('unified_planning') else {}),
             "next_action": "review_cad_draft" if needs_review else "select_design_variant",
         }
+
+    def _repair_measured_construction(self, original, report, feedback, ledger, attempts,
+                                      model_input, message, mode, coverage_model):
+        """One replan within the existing budget. No intermediate candidate writes."""
+        from .cad_independent_acceptance import measure, audit_coverage, adjudicate
+        from .cad_unified_planning import UnifiedCadModelError
+        planning = original['unified_planning']
+        outcome = {'selected':False, 'feedback':feedback}
+        local_source = (attempts[-2] if len(attempts)>1
+                        and (original.get('local_repair_validation') or {}).get('enforced') else None)
+        try:
+            candidate = self._interpret_cad_construction_plan(
+                model_input + '\n后端试算反馈：独立验收实测未通过，请核对原文并修正偏差。',
+                mode=mode, unified_planning=planning, independent_measurements=feedback,
+                repair_context=local_source)
+        except UnifiedCadModelError as exc:
+            candidate = {'status':'invalid','error':{'code':exc.kind,'stage':exc.stage}}
+        if local_source and candidate.get('status')=='ready':
+            from .cad_local_repair import validate_local_repair
+            candidate['local_repair_validation'] = validate_local_repair(local_source,candidate)
+        attempts.append(candidate)
+        candidate['construction_retry_used'] = True
+        finalize_recovery(message,attempts,candidate,max_repairs=2)
+        if candidate.get('status')=='ready':
+            trial = candidate['trial_result']
+            try:
+                # Rebind every object on the new snapshot, including previously
+                # passing checks and relations added by the first coverage audit.
+                replay = measure(deepcopy(report['plan']),trial['geometries'],ledger,
+                                 execution_evidence=trial.get('execution_evidence'))
+                replay = audit_coverage(replay,ledger,coverage_model,geometries=trial['geometries'],
+                                        planning=candidate['unified_planning'])
+                if adjudicate(candidate,replay):
+                    outcome['selected'] = True
+                    candidate['recovery']['independent_repair'] = outcome
+                    return candidate,replay
+                outcome['reverification'] = replay
+            except (ValueError,TypeError,KeyError,ArithmeticError) as exc:
+                outcome['reverification_error'] = str(exc)
+        # Never substitute a new unverified version or fall back to a legacy
+        # pass after a measured counterexample. Retain the original as a draft.
+        for key in ('repair_count','attempts'):
+            original['recovery'][key] = candidate['recovery'][key]
+        original['recovery']['independent_repair'] = outcome
+        adjudicate(original,report)
+        return original,report
 
     def _persist_clarification_requirements(
         self,
@@ -9483,6 +9573,9 @@ class RobotAgentService:
             matching=[members for members in assemblies.values() if {
                 int(ref) for obj in members for ref in obj.get("geometry_refs") or []
             }==set(selected_ids)]
+            if wanted and (len(matching)!=1 or not wanted.issubset(
+                    {str(obj['object_id']) for obj in matching[0]})):
+                return "选区与指定部件不一致，请重新选择完整部件或装配。"
             if len(matching)==1:
                 edit.pop("instance",None)
                 edit.pop("instances",None)
@@ -10129,6 +10222,13 @@ class RobotAgentService:
                 "clarification_required": True,
                 "clarification_question": "请确认这次是新建图纸、修改当前图纸，还是只检查图纸？",
             })
+        elif (primary == rule_primary == "drawing_design" and cad_operation is not None
+              and cad_operation != rule_route.get("operation")):
+            # Keep scene identities, never an executable plan for the superseded operation.
+            for key in ("edit_intent", "edit_chain", "resolved_edit", "relative_addition_contract"):
+                result.pop(key, None)
+            result.update(RobotAgentService._reviewed_cad_operation_fields(cad_operation))
+            result.update(confidence=confidence, decision_source="model_review")
         elif primary != rule_route.get("name") and primary not in physical:
             result.update(RobotAgentService._reviewed_route_fields(primary))
             if primary == "drawing_design" and cad_operation is not None:

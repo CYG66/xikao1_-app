@@ -9,14 +9,33 @@ from copy import deepcopy
 import uuid
 
 
+def effective_variant_id(route, project):
+    return ((route.get('drawing_selection') or {}).get('variant_id')
+            or route.get('selected_variant_id') or (project or {}).get('design_base_variant_id')
+            or (project or {}).get('selected_variant_id'))
+
+
+def _variant_evidence(variant):
+    from .cad_candidate_state import geometry_evidence_hash
+    from .logical_topology import logical_graph_fingerprint
+    return {'geometry':geometry_evidence_hash(variant.get('geometries') or []),
+            'graph':logical_graph_fingerprint(variant.get('logical_objects'),variant.get('topology'))}
+
+
 def build_execution_context(message, route, project_id, project, *, conversation_id=None, variant_id=None):
     """Freeze a new request after routing; never repair a persisted task."""
     from .cad_requirement_contract import (project_requirement_state,
         requirement_contract, build_requirement_source_index)
     selection=deepcopy(route.get('drawing_selection'))
+    explicit=effective_variant_id(route,None)
+    source=explicit or variant_id or effective_variant_id(route,project)
+    parent=next((v for v in (project or {}).get('variants',[]) if source and v.get('id')==source),None)
     snapshot={'request_id':str(uuid.uuid4()),'conversation_id':conversation_id,
         'schema':'cad.execution-context.v1','project_id':project_id,
-        'source_variant_id':(selection or {}).get('variant_id') or route.get('selected_variant_id') or variant_id,
+        'source_variant_id':source,
+        'route_variant_id':route.get('selected_variant_id'),
+        'implicit_variant':not (explicit or variant_id),
+        'source_evidence':_variant_evidence(parent) if parent else None,
         'drawing_selection':selection,'operation':route.get('operation'),
         'decision_source':route.get('decision_source'),
         'requirement_state':project_requirement_state(project) if project else None,
@@ -43,8 +62,16 @@ def execution_context_stale_reason(snapshot, route, project_id, project):
         if callable(project):project=project()
         if not project:return 'project_missing'
         if project_requirement_state(project)!=snapshot.get('requirement_state'):return 'requirements_changed'
-        if snapshot.get('source_variant_id') and not any(v.get('id')==snapshot['source_variant_id']
-                for v in project.get('variants') or []):return 'source_variant_missing'
+        source=snapshot.get('source_variant_id')
+        if 'route_variant_id' in snapshot and route.get('selected_variant_id')!=snapshot['route_variant_id']:
+            return 'route_binding_changed'
+        if snapshot.get('implicit_variant') and effective_variant_id(route,project)!=source:
+            return 'source_variant_changed'
+        if source:
+            parent=next((v for v in project.get('variants') or [] if v.get('id')==source),None)
+            if not parent:return 'source_variant_missing'
+            if snapshot.get('source_evidence') and _variant_evidence(parent)!=snapshot['source_evidence']:
+                return 'source_geometry_or_graph_changed'
     return None
 
 _REQUEST_EXECUTION_CONTEXT = ContextVar('request_execution_context', default=None)

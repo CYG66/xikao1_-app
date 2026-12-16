@@ -228,25 +228,33 @@ def solve_geometric_constraints(
         }
 
     reports: list[dict[str, Any]] = []
+    comparisons = []
     for constraint in constraints:
         target = _single_geometry(solved, symbol_table, constraint.target_ref, constraint.constraint_id)
         reference = _single_geometry(
             solved, symbol_table, constraint.reference_ref, constraint.constraint_id,
         )
-        residual, metric = _constraint_residual(target, reference, constraint, unit_scale)
+        residual, metric, actual, expected = _constraint_residual(
+            target, reference, constraint, unit_scale
+        )
         tolerance = (
             constraint.angle_tolerance_deg
             if isinstance(constraint, (ParallelConstraint, PerpendicularConstraint))
             else constraint.tolerance * unit_scale
         )
         verified = math.isfinite(residual) and residual <= tolerance
+        comparisons.append({
+            "actual": actual if math.isfinite(residual) else None,
+            "expected": expected if math.isfinite(residual) else None,
+            "unit": "deg" if metric == "angle_deg" else "mm",
+        })
         reports.append({
             "constraint_id": constraint.constraint_id,
             "kind": constraint.kind,
             "target_ref": constraint.target_ref,
             "reference_ref": constraint.reference_ref,
             "verified": verified,
-            "residual": round(residual, 9),
+            "residual": round(residual, 9) if math.isfinite(residual) else None,
             "tolerance": round(tolerance, 9),
             "metric": metric,
         })
@@ -258,9 +266,24 @@ def solve_geometric_constraints(
             constraint_id=failures[0]['constraint_id'],
         )
         # Sequential failure is not proof of mathematical infeasibility.
-        error.category = 'constraint_unsatisfied'
-        error.reports = deepcopy(reports)
-        error.failed_constraints = deepcopy(failures)
+        for report, comparison in zip(reports, comparisons):
+            report.update(comparison)
+        error.reports = reports
+        error.failed_constraints = failures
+        error.details = {
+            "category": error.category,
+            "requested_backend": requested,
+            "backend": selected,
+            "builtin_fallback_constraint_ids": fallback_ids,
+            "reports": reports,
+            "failed_constraint_ids": [item["constraint_id"] for item in failures],
+            "repair_instruction": (
+                "这是本次计划执行后的实测，不能据此判定原文无解。actual/expected 为实测量与计划要求量，"
+                "等半径、等尺寸分别比较目标与参考对象（尺寸按宽、高）。"
+                "核对目标和参考方向、依赖顺序及后续操作对先前关系的影响。"
+                "保留已满足的原文要求，重新验证全部关系，不得放宽公差或删减用户要求。"
+            ),
+        }
         raise error
     return solved, {
         "schema": "cad.constraint-solve.v1",
@@ -456,28 +479,33 @@ def _apply_constraint(
 def _constraint_residual(
     target: dict[str, Any], reference: dict[str, Any],
     constraint: ConstructionConstraint, unit_scale: float,
-) -> tuple[float, str]:
+) -> tuple[float, str, Any, Any]:
+    """Return the residual and the quantities compared on the final geometry."""
     if isinstance(constraint, EndpointCoincidentConstraint):
-        return math.dist(_endpoint(target, constraint.target_endpoint, constraint.constraint_id),
-                         _endpoint(reference, constraint.reference_endpoint, constraint.constraint_id)), 'endpoint_distance_mm'
+        distance = math.dist(_endpoint(target, constraint.target_endpoint, constraint.constraint_id),
+                             _endpoint(reference, constraint.reference_endpoint, constraint.constraint_id))
+        return distance, 'endpoint_distance_mm', distance, 0.0
     if isinstance(constraint, ConcentricConstraint):
         tx, ty = _center(target); rx, ry = _center(reference)
-        return math.hypot(tx - rx, ty - ry), "distance_mm"
+        distance = math.hypot(tx - rx, ty - ry)
+        return distance, "distance_mm", distance, 0.0
     if isinstance(constraint, (ParallelConstraint, PerpendicularConstraint)):
         delta = abs(math.degrees(_normalize_signed_angle(
             _direction_angle(target) - _direction_angle(reference)
         )))
         delta = min(delta, abs(180.0 - delta))
         expected = 90.0 if isinstance(constraint, PerpendicularConstraint) else 0.0
-        return abs(delta - expected), "angle_deg"
+        return abs(delta - expected), "angle_deg", delta, expected
     if isinstance(constraint, EqualRadiusConstraint):
-        return abs(float(target["radius"]) - float(reference["radius"])), "radius_delta_mm"
+        actual, expected = float(target["radius"]), float(reference["radius"])
+        return abs(actual - expected), "radius_delta_mm", actual, expected
     if isinstance(constraint, EqualSizeConstraint):
         tw, th = _size(target); rw, rh = _size(reference)
-        return max(abs(tw - rw), abs(th - rh)), "bounds_delta_mm"
+        return max(abs(tw - rw), abs(th - rh)), "bounds_delta_mm", [tw, th], [rw, rh]
     if isinstance(constraint, CenterDistanceConstraint):
         tx, ty = _center(target); rx, ry = _center(reference)
-        return abs(math.hypot(tx - rx, ty - ry) - constraint.distance * unit_scale), "distance_delta_mm"
+        distance, expected = math.hypot(tx - rx, ty - ry), constraint.distance * unit_scale
+        return abs(distance - expected), "distance_delta_mm", distance, expected
     return math.inf, "unsupported"
 
 

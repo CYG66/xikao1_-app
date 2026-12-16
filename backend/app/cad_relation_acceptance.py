@@ -130,13 +130,26 @@ def measure_pair_relation(kind,a,b,*,evidence_context=None):
     directional=kind.removeprefix('direct_') in {'left_of','right_of','above','below'}
     regions=[None,None] if grouped or directional else [_region(g,evidence_context=evidence_context) for g in (a,b)]
     if kind=='inside' and all(regions):valid=_inside(*regions,tolerance)
-    elif kind=='concentric' and all(regions):
+    elif kind in {'concentric','center_above','center_below','center_left_of','center_right_of'} and all(regions):
         centers=[r[1] if r[0]=='circle' else (r[1][0]+r[1][2]/2,r[1][1]+r[1][3]/2) for r in regions]
         measurements['center_distance_mm']=math.dist(*centers)
-        valid=measurements['center_distance_mm']<=tolerance
+        if kind=='concentric':
+            valid=measurements['center_distance_mm']<=tolerance
+        else:
+            axis=1 if kind in {'center_above','center_below'} else 0
+            sign=1 if kind in {'center_above','center_right_of'} else -1
+            delta=centers[0][axis]-centers[1][axis]
+            measurements.update(axis='xy'[axis],center_delta_mm=delta)
+            valid=sign*delta>tolerance
     elif kind=='interiors_disjoint' and all(regions):valid=_disjoint(*regions,tolerance)
-    elif kind=='externally_tangent' and all(r and r[0]=='circle' for r in regions):
-        valid=abs(math.dist(regions[0][1],regions[1][1])-regions[0][2]-regions[1][2])<=tolerance
+    elif kind in {'externally_tangent','internally_tangent'} and all(r and r[0]=='circle' for r in regions):
+        distance=math.dist(regions[0][1],regions[1][1])
+        ra,rb=regions[0][2],regions[1][2]
+        internal=kind=='internally_tangent'
+        expected=abs(ra-rb) if internal else ra+rb
+        measurements.update(center_distance_mm=distance,expected_distance_mm=expected,
+                            residual_mm=distance-expected)
+        valid=abs(distance-expected)<=tolerance and (not internal or min(expected,distance)>tolerance)
     elif kind=='externally_tangent' and all(regions) and {r[0] for r in regions}=={'circle','rectangle'}:
         circle,rectangle=regions if regions[0][0]=='circle' else regions[::-1]
         gap=_circle_rectangle_gap(circle,rectangle)

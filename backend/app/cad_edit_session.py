@@ -146,10 +146,16 @@ def remember_edit(previous,message,result,route):
     if planning.get('task')=='state_action':
         return None if planning.get('state_action')=='cancel_clarification' else previous
     if planning.get('task')=='not_cad' and result.get('semantic_entry')=='unified':return previous
+    if planning.get('task')=='modify':
+        # The HTTP route predates semantic review. Keep its selection, not
+        # the provisional command or operation that review superseded.
+        route={**route,'operation':'modify','resolved_edit':None}
+    elif planning.get('task')=='create':
+        return None
     if planning.get('pending_resolution')=='replace':
         previous=None
         route={**route,'cad_edit_session':{'source_turns':[message]}}
-    if route.get('operation')=='create' or re.search(r'取消|不用了|停止修改|换个任务',message):return None
+    if not planning and (route.get('operation')=='create' or re.search(r'取消|不用了|停止修改|换个任务',message)):return None
     if result.get('ok') is True and result.get('cad_edit_outcome')=='already_satisfied':return None
     selected_project=route.get('selected_project_id')
     if isinstance(previous,dict) and selected_project and selected_project!=previous.get('project_id'):
@@ -164,8 +170,8 @@ def remember_edit(previous,message,result,route):
     session=route.get('cad_edit_session') or {}
     binding=selection_binding(selection)
     if binding is None:return previous
-    command=(route.get('resolved_edit') or result.get('cad_edit_contract')
-             or result.get('cad_edit_command'))
+    command=(result.get('cad_edit_contract') or result.get('cad_edit_command')
+             or (route.get('resolved_edit') if not planning else None))
     if isinstance(command, dict):
         command = deepcopy(command)
         command.setdefault('project_id', str(pid))
